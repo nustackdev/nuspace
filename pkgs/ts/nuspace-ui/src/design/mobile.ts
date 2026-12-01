@@ -7,10 +7,14 @@
 
 import { cn } from "@nustackdev/ui-kit";
 
-/** The window: the visible height, the safe areas left clear, no tap flash. */
+/**
+ * The window: the visible height, the safe areas left clear, no tap flash.
+ * The screen, then the dock under it, then the home indicator's strip.
+ */
 export const mobileRoot = cn(
 	"relative flex h-dvh flex-col overflow-hidden bg-nuspace-page text-text-primary",
 	"pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]",
+	"pb-[env(safe-area-inset-bottom)]",
 	"[-webkit-tap-highlight-color:transparent] [touch-action:manipulation]",
 );
 
@@ -36,25 +40,24 @@ export const mobileBanner = cn(
 /* ============================== The dock ================================== */
 
 /*
- * The phone's controls (../mobile/dock/Dock.tsx), all on one line at the
- * bottom, 16px off the edges and clear of the home indicator. Browsing, two
- * floating rounds: the sidebar's left, the + right. Editing cells, one bar
- * across the same line.
+ * The phone's control pane (../mobile/dock/Dock.tsx): one 56px bar across
+ * the bottom, in the frame's flow under the screen and above the home
+ * indicator's strip, four icons sharing it equally. It stands over the
+ * sidebar screen, which stops at its top edge.
  */
 
-/**
- * A floating button: 48px round, over everything but the sheets, clear of
- * the home indicator. The sidebar's bottom left, the + bottom right, both
- * under the thumb.
- */
-export function mobileFab(side: "left" | "right"): string {
+/** The dock: 56px, the page's ground, a hairline over it. */
+export const mobileDock = cn(
+	"relative z-40 flex h-14 shrink-0 items-center justify-around px-2",
+	"border-t border-border-subtle bg-nuspace-page",
+);
+
+/** One of its icons: its share of the bar, a 44px tap target, 24px glyphs, lit when on screen. */
+export function mobileDockButton(on: boolean): string {
 	return cn(
-		"fixed z-40 size-12 rounded-full shadow-floating",
-		"bottom-[calc(env(safe-area-inset-bottom)+16px)]",
-		side === "left"
-			? "left-[calc(env(safe-area-inset-left)+16px)]"
-			: "right-[calc(env(safe-area-inset-right)+16px)]",
-		"[&_svg]:size-5",
+		"flex h-11 min-w-0 flex-1 items-center justify-center rounded-lg [&_svg]:size-6",
+		"active:bg-bg-press",
+		on ? "text-text-primary" : "text-text-muted",
 	);
 }
 
@@ -77,13 +80,12 @@ export const mobileDockHint = "min-w-0 flex-1 truncate text-sm text-text-muted s
 export const mobileDockDone = "shrink-0 rounded-full px-5";
 
 /**
- * The room a scrolled list leaves at its end for the floating buttons: the
- * home indicator, the buttons' 16px offset, their 48px, and 16px more, so
- * the last row scrolls fully clear of them. Padded on the content, not on
- * the scroller: a scroller's own end padding is dropped by some engines
- * (WebKit, a flex scroller), the content's never is.
+ * The room a scrolled list leaves at its end, so the last row does not sit
+ * on the dock's edge. Padded on the content, not on the scroller: a
+ * scroller's own end padding is dropped by some engines (WebKit, a flex
+ * scroller), the content's never is.
  */
-export const mobileFabClear = "pb-[calc(env(safe-area-inset-bottom)+80px)]";
+export const mobileScrollEnd = "pb-6";
 
 /* ============================== The header ================================ */
 
@@ -131,13 +133,16 @@ export const mobileHeaderButton = cn(
 /* ============================== The sidebar screen ======================== */
 
 /**
- * The sidebar screen: full screen over the plane, slid in from the left.
- * Closed, it waits off screen, hidden and out of the tab order, so it opens
- * without a mount. It takes the sideways drag itself (`pan-y`).
+ * The sidebar screen: full screen over the plane down to the dock's top
+ * edge, slid in from the left. Closed, it waits off screen, hidden and out
+ * of the tab order, so it opens without a mount. It takes the sideways drag
+ * itself (`pan-y`).
  */
 export function mobileSidebar(open: boolean): string {
 	return cn(
-		"fixed inset-0 z-30 flex flex-col bg-bg-sunken text-text-primary",
+		"fixed inset-x-0 top-0 z-30 flex flex-col bg-bg-sunken text-text-primary",
+		// The dock's 56px above the home indicator's strip.
+		"bottom-[calc(env(safe-area-inset-bottom)+3.5rem)]",
 		"pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]",
 		"touch-pan-y transition-[transform,visibility] duration-slow",
 		open ? "visible translate-x-0 ease-out" : "invisible -translate-x-full ease-in",
@@ -152,8 +157,8 @@ export function mobileSidebar(open: boolean): string {
 export const mobileSidebarBody =
 	"min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-2";
 
-/** The sections, 16px apart, the last one clear of the floating button. */
-export const mobileSidebarList = cn("flex flex-col gap-4", mobileFabClear);
+/** The sections, 16px apart, the last one off the dock's edge. */
+export const mobileSidebarList = cn("flex flex-col gap-4", mobileScrollEnd);
 
 /** A section: its title, then its rows. */
 export const mobileSection = "flex flex-col";
@@ -281,25 +286,25 @@ export const mobileSheetInput = "h-11 text-base";
 /** A row's label inside a sheet, truncating. */
 export const mobileSheetLabel = "min-w-0 flex-1 truncate";
 
-/** The toasts: on top, clear of the notch, the keyboard and the floating buttons. */
+/** The toasts: on top, clear of the notch, the keyboard and the dock. */
 export const mobileToaster = "top-[env(safe-area-inset-top)] bottom-auto max-w-none";
 
 /* ============================== The plane screen ========================== */
 
 /**
- * The plane's scroller: the whole screen under the banner, native scroll.
- * The body inside it leaves the room for the floating buttons.
+ * The plane's scroller: the whole screen between the header and the dock,
+ * native scroll.
  */
 export const mobilePlaneScroll =
 	"min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-y-contain";
 
 /**
  * The plane: no gutters, its cells one under another at the full width, the
- * last one clear of the floating buttons.
+ * last one off the dock's edge.
  */
 export const mobilePlaneBody = cn(
 	"flex min-w-0 flex-col gap-doc-cell-gap px-2 pt-4",
-	mobileFabClear,
+	mobileScrollEnd,
 );
 
 /** A plane with no cells yet: a muted note pointing at the +. */

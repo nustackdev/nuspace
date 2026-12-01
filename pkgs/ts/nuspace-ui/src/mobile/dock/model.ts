@@ -1,33 +1,22 @@
-// The dock's decisions, as plain functions: what the + sheet offers for the
-// screen it is over. The dock (./Dock.tsx) and its sheet (./ControlSheet.tsx)
-// only draw them.
+// The dock's decisions, as plain functions: which of its buttons is lit for
+// what the screen shows. The dock (./Dock.tsx) only draws them.
 
-/** The plane on screen, as far as the dock cares; null when the screen shows none. */
-export type Screen = {
-	plane: string;
-	/** Its cells can be added and deleted. */
-	editable: boolean;
-	/** How many cells it has; null until they land. */
-	cells: number | null;
-} | null;
+import type { Role, Roles } from "../../core/desks";
+import type { Route } from "../../core/router";
 
-/** One row of the + sheet. */
-export type Control = "cell" | "plane" | "inside" | "edit";
+/** One of the dock's buttons: the sidebar's, or a role's plane. */
+export type Tab = "sidebar" | Role;
 
 /**
- * The + sheet's rows, in order. Over the sidebar screen, Add plane alone:
- * the sidebar is about planes, not the plane under it. Over a plane: Add
- * cell where it can be written, Add plane (at the top) always, Add plane
- * inside it, Edit cells where it has cells to edit (a plane that cannot be
- * written still has options per cell: restart, copy, source). With no plane
- * on screen, Add plane alone.
+ * The button lit: the sidebar's while the sidebar screen is open, else the
+ * role whose plane the screen shows solo, else none (another plane, a desk,
+ * a page not found, the roles not landed yet).
  */
-export function controlsFor(screen: Screen, sidebar = false): Control[] {
-	if (sidebar) return ["plane"];
-	const out: Control[] = [];
-	if (screen?.editable) out.push("cell");
-	out.push("plane");
-	if (screen) out.push("inside");
-	if (screen && (screen.cells ?? 0) > 0) out.push("edit");
-	return out;
+export function activeTab(route: Route, roles: Roles | null, sidebar: boolean): Tab | null {
+	if (sidebar) return "sidebar";
+	if (route.kind !== "solo" || !roles) return null;
+	for (const role of Object.keys(roles) as Role[]) {
+		if (roles[role] && roles[role] === route.plane) return role;
+	}
+	return null;
 }

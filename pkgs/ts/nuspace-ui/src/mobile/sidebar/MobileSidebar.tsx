@@ -1,22 +1,22 @@
 // The sidebar screen: the phone's way to everything, full screen, slid in
-// from the left over the plane. Swipe it left, tap the sidebar button or go
+// from the left over the plane. Swipe it left, tap the dock's ☰ or go
 // back to close it (./open.ts); tap a row and it closes onto what the row
 // opens.
 //
 // Top to bottom, as on desktop minus the footer: the header every screen
-// wears (../Header.tsx: "Planes", no back since a swipe or the sidebar
-// button closes it, a + for a new plane at the top), then the sections,
-// desktop's: the nav, a section per desk, Planes, Specs. Every group is one
-// section (./Section.tsx), every line one row (./Row.tsx): 44px, one icon
-// size, one label edge a depth, every chevron and + in one column, titles
-// and rows alike. The data and the ops
+// wears (../Header.tsx: "Planes", no back since a swipe or the dock's ☰
+// closes it, a + for a new plane at the top), then the sections, desktop's:
+// a section per desk, Planes, Specs. Desktop's nav rows (home, search,
+// settings) are the dock's (../dock/Dock.tsx), static entries in a bar.
+// Every group is one section (./Section.tsx), every line one row
+// (./Row.tsx): 44px, one icon size, one label edge a depth, every chevron
+// and + in one column, titles and rows alike. The data and the ops
 // are desktop's: the SidebarRef node's tree and fold state
 // (../../sidebar/state.ts), the desks feed and the roles
 // (../../core/desks.ts), the desk folds (../../sidebar/folders.ts), the
 // sidebar ops (../../sidebar/ops.ts). Only the touch presentation is the
 // phone's own.
 //
-//   nav       no title: a row per role, a link to its plane
 //   a desk    titled with the desk's name, tap the title to fold; a row per
 //             item (./model.ts) at depth 0: a plane item opens as itself; a
 //             strip, its planes' icons as one composite and their titles on
@@ -53,7 +53,7 @@ import { PlaneIcon } from "../../icon/PlaneIcon";
 import { planeIcon } from "../../icon/parse";
 import { createPlane, openAddPlane } from "../../sidebar/add";
 import { deskLabel, folderKey, setFolded, useFolds } from "../../sidebar/folders";
-import { NAV_ITEMS, rolePlanes } from "../../sidebar/nav";
+import { rolePlanes } from "../../sidebar/nav";
 import type { Notify, Ops } from "../../sidebar/ops";
 import { patchSidebar, useExpanded, useSidebarValue } from "../../sidebar/state";
 import { showsNoPlanes, visibleRows } from "../../sidebar/tree";
@@ -90,7 +90,7 @@ export const mobileSidebarRule: AnchorRule = (href, gesture, anchor, event) => {
 	return true;
 };
 
-/** The sidebar screen, at the SidebarRef node once it lands; the nav rows alone before. */
+/** The sidebar screen, at the SidebarRef node once it lands; placeholders before. */
 export function MobileSidebar() {
 	const path = useTypePath("SidebarRef");
 	const open = useSidebarOpen();
@@ -126,12 +126,11 @@ export function MobileSidebar() {
 	);
 }
 
-/** Before the SidebarRef node lands: the nav rows, and row-shaped placeholders. */
+/** Before the SidebarRef node lands: row-shaped placeholders. */
 function SidebarBooting() {
 	return (
 		<nav aria-label="Planes" className={mobileSidebarBody}>
 			<div className={mobileSidebarList}>
-				<NavRows route={useRoute()} />
 				<div aria-busy="true">
 					{[0, 1, 2].map((i) => (
 						<MobileRow
@@ -189,7 +188,6 @@ function SidebarBody({ path }: { path: Path }) {
 	return (
 		<nav aria-label="Planes" className={mobileSidebarBody}>
 			<div className={mobileSidebarList}>
-				<NavRows route={route} />
 				{loading ? null : (
 					<>
 						<DeskSections route={route} />
@@ -223,32 +221,6 @@ function SidebarBody({ path }: { path: Path }) {
 			<PlaneSheet tree={tree} pressed={pressed} onPressed={setPressed} notify={notify} />
 			<AddPlaneSheet registered={registered} notify={notify} expand={expand} />
 		</nav>
-	);
-}
-
-// -- Nav ------------------------------------------------------------------------
-
-function NavRows({ route }: { route: Route }) {
-	const roles = useRoles();
-	const selected = route.kind === "solo" ? route.plane : "";
-	return (
-		<MobileSection label="Navigation">
-			{NAV_ITEMS.map(({ role, label, icon: Icon }) => {
-				const plane = roles?.[role] ?? "";
-				return (
-					<MobileRow
-						key={role}
-						as="a"
-						href={plane ? hrefFor(plane) : undefined}
-						aria-current={plane && plane === selected ? "page" : undefined}
-						data-nav={role}
-						selected={!!plane && plane === selected}
-						icon={<Icon />}
-						label={label}
-					/>
-				);
-			})}
-		</MobileSection>
 	);
 }
 

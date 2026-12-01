@@ -16,7 +16,7 @@
 //
 // The page on screen is the item's focused pane, as a click on a pane is on
 // desktop: a swipe that settles focuses its pane through the router, so the
-// dock and the tab title follow it, and a focus that moves from elsewhere (a
+// header and the tab title follow it, and a focus that moves from elsewhere (a
 // link followed inside a pane, a pane asked for again) brings its page on
 // screen. Only the page on screen takes an added cell. While its cells are
 // edited (../plane/editing.ts) the pager holds on its page: no swipe.

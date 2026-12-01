@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Phone gets a bottom bar for the sidebar, home, search and settings
 - Phone screens get an in-app back, with add and plane actions in the header
 
 ## 0.8.3 - 2026-11-28

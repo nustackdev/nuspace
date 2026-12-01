@@ -1,40 +1,27 @@
-// The dock's logic: what the + sheet offers for the screen it is over, and
-// the history marks its modes ride on.
+// The dock's logic: which button is lit for the screen, and the history
+// marks its modes ride on.
 
 import { describe, expect, it } from "vitest";
 import { markOf, withMark } from "../entry";
-import { controlsFor } from "./model";
+import { activeTab } from "./model";
 
-describe("controlsFor", () => {
-	it("offers everything on a plane that can be written and has cells", () => {
-		expect(controlsFor({ plane: "home", editable: true, cells: 3 })).toEqual([
-			"cell",
-			"plane",
-			"inside",
-			"edit",
-		]);
+const ROLES = { home: "home", search: "search", settings: "settings" };
+const solo = (plane: string) => ({ kind: "solo" as const, plane, params: {} });
+
+describe("activeTab", () => {
+	it("lights the role whose plane is on screen", () => {
+		expect(activeTab(solo("home"), ROLES, false)).toBe("home");
+		expect(activeTab(solo("settings"), ROLES, false)).toBe("settings");
 	});
 
-	it("offers no Add cell on a plane that cannot be written, still Edit cells", () => {
-		expect(controlsFor({ plane: "home", editable: false, cells: 3 })).toEqual([
-			"plane",
-			"inside",
-			"edit",
-		]);
+	it("lights the sidebar while it is open, whatever is under it", () => {
+		expect(activeTab(solo("home"), ROLES, true)).toBe("sidebar");
 	});
 
-	it("offers no Edit cells with no cells, or before they land", () => {
-		const none = ["cell", "plane", "inside"];
-		expect(controlsFor({ plane: "home", editable: true, cells: 0 })).toEqual(none);
-		expect(controlsFor({ plane: "home", editable: true, cells: null })).toEqual(none);
-	});
-
-	it("offers only Add plane over the sidebar, whatever plane is under it", () => {
-		expect(controlsFor({ plane: "home", editable: true, cells: 3 }, true)).toEqual(["plane"]);
-	});
-
-	it("offers only Add plane with no plane on screen, nothing to put one inside", () => {
-		expect(controlsFor(null)).toEqual(["plane"]);
+	it("lights nothing on another plane, a desk, or before the roles land", () => {
+		expect(activeTab(solo("notes"), ROLES, false)).toBeNull();
+		expect(activeTab({ kind: "desk", desk: "abcd1234", name: "Work" }, ROLES, false)).toBeNull();
+		expect(activeTab(solo("home"), null, false)).toBeNull();
 	});
 });
 

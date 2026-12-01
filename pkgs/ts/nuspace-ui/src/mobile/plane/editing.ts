@@ -4,8 +4,8 @@
 // Outside it a cell is only its content, and the phone's own long-press
 // (select, copy, look up) and whatever the cell does with a touch stay
 // theirs. Inside it each cell's content is inert and the whole cell is one
-// tap target. The dock's + sheet goes in (../dock/ControlSheet.tsx), the
-// dock's Done or back comes out.
+// tap target. Edit cells in the plane's ⋯ sheet (./PlaneInfoSheet.tsx) goes
+// in, the dock's Done or back comes out.
 //
 // Like the sidebar it is a mark on the history entry (../entry.ts), its
 // value the plane being edited: entering pushes the entry the tab is on

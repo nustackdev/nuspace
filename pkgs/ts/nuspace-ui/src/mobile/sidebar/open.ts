@@ -7,7 +7,7 @@
 // edge swipe), forward opens it again, and nothing ever has to keep a flag in
 // step with the url.
 //
-// Closing from inside (a swipe, the sidebar button) goes back one entry.
+// Closing from inside (a swipe, the dock's ☰) goes back one entry.
 // Leaving through a row (`leaveThen`) goes back first and only then moves on,
 // so the stack reads [plane A, plane B] and never [A, A with the sidebar, B],
 // where back from B would open the sidebar again.

@@ -1,7 +1,7 @@
-// The mobile shell's frame: one screen, the full visible height, and over it
-// the sidebar screen (./sidebar/MobileSidebar.tsx), the dock at the bottom
-// (./dock/Dock.tsx), the disconnect banner and the toaster. The screen is the
-// plane the route shows (./Viewer.tsx).
+// The mobile shell's frame: one screen, the full visible height, the dock
+// under it (./dock/Dock.tsx: ☰, home, search, settings), and over the screen
+// the sidebar screen (./sidebar/MobileSidebar.tsx), the disconnect banner and
+// the toaster. The screen is the plane the route shows (./Viewer.tsx).
 //
 // Like desktop, it draws before the tree lands: the viewer skeleton until the
 // ViewerRef node arrives, a note once a boot runs long, a note for a real
