@@ -1,7 +1,7 @@
 // The sidebar screen: the phone's way to everything, full screen, slid in
-// from the left over the plane. Swipe it left, tap the dock's ☰ or go
-// back to close it (./open.ts); tap a row and it closes onto what the row
-// opens.
+// from the left over the plane. It is the kit's screen Sheet bound to the
+// sidebar's history mark (./open.ts): swipe it left, tap the dock's ☰ or go
+// back to close it; tap a row and it closes onto what the row opens.
 //
 // Top to bottom, as on desktop minus the footer: the kit AppBar every screen
 // wears ("Planes", no back since a swipe or the dock's ☰ closes it, a + for
@@ -36,10 +36,11 @@ import {
 	AppBar,
 	AppBarAction,
 	pathKey,
+	Sheet,
+	SheetContent,
 	Skeleton,
 	useAnchorCatcher,
 	useLongPress,
-	useSwipeDismiss,
 } from "@nustackdev/ui-kit";
 import { Package, Plus } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -57,7 +58,7 @@ import {
 } from "../../core/router";
 import { useTypePath } from "../../core/surfaces";
 import { notifyOp } from "../../core/wire";
-import { mobileSidebar, mobileSidebarBody, mobileSidebarList } from "../../design";
+import { mobileSidebarBody, mobileSidebarList, mobileSidebarScreen } from "../../design";
 import { PlaneIcon } from "../../icon/PlaneIcon";
 import { planeIcon } from "../../icon/parse";
 import { createPlane, openAddPlane } from "../../sidebar/add";
@@ -69,7 +70,7 @@ import { showsNoPlanes, visibleRows } from "../../sidebar/tree";
 import { childrenOf, type Registered, ROOT_ID, rootId } from "../../sidebar/types";
 import { AddPlaneSheet, addGroups } from "./AddPlaneSheet";
 import { type DeskRow, deskPlanes, deskRows } from "./model";
-import { closeSidebar, leaveThen, useSidebarOpen } from "./open";
+import { leaveThen, SIDEBAR_MARK } from "./open";
 import { PlaneSheet, type Pressed } from "./PlaneSheet";
 import { MobileRow, RowAdd, RowChevron, RowFold } from "./Row";
 import { MobileSection } from "./Section";
@@ -100,34 +101,31 @@ export const mobileSidebarRule: AnchorRule = (href, gesture, anchor, event) => {
 /** The sidebar screen, at the SidebarRef node once it lands; placeholders before. */
 export function MobileSidebar() {
 	const path = useTypePath("SidebarRef");
-	const open = useSidebarOpen();
-	const panel = useRef<HTMLElement | null>(null);
+	// The links inside, caught here: the sheet keeps its own element's ref.
+	const panel = useRef<HTMLDivElement | null>(null);
 	useAnchorCatcher(panel, mobileSidebarRule);
-	useSwipeDismiss(panel, { edge: "left", enabled: open, onDismiss: closeSidebar });
 
 	return (
-		<aside
-			ref={panel}
-			aria-label="Sidebar"
-			inert={!open}
-			data-sidebar-screen={open ? "open" : "closed"}
-			className={mobileSidebar(open)}
-		>
-			<AppBar
-				title="Planes"
-				actions={
-					path ? (
-						<AppBarAction
-							label="Add plane"
-							icon={<Plus />}
-							data-add-plane=""
-							onClick={() => openAddPlane({ parent: ROOT_ID })}
-						/>
-					) : null
-				}
-			/>
-			{path ? <SidebarBody path={path} /> : <SidebarBooting />}
-		</aside>
+		<Sheet variant="screen" mark={SIDEBAR_MARK}>
+			<SheetContent side="left" aria-label="Sidebar" data-sidebar-screen="">
+				<div ref={panel} className={mobileSidebarScreen}>
+					<AppBar
+						title="Planes"
+						actions={
+							path ? (
+								<AppBarAction
+									label="Add plane"
+									icon={<Plus />}
+									data-add-plane=""
+									onClick={() => openAddPlane({ parent: ROOT_ID })}
+								/>
+							) : null
+						}
+					/>
+					{path ? <SidebarBody path={path} /> : <SidebarBooting />}
+				</div>
+			</SheetContent>
+		</Sheet>
 	);
 }
 

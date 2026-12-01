@@ -26,7 +26,6 @@ import {
 	mobileRowLead,
 	mobileRowMain,
 	mobileRowTrail,
-	mobileTrailButton,
 } from "../../design";
 
 type Kind = "row" | "note" | "head";
@@ -103,16 +102,10 @@ export function RowChevron({ open }: { open: boolean }) {
 	return <ChevronRight aria-hidden="true" className={mobileChevron(open)} />;
 }
 
-/** A + in the trail lane. */
+/** A + in the trail lane: the kit's lg icon button, 44 with a 20px glyph. */
 export function RowAdd({ label, onClick }: { label: string; onClick: () => void }) {
 	return (
-		<IconButton
-			variant="ghost"
-			ring="inset"
-			aria-label={label}
-			onClick={onClick}
-			className={mobileTrailButton}
-		>
+		<IconButton variant="ghost" size="lg" ring="inset" aria-label={label} onClick={onClick}>
 			<Plus />
 		</IconButton>
 	);
@@ -129,8 +122,8 @@ export function RowFold({
 	onClick: () => void;
 }) {
 	return (
-		<button type="button" aria-label={label} className={mobileTrailButton} onClick={onClick}>
+		<IconButton variant="ghost" size="lg" ring="inset" aria-label={label} onClick={onClick}>
 			<RowChevron open={open} />
-		</button>
+		</IconButton>
 	);
 }

@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Phone sidebar is the kit's screen sheet; its chevrons and + are proper buttons
 - Phone frame and bottom bar come from the kit, current place drawn in heavier ink
 - Phone screens wear the kit's app bar: 16px title, 44px actions, plain Done
 - Phone long-press and swipe to close use the kit's gestures

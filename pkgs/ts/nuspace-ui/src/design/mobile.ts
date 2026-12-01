@@ -5,7 +5,7 @@
 // indicator. Same ground and the same kit roles as desktop; only the frame
 // differs. See go/projects/nustackdev/design/language/mobile.md.
 
-import { cn } from "@nustackdev/ui-kit";
+import { cn, controlSize } from "@nustackdev/ui-kit";
 
 /**
  * The window, the kit AppFrame (visible height, safe areas, the dock under
@@ -52,21 +52,11 @@ export const mobileScrollEnd = "pb-6";
 /* ============================== The sidebar screen ======================== */
 
 /**
- * The sidebar screen: full screen over the plane down to the dock's top
- * edge, slid in from the left. Closed, it waits off screen, hidden and out
- * of the tab order, so it opens without a mount. It takes the sideways drag
- * itself (`pan-y`).
+ * The sidebar screen's column inside the kit's screen Sheet, which places it
+ * between the frame's edges, slides it and takes the sideways drag: its
+ * AppBar, then the rows.
  */
-export function mobileSidebar(open: boolean): string {
-	return cn(
-		"fixed inset-x-0 top-0 z-30 flex flex-col bg-bg-sunken text-text-primary",
-		// The dock's 56px above the home indicator's strip.
-		"bottom-[calc(env(safe-area-inset-bottom)+3.5rem)]",
-		"pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]",
-		"touch-pan-y transition-[transform,visibility] duration-slow",
-		open ? "visible translate-x-0 ease-out" : "invisible -translate-x-full ease-in",
-	);
-}
+export const mobileSidebarScreen = "flex min-h-0 min-w-0 flex-1 flex-col";
 
 /**
  * The rows under the bar, scrolled. `pan-y` again here: a scroller starts
@@ -92,14 +82,15 @@ export const mobileSectionFold = "rounded-lg active:bg-bg-press";
  *
  * The lead is a 20px icon and the 12px gap to the label, so a child's icon
  * sits under its parent's label. The trail is a 44px tap lane at the right
- * edge holding every chevron and every +, one column down the screen.
+ * edge holding every chevron and every +, one column down the screen. The
+ * row and the trail are the kit's lg step (`controlSize`), the touch size.
  */
 
 /** The row's lanes, as the row's kind draws them. */
 const ROW_KIND = {
-	row: "min-h-11 rounded-lg text-base text-text-secondary",
-	note: "min-h-11 text-sm text-text-muted",
-	head: "min-h-11 text-sm font-medium text-text-muted",
+	row: cn(controlSize.minHeight.lg, "rounded-lg text-base text-text-secondary"),
+	note: cn(controlSize.minHeight.lg, "text-sm text-text-muted"),
+	head: cn(controlSize.minHeight.lg, "text-sm font-medium text-text-muted"),
 } as const;
 
 /**
@@ -168,15 +159,15 @@ export const mobileStripMore = "shrink-0 pl-1 text-text-muted tabular-nums";
 export const mobileRowLabel = "min-w-0 flex-1 truncate";
 
 /** The lead and label as one link, inside a row with its own trail button. */
-export const mobileRowMain = "flex min-h-11 min-w-0 flex-1 items-center outline-hidden";
+export const mobileRowMain = cn(
+	"flex min-w-0 flex-1 items-center outline-hidden",
+	controlSize.minHeight.lg,
+);
 
 /** The trail lane: 44px at the row's right edge, the glyph centred. */
-export const mobileRowTrail = "flex w-11 shrink-0 items-center justify-center self-stretch";
-
-/** A tap target filling the trail lane (a + or a chevron button), its glyph 20px. */
-export const mobileTrailButton = cn(
-	"flex size-11 shrink-0 items-center justify-center rounded-lg",
-	"text-text-muted active:bg-bg-press-strong [&_svg]:size-5",
+export const mobileRowTrail = cn(
+	"flex shrink-0 items-center justify-center self-stretch",
+	controlSize.width.lg,
 );
 
 /** The chevron of a folding row, turned down when open: one glyph and one turn for all. */
