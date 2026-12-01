@@ -20,9 +20,9 @@ import {
 	BottomSheetDescription,
 	BottomSheetFooter,
 	BottomSheetItem,
+	BottomSheetSeparator,
 	Button,
 	Code,
-	DropdownMenuSeparator,
 	Sheet,
 	SheetContent,
 	SheetDescription,
@@ -63,13 +63,9 @@ export function CellSheet({
 	onSource: (id: string) => void;
 	onDelete: (id: string) => void;
 }) {
-	// Held through the close, so the body does not empty while it slides away.
-	const [shown, setShown] = useState<Exclude<CellPressed, null> | null>(pressed);
-	useEffect(() => {
-		if (pressed) setShown(pressed);
-	}, [pressed]);
+	// Closing clears `pressed`; the kit's sheet holds its body as it slides away.
 	const close = () => onPressed(null);
-	const id = shown?.id ?? "";
+	const id = pressed?.id ?? "";
 	const label = cell?.key ? `@${cell.key}` : "Cell";
 
 	const act = (action: CellAction) => {
@@ -89,11 +85,11 @@ export function CellSheet({
 	return (
 		<BottomSheet open={pressed !== null && !!cell} onOpenChange={(open) => (open ? null : close())}>
 			<BottomSheetContent
-				title={shown?.step === "delete" ? "Delete this cell?" : label}
+				title={pressed?.step === "delete" ? "Delete this cell?" : label}
 				label={label}
-				data-cell-sheet={shown?.step ?? ""}
+				data-cell-sheet={pressed?.step ?? ""}
 			>
-				{!shown ? null : shown.step === "actions" ? (
+				{!pressed ? null : pressed.step === "actions" ? (
 					<>
 						{cell ? (
 							<>
@@ -103,7 +99,7 @@ export function CellSheet({
 									state={cell.status.state}
 									error={cell.status.error ?? null}
 								/>
-								<DropdownMenuSeparator />
+								<BottomSheetSeparator />
 							</>
 						) : null}
 						<div role="menu">

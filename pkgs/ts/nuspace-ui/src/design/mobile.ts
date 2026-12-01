@@ -190,9 +190,6 @@ export const mobileSheetNote = "py-3 text-sm text-text-muted";
 /** A sheet's form: room for the field's focus ring inside the scroller. */
 export const mobileSheetForm = "pt-1";
 
-/** The one input of a sheet (rename): touch sized, 16px text so iOS does not zoom. */
-export const mobileSheetInput = "h-11 text-base";
-
 /** A row's label inside a sheet, truncating. */
 export const mobileSheetLabel = "min-w-0 flex-1 truncate";
 

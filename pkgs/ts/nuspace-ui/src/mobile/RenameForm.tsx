@@ -2,12 +2,12 @@
 // (./sidebar/PlaneSheet.tsx) and the plane's own ⋯ sheet
 // (./plane/PlaneInfoSheet.tsx) both show it; what a save sends is theirs.
 //
-// The title as it is now, selected, so typing replaces it. 16px text, so
-// the phone does not zoom into it. An empty title is the plane's "Untitled".
+// The title as it is now, selected, so typing replaces it: the kit's lg
+// Input, the touch size. An empty title is the plane's "Untitled".
 
 import { BottomSheetFooter, Button, Input } from "@nustackdev/ui-kit";
 import { useState } from "react";
-import { mobileSheetForm, mobileSheetInput } from "../design";
+import { mobileSheetForm } from "../design";
 
 export function RenameForm({ title, onSave }: { title: string; onSave: (title: string) => void }) {
 	const [draft, setDraft] = useState(title);
@@ -28,7 +28,7 @@ export function RenameForm({ title, onSave }: { title: string; onSave: (title: s
 				autoFocus
 				onFocus={(e) => e.currentTarget.select()}
 				enterKeyHint="done"
-				className={mobileSheetInput}
+				size="lg"
 			/>
 			<BottomSheetFooter>
 				<Button type="submit" size="lg">

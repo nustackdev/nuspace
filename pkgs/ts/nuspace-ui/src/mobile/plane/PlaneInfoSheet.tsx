@@ -29,10 +29,10 @@ import {
 	BottomSheetDescription,
 	BottomSheetFooter,
 	BottomSheetItem,
+	BottomSheetSeparator,
 	Button,
 	DropdownMenuDetail,
 	DropdownMenuDetails,
-	DropdownMenuSeparator,
 	formatIcon,
 	IconPicker,
 	pathKey,
@@ -133,7 +133,7 @@ export function PlaneInfoSheet({
 								</DropdownMenuDetail>
 							) : null}
 						</DropdownMenuDetails>
-						<DropdownMenuSeparator />
+						<BottomSheetSeparator />
 						<div role="menu">
 							{planeInfoActions(head.system, (cells?.length ?? 0) > 0).map((action) => (
 								<ActionRow key={action} action={action} onClick={() => act(action)} />

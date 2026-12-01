@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Phone sheets lean on the kit: held content, group separators, a large rename field
 - Phone desk pages swipe on the kit pager, drawn lazily, counter still live
 - Phone sidebar is the kit's screen sheet; its chevrons and + are proper buttons
 - Phone frame and bottom bar come from the kit, current place drawn in heavier ink

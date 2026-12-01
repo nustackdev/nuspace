@@ -19,7 +19,6 @@ import {
 	Button,
 } from "@nustackdev/ui-kit";
 import { FilePlus, Pencil, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
 import { focusedRoute } from "../../core/router";
 import { openAddPlane } from "../../sidebar/add";
 import type { Notify } from "../../sidebar/ops";
@@ -44,12 +43,8 @@ export function PlaneSheet({
 	onPressed: (next: Pressed) => void;
 	notify: Notify;
 }) {
-	// Held through the close, so the body does not empty while it slides away.
-	const [shown, setShown] = useState<Exclude<Pressed, null> | null>(pressed);
-	useEffect(() => {
-		if (pressed) setShown(pressed);
-	}, [pressed]);
-	const row = shown ? tree[shown.id] : undefined;
+	// Closing clears `pressed`; the kit's sheet holds its body as it slides away.
+	const row = pressed ? tree[pressed.id] : undefined;
 	const title = row?.title || "Untitled";
 	const close = () => onPressed(null);
 
@@ -57,30 +52,30 @@ export function PlaneSheet({
 		<BottomSheet open={pressed !== null} onOpenChange={(open) => (open ? null : close())}>
 			<BottomSheetContent
 				title={
-					shown?.step === "delete"
+					pressed?.step === "delete"
 						? `Delete “${title}”?`
-						: shown?.step === "rename"
+						: pressed?.step === "rename"
 							? "Rename plane"
 							: title
 				}
 				label={title}
-				data-plane-sheet={shown?.step ?? ""}
+				data-plane-sheet={pressed?.step ?? ""}
 			>
-				{!shown || !row ? null : shown.step === "actions" ? (
+				{!pressed || !row ? null : pressed.step === "actions" ? (
 					<Actions
-						actions={planeActions(tree, shown.id)}
-						onRename={() => onPressed({ id: shown.id, step: "rename" })}
+						actions={planeActions(tree, pressed.id)}
+						onRename={() => onPressed({ id: pressed.id, step: "rename" })}
 						onInside={() => {
 							close();
-							openAddPlane({ parent: shown.id });
+							openAddPlane({ parent: pressed.id });
 						}}
-						onDelete={() => onPressed({ id: shown.id, step: "delete" })}
+						onDelete={() => onPressed({ id: pressed.id, step: "delete" })}
 					/>
-				) : shown.step === "rename" ? (
+				) : pressed.step === "rename" ? (
 					<RenameForm
 						title={row.title}
 						onSave={(next) => {
-							if (next !== row.title) notify("plane.rename", { plane_id: shown.id, title: next });
+							if (next !== row.title) notify("plane.rename", { plane_id: pressed.id, title: next });
 							close();
 						}}
 					/>
@@ -94,7 +89,7 @@ export function PlaneSheet({
 								variant="destructive"
 								size="lg"
 								onClick={() => {
-									const id = shown.id;
+									const id = pressed.id;
 									close();
 									// On screen (or under it): closed first, so the move home lands on a plain entry.
 									if (subtreeOf(tree, id).includes(focusedRoute()))
