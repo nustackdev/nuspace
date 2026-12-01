@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Phone header cleanup after the new navigation, nothing changes on screen
 - Phone editing cells shows Done in the header, the bottom bar steps aside
 - Phone gets a bottom bar for the sidebar, home, search and settings
 - Phone screens get an in-app back, with add and plane actions in the header

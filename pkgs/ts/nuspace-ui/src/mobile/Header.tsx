@@ -38,15 +38,12 @@ import { goBack, useCanGoBack } from "./back";
 export function MobileHeader({
 	title,
 	subtitle,
-	label,
 	back = true,
 	actions,
 }: {
 	title: React.ReactNode;
 	/** A small line under the title. */
 	subtitle?: React.ReactNode;
-	/** The title's text when `title` is not plain text, for the heading's name. */
-	label?: string;
 	/** Whether the screen offers back when there is somewhere to go: false on one that leaves another way. */
 	back?: boolean;
 	/** The buttons at the right edge, left to right: two at most. */
@@ -63,7 +60,7 @@ export function MobileHeader({
 				) : null}
 			</div>
 			<div className={mobileHeaderCenter}>
-				<h1 className={mobileHeaderTitle} aria-label={label} data-header-title="">
+				<h1 className={mobileHeaderTitle} data-header-title="">
 					{title}
 				</h1>
 				{subtitle ? (
