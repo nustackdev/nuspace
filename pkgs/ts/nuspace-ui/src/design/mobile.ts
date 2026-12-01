@@ -61,10 +61,12 @@ export const mobileSidebarScreen = "flex min-h-0 min-w-0 flex-1 flex-col";
 /**
  * The rows under the bar, scrolled. `pan-y` again here: a scroller starts
  * its own touch-action, so the panel's does not reach the rows, and the
- * browser would take the sideways drag.
+ * browser would take the sideways drag. Its sides are the keyline
+ * (`--frame-gutter`) less the row's own 12px pad, so a row's icon, and the
+ * glyph in its 44px trail, sit on the keyline, in line with the AppBar's.
  */
 export const mobileSidebarBody =
-	"min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-2";
+	"min-h-0 flex-1 touch-pan-y overflow-y-auto overscroll-contain px-[calc(var(--frame-gutter)-0.75rem)]";
 
 /** The sections, 16px apart, the last one off the dock's edge. */
 export const mobileSidebarList = cn("flex flex-col gap-4", mobileScrollEnd);
@@ -207,10 +209,11 @@ export const mobilePlaneScroll =
 
 /**
  * The plane: no gutters, its cells one under another at the full width, the
- * last one off the dock's edge.
+ * last one off the dock's edge. Its sides are the keyline less a cell's own
+ * pad, so a cell's content starts on the keyline, in line with the AppBar.
  */
 export const mobilePlaneBody = cn(
-	"flex min-w-0 flex-col gap-doc-cell-gap px-2 pt-4",
+	"flex min-w-0 flex-col gap-doc-cell-gap px-[calc(var(--frame-gutter)-var(--spacing-doc-cell))] pt-4",
 	mobileScrollEnd,
 );
 

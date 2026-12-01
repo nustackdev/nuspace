@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Phone sidebar and planes line up with the header on one 16px keyline
 - Phone sheets lean on the kit: held content, group separators, a large rename field
 - Phone desk pages swipe on the kit pager, drawn lazily, counter still live
 - Phone sidebar is the kit's screen sheet; its chevrons and + are proper buttons
