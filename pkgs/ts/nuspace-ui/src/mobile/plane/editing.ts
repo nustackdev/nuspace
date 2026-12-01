@@ -8,47 +8,41 @@
 // in, the header's Done or the system back comes out. The dock stays away
 // meanwhile.
 //
-// Like the sidebar it is a mark on the history entry (../entry.ts), its
-// value the plane being edited: entering pushes the entry the tab is on
-// again with the mark, so back leaves the mode, forward comes back to it,
-// and a mode can never outlive the plane it was for. A reload while editing
-// drops the mark in place (`settleEditing`).
+// Like the sidebar it is a mark on the history entry (the kit's
+// `History.pushMark`), its value the plane being edited: entering pushes the
+// entry the tab is on again with the mark, so back leaves the mode, forward
+// comes back to it, and a mode can never outlive the plane it was for. A
+// reload while editing lands on a stale mark, which the shell settles.
 
-import { type Entry, History, useEntry } from "@nustackdev/ui-kit";
-import { markOf, withMark } from "../entry";
+import { History, useMark } from "@nustackdev/ui-kit";
 
-/** The key the editing entry carries in its history state: the plane's id. */
-export const EDITING_STATE = "nuEditCells";
+/** The mark the editing entry carries: the plane's id. */
+export const EDITING_MARK = "editing";
 
-/** The plane whose cells `entry` edits; null when it edits none. */
-export function editingOf(entry: Pick<Entry, "state">): string | null {
-	const plane = markOf(entry, EDITING_STATE);
-	return typeof plane === "string" && plane ? plane : null;
+/** The plane a mark's value names; null for none. */
+function planeOf(value: unknown): string | null {
+	return typeof value === "string" && value ? value : null;
 }
 
 /** The plane whose cells are being edited, re-rendering as the mode comes and goes. */
 export function useEditing(): string | null {
-	return editingOf(useEntry());
+	return planeOf(useMark(EDITING_MARK));
 }
 
-/** Edit `plane`'s cells: the entry pushed again with the mark. Editing it already: nothing. */
+/** The plane whose cells are being edited now; null when none is. */
+export function editingNow(): string | null {
+	return planeOf(History.mark(EDITING_MARK));
+}
+
+/**
+ * Edit `plane`'s cells: the entry pushed again with the mark. Editing it
+ * already: nothing. Another plane's mode turns into this one's in place.
+ */
 export function editCells(plane: string): void {
-	const now = History.current();
-	const was = editingOf(now);
-	if (was === plane) return;
-	const state = withMark(now.state, EDITING_STATE, plane);
-	// Another plane's mode turns into this one's, no second entry.
-	if (was) History.replace(now.url, state);
-	else History.push(now.url, state);
+	History.pushMark(EDITING_MARK, plane);
 }
 
-/** Leave the mode: one entry back. Not editing: nothing. */
+/** Leave the mode: back off its entry. Not editing: nothing. */
 export function doneEditing(): void {
-	if (editingOf(History.current())) History.back();
-}
-
-/** A page that opened on an editing entry (a reload while editing): the mark dropped in place. */
-export function settleEditing(): void {
-	const now = History.current();
-	if (editingOf(now)) History.replace(now.url, withMark(now.state, EDITING_STATE, null));
+	History.dropMark(EDITING_MARK);
 }

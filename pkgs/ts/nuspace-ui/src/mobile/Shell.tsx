@@ -10,6 +10,7 @@
 
 import {
 	EmptyState,
+	History,
 	NodeView,
 	Spinner,
 	Toaster,
@@ -22,11 +23,8 @@ import { BOOTING_DELAY_MS, useBooted, useTypePath } from "../core/surfaces";
 import { mobileMain, mobileMissing, mobileRoot, mobileScreen, mobileToaster } from "../design";
 import { ViewerSkeleton } from "../pane/ViewerSkeleton";
 import { DisconnectBanner } from "./Banner";
-import { trackBack } from "./back";
 import { Dock } from "./dock/Dock";
-import { settleEditing } from "./plane/editing";
 import { MobileSidebar } from "./sidebar/MobileSidebar";
-import { settleSidebar } from "./sidebar/open";
 
 export function MobileShell() {
 	const viewer = useTypePath("ViewerRef");
@@ -35,12 +33,9 @@ export function MobileShell() {
 	const slow = useAfter(!booted, BOOTING_DELAY_MS);
 	useAnchorCatcher(rootRef, paneRule);
 	// A reload while the sidebar was open, or cells edited, lands on that
-	// entry with nothing under it: the marks dropped in place. Then the
-	// header's back starts its trail (./back.ts) where the page stands.
+	// entry with nothing under it: the marks dropped in place.
 	useEffect(() => {
-		settleSidebar();
-		settleEditing();
-		trackBack();
+		History.settleMarks();
 	}, []);
 
 	return (

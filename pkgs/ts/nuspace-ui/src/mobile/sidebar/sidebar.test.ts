@@ -9,14 +9,7 @@ import type { PlaneTree, TreeRow } from "../../sidebar/types";
 import { pageOf, pagesOf } from "../desk/model";
 import { addGroups } from "./AddPlaneSheet";
 import { compositeOf, deskPlanes, deskRows, hiddenTitles, ICON_BOX, planeActions } from "./model";
-import {
-	isSidebarEntry,
-	leaveThen,
-	markState,
-	openSidebar,
-	SIDEBAR_STATE,
-	settleSidebar,
-} from "./open";
+import { leaveThen, openSidebar, sidebarOpen } from "./open";
 
 const link = (plane: string) => ({ original: { plane, params: {} } });
 
@@ -193,7 +186,7 @@ describe("addGroups", () => {
 	});
 });
 
-describe("the sidebar as a history entry", () => {
+describe("the sidebar as a history mark", () => {
 	beforeEach(() => {
 		window.history.replaceState(null, "", "/p/home");
 	});
@@ -201,19 +194,12 @@ describe("the sidebar as a history entry", () => {
 		window.history.replaceState(null, "", "/");
 	});
 
-	it("marks state without losing what was there", () => {
-		expect(markState(null, true)).toEqual({ [SIDEBAR_STATE]: true });
-		expect(markState({ a: 1 }, true)).toEqual({ a: 1, [SIDEBAR_STATE]: true });
-		expect(markState({ a: 1, [SIDEBAR_STATE]: true }, false)).toEqual({ a: 1 });
-		expect(markState({ [SIDEBAR_STATE]: true }, false)).toBeNull();
-	});
-
 	it("opens by pushing the same url with the mark", () => {
 		const before = window.history.length;
 		openSidebar();
 		expect(window.history.length).toBe(before + 1);
 		expect(History.current().url).toBe("/p/home");
-		expect(isSidebarEntry(History.current())).toBe(true);
+		expect(sidebarOpen()).toBe(true);
 		// Open already: no second entry.
 		openSidebar();
 		expect(window.history.length).toBe(before + 1);
@@ -229,7 +215,7 @@ describe("the sidebar as a history entry", () => {
 		});
 		// Back landed on the entry under the sidebar's, before the move.
 		expect(await moved).toBe("/p/home");
-		expect(isSidebarEntry(History.current())).toBe(false);
+		expect(sidebarOpen()).toBe(false);
 		expect(History.current().url).toBe("/p/notes");
 	});
 
@@ -239,13 +225,5 @@ describe("the sidebar as a history entry", () => {
 			ran = true;
 		});
 		expect(ran).toBe(true);
-	});
-
-	it("drops the mark in place after a reload while open", () => {
-		window.history.replaceState({ [SIDEBAR_STATE]: true }, "", "/p/home");
-		const before = window.history.length;
-		settleSidebar();
-		expect(isSidebarEntry(History.current())).toBe(false);
-		expect(window.history.length).toBe(before);
 	});
 });

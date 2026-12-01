@@ -21,7 +21,7 @@
 // under it, and it never scrolls away. The top safe area is the screen's own
 // padding, so every header starts at the same y.
 
-import { IconButton } from "@nustackdev/ui-kit";
+import { History, IconButton, useCanGoBack } from "@nustackdev/ui-kit";
 import { ChevronLeft } from "lucide-react";
 import type * as React from "react";
 import {
@@ -33,7 +33,6 @@ import {
 	mobileHeaderSubtitle,
 	mobileHeaderTitle,
 } from "../design";
-import { goBack, useCanGoBack } from "./back";
 
 export function MobileHeader({
 	title,
@@ -54,7 +53,7 @@ export function MobileHeader({
 		<header className={mobileHeader} data-mobile-header="">
 			<div className={mobileHeaderStart}>
 				{back && canBack ? (
-					<HeaderButton label="Back" data-header-back="" onClick={goBack}>
+					<HeaderButton label="Back" data-header-back="" onClick={() => History.back()}>
 						<ChevronLeft />
 					</HeaderButton>
 				) : null}

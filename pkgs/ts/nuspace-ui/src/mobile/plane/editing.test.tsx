@@ -7,13 +7,12 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Cell } from "../../plane/types";
-import { SIDEBAR_STATE } from "../sidebar/open";
-import { doneEditing, EDITING_STATE, editCells, editingOf, settleEditing } from "./editing";
+import { doneEditing, EDITING_MARK, editCells, editingNow } from "./editing";
 import { MobileCell } from "./MobileCell";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-describe("editing cells as a history entry", () => {
+describe("editing cells as a history mark", () => {
 	beforeEach(() => {
 		window.history.replaceState(null, "", "/p/home");
 	});
@@ -21,11 +20,10 @@ describe("editing cells as a history entry", () => {
 		window.history.replaceState(null, "", "/");
 	});
 
-	it("reads the plane off the entry, nothing for none", () => {
-		expect(editingOf({ state: null })).toBeNull();
-		expect(editingOf({ state: { [EDITING_STATE]: "home" } })).toBe("home");
-		expect(editingOf({ state: { [EDITING_STATE]: "" } })).toBeNull();
-		expect(editingOf({ state: { [EDITING_STATE]: true } })).toBeNull();
+	it("reads the plane off the mark, nothing for none or for a value not a plane", () => {
+		expect(editingNow()).toBeNull();
+		History.pushMark(EDITING_MARK, true);
+		expect(editingNow()).toBeNull();
 	});
 
 	it("enters by pushing the same url with the plane, once", () => {
@@ -33,7 +31,7 @@ describe("editing cells as a history entry", () => {
 		editCells("home");
 		expect(window.history.length).toBe(before + 1);
 		expect(History.current().url).toBe("/p/home");
-		expect(editingOf(History.current())).toBe("home");
+		expect(editingNow()).toBe("home");
 		editCells("home");
 		expect(window.history.length).toBe(before + 1);
 	});
@@ -43,13 +41,7 @@ describe("editing cells as a history entry", () => {
 		const before = window.history.length;
 		editCells("notes");
 		expect(window.history.length).toBe(before);
-		expect(editingOf(History.current())).toBe("notes");
-	});
-
-	it("keeps what else the entry carries", () => {
-		window.history.replaceState({ a: 1 }, "", "/p/home");
-		editCells("home");
-		expect(History.current().state).toEqual({ a: 1, [EDITING_STATE]: "home" });
+		expect(editingNow()).toBe("notes");
 	});
 
 	it("leaves by going back", async () => {
@@ -63,7 +55,7 @@ describe("editing cells as a history entry", () => {
 		});
 		doneEditing();
 		await back;
-		expect(editingOf(History.current())).toBeNull();
+		expect(editingNow()).toBeNull();
 	});
 
 	it("does nothing when not editing", () => {
@@ -71,15 +63,6 @@ describe("editing cells as a history entry", () => {
 		doneEditing();
 		expect(back).not.toHaveBeenCalled();
 		back.mockRestore();
-	});
-
-	it("drops the mark in place after a reload while editing, the sidebar's kept", () => {
-		window.history.replaceState({ [EDITING_STATE]: "home", [SIDEBAR_STATE]: true }, "", "/p/home");
-		const before = window.history.length;
-		settleEditing();
-		expect(editingOf(History.current())).toBeNull();
-		expect(History.current().state).toEqual({ [SIDEBAR_STATE]: true });
-		expect(window.history.length).toBe(before);
 	});
 });
 
