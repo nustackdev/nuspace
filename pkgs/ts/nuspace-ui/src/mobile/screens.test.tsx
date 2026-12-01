@@ -114,7 +114,7 @@ describe("one header a screen", () => {
 	it("a desk wears one, and its pages none of their own", () => {
 		desk();
 		expect(headers()).toHaveLength(1);
-		expect(host.querySelectorAll("[data-desk-page]")).toHaveLength(3);
+		expect(host.querySelectorAll("[data-slot=pager-frame]")).toHaveLength(3);
 		expect(headers()[0].textContent).toContain("Ops");
 	});
 });
@@ -128,7 +128,7 @@ describe("the desk's pager", () => {
 
 	it("follows a swipe", () => {
 		desk();
-		const pager = host.querySelector<HTMLElement>("[data-desk-pager]");
+		const pager = host.querySelector<HTMLElement>("[data-slot=pager-scroller]");
 		act(() => {
 			if (!pager) return;
 			pager.scrollLeft = 2 * WIDTH;
@@ -139,9 +139,13 @@ describe("the desk's pager", () => {
 
 	it("has no dots, and no counter on a single page", () => {
 		desk();
-		// The header, then the pager: no strip of dots between them.
+		// The header, then the pager: no dots.
 		const screen = host.querySelector("[data-desk-screen]");
-		expect([...(screen?.children ?? [])].map((e) => e.tagName)).toEqual(["HEADER", "DIV"]);
+		expect([...(screen?.children ?? [])].map((e) => e.getAttribute("data-slot"))).toEqual([
+			"app-bar",
+			"pager",
+		]);
+		expect(host.querySelector("[data-slot=pager-dots]")).toBeNull();
 		act(() =>
 			router.setDesks({
 				[DESK]: {

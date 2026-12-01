@@ -1,9 +1,8 @@
-// The desk screen's pure parts: pages in reading order, the page a scroll
-// stands on, and the counter.
+// The desk screen's pure parts: pages in reading order and the counter.
 
 import { describe, expect, it } from "vitest";
 import type { Item } from "../../desk/model";
-import { pageAt, pageCount, pageOf, pagesOf } from "./model";
+import { pageCount, pageOf, pagesOf } from "./model";
 
 const link = (plane: string) => ({ original: { plane, params: {} } });
 
@@ -56,21 +55,6 @@ describe("pageOf", () => {
 	it("falls back to the first page", () => {
 		expect(pageOf(pages, "")).toBe(0);
 		expect(pageOf(pages, "gone")).toBe(0);
-	});
-});
-
-describe("pageAt", () => {
-	it("rounds to the nearest page", () => {
-		expect(pageAt(0, 375, 3)).toBe(0);
-		expect(pageAt(180, 375, 3)).toBe(0);
-		expect(pageAt(200, 375, 3)).toBe(1);
-		expect(pageAt(750, 375, 3)).toBe(2);
-	});
-	it("stays inside the pages, past either end too", () => {
-		expect(pageAt(-40, 375, 3)).toBe(0);
-		expect(pageAt(2000, 375, 3)).toBe(2);
-		expect(pageAt(100, 0, 3)).toBe(0);
-		expect(pageAt(100, 375, 0)).toBe(0);
 	});
 });
 

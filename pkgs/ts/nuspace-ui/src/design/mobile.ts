@@ -248,20 +248,3 @@ export const mobileSourceTitle = "truncate pr-10 font-mono text-base font-medium
 
 /** The desk screen: the header, then the pages. */
 export const mobileDesk = "relative flex min-h-0 min-w-0 flex-1 flex-col";
-
-/**
- * The pager: the browser's own sideways scroll, one page a snap. Each page
- * scrolls up and down inside itself, so the two axes never fight: the
- * browser locks a drag to the axis it starts on. Locked on its page while
- * the page's cells are edited.
- */
-export function mobileDeskPager(locked: boolean): string {
-	return cn(
-		"flex min-h-0 min-w-0 flex-1 snap-x snap-mandatory overflow-y-hidden",
-		"overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-		locked ? "overflow-x-hidden" : "overflow-x-auto",
-	);
-}
-
-/** One page: the full width, held at its snap. */
-export const mobileDeskPage = "flex h-full w-full min-w-0 shrink-0 snap-start snap-always";

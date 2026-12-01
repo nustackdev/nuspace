@@ -9,34 +9,33 @@
 // the pane on screen (../plane/PlaneInfoSheet.tsx). Pages turn by swipe
 // only: no buttons.
 //
-// The pager is the browser's own sideways scroll with snapping, and each page
-// is a plane screen (../plane/MobilePlane.tsx) scrolling up and down inside
-// itself. The browser locks a drag to the axis it starts on, so reading down
-// a pane never turns the page and a swipe never scrolls the pane.
+// The pager is the kit Pager, each page a plane screen
+// (../plane/MobilePlane.tsx) scrolling up and down inside itself: the
+// browser's own sideways scroll with snapping, pages drawn lazily around the
+// one on screen.
 //
 // The page on screen is the item's focused pane, as a click on a pane is on
 // desktop: a swipe that settles focuses its pane through the router, so the
 // header and the tab title follow it, and a focus that moves from elsewhere (a
 // link followed inside a pane, a pane asked for again) brings its page on
-// screen. Only the page on screen takes an added cell. While its cells are
-// edited (../plane/editing.ts) the pager holds on its page, no swipe, and
-// the header turns to the mode's (../plane/MobilePlane.tsx `EditHeader`).
+// screen. The counter follows the finger before the swipe settles (the
+// pager's preview). Only the page on screen takes an added cell. While its
+// cells are edited (../plane/editing.ts) the pager holds on its page, no
+// swipe, and the header turns to the mode's (../plane/MobilePlane.tsx
+// `EditHeader`).
 
 import type { Path } from "@nustackdev/ui-core";
-import { AppBar, AppBarBack } from "@nustackdev/ui-kit";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AppBar, AppBarBack, Pager } from "@nustackdev/ui-kit";
+import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { usePlaneLooks } from "../../core/looks";
-import { focusPane, onReveal, type Route } from "../../core/router";
-import { mobileDesk, mobileDeskPage, mobileDeskPager } from "../../design";
+import { focusPane, type Route } from "../../core/router";
+import { mobileDesk } from "../../design";
 import { panePath, usePaneHead } from "../../pane/state";
 import type { CellSpec } from "../../plane/types";
 import { useEditing } from "../plane/editing";
 import { EditHeader, InfoButton, MobilePlane } from "../plane/MobilePlane";
 import { PlaneInfoSheet } from "../plane/PlaneInfoSheet";
-import { pageAt, pageCount, pageOf, pagesOf } from "./model";
-
-/** How long a scroll stays still before its page counts as settled, where `scrollend` is missing. */
-const SETTLE_MS = 120;
+import { pageCount, pageOf, pagesOf } from "./model";
 
 export function MobileDesk({
 	viewerPath,
@@ -52,75 +51,14 @@ export function MobileDesk({
 	const planes = useMemo(() => pages.map((p) => p.plane), [pages]);
 	const focused = pageOf(pages, focus);
 
-	// The page the scroll stands on now, live while a swipe moves.
+	// The page the scroll stands nearest, live while a swipe moves; the
+	// focused one once it settles or the focus moves.
 	const [index, setIndex] = useState(focused);
-	const pager = useRef<HTMLDivElement | null>(null);
-	const drawn = useRef(false);
-
-	const scrollTo = useCallback((at: number, smooth: boolean) => {
-		const el = pager.current;
-		if (!el) return;
-		const left = at * el.clientWidth;
-		if (Math.abs(el.scrollLeft - left) < 1) return;
-		el.scrollTo({ left, behavior: smooth ? "smooth" : "instant" });
-	}, []);
-
-	// The focused pane on screen: at once the first time, then sliding over.
-	useLayoutEffect(() => {
-		setIndex(focused);
-		scrollTo(focused, drawn.current);
-		drawn.current = true;
-	}, [focused, scrollTo]);
-
-	// A pane asked for again while it is shown: its page comes on screen.
-	useEffect(
-		() =>
-			onReveal((plane) => {
-				const at = planes.indexOf(plane);
-				if (at >= 0) scrollTo(at, true);
-			}),
-		[planes, scrollTo],
-	);
-
-	// The swipe: the counter follows it, and where it settles is focused.
-	useEffect(() => {
-		const el = pager.current;
-		if (!el) return;
-		let timer = 0;
-		const at = () => pageAt(el.scrollLeft, el.clientWidth, planes.length);
-		const settle = () => {
-			window.clearTimeout(timer);
-			const plane = planes[at()];
-			if (plane) focusPane(desk, item.id, plane);
-		};
-		const onScroll = () => {
-			setIndex(at());
-			window.clearTimeout(timer);
-			timer = window.setTimeout(settle, SETTLE_MS);
-		};
-		el.addEventListener("scroll", onScroll, { passive: true });
-		el.addEventListener("scrollend", settle);
-		return () => {
-			window.clearTimeout(timer);
-			el.removeEventListener("scroll", onScroll);
-			el.removeEventListener("scrollend", settle);
-		};
-	}, [desk, item.id, planes]);
-
-	// A turned phone: the page it was on stays on screen.
-	useEffect(() => {
-		const el = pager.current;
-		if (!el) return;
-		let width = el.clientWidth;
-		const kept = new ResizeObserver(() => {
-			// Only a new width moves pages; the browser bars coming and going change the height.
-			if (el.clientWidth === width) return;
-			width = el.clientWidth;
-			scrollTo(pageOf(pages, focus), false);
-		});
-		kept.observe(el);
-		return () => kept.disconnect();
-	}, [pages, focus, scrollTo]);
+	useLayoutEffect(() => setIndex(focused), [focused]);
+	const settle = (at: number) => {
+		const plane = planes[at];
+		if (plane) focusPane(desk, item.id, plane);
+	};
 
 	const shown = Math.min(index, pages.length - 1);
 	// The page whose cells are edited holds the pager.
@@ -146,19 +84,26 @@ export function MobileDesk({
 					onInfo={() => setInfo(planes[shown] ?? null)}
 				/>
 			)}
-			<div ref={pager} className={mobileDeskPager(locked)} data-desk-pager="">
-				{pages.map((page, i) => (
-					<div key={page.plane} className={mobileDeskPage} data-desk-page={i}>
-						<MobilePlane
-							viewerPath={viewerPath}
-							planeId={page.plane}
-							cellSpecs={cellSpecs}
-							active={page.plane === focus}
-							titled={false}
-						/>
-					</div>
+			<Pager
+				index={focused}
+				onIndexChange={settle}
+				onIndexPreview={setIndex}
+				locked={locked}
+				label={route.name}
+				data-desk-pager=""
+			>
+				{pages.map((page) => (
+					// The plane screen is the page as it is: it holds its own scroller.
+					<MobilePlane
+						key={page.plane}
+						viewerPath={viewerPath}
+						planeId={page.plane}
+						cellSpecs={cellSpecs}
+						active={page.plane === focus}
+						titled={false}
+					/>
 				))}
-			</div>
+			</Pager>
 			{infoPlane ? (
 				<PlaneInfoSheet
 					viewerPath={viewerPath}
