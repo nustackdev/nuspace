@@ -21,10 +21,10 @@ import {
 	Badge,
 	NodeView,
 	Skeleton,
+	useAfter,
 } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { useRef } from "react";
-import { useAfter } from "../../core/delay";
 import {
 	CELL_STATUS,
 	docProgram,

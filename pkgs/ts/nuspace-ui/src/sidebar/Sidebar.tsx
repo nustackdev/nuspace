@@ -48,10 +48,9 @@
 // (../shell/Shell.tsx).
 
 import type { NodeProps } from "@nustackdev/ui-kit";
-import { pathKey, ScrollArea, Skeleton } from "@nustackdev/ui-kit";
+import { pathKey, ScrollArea, Skeleton, useSkeletonDelay } from "@nustackdev/ui-kit";
 import { ChevronsDownUp, Plus } from "lucide-react";
 import { useCallback, useMemo, useRef } from "react";
-import { useSkeleton } from "../core/delay";
 import { useRoles } from "../core/desks";
 import { type Route, useFocusedRoute, useRoute, useRoutes } from "../core/router";
 import { notifyOp } from "../core/wire";
@@ -268,7 +267,7 @@ export function Sidebar({ path }: NodeProps) {
  * hold off like the viewer skeleton does, so a fast boot never flashes them.
  */
 export function SidebarPlaceholder() {
-	const shown = useSkeleton();
+	const shown = useSkeletonDelay();
 	const roles = useRoles();
 	const route = useRoute();
 	const focus = useSidebarFocus(NAV_KEYS, selectedRow(roles, route, [], new Set()));

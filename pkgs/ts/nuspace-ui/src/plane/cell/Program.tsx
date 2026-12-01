@@ -41,9 +41,9 @@ import {
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
+	useAfter,
 } from "@nustackdev/ui-kit";
 import { useCallback, useEffect, useRef } from "react";
-import { useAfter } from "../../core/delay";
 import {
 	CELL_STATUS,
 	docProgram,

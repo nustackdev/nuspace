@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Skeleton and loading waits come from the kit, the same timing as before
 - Phone header cleanup after the new navigation, nothing changes on screen
 - Phone editing cells shows Done in the header, the bottom bar steps aside
 - Phone gets a bottom bar for the sidebar, home, search and settings

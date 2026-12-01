@@ -64,13 +64,13 @@ import {
 	SIDEBAR_WIDTH,
 	Spinner,
 	Toaster,
+	useAfter,
 	useAnchorCatcher,
 } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { BOOTING_DELAY_MS, useAfter } from "../core/delay";
 import { useRoute } from "../core/router";
-import { useBooted, useTypePath } from "../core/surfaces";
+import { BOOTING_DELAY_MS, useBooted, useTypePath } from "../core/surfaces";
 import {
 	SIDEBAR_RAIL_PX,
 	shellMain,

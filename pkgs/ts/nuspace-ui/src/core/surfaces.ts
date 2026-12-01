@@ -46,6 +46,13 @@ export function useTypePath(type: string): Path | null {
 	return useMemo(() => (key ? (JSON.parse(key) as Path) : null), [key]);
 }
 
+/**
+ * How long the boot may take before the shell says it is booting. A first
+ * start compiles python and can run ten seconds; past this a skeleton alone
+ * reads as stuck. Waited out with the kit's `useAfter`.
+ */
+export const BOOTING_DELAY_MS = 5000;
+
 /** Whether anything has landed yet. What tells "empty" from "not yet". */
 export function useBooted(): boolean {
 	return useTree((s) => s.root.children.size > 0);

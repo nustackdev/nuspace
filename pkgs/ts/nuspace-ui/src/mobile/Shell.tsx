@@ -8,11 +8,17 @@
 // absence. Links go through the router's anchor rule, as on desktop, minus the
 // desktop-only gestures (open to the side).
 
-import { EmptyState, NodeView, Spinner, Toaster, useAnchorCatcher } from "@nustackdev/ui-kit";
+import {
+	EmptyState,
+	NodeView,
+	Spinner,
+	Toaster,
+	useAfter,
+	useAnchorCatcher,
+} from "@nustackdev/ui-kit";
 import { useEffect, useRef } from "react";
-import { BOOTING_DELAY_MS, useAfter } from "../core/delay";
 import { paneRule } from "../core/router";
-import { useBooted, useTypePath } from "../core/surfaces";
+import { BOOTING_DELAY_MS, useBooted, useTypePath } from "../core/surfaces";
 import { mobileMain, mobileMissing, mobileRoot, mobileScreen, mobileToaster } from "../design";
 import { ViewerSkeleton } from "../pane/ViewerSkeleton";
 import { DisconnectBanner } from "./Banner";

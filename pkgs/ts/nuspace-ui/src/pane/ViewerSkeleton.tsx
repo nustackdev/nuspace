@@ -3,11 +3,11 @@
 // (before the viewer is on the tree) and a plane switch (before its
 // `set_head` and `set_cells` land), so the two look the same.
 //
-// It holds its fire for `SKELETON_DELAY_MS`, so a plane that lands fast
-// never flashes it. See ../core/delay.ts.
+// It holds its fire for the kit's skeleton delay (`useSkeletonDelay`), so a
+// plane that lands fast never flashes it, and shows at once when it takes
+// over from another skeleton.
 
-import { Skeleton } from "@nustackdev/ui-kit";
-import { useSkeleton } from "../core/delay";
+import { Skeleton, useSkeletonDelay } from "@nustackdev/ui-kit";
 import {
 	docColumn,
 	docRow,
@@ -22,7 +22,7 @@ import {
 const CELLS = [["w-full", "w-11/12", "w-2/3"], ["w-1/3"], ["w-full", "w-3/4"]];
 
 export function ViewerSkeleton() {
-	const shown = useSkeleton();
+	const shown = useSkeletonDelay();
 	return (
 		<div className={docSkeleton} aria-busy="true" data-viewer-skeleton="">
 			{shown ? (
