@@ -19,7 +19,8 @@
 // header and the tab title follow it, and a focus that moves from elsewhere (a
 // link followed inside a pane, a pane asked for again) brings its page on
 // screen. Only the page on screen takes an added cell. While its cells are
-// edited (../plane/editing.ts) the pager holds on its page: no swipe.
+// edited (../plane/editing.ts) the pager holds on its page, no swipe, and
+// the header turns to the mode's (../plane/MobilePlane.tsx `EditHeader`).
 
 import type { Path } from "@nustackdev/ui-core";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -30,7 +31,7 @@ import { panePath, usePaneHead } from "../../pane/state";
 import type { CellSpec } from "../../plane/types";
 import { MobileHeader } from "../Header";
 import { useEditing } from "../plane/editing";
-import { InfoButton, MobilePlane } from "../plane/MobilePlane";
+import { EditHeader, InfoButton, MobilePlane } from "../plane/MobilePlane";
 import { PlaneInfoSheet } from "../plane/PlaneInfoSheet";
 import { pageAt, pageCount, pageOf, pagesOf } from "./model";
 
@@ -134,13 +135,17 @@ export function MobileDesk({
 
 	return (
 		<section className={mobileDesk} aria-label={route.name} data-desk-screen="">
-			<DeskHeader
-				viewerPath={viewerPath}
-				name={route.name}
-				plane={planes[shown] ?? ""}
-				count={count}
-				onInfo={() => setInfo(planes[shown] ?? null)}
-			/>
+			{locked ? (
+				<EditHeader />
+			) : (
+				<DeskHeader
+					viewerPath={viewerPath}
+					name={route.name}
+					plane={planes[shown] ?? ""}
+					count={count}
+					onInfo={() => setInfo(planes[shown] ?? null)}
+				/>
+			)}
 			<div ref={pager} className={mobileDeskPager(locked)} data-desk-pager="">
 				{pages.map((page, i) => (
 					<div key={page.plane} className={mobileDeskPage} data-desk-page={i}>

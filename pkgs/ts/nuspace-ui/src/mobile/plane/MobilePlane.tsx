@@ -12,7 +12,8 @@
 // (./AddCellSheet.tsx), which adds at the end. Its ⋯ opens the plane's facts
 // and actions (./PlaneInfoSheet.tsx), Edit cells among them. Editing cells
 // (./editing.ts), a tap on a cell opens its options sheet (./CellSheet.tsx)
-// with its facts.
+// with its facts, and the header turns to the mode: "Edit cells", Done on
+// the right, no back (`EditHeader`). The dock is gone meanwhile.
 //
 // The server's scroll commands and its follow-the-end apply here as on
 // desktop (../../pane/scroll.ts). `data-pane` is the plane shown, so a link
@@ -22,13 +23,19 @@
 // screen leaves for home, as desktop's pane does.
 
 import type { Path } from "@nustackdev/ui-core";
-import { pathKey } from "@nustackdev/ui-kit";
+import { Button, pathKey } from "@nustackdev/ui-kit";
 import { Ellipsis, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePlaneLooks } from "../../core/looks";
 import { leavePlanes } from "../../core/router";
 import { notifyOp } from "../../core/wire";
-import { mobilePlaneBody, mobilePlaneEmpty, mobilePlaneScroll, mobileScreen } from "../../design";
+import {
+	mobileHeaderDone,
+	mobilePlaneBody,
+	mobilePlaneEmpty,
+	mobilePlaneScroll,
+	mobileScreen,
+} from "../../design";
 import { GoHome, NotFoundBody } from "../../pane/NotFound";
 import { useScroller } from "../../pane/scroll";
 import {
@@ -55,7 +62,7 @@ import { openAddCell } from "../addCell";
 import { HeaderButton, MobileHeader } from "../Header";
 import { AddCellSheet } from "./AddCellSheet";
 import { type CellPressed, CellSheet, SourceScreen } from "./CellSheet";
-import { useEditing } from "./editing";
+import { doneEditing, useEditing } from "./editing";
 import { MobileCell } from "./MobileCell";
 import { appendCell } from "./model";
 import { PlaneInfoSheet } from "./PlaneInfoSheet";
@@ -170,7 +177,9 @@ export function MobilePlane({
 			data-focused={active ? "" : undefined}
 			data-plane-screen=""
 		>
-			{titled ? (
+			{titled && editing ? (
+				<EditHeader />
+			) : titled ? (
 				<PlaneHeader
 					planeId={planeId}
 					head={head}
@@ -269,6 +278,26 @@ function PlaneHeader({
 						<InfoButton onClick={onInfo} />
 					</>
 				) : null
+			}
+		/>
+	);
+}
+
+/**
+ * The header while cells are edited, a plane's or a desk's: what the mode is,
+ * what a tap does now, and Done to leave it. No back: Done is the way out,
+ * and the system back leaves it too.
+ */
+export function EditHeader() {
+	return (
+		<MobileHeader
+			title="Edit cells"
+			subtitle="Tap a cell for its options"
+			back={false}
+			actions={
+				<Button size="md" className={mobileHeaderDone} onClick={doneEditing} data-edit-done="">
+					Done
+				</Button>
 			}
 		/>
 	);

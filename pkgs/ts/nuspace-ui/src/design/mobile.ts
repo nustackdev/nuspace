@@ -43,7 +43,8 @@ export const mobileBanner = cn(
  * The phone's control pane (../mobile/dock/Dock.tsx): one 56px bar across
  * the bottom, in the frame's flow under the screen and above the home
  * indicator's strip, four icons sharing it equally. It stands over the
- * sidebar screen, which stops at its top edge.
+ * sidebar screen, which stops at its top edge. Gone while cells are edited:
+ * the screen takes its room.
  */
 
 /** The dock: 56px, the page's ground, a hairline over it. */
@@ -60,24 +61,6 @@ export function mobileDockButton(on: boolean): string {
 		on ? "text-text-primary" : "text-text-muted",
 	);
 }
-
-/**
- * The dock's bar while editing cells: the floating buttons' line and height,
- * stretched from one gutter to the other, a pill on the same raised ground
- * as the sidebar button.
- */
-export const mobileDockBar = cn(
-	"fixed z-40 flex h-12 items-center gap-3 rounded-full pr-1 pl-5",
-	"bottom-[calc(env(safe-area-inset-bottom)+16px)]",
-	"left-[calc(env(safe-area-inset-left)+16px)] right-[calc(env(safe-area-inset-right)+16px)]",
-	"border border-border-default bg-bg-elevated shadow-floating",
-);
-
-/** What a tap does while the bar is up: one muted line, truncating. */
-export const mobileDockHint = "min-w-0 flex-1 truncate text-sm text-text-muted select-none";
-
-/** The bar's Done: a pill inside the pill, 40px, the bar's right end under the thumb. */
-export const mobileDockDone = "shrink-0 rounded-full px-5";
 
 /**
  * The room a scrolled list leaves at its end, so the last row does not sit
@@ -123,6 +106,9 @@ export const mobileHeaderTitle =
 /** The small line under the title. */
 export const mobileHeaderSubtitle =
 	"min-w-0 truncate text-xs leading-tight text-text-muted tabular-nums";
+
+/** The header's Done while cells are edited: the kit's button, a pill off the edge. */
+export const mobileHeaderDone = "mr-1 rounded-full px-4";
 
 /** An action: a 44px tap target, its glyph 20px, dimmed when it cannot act. */
 export const mobileHeaderButton = cn(

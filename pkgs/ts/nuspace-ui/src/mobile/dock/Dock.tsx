@@ -17,23 +17,17 @@
 //
 // It sits in the frame's flow under the screen, so whatever scrolls above it
 // ends at its top edge, and over the sidebar screen, which stops at the same
-// edge. While cells are edited (../plane/editing.ts) it gives way to the
-// edit bar.
+// edge. While cells are edited (../plane/editing.ts) it is gone: the header
+// says so and holds Done, and the screen takes the room.
 
-import { Button, IconButton } from "@nustackdev/ui-kit";
+import { IconButton } from "@nustackdev/ui-kit";
 import { Menu } from "lucide-react";
 import type * as React from "react";
 import { useRoles } from "../../core/desks";
 import { useRoute } from "../../core/router";
-import {
-	mobileDock,
-	mobileDockBar,
-	mobileDockButton,
-	mobileDockDone,
-	mobileDockHint,
-} from "../../design";
+import { mobileDock, mobileDockButton } from "../../design";
 import { NAV_ITEMS, openRole } from "../../sidebar/nav";
-import { doneEditing, useEditing } from "../plane/editing";
+import { useEditing } from "../plane/editing";
 import { leaveThen, toggleSidebar, useSidebarOpen } from "../sidebar/open";
 import { activeTab, type Tab } from "./model";
 
@@ -43,7 +37,7 @@ export function Dock() {
 	const route = useRoute();
 	const roles = useRoles();
 
-	if (editing) return <EditBar />;
+	if (editing) return null;
 	const lit = activeTab(route, roles, sidebar);
 	return (
 		<nav aria-label="Controls" className={mobileDock} data-dock="">
@@ -101,17 +95,5 @@ function DockButton({
 		>
 			{children}
 		</IconButton>
-	);
-}
-
-/** The bar while editing cells: the hint on the left, Done under the thumb on the right. */
-function EditBar() {
-	return (
-		<div role="toolbar" aria-label="Editing cells" className={mobileDockBar} data-dock="editing">
-			<span className={mobileDockHint}>Tap a cell for its options</span>
-			<Button size="lg" className={mobileDockDone} onClick={doneEditing} data-dock-done="">
-				Done
-			</Button>
-		</div>
 	);
 }
