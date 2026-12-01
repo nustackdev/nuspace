@@ -1,5 +1,5 @@
 // The plane screen: one plane, flattened for a phone. The header every
-// screen wears on top (../Header.tsx: its icon, its title), then its cells
+// screen wears on top (../Header.tsx: back, its title, + and ⋯), then its cells
 // one under another at the full width, in the layout's reading
 // order (a strip column by column), the order desktop's keyboard walks. No
 // gutters, no grips, no strips, no `/` menu, no box select: the phone reads
@@ -8,10 +8,11 @@
 // It reads the same PaneRef node desktop's pane does (../../pane/state.ts)
 // and sends the same ops on it, so nothing about the server changes. A cell
 // shows what it draws (./MobileCell.tsx), and its touches are its own.
-// Editing cells (./editing.ts, from the dock's +), a tap on a cell opens its
-// options sheet (./CellSheet.tsx) with its facts. The dock's Add cell opens
-// the add sheet (./AddCellSheet.tsx), which adds at the end. The ⋯ on the
-// header opens the plane's facts and actions (./PlaneInfoSheet.tsx).
+// The header's + (where the plane can be written) opens the add sheet
+// (./AddCellSheet.tsx), which adds at the end. Its ⋯ opens the plane's facts
+// and actions (./PlaneInfoSheet.tsx), Edit cells among them. Editing cells
+// (./editing.ts), a tap on a cell opens its options sheet (./CellSheet.tsx)
+// with its facts.
 //
 // The server's scroll commands and its follow-the-end apply here as on
 // desktop (../../pane/scroll.ts). `data-pane` is the plane shown, so a link
@@ -22,14 +23,12 @@
 
 import type { Path } from "@nustackdev/ui-core";
 import { pathKey } from "@nustackdev/ui-kit";
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePlaneLooks } from "../../core/looks";
 import { leavePlanes } from "../../core/router";
 import { notifyOp } from "../../core/wire";
 import { mobilePlaneBody, mobilePlaneEmpty, mobilePlaneScroll, mobileScreen } from "../../design";
-import { PlaneIcon } from "../../icon/PlaneIcon";
-import { planeIcon } from "../../icon/parse";
 import { GoHome, NotFoundBody } from "../../pane/NotFound";
 import { useScroller } from "../../pane/scroll";
 import {
@@ -52,6 +51,7 @@ import { inReadingOrder, plainLayout } from "../../plane/layout/model";
 import type { Notify, Ops } from "../../plane/ops";
 import type { CellSpec } from "../../plane/types";
 import { deletedCells } from "../../refs/toast";
+import { openAddCell } from "../addCell";
 import { HeaderButton, MobileHeader } from "../Header";
 import { AddCellSheet } from "./AddCellSheet";
 import { type CellPressed, CellSheet, SourceScreen } from "./CellSheet";
@@ -171,7 +171,13 @@ export function MobilePlane({
 			data-plane-screen=""
 		>
 			{titled ? (
-				<PlaneHeader planeId={planeId} head={head} absent={!!absent} onInfo={() => setInfo(true)} />
+				<PlaneHeader
+					planeId={planeId}
+					head={head}
+					absent={!!absent}
+					editable={editable}
+					onInfo={() => setInfo(true)}
+				/>
 			) : null}
 			<div ref={viewport} className={mobilePlaneScroll}>
 				<div ref={content} className={mobilePlaneBody}>
@@ -233,33 +239,51 @@ export function MobilePlane({
 }
 
 /**
- * The plane's header: its icon and its title, from its head once it lands,
- * from the desks' looks before. An absent plane is named by its id.
+ * The plane's header: its title, from its head once it lands, from the
+ * desks' looks before; an absent plane is named by its id. On the right the
+ * + where it can be written, and the ⋯.
  */
 function PlaneHeader({
 	planeId,
 	head,
 	absent,
+	editable,
 	onInfo,
 }: {
 	planeId: string;
 	head: ReturnType<typeof usePaneHead>;
 	absent: boolean;
+	editable: boolean;
 	onInfo: () => void;
 }) {
 	const look = usePlaneLooks(useMemo(() => [planeId], [planeId]))[planeId];
-	const icon = head ? head.meta.icon : look?.icon;
 	const title = absent ? planeId : head?.title || look?.title || TITLE_FALLBACK;
+	const live = !!head && !absent;
 	return (
 		<MobileHeader
-			icon={icon ? <PlaneIcon icon={planeIcon(String(icon))} /> : undefined}
 			title={title}
-			actions={head && !absent ? <InfoButton onClick={onInfo} /> : null}
+			actions={
+				live ? (
+					<>
+						{editable ? <AddCellButton /> : null}
+						<InfoButton onClick={onInfo} />
+					</>
+				) : null
+			}
 		/>
 	);
 }
 
-/** The ⋯ that opens a plane's facts (./PlaneInfoSheet.tsx). */
+/** The + that opens the add cell sheet (./AddCellSheet.tsx). */
+function AddCellButton() {
+	return (
+		<HeaderButton label="Add cell" data-add-cell="" onClick={openAddCell}>
+			<Plus />
+		</HeaderButton>
+	);
+}
+
+/** The ⋯ that opens a plane's facts and actions (./PlaneInfoSheet.tsx). */
 export function InfoButton({ onClick }: { onClick: () => void }) {
 	return (
 		<HeaderButton label="Plane info" data-plane-info="" onClick={onClick}>

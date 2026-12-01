@@ -1,6 +1,6 @@
 // The one header: each screen (the sidebar, a plane, a desk) wears exactly
-// one, a desk's pages none of their own, and the desk's pager buttons turn
-// its pages, held at the ends, the counter following.
+// one, a desk's pages none of their own, and the desk's subtitle names the
+// pane on screen, the counter following a swipe.
 
 import { TooltipProvider, TouchProvider } from "@nustackdev/ui-kit";
 import { act } from "react";
@@ -86,9 +86,7 @@ function draw(node: React.ReactNode) {
 }
 
 const headers = () => host.querySelectorAll("[data-mobile-header]");
-const count = () => host.querySelector("[data-desk-count]")?.textContent;
-const step = (which: "prev" | "next") =>
-	host.querySelector<HTMLButtonElement>(`[data-desk-step="${which}"]`);
+const where = () => host.querySelector("[data-desk-title]")?.textContent;
 
 function deskRoute(focus: string): Extract<router.Route, { kind: "item" }> {
 	return { kind: "item", desk: DESK, name: OPS.name, item: OPS.items[0], focus };
@@ -100,11 +98,11 @@ function desk(focus = "a") {
 }
 
 describe("one header a screen", () => {
-	it("the sidebar wears one, the wordmark alone: a new plane is the dock's +", () => {
+	it("the sidebar wears one, titled Planes, no back", () => {
 		draw(<MobileSidebar />);
 		expect(headers()).toHaveLength(1);
-		expect(headers()[0].textContent).toContain("space");
-		expect(headers()[0].querySelector("button")).toBeNull();
+		expect(headers()[0].textContent).toContain("Planes");
+		expect(headers()[0].querySelector("[data-header-back]")).toBeNull();
 	});
 
 	it("a plane wears one, its title in it", () => {
@@ -122,18 +120,10 @@ describe("one header a screen", () => {
 });
 
 describe("the desk's pager", () => {
-	it("turns the pages with its buttons, held at the ends", () => {
+	it("names the pane on screen with n/m, no buttons", () => {
 		desk();
-		expect(count()).toBe("1/3");
-		expect(step("prev")?.disabled).toBe(true);
-		act(() => step("next")?.click());
-		expect(count()).toBe("2/3");
-		expect(step("prev")?.disabled).toBe(false);
-		act(() => step("next")?.click());
-		expect(count()).toBe("3/3");
-		expect(step("next")?.disabled).toBe(true);
-		act(() => step("prev")?.click());
-		expect(count()).toBe("2/3");
+		expect(where()).toMatch(/1\/3$/);
+		expect(headers()[0].querySelectorAll("[data-header-action]")).toHaveLength(0);
 	});
 
 	it("follows a swipe", () => {
@@ -144,10 +134,10 @@ describe("the desk's pager", () => {
 			pager.scrollLeft = 2 * WIDTH;
 			pager.dispatchEvent(new Event("scroll"));
 		});
-		expect(count()).toBe("3/3");
+		expect(where()).toMatch(/3\/3$/);
 	});
 
-	it("has no dots, and no pager on a single page", () => {
+	it("has no dots, and no counter on a single page", () => {
 		desk();
 		// The header, then the pager: no strip of dots between them.
 		const screen = host.querySelector("[data-desk-screen]");
@@ -173,7 +163,6 @@ describe("the desk's pager", () => {
 				cellSpecs={[]}
 			/>,
 		);
-		expect(step("next")).toBeNull();
-		expect(count()).toBeUndefined();
+		expect(where() ?? "").not.toMatch(/\//);
 	});
 });

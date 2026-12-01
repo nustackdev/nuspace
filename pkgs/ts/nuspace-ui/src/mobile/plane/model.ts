@@ -22,15 +22,19 @@ export function cellActions(editable: boolean): CellAction[] {
 }
 
 /** What a plane's ⋯ sheet offers, in sheet order. */
-export type PlaneInfoAction = "inside" | "rename" | "icon" | "restart" | "delete";
+export type PlaneInfoAction = "inside" | "edit" | "rename" | "icon" | "restart" | "delete";
 
 /**
- * The actions on the plane on screen, in desktop's pane menu order: every
- * plane can take a child, a new title and icon, a restart; a system plane
- * cannot be deleted.
+ * The actions on the plane on screen, in desktop's pane menu order, Edit
+ * cells after Add plane inside: every plane can take a child, a new title
+ * and icon, a restart; one with cells can have them edited (a plane that
+ * cannot be written still has options per cell: restart, copy, source); a
+ * system plane cannot be deleted.
  */
-export function planeInfoActions(system: boolean): PlaneInfoAction[] {
-	const out: PlaneInfoAction[] = ["inside", "rename", "icon", "restart"];
+export function planeInfoActions(system: boolean, hasCells = false): PlaneInfoAction[] {
+	const out: PlaneInfoAction[] = ["inside"];
+	if (hasCells) out.push("edit");
+	out.push("rename", "icon", "restart");
 	if (!system) out.push("delete");
 	return out;
 }

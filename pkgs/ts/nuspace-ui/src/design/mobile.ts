@@ -88,42 +88,45 @@ export const mobileFabClear = "pb-[calc(env(safe-area-inset-bottom)+80px)]";
 /* ============================== The header ================================ */
 
 /*
- * One header for every screen (../mobile/Header.tsx), drawn on the sidebar
- * rows' grid, so its icon and its buttons sit in the rows' columns:
+ * One header for every screen (../mobile/Header.tsx), three lanes:
  *
- *   | gutter 8 | pad 12 | lead 32 | title ............ | action 44 ... | gutter 8 |
+ *   | gutter 8 | back 44 | title, centred ......... | actions 44 44 | gutter 8 |
  *
- * 56px tall under the top safe area (the screen's own padding), out of the
- * scroller: what scrolls goes under its bottom edge and the header stays.
+ * The side lanes are at least what they hold and otherwise share the room
+ * the title leaves equally, so a short title sits at the screen's centre and
+ * a long one takes what the lanes do not need. 56px tall under the top safe
+ * area (the screen's own padding), out of the scroller: what scrolls goes
+ * under its bottom edge and the header stays.
  */
 
-/** The header: 56px, the rows' left edge and right gutter. */
-export const mobileHeader = "flex h-14 w-full min-w-0 shrink-0 items-center pr-2 pl-5 select-none";
+/** The header: 56px, its three lanes. */
+export const mobileHeader = cn(
+	"grid h-14 w-full min-w-0 shrink-0 items-center px-2 select-none",
+	"grid-cols-[minmax(max-content,1fr)_minmax(0,auto)_minmax(max-content,1fr)]",
+);
+
+/** The back lane, at the left edge. */
+export const mobileHeaderStart = "flex items-center justify-start";
+
+/** The title lane: the title and its subtitle, centred, truncating. */
+export const mobileHeaderCenter = "flex min-w-0 flex-col items-stretch text-center";
+
+/** The actions lane, at the right edge. */
+export const mobileHeaderEnd = "flex items-center justify-end";
 
 /** Its title: 18px, one line, truncating. */
 export const mobileHeaderTitle =
-	"min-w-0 flex-1 truncate text-[1.125rem] leading-tight font-semibold text-text-primary";
+	"min-w-0 truncate text-[1.125rem] leading-tight font-semibold text-text-primary";
 
-/** Its actions, at the right edge, each one trail lane wide. */
-export const mobileHeaderActions = "flex shrink-0 items-center";
+/** The small line under the title. */
+export const mobileHeaderSubtitle =
+	"min-w-0 truncate text-xs leading-tight text-text-muted tabular-nums";
 
 /** An action: a 44px tap target, its glyph 20px, dimmed when it cannot act. */
 export const mobileHeaderButton = cn(
 	"flex size-11 shrink-0 items-center justify-center rounded-lg",
 	"text-text-muted active:bg-bg-press-strong [&_svg]:size-5",
 );
-
-/** A figure between actions, eg the pager's n/m. */
-export const mobileHeaderCount = "shrink-0 px-0.5 text-sm text-text-muted tabular-nums";
-
-/**
- * The desk's title: its name, dimmed, then the pane's title. The name takes
- * at most 40%, so the pane's title, the one that changes, always has room.
- */
-export const mobileDeskTitle = "flex min-w-0 flex-1 items-baseline";
-export const mobileDeskTitleDesk = "max-w-[40%] shrink-0 truncate text-text-muted";
-export const mobileDeskTitleDot = "shrink-0 px-1.5 text-text-muted";
-export const mobileDeskTitlePane = "min-w-0 truncate";
 
 /* ============================== The sidebar screen ======================== */
 
@@ -210,9 +213,6 @@ export const mobileRowLead = cn(
 	"flex w-8 shrink-0 items-center text-text-muted",
 	"[&>svg]:size-5 [&>span]:size-5 [&>span]:text-[1.125rem]",
 );
-
-/** The header's lead lane (../mobile/Header.tsx): the rows' own, so the icons line up. */
-export const mobileHeaderLead = mobileRowLead;
 
 /**
  * A strip row's lead: its planes' icons in the 20px box every row's icon

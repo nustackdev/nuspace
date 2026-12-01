@@ -1,7 +1,7 @@
-// Where the dock's Add cell sends its tap (./dock/ControlSheet.tsx): a
+// Where the plane header's + sends its tap (./plane/MobilePlane.tsx): a
 // request to add a cell to the plane on screen. A module store like
-// ../sidebar/add.ts, since the dock sits in the frame and the sheet that
-// answers it sits with the plane.
+// ../sidebar/add.ts, so the + asks without holding the sheet, and the sheet
+// that answers sits with the plane the cell goes to.
 
 import { useSyncExternalStore } from "react";
 

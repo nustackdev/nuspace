@@ -2,11 +2,12 @@
 // reading order (column by column, top to bottom). The layout stays as saved:
 // the phone only reads it. Switching item goes through the sidebar.
 //
-// On top the header every screen wears (../Header.tsx) names the desk,
-// dimmed, and the pane on screen, with the pager's ‹ n/m › at its end: the
-// buttons turn the page as a swipe does, and the counter follows a swipe as
-// it moves. A plane item is one page: no pager. Last the ⋯, the facts of the
-// pane on screen (../plane/PlaneInfoSheet.tsx).
+// On top the header every screen wears (../Header.tsx): the desk's name as
+// the title, and under it the pane on screen and where the pager stands,
+// "Jobs · 2/5", the counter following a swipe as it moves. A plane item is
+// one page: its title alone. On the right the ⋯, the facts and actions of
+// the pane on screen (../plane/PlaneInfoSheet.tsx). Pages turn by swipe
+// only: no buttons.
 //
 // The pager is the browser's own sideways scroll with snapping, and each page
 // is a plane screen (../plane/MobilePlane.tsx) scrolling up and down inside
@@ -17,30 +18,21 @@
 // desktop: a swipe that settles focuses its pane through the router, so the
 // dock and the tab title follow it, and a focus that moves from elsewhere (a
 // link followed inside a pane, a pane asked for again) brings its page on
-// screen. Only the page on screen answers the dock. While its cells are
-// edited (../plane/editing.ts) the pager holds on its page: no swipe, no ‹ ›.
+// screen. Only the page on screen takes an added cell. While its cells are
+// edited (../plane/editing.ts) the pager holds on its page: no swipe.
 
 import type { Path } from "@nustackdev/ui-core";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePlaneLooks } from "../../core/looks";
 import { focusPane, onReveal, type Route } from "../../core/router";
-import {
-	mobileDesk,
-	mobileDeskPage,
-	mobileDeskPager,
-	mobileDeskTitle,
-	mobileDeskTitleDesk,
-	mobileDeskTitleDot,
-	mobileDeskTitlePane,
-} from "../../design";
+import { mobileDesk, mobileDeskPage, mobileDeskPager } from "../../design";
 import { panePath, usePaneHead } from "../../pane/state";
 import type { CellSpec } from "../../plane/types";
-import { HeaderButton, HeaderCount, MobileHeader } from "../Header";
+import { MobileHeader } from "../Header";
 import { useEditing } from "../plane/editing";
 import { InfoButton, MobilePlane } from "../plane/MobilePlane";
 import { PlaneInfoSheet } from "../plane/PlaneInfoSheet";
-import { pageAt, pageCount, pageOf, pagesOf, stepPage } from "./model";
+import { pageAt, pageCount, pageOf, pagesOf } from "./model";
 
 /** How long a scroll stays still before its page counts as settled, where `scrollend` is missing. */
 const SETTLE_MS = 120;
@@ -147,10 +139,7 @@ export function MobileDesk({
 				name={route.name}
 				plane={planes[shown] ?? ""}
 				count={count}
-				onStep={(by) => scrollTo(stepPage(shown, by, pages.length), true)}
 				onInfo={() => setInfo(planes[shown] ?? null)}
-				first={locked || shown <= 0}
-				last={locked || shown >= pages.length - 1}
 			/>
 			<div ref={pager} className={mobileDeskPager(locked)} data-desk-pager="">
 				{pages.map((page, i) => (
@@ -180,78 +169,31 @@ export function MobileDesk({
 const NO_PATH: string[] = [];
 
 /**
- * The header: the desk's name, dimmed, then the title of the pane on screen,
- * the pager, ‹ n/m ›, its buttons dimmed at the ends, and the ⋯ of the
- * pane on screen.
+ * The header: the desk's name, then under it the title of the pane on
+ * screen and the pager's n/m, and the ⋯ of the pane on screen.
  */
 function DeskHeader({
 	viewerPath,
 	name,
 	plane,
 	count,
-	onStep,
 	onInfo,
-	first,
-	last,
 }: {
 	viewerPath: Path;
 	name: string;
 	plane: string;
 	count: string | null;
-	onStep: (by: -1 | 1) => void;
 	onInfo: () => void;
-	first: boolean;
-	last: boolean;
 }) {
 	const head = usePaneHead(plane ? panePath(viewerPath, plane) : NO_PATH);
 	const looks = usePlaneLooks(useMemo(() => (plane ? [plane] : []), [plane]));
 	const title = head?.title || looks[plane]?.title || "";
+	const where = [title, count].filter(Boolean).join(" · ");
 	return (
 		<MobileHeader
-			label={title ? `${name} · ${title}` : name}
-			title={
-				<span className={mobileDeskTitle}>
-					<span className={mobileDeskTitleDesk}>{name}</span>
-					{title ? (
-						<>
-							<span aria-hidden="true" className={mobileDeskTitleDot}>
-								·
-							</span>
-							<span className={mobileDeskTitlePane} data-desk-title="">
-								{title}
-							</span>
-						</>
-					) : null}
-				</span>
-			}
-			actions={
-				<>
-					{count ? (
-						<>
-							<HeaderButton
-								label="Previous pane"
-								data-desk-step="prev"
-								disabled={first}
-								onClick={() => onStep(-1)}
-							>
-								<ChevronLeft />
-							</HeaderButton>
-							<HeaderCount>
-								<span data-desk-count="">{count}</span>
-							</HeaderCount>
-							<HeaderButton
-								label="Next pane"
-								data-desk-step="next"
-								disabled={last}
-								onClick={() => onStep(1)}
-							>
-								<ChevronRight />
-							</HeaderButton>
-						</>
-					) : null}
-					{head ? <InfoButton onClick={onInfo} /> : null}
-				</>
-			}
+			title={name}
+			subtitle={where ? <span data-desk-title="">{where}</span> : null}
+			actions={head ? <InfoButton onClick={onInfo} /> : null}
 		/>
 	);
 }

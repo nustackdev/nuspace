@@ -1,9 +1,9 @@
 // What the ⋯ on a plane's header opens (and on a desk's, for the pane on
 // screen): one bottom sheet with the plane's facts, desktop's pane menu head
 // (../../pane/PlaneInfoBlock.tsx), read-only, then the plane actions of the
-// pane menu the phone has, in its order: Add plane inside, Rename, Change
-// icon, Restart, and Delete with a confirm, not on a system plane. Key
-// editing stays on desktop.
+// pane menu the phone has, in its order: Add plane inside, Edit cells where
+// it has cells, Rename, Change icon, Restart, and Delete with a confirm, not
+// on a system plane. Key editing stays on desktop.
 //
 //   info     the facts and the run, the id and the key, then the actions
 //   rename   one input, Save (../RenameForm.tsx)
@@ -18,7 +18,9 @@
 // the pane at once and the next head confirms them. A restart closes the
 // sheet and the cells run again in place; a delete leaves the screen for
 // home, as it does for any plane that goes. Add plane inside closes it and
-// opens the add sheet for a child (../sidebar/AddPlaneSheet.tsx).
+// opens the add sheet for a child (../sidebar/AddPlaneSheet.tsx). Edit cells
+// closes it and enters the mode where a tap on a cell opens its options
+// (./editing.ts).
 
 import type { Path } from "@nustackdev/ui-core";
 import {
@@ -35,7 +37,7 @@ import {
 	IconPicker,
 	pathKey,
 } from "@nustackdev/ui-kit";
-import { FilePlus, Pencil, RotateCcw, SmilePlus, Trash2 } from "lucide-react";
+import { FilePlus, Pencil, RotateCcw, SmilePlus, SquarePen, Trash2 } from "lucide-react";
 import type * as React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { notifyOp } from "../../core/wire";
@@ -46,6 +48,7 @@ import {
 	panePath,
 	patchPaneMeta,
 	patchPaneTitle,
+	usePaneCells,
 	usePaneHead,
 } from "../../pane/state";
 import { TITLE_FALLBACK } from "../../pane/titles";
@@ -53,6 +56,7 @@ import type { Ops } from "../../plane/ops";
 import { deletedPlane } from "../../refs/toast";
 import { openAddPlane } from "../../sidebar/add";
 import { RenameForm } from "../RenameForm";
+import { editCells } from "./editing";
 import { type PlaneInfoAction, planeInfoActions } from "./model";
 
 type Step = "info" | "rename" | "icon" | "delete";
@@ -72,6 +76,7 @@ export function PlaneInfoSheet({
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	const path = useMemo(() => panePath(viewerPath, planeId), [viewerKey, planeId]);
 	const head = usePaneHead(path);
+	const cells = usePaneCells(path);
 	const [step, setStep] = useState<Step>("info");
 
 	// Asked for as it opens, from the info step.
@@ -93,6 +98,7 @@ export function PlaneInfoSheet({
 		}
 		onClose();
 		if (action === "inside") openAddPlane({ parent: planeId, pane: planeId });
+		else if (action === "edit") editCells(planeId);
 		else notifyOp<Ops, "plane.restart">(path, "plane.restart", {});
 	};
 	const rename = (next: string) => {
@@ -129,7 +135,7 @@ export function PlaneInfoSheet({
 						</DropdownMenuDetails>
 						<DropdownMenuSeparator />
 						<div role="menu">
-							{planeInfoActions(head.system).map((action) => (
+							{planeInfoActions(head.system, (cells?.length ?? 0) > 0).map((action) => (
 								<ActionRow key={action} action={action} onClick={() => act(action)} />
 							))}
 						</div>
@@ -180,6 +186,7 @@ const STEP_TITLE: Partial<Record<Step, (title: string) => string>> = {
 
 const ACTION_ROWS: Record<PlaneInfoAction, { label: string; icon: React.ReactNode }> = {
 	inside: { label: "Add plane inside", icon: <FilePlus aria-hidden="true" /> },
+	edit: { label: "Edit cells", icon: <SquarePen aria-hidden="true" /> },
 	rename: { label: "Rename", icon: <Pencil aria-hidden="true" /> },
 	icon: { label: "Change icon", icon: <SmilePlus aria-hidden="true" /> },
 	restart: { label: "Restart plane", icon: <RotateCcw aria-hidden="true" /> },

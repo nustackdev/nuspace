@@ -9,6 +9,10 @@ Below is the changelog for **nuspace** - the full commit stream. Newest first.
 The `nuspace-ui` wheel is the same source tree's vite output and is not tracked
 separately here.
 
+## Unreleased
+
+- Phone screens get an in-app back, with add and plane actions in the header
+
 ## 0.8.3 - 2026-11-28
 
 - Release nuspace 0.8.3, nuspace-ui 0.8.3

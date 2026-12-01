@@ -4,7 +4,8 @@
 // opens.
 //
 // Top to bottom, as on desktop minus the footer: the header every screen
-// wears (../Header.tsx: the wordmark; a new plane is the dock's +), then the sections,
+// wears (../Header.tsx: "Planes", no back since a swipe or the sidebar
+// button closes it, a + for a new plane at the top), then the sections,
 // desktop's: the nav, a section per desk, Planes, Specs. Every group is one
 // section (./Section.tsx), every line one row (./Row.tsx): 44px, one icon
 // size, one label edge a depth, every chevron and + in one column, titles
@@ -47,13 +48,7 @@ import {
 } from "../../core/router";
 import { useTypePath } from "../../core/surfaces";
 import { notifyOp } from "../../core/wire";
-import {
-	mobileSidebar,
-	mobileSidebarBody,
-	mobileSidebarList,
-	sidebarWordmark,
-	sidebarWordmarkNu,
-} from "../../design";
+import { mobileSidebar, mobileSidebarBody, mobileSidebarList } from "../../design";
 import { PlaneIcon } from "../../icon/PlaneIcon";
 import { planeIcon } from "../../icon/parse";
 import { createPlane, openAddPlane } from "../../sidebar/add";
@@ -64,7 +59,7 @@ import { patchSidebar, useExpanded, useSidebarValue } from "../../sidebar/state"
 import { showsNoPlanes, visibleRows } from "../../sidebar/tree";
 import { childrenOf, type Registered, ROOT_ID, rootId } from "../../sidebar/types";
 import { useLongPress, useSwipeClose } from "../gestures";
-import { MobileHeader } from "../Header";
+import { HeaderButton, MobileHeader } from "../Header";
 import { AddPlaneSheet, addGroups } from "./AddPlaneSheet";
 import { type DeskRow, deskPlanes, deskRows } from "./model";
 import { closeSidebar, leaveThen, useSidebarOpen } from "./open";
@@ -112,11 +107,18 @@ export function MobileSidebar() {
 			className={mobileSidebar(open)}
 		>
 			<MobileHeader
-				label="nuspace"
-				title={
-					<span className={sidebarWordmark}>
-						<span className={sidebarWordmarkNu}>nu</span>space
-					</span>
+				title="Planes"
+				back={false}
+				actions={
+					path ? (
+						<HeaderButton
+							label="Add plane"
+							data-add-plane=""
+							onClick={() => openAddPlane({ parent: ROOT_ID })}
+						>
+							<Plus />
+						</HeaderButton>
+					) : null
 				}
 			/>
 			{path ? <SidebarBody path={path} /> : <SidebarBooting />}
