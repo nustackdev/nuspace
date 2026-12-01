@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Phone long-press and swipe to close use the kit's gestures
 - Phone back, sidebar and edit mode ride on the kit's history, same behavior
 - Skeleton and loading waits come from the kit, the same timing as before
 - Phone header cleanup after the new navigation, nothing changes on screen

@@ -31,7 +31,14 @@
 // what desktop's row menus do, within v1.
 
 import type { Path } from "@nustackdev/ui-core";
-import { type AnchorRule, pathKey, Skeleton, useAnchorCatcher } from "@nustackdev/ui-kit";
+import {
+	type AnchorRule,
+	pathKey,
+	Skeleton,
+	useAnchorCatcher,
+	useLongPress,
+	useSwipeDismiss,
+} from "@nustackdev/ui-kit";
 import { Package, Plus } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useDeskOrder, useDesks, useRoles } from "../../core/desks";
@@ -58,7 +65,6 @@ import type { Notify, Ops } from "../../sidebar/ops";
 import { patchSidebar, useExpanded, useSidebarValue } from "../../sidebar/state";
 import { showsNoPlanes, visibleRows } from "../../sidebar/tree";
 import { childrenOf, type Registered, ROOT_ID, rootId } from "../../sidebar/types";
-import { useLongPress, useSwipeClose } from "../gestures";
 import { HeaderButton, MobileHeader } from "../Header";
 import { AddPlaneSheet, addGroups } from "./AddPlaneSheet";
 import { type DeskRow, deskPlanes, deskRows } from "./model";
@@ -96,7 +102,7 @@ export function MobileSidebar() {
 	const open = useSidebarOpen();
 	const panel = useRef<HTMLElement | null>(null);
 	useAnchorCatcher(panel, mobileSidebarRule);
-	useSwipeClose(panel, open, closeSidebar);
+	useSwipeDismiss(panel, { edge: "left", enabled: open, onDismiss: closeSidebar });
 
 	return (
 		<aside
