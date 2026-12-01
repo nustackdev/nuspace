@@ -2,15 +2,16 @@
 
 ## Packages shipped from this repo
 
-- **nuspace** (the runtime, the `nuspace` command) — 0.8.3
-- **nuspace-ui** (the compiled web bundle) — 0.8.3
+- **nuspace** (the runtime, the `nuspace` command) — 0.8.4
+- **nuspace-ui** (the compiled web bundle) — 0.8.4
 
 Below is the changelog for **nuspace** - the full commit stream. Newest first.
 The `nuspace-ui` wheel is the same source tree's vite output and is not tracked
 separately here.
 
-## Unreleased
+## 0.8.4 - 2026-12-02
 
+- Release nuspace 0.8.4, nuspace-ui 0.8.4
 - Phone sidebar and planes line up with the header on one 16px keyline
 - Phone sheets lean on the kit: held content, group separators, a large rename field
 - Phone desk pages swipe on the kit pager, drawn lazily, counter still live
