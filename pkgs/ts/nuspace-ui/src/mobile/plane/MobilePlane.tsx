@@ -1,5 +1,5 @@
-// The plane screen: one plane, flattened for a phone. The header every
-// screen wears on top (../Header.tsx: back, its title, + and ⋯), then its cells
+// The plane screen: one plane, flattened for a phone. The kit AppBar every
+// screen wears on top (back, its title, + and ⋯), then its cells
 // one under another at the full width, in the layout's reading
 // order (a strip column by column), the order desktop's keyboard walks. No
 // gutters, no grips, no strips, no `/` menu, no box select: the phone reads
@@ -23,19 +23,13 @@
 // screen leaves for home, as desktop's pane does.
 
 import type { Path } from "@nustackdev/ui-core";
-import { Button, pathKey } from "@nustackdev/ui-kit";
+import { AppBar, AppBarAction, AppBarBack, pathKey } from "@nustackdev/ui-kit";
 import { Ellipsis, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePlaneLooks } from "../../core/looks";
 import { leavePlanes } from "../../core/router";
 import { notifyOp } from "../../core/wire";
-import {
-	mobileHeaderDone,
-	mobilePlaneBody,
-	mobilePlaneEmpty,
-	mobilePlaneScroll,
-	mobileScreen,
-} from "../../design";
+import { mobilePlaneBody, mobilePlaneEmpty, mobilePlaneScroll, mobileScreen } from "../../design";
 import { GoHome, NotFoundBody } from "../../pane/NotFound";
 import { useScroller } from "../../pane/scroll";
 import {
@@ -59,7 +53,6 @@ import type { Notify, Ops } from "../../plane/ops";
 import type { CellSpec } from "../../plane/types";
 import { deletedCells } from "../../refs/toast";
 import { openAddCell } from "../addCell";
-import { HeaderButton, MobileHeader } from "../Header";
 import { AddCellSheet } from "./AddCellSheet";
 import { type CellPressed, CellSheet, SourceScreen } from "./CellSheet";
 import { doneEditing, useEditing } from "./editing";
@@ -269,7 +262,8 @@ function PlaneHeader({
 	const title = absent ? planeId : head?.title || look?.title || TITLE_FALLBACK;
 	const live = !!head && !absent;
 	return (
-		<MobileHeader
+		<AppBar
+			start={<AppBarBack />}
 			title={title}
 			actions={
 				live ? (
@@ -290,33 +284,22 @@ function PlaneHeader({
  */
 export function EditHeader() {
 	return (
-		<MobileHeader
+		<AppBar
 			title="Edit cells"
 			subtitle="Tap a cell for its options"
-			back={false}
-			actions={
-				<Button size="md" className={mobileHeaderDone} onClick={doneEditing} data-edit-done="">
-					Done
-				</Button>
-			}
+			actions={<AppBarAction label="Done" onClick={doneEditing} data-edit-done="" />}
 		/>
 	);
 }
 
 /** The + that opens the add cell sheet (./AddCellSheet.tsx). */
 function AddCellButton() {
-	return (
-		<HeaderButton label="Add cell" data-add-cell="" onClick={openAddCell}>
-			<Plus />
-		</HeaderButton>
-	);
+	return <AppBarAction label="Add cell" icon={<Plus />} data-add-cell="" onClick={openAddCell} />;
 }
 
 /** The ⋯ that opens a plane's facts and actions (./PlaneInfoSheet.tsx). */
 export function InfoButton({ onClick }: { onClick: () => void }) {
 	return (
-		<HeaderButton label="Plane info" data-plane-info="" onClick={onClick}>
-			<Ellipsis />
-		</HeaderButton>
+		<AppBarAction label="Plane info" icon={<Ellipsis />} data-plane-info="" onClick={onClick} />
 	);
 }

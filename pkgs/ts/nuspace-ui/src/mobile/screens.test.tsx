@@ -1,4 +1,4 @@
-// The one header: each screen (the sidebar, a plane, a desk) wears exactly
+// The one AppBar: each screen (the sidebar, a plane, a desk) wears exactly
 // one, a desk's pages none of their own, and the desk's subtitle names the
 // pane on screen, the counter following a swipe.
 
@@ -85,7 +85,7 @@ function draw(node: React.ReactNode) {
 	});
 }
 
-const headers = () => host.querySelectorAll("[data-mobile-header]");
+const headers = () => host.querySelectorAll("[data-slot=app-bar]");
 const where = () => host.querySelector("[data-desk-title]")?.textContent;
 
 function deskRoute(focus: string): Extract<router.Route, { kind: "item" }> {
@@ -102,13 +102,13 @@ describe("one header a screen", () => {
 		draw(<MobileSidebar />);
 		expect(headers()).toHaveLength(1);
 		expect(headers()[0].textContent).toContain("Planes");
-		expect(headers()[0].querySelector("[data-header-back]")).toBeNull();
+		expect(headers()[0].querySelector("[data-slot=app-bar-back]")).toBeNull();
 	});
 
 	it("a plane wears one, its title in it", () => {
 		draw(<MobilePlane viewerPath={["viewer"]} planeId="p1" cellSpecs={[]} />);
 		expect(headers()).toHaveLength(1);
-		expect(host.querySelector("[data-header-title]")).not.toBeNull();
+		expect(host.querySelector("[data-slot=app-bar-title]")).not.toBeNull();
 	});
 
 	it("a desk wears one, and its pages none of their own", () => {
@@ -123,7 +123,7 @@ describe("the desk's pager", () => {
 	it("names the pane on screen with n/m, no buttons", () => {
 		desk();
 		expect(where()).toMatch(/1\/3$/);
-		expect(headers()[0].querySelectorAll("[data-header-action]")).toHaveLength(0);
+		expect(headers()[0].querySelectorAll("[data-slot=app-bar-action]")).toHaveLength(0);
 	});
 
 	it("follows a swipe", () => {

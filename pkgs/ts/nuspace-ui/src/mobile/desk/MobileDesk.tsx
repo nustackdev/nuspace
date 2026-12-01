@@ -2,7 +2,7 @@
 // reading order (column by column, top to bottom). The layout stays as saved:
 // the phone only reads it. Switching item goes through the sidebar.
 //
-// On top the header every screen wears (../Header.tsx): the desk's name as
+// On top the kit AppBar every screen wears: the desk's name as
 // the title, and under it the pane on screen and where the pager stands,
 // "Jobs · 2/5", the counter following a swipe as it moves. A plane item is
 // one page: its title alone. On the right the ⋯, the facts and actions of
@@ -23,13 +23,13 @@
 // the header turns to the mode's (../plane/MobilePlane.tsx `EditHeader`).
 
 import type { Path } from "@nustackdev/ui-core";
+import { AppBar, AppBarBack } from "@nustackdev/ui-kit";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePlaneLooks } from "../../core/looks";
 import { focusPane, onReveal, type Route } from "../../core/router";
 import { mobileDesk, mobileDeskPage, mobileDeskPager } from "../../design";
 import { panePath, usePaneHead } from "../../pane/state";
 import type { CellSpec } from "../../plane/types";
-import { MobileHeader } from "../Header";
 import { useEditing } from "../plane/editing";
 import { EditHeader, InfoButton, MobilePlane } from "../plane/MobilePlane";
 import { PlaneInfoSheet } from "../plane/PlaneInfoSheet";
@@ -195,7 +195,8 @@ function DeskHeader({
 	const title = head?.title || looks[plane]?.title || "";
 	const where = [title, count].filter(Boolean).join(" · ");
 	return (
-		<MobileHeader
+		<AppBar
+			start={<AppBarBack />}
 			title={name}
 			subtitle={where ? <span data-desk-title="">{where}</span> : null}
 			actions={head ? <InfoButton onClick={onInfo} /> : null}

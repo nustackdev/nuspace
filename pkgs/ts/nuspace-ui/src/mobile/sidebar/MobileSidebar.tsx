@@ -3,9 +3,9 @@
 // back to close it (./open.ts); tap a row and it closes onto what the row
 // opens.
 //
-// Top to bottom, as on desktop minus the footer: the header every screen
-// wears (../Header.tsx: "Planes", no back since a swipe or the dock's ☰
-// closes it, a + for a new plane at the top), then the sections, desktop's:
+// Top to bottom, as on desktop minus the footer: the kit AppBar every screen
+// wears ("Planes", no back since a swipe or the dock's ☰ closes it, a + for
+// a new plane at the top), then the sections, desktop's:
 // a section per desk, Planes, Specs. Desktop's nav rows (home, search,
 // settings) are the dock's (../dock/Dock.tsx), static entries in a bar.
 // Every group is one section (./Section.tsx), every line one row
@@ -33,6 +33,8 @@
 import type { Path } from "@nustackdev/ui-core";
 import {
 	type AnchorRule,
+	AppBar,
+	AppBarAction,
 	pathKey,
 	Skeleton,
 	useAnchorCatcher,
@@ -65,7 +67,6 @@ import type { Notify, Ops } from "../../sidebar/ops";
 import { patchSidebar, useExpanded, useSidebarValue } from "../../sidebar/state";
 import { showsNoPlanes, visibleRows } from "../../sidebar/tree";
 import { childrenOf, type Registered, ROOT_ID, rootId } from "../../sidebar/types";
-import { HeaderButton, MobileHeader } from "../Header";
 import { AddPlaneSheet, addGroups } from "./AddPlaneSheet";
 import { type DeskRow, deskPlanes, deskRows } from "./model";
 import { closeSidebar, leaveThen, useSidebarOpen } from "./open";
@@ -112,18 +113,16 @@ export function MobileSidebar() {
 			data-sidebar-screen={open ? "open" : "closed"}
 			className={mobileSidebar(open)}
 		>
-			<MobileHeader
+			<AppBar
 				title="Planes"
-				back={false}
 				actions={
 					path ? (
-						<HeaderButton
+						<AppBarAction
 							label="Add plane"
+							icon={<Plus />}
 							data-add-plane=""
 							onClick={() => openAddPlane({ parent: ROOT_ID })}
-						>
-							<Plus />
-						</HeaderButton>
+						/>
 					) : null
 				}
 			/>

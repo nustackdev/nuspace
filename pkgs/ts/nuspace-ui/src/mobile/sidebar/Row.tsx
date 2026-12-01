@@ -1,6 +1,5 @@
-// The sidebar screen's one row: every line under the header is drawn by it,
-// the section titles included, so every edge lines up. The header
-// (../Header.tsx) is drawn on the same lanes.
+// The sidebar screen's one row: every line under the AppBar is drawn by it,
+// the section titles included, so every edge lines up.
 //
 //   | pad | indent | lead | label ................... | trail |
 //
