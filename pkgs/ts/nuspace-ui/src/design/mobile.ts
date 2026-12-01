@@ -8,18 +8,10 @@
 import { cn } from "@nustackdev/ui-kit";
 
 /**
- * The window: the visible height, the safe areas left clear, no tap flash.
- * The screen, then the dock under it, then the home indicator's strip.
+ * The window, the kit AppFrame (visible height, safe areas, the dock under
+ * the screen) on the page's ground.
  */
-export const mobileRoot = cn(
-	"relative flex h-dvh flex-col overflow-hidden bg-nuspace-page text-text-primary",
-	"pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]",
-	"pb-[env(safe-area-inset-bottom)]",
-	"[-webkit-tap-highlight-color:transparent] [touch-action:manipulation]",
-);
-
-/** The one screen the shell shows, the rest of the height. */
-export const mobileMain = "relative flex min-h-0 min-w-0 flex-1 flex-col";
+export const mobileRoot = "bg-nuspace-page";
 
 /** The plane on the screen: full width, its own scroller. */
 export const mobileScreen = "relative flex min-h-0 min-w-0 flex-1";
@@ -40,27 +32,14 @@ export const mobileBanner = cn(
 /* ============================== The dock ================================== */
 
 /*
- * The phone's control pane (../mobile/dock/Dock.tsx): one 56px bar across
- * the bottom, in the frame's flow under the screen and above the home
- * indicator's strip, four icons sharing it equally. It stands over the
- * sidebar screen, which stops at its top edge. Gone while cells are edited:
- * the screen takes its room.
+ * The phone's places (../mobile/dock/Dock.tsx): the kit BottomBar, its bar,
+ * items and lit state the kit's, in the frame's flow under the screen. It
+ * stands over the sidebar screen, which stops at its top edge. Hidden while
+ * cells are edited: the screen takes its room.
  */
 
-/** The dock: 56px, the page's ground, a hairline over it. */
-export const mobileDock = cn(
-	"relative z-40 flex h-14 shrink-0 items-center justify-around px-2",
-	"border-t border-border-subtle bg-nuspace-page",
-);
-
-/** One of its icons: its share of the bar, a 44px tap target, 24px glyphs, lit when on screen. */
-export function mobileDockButton(on: boolean): string {
-	return cn(
-		"flex h-11 min-w-0 flex-1 items-center justify-center rounded-lg [&_svg]:size-6",
-		"active:bg-bg-press",
-		on ? "text-text-primary" : "text-text-muted",
-	);
-}
+/** The dock on the page's ground. */
+export const mobileDock = "bg-nuspace-page";
 
 /**
  * The room a scrolled list leaves at its end, so the last row does not sit

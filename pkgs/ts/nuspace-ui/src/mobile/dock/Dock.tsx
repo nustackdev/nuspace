@@ -1,5 +1,5 @@
-// The dock: the phone's control pane, one bar across the bottom under the
-// thumb, on every screen. Four icons, no labels, the same static entries
+// The dock: the phone's places, the kit BottomBar across the bottom under
+// the thumb, on every screen. Four icons, no labels, the same static entries
 // desktop's sidebar keeps above its tree:
 //
 //   | ☰ | ⌂ | ⌕ | ⚙ |
@@ -10,26 +10,24 @@
 //       found through the roles. From the sidebar screen the sidebar closes
 //       first and the plane opens after (`leaveThen`), as its rows do
 //
-// The button for what is on screen is lit (./model.ts `activeTab`): ☰ while
-// the sidebar is open, a role's while its plane shows. Plain navigation, not
-// tabs with stacks of their own: every tap is one move on the one history,
-// and back walks it as it does everywhere else.
+// Which places, and which one is current, are nuspace's (./model.ts
+// `activeTab`): ☰ while the sidebar is open, a role's while its plane shows.
+// The bar and its items are the kit's. Plain navigation, not tabs with
+// stacks of their own: every tap is one move on the one history, and back
+// walks it as it does everywhere else.
 //
-// It sits in the frame's flow under the screen, so whatever scrolls above it
-// ends at its top edge, and over the sidebar screen, which stops at the same
-// edge. While cells are edited (../plane/editing.ts) it is gone: the header
-// says so and holds Done, and the screen takes the room.
+// While cells are edited (../plane/editing.ts) it hides: the header says so
+// and holds Done, and the screen takes the room.
 
-import { IconButton } from "@nustackdev/ui-kit";
+import { BottomBar, BottomBarItem } from "@nustackdev/ui-kit";
 import { Menu } from "lucide-react";
-import type * as React from "react";
 import { useRoles } from "../../core/desks";
 import { useRoute } from "../../core/router";
-import { mobileDock, mobileDockButton } from "../../design";
+import { mobileDock } from "../../design";
 import { NAV_ITEMS, openRole } from "../../sidebar/nav";
 import { useEditing } from "../plane/editing";
 import { leaveThen, toggleSidebar, useSidebarOpen } from "../sidebar/open";
-import { activeTab, type Tab } from "./model";
+import { activeTab } from "./model";
 
 export function Dock() {
 	const sidebar = useSidebarOpen();
@@ -37,63 +35,27 @@ export function Dock() {
 	const route = useRoute();
 	const roles = useRoles();
 
-	if (editing) return null;
 	const lit = activeTab(route, roles, sidebar);
 	return (
-		<nav aria-label="Controls" className={mobileDock} data-dock="">
-			<DockButton
-				tab="sidebar"
+		<BottomBar label="Controls" hidden={!!editing} className={mobileDock} data-dock="">
+			<BottomBarItem
 				label="Planes"
-				lit={lit}
+				icon={<Menu />}
+				active={lit === "sidebar"}
 				aria-expanded={sidebar}
+				data-dock-tab="sidebar"
 				onClick={toggleSidebar}
-			>
-				<Menu />
-			</DockButton>
+			/>
 			{NAV_ITEMS.map(({ role, label, icon: Icon }) => (
-				<DockButton
+				<BottomBarItem
 					key={role}
-					tab={role}
 					label={label}
-					lit={lit}
+					icon={<Icon />}
+					active={lit === role}
+					data-dock-tab={role}
 					onClick={() => leaveThen(() => openRole(role))}
-				>
-					<Icon />
-				</DockButton>
+				/>
 			))}
-		</nav>
-	);
-}
-
-/** One of the dock's icons: a tap target its share of the bar wide, lit for what is on screen. */
-function DockButton({
-	tab,
-	label,
-	lit,
-	onClick,
-	children,
-	...rest
-}: {
-	tab: Tab;
-	label: string;
-	lit: Tab | null;
-	onClick: () => void;
-	children: React.ReactNode;
-} & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onClick" | "children">) {
-	const on = lit === tab;
-	return (
-		<IconButton
-			variant="ghost"
-			ring="inset"
-			{...rest}
-			aria-label={label}
-			aria-current={on && tab !== "sidebar" ? "page" : undefined}
-			data-dock-tab={tab}
-			data-active={on ? "" : undefined}
-			onClick={onClick}
-			className={mobileDockButton(on)}
-		>
-			{children}
-		</IconButton>
+		</BottomBar>
 	);
 }

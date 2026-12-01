@@ -1,7 +1,9 @@
-// The mobile shell's frame: one screen, the full visible height, the dock
-// under it (./dock/Dock.tsx: ☰, home, search, settings), and over the screen
-// the sidebar screen (./sidebar/MobileSidebar.tsx), the disconnect banner and
-// the toaster. The screen is the plane the route shows (./Viewer.tsx).
+// The mobile shell's frame, the kit AppFrame: one screen, the full visible
+// height and the safe areas, the dock under it as the frame's bottom bar
+// (./dock/Dock.tsx: ☰, home, search, settings), and over the screen in the
+// frame's overlay the disconnect banner, the sidebar screen
+// (./sidebar/MobileSidebar.tsx) and the toaster. The screen is the plane the
+// route shows (./Viewer.tsx).
 //
 // Like desktop, it draws before the tree lands: the viewer skeleton until the
 // ViewerRef node arrives, a note once a boot runs long, a note for a real
@@ -9,6 +11,7 @@
 // desktop-only gestures (open to the side).
 
 import {
+	AppFrame,
 	EmptyState,
 	History,
 	NodeView,
@@ -20,7 +23,7 @@ import {
 import { useEffect, useRef } from "react";
 import { paneRule } from "../core/router";
 import { BOOTING_DELAY_MS, useBooted, useTypePath } from "../core/surfaces";
-import { mobileMain, mobileMissing, mobileRoot, mobileScreen, mobileToaster } from "../design";
+import { mobileMissing, mobileRoot, mobileScreen, mobileToaster } from "../design";
 import { ViewerSkeleton } from "../pane/ViewerSkeleton";
 import { DisconnectBanner } from "./Banner";
 import { Dock } from "./dock/Dock";
@@ -39,30 +42,36 @@ export function MobileShell() {
 	}, []);
 
 	return (
-		<div ref={rootRef} className={mobileRoot} data-shell="mobile">
-			<DisconnectBanner />
-			<main className={mobileMain}>
-				{viewer ? (
-					<NodeView path={viewer} />
-				) : booted ? (
-					<EmptyState className={mobileMissing}>no Viewer on the tree</EmptyState>
-				) : slow ? (
-					<EmptyState
-						className={mobileMissing}
-						icon={<Spinner size="lg" tone="neutral" label="Booting" />}
-						description="First boot takes a little longer while everything gets ready. Almost there!"
-					>
-						Booting your space
-					</EmptyState>
-				) : (
-					<div className={mobileScreen}>
-						<ViewerSkeleton />
-					</div>
-				)}
-			</main>
-			<MobileSidebar />
-			<Dock />
-			<Toaster className={mobileToaster} />
-		</div>
+		<AppFrame
+			ref={rootRef}
+			className={mobileRoot}
+			data-shell="mobile"
+			bottomBar={<Dock />}
+			overlay={
+				<>
+					<DisconnectBanner />
+					<MobileSidebar />
+					<Toaster className={mobileToaster} />
+				</>
+			}
+		>
+			{viewer ? (
+				<NodeView path={viewer} />
+			) : booted ? (
+				<EmptyState className={mobileMissing}>no Viewer on the tree</EmptyState>
+			) : slow ? (
+				<EmptyState
+					className={mobileMissing}
+					icon={<Spinner size="lg" tone="neutral" label="Booting" />}
+					description="First boot takes a little longer while everything gets ready. Almost there!"
+				>
+					Booting your space
+				</EmptyState>
+			) : (
+				<div className={mobileScreen}>
+					<ViewerSkeleton />
+				</div>
+			)}
+		</AppFrame>
 	);
 }
