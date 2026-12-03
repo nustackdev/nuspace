@@ -183,9 +183,10 @@ describe("tree row icon and chevron slot", () => {
 		const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 		const labels = items.map(itemLabel);
 		const open0 = labels.indexOf("Open");
-		expect(labels.slice(open0, open0 + 4)).toEqual([
+		expect(labels.slice(open0, open0 + 5)).toEqual([
 			"Open",
 			"Open to the side",
+			"Open in window",
 			"Open in a new desk",
 			"Open in new tab",
 		]);

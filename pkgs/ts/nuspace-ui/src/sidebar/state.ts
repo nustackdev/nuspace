@@ -65,6 +65,14 @@ export function usePlaneTree(sidebar: Path | null): PlaneTree {
 	});
 }
 
+/** Whether the sidebar node's tree has landed: an empty tree then is an empty Space. */
+export function usePlaneTreeLoaded(sidebar: Path | null): boolean {
+	return useTree((s) => {
+		const props = sidebar ? getNode(s.root, sidebar)?.props : undefined;
+		return props?.loaded === true;
+	});
+}
+
 export function useExpanded(path: Path): string[] {
 	return useLocalSlot(path, EMPTY_LOCAL, (s) => s.expanded);
 }

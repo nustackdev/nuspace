@@ -101,6 +101,16 @@ export const paneBodyViewport =
 export const paneBody =
 	"relative flex min-w-0 flex-1 flex-col px-doc-pad-x py-doc-pad-y font-display text-text-primary";
 
+/**
+ * The body of main's scroller (a solo plane, a plane item): its right
+ * gutter grows by the floats' side panel while it is open over main
+ * (`--float-inset`, 0 otherwise), so the plane reads clear of the panel.
+ */
+export const paneBodyInset = cn(
+	paneBody,
+	"pr-[calc(var(--spacing-doc-pad-x)+var(--float-inset,0px))]",
+);
+
 /** A setting's row, on a kit menu item: label on the left, its switch on the right. */
 export const paneMenuRow = "gap-3";
 

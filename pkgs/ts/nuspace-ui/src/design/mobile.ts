@@ -248,3 +248,15 @@ export const mobileSourceTitle = "truncate pr-10 font-mono text-base font-medium
 
 /** The desk screen: the header, then the pages. */
 export const mobileDesk = "relative flex min-h-0 min-w-0 flex-1 flex-col";
+
+/* ============================== Floating windows ========================== */
+
+/*
+ * The phone's floats (../mobile/Floats.tsx): the kit's `FloatStack` as a
+ * bottom sheet over the frame, the plane screen in each one, no header of
+ * its own. While minimized the screen keeps the mini player's height clear
+ * at its bottom (`FLOAT_TOUCH_BAR`, set inline: it is the kit's number).
+ */
+
+/** A float's body: the plane screen fills it, its own scroller inside. */
+export const mobileFloatBody = "flex flex-col overflow-hidden";

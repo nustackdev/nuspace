@@ -20,7 +20,8 @@
 // tapped in a cell navigates this screen in place, as it would its pane.
 //
 // A plane deleted while it is on screen turns absent `missing`, and the
-// screen leaves for home, as desktop's pane does.
+// screen leaves for home, as desktop's pane does. In a floating window
+// (../Floats.tsx, `floated`) it leaves the float instead, quietly.
 
 import type { Path } from "@nustackdev/ui-core";
 import { AppBar, AppBarAction, AppBarBack, pathKey } from "@nustackdev/ui-kit";
@@ -30,6 +31,7 @@ import { usePlaneLooks } from "../../core/looks";
 import { leavePlanes } from "../../core/router";
 import { notifyOp } from "../../core/wire";
 import { mobilePlaneBody, mobilePlaneEmpty, mobilePlaneScroll, mobileScreen } from "../../design";
+import { closeFloatPlane } from "../../float/store";
 import { GoHome, NotFoundBody } from "../../pane/NotFound";
 import { useScroller } from "../../pane/scroll";
 import {
@@ -66,6 +68,7 @@ export function MobilePlane({
 	cellSpecs,
 	active = true,
 	titled = true,
+	floated = false,
 }: {
 	/** The ViewerRef node: the panes and every cell's ui hang under it. */
 	viewerPath: Path;
@@ -76,6 +79,8 @@ export function MobilePlane({
 	active?: boolean;
 	/** Whether it wears its own header: a desk's header names its pages instead. */
 	titled?: boolean;
+	/** Whether it is in a floating window (../Floats.tsx), whose plane gone leaves the float quietly. */
+	floated?: boolean;
 }) {
 	const viewerKey = pathKey(viewerPath);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
@@ -118,14 +123,18 @@ export function MobilePlane({
 		onApplied: onScrolled,
 	});
 
-	// A screen that had its plane and turns missing leaves: the plane went.
+	// A screen that had its plane and turns missing leaves: the plane went. A
+	// float drops it, had or not: one restored on load may name a plane gone
+	// since.
 	const had = useRef(false);
 	useEffect(() => {
 		if (head) had.current = true;
 	}, [head]);
 	useEffect(() => {
-		if (absent === "missing" && had.current) leavePlanes([planeId], true);
-	}, [absent, planeId]);
+		if (absent !== "missing") return;
+		if (floated) closeFloatPlane(planeId);
+		else if (had.current) leavePlanes([planeId], true);
+	}, [absent, planeId, floated]);
 
 	// What the server shipped: creates landed, and deletes done with.
 	const added = useRef<string | null>(null);

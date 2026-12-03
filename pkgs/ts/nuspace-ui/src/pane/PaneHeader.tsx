@@ -13,6 +13,9 @@
 // row in the sidebar would: the pane in a strip, the item for a plane item,
 // the plane with its params on a solo plane (../desk/drag.ts). The plane's icon
 // is not shown here, only carried hidden for the drag chip.
+//
+// Where it sits (`at`) also says whether its menu can move it into a floating
+// window (../float/open.ts `paneFloater`).
 
 import type { Path } from "@nustackdev/ui-core";
 import {
@@ -43,6 +46,7 @@ import {
 	paneHeaderTitle,
 } from "../design";
 import { headerDragProps, type PaneAt } from "../desk/drag";
+import { paneFloater } from "../float/open";
 import { planeIcon } from "../icon/parse";
 import type { Crumb, PlaneMeta } from "../plane/types";
 import { PaneMenu } from "./PaneMenu";
@@ -136,6 +140,7 @@ export function PaneHeader({
 					onChange={onMeta}
 					onDelete={onDelete}
 					onRestart={onRestart}
+					onFloat={paneFloater(at, planeId)}
 					onClose={onClose}
 					panePath={panePath}
 					onAskInfo={onAskInfo}

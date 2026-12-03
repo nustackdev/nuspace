@@ -8,6 +8,10 @@
 //   in a strip      the pane (`writePane`: desk, item, plane)
 //   a plane item    the item (`writeItem`: desk, item)
 //   solo            the plane with the params it shows (`writePlane`)
+//   a float         the plane with its float's params (`writePlane`); a
+//                   float's pane draws no header today, so nothing drags
+//                   it, but a drop in main would lock its float as main
+//                   shows it (../float/store.ts `useLockedFloats`)
 //
 // Where a drop lands is read off the pointer against what the canvas shows
 // (`Surface`) and what is under the pointer:
@@ -25,14 +29,16 @@
 import type * as React from "react";
 import { paramsOf } from "../core/router";
 import { dragChip } from "../design";
+import { getFloats } from "../float/store";
 import { endDrag, type Target, writeItem, writePane, writePlane } from "./dnd";
 import type { Drop, Edge } from "./model";
 
-/** Where a pane sits: solo, as a plane item, or in a strip. */
+/** Where a pane sits: solo, as a plane item, in a strip, or in a floating window. */
 export type PaneAt =
 	| { kind: "solo" }
 	| { kind: "plane"; desk: string; item: string }
-	| { kind: "strip"; desk: string; item: string };
+	| { kind: "strip"; desk: string; item: string }
+	| { kind: "float" };
 
 /** What the canvas shows, as a drop surface: an empty desk, a plane item or a strip. */
 export type Surface =
@@ -167,7 +173,10 @@ export function headerDragProps(at: PaneAt, plane: string) {
 			setDragChip(e);
 			if (at.kind === "strip") writePane(e.dataTransfer, at.desk, at.item, plane);
 			else if (at.kind === "plane") writeItem(e.dataTransfer, at.desk, at.item);
-			else writePlane(e.dataTransfer, { plane, params: paramsOf(plane) });
+			else {
+				const params = at.kind === "float" ? (getFloats().params[plane] ?? {}) : paramsOf(plane);
+				writePlane(e.dataTransfer, { plane, params });
+			}
 		},
 		onDragEnd: endDrag,
 	};

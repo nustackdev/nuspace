@@ -106,6 +106,22 @@ export const shellSplitHandle = "";
 /** Everything right of the sidebar. */
 export const shellMain = "group/main relative flex min-h-0 min-w-0 flex-1";
 
+/**
+ * Main's style while the floats' side panel is open over it: the panel's
+ * width (and its gutter) as `--float-inset`, which main's scrollers pad
+ * their right by. Nothing while it is shut: main's layout never changes.
+ */
+export function shellMainInset(inset: number): Record<string, string> | undefined {
+	return inset > 0 ? { "--float-inset": `${inset}px` } : undefined;
+}
+
+/**
+ * The desk area's split panel: the box the floating windows lay over
+ * (positioned), and its own stacking layer, so the floats' z-index stays
+ * inside it and the narrow sidebar's overlay and scrim still cover them.
+ */
+export const shellMainSlot = cn(shellSlot, "relative isolate");
+
 /* ============================== Chrome =================================== */
 
 /**
@@ -179,9 +195,12 @@ export const deskRowViewport = "overscroll-x-contain";
  * The columns, side by side, edge to edge: the column handle on each one's
  * right is the hairline between them. Nothing shrinks to fit: the row
  * scrolls instead. Holds the drop region, so it scrolls with the columns.
- * A new column at the end is a drop on the last pane's right edge.
+ * A new column at the end is a drop on the last pane's right edge. While
+ * the floats' side panel is open over main, the row ends that much later
+ * (`--float-inset`, 0 otherwise), so its last column scrolls out from under
+ * the panel.
  */
-export const deskColumns = "relative flex h-full";
+export const deskColumns = "relative flex h-full pr-[var(--float-inset,0px)]";
 
 /**
  * A column's width, as an inline style value: `null` for the canvas's full
@@ -288,6 +307,17 @@ export const shellPane = cn(
  * skeleton title sits where a landed plane's will.
  */
 export const shellPanePlane = cn(docPlaneSurface, "bg-transparent py-doc-pad-y");
+
+/* ============================ Floating windows ============================ */
+
+/*
+ * Planes floating over the desk area (../float/FloatLayer.tsx): the kit's
+ * `FloatStack`, a regular pane in each float. The kit draws the window; the
+ * pane fills the float's body and scrolls itself.
+ */
+
+/** A float's body: the pane fills it, its own scroller inside. */
+export const floatBody = "flex flex-col overflow-hidden";
 
 /* ============================== States =================================== */
 

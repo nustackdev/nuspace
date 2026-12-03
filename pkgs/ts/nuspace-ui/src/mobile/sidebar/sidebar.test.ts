@@ -162,12 +162,16 @@ const row = (id: string, system = false): TreeRow => ({
 describe("planeActions", () => {
 	const tree: PlaneTree = { mine: row("mine"), sys: row("sys", true) };
 
-	it("offers rename, add inside and delete", () => {
-		expect(planeActions(tree, "mine")).toEqual(["rename", "inside", "delete"]);
+	it("offers a floating window, rename, add inside and delete", () => {
+		expect(planeActions(tree, "mine")).toEqual(["float", "rename", "inside", "delete"]);
 	});
 
 	it("offers no delete on a system plane", () => {
-		expect(planeActions(tree, "sys")).toEqual(["rename", "inside"]);
+		expect(planeActions(tree, "sys")).toEqual(["float", "rename", "inside"]);
+	});
+
+	it("offers no floating window for the plane on the screen", () => {
+		expect(planeActions(tree, "mine", true)).toEqual(["rename", "inside", "delete"]);
 	});
 
 	it("offers nothing for a plane the tree does not hold", () => {

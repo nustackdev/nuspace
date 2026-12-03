@@ -4,7 +4,8 @@
 // the list keeps the same groups, in the same order, with the same icons and
 // labels, so the two read as one menu that shows more or less of itself.
 //
-//   open      Open, Open to the side, Open in a new desk, Open in new tab
+//   open      Open, Open to the side, Open in window,
+//             Open in a new desk, Open in new tab
 //   close     Close
 //   plane     Add plane inside, Rename, Change icon,
 //             Copy plane ID, Restart plane
@@ -12,7 +13,9 @@
 //   delete    Delete plane, last and on its own
 //
 // "Open to the side" is with Open, on the Planes tree row's menu only: a pane
-// is beside itself already. A group with nothing in it takes no separator.
+// is beside itself already. "Open in window" shows where the caller
+// passes `float`: the tree row floats the plane, a pane moves itself into a
+// float (../float/open.ts), and a pane already floating has none. A group with nothing in it takes no separator.
 // "Open in new tab" and "Copy plane ID" need only the id, so they are on
 // every menu with a plane, but the pane's: it heads its menu with the
 // plane's facts, its id and its key (../pane/PaneMenu.tsx), so it leaves
@@ -29,6 +32,7 @@ import {
 	Hash,
 	PanelRight,
 	Pen,
+	PictureInPicture2,
 	Plus,
 	RotateCcw,
 	SmilePlus,
@@ -49,6 +53,8 @@ export type PlaneActions = {
 	planeId: string;
 	/** Open the plane solo: a Planes tree row's. */
 	open?: () => void;
+	/** Open in window: float the plane, or move the pane into a float. */
+	float?: () => void;
 	/** Add plane inside. A child of the plane, opened as usual, when left out. */
 	add?: () => void;
 	/** Left off where the menu cannot rename in place. */
@@ -86,6 +92,12 @@ export function PlaneMenuItems({ parts, ...a }: PlaneActions & { parts: MenuPart
 				<PanelRight />
 				Open to the side
 				<Shortcut keys={SIDE_KEYS} />
+			</Item>
+		) : null,
+		a.float ? (
+			<Item key="float" onSelect={a.float}>
+				<PictureInPicture2 />
+				Open in window
 			</Item>
 		) : null,
 		<Item key="new-desk" onSelect={() => newDeskWith(id)}>

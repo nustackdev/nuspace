@@ -28,6 +28,13 @@
 // Shift and middle clicks. The sidebar routes its pane
 // rows first (../sidebar/links.ts): the strip opens with that pane focused.
 //
+// Over the desk area, beside `<main>` and outside the route, the floating
+// windows (../float/FloatLayer.tsx): planes opened over whatever main shows.
+// They stay put across solo, desks and navigation, need the viewer like the
+// desk does, and go inert with the desk while the narrow sidebar is open
+// over it. Their side panel floats over main without moving it: main only
+// gets the panel's width as `--float-inset`, which its scrollers pad by.
+//
 // The two sit in the kit's split (`ResizablePanelGroup`): the sidebar is a
 // collapsible panel with the kit's sidebar bounds and a px default, so it
 // holds its width while the window resizes and the desk area takes the
@@ -68,12 +75,14 @@ import {
 	useAnchorCatcher,
 } from "@nustackdev/ui-kit";
 import type * as React from "react";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRoute } from "../core/router";
 import { BOOTING_DELAY_MS, useBooted, useTypePath } from "../core/surfaces";
 import {
 	SIDEBAR_RAIL_PX,
 	shellMain,
+	shellMainInset,
+	shellMainSlot,
 	shellMissing,
 	shellPanePlane,
 	shellRoot,
@@ -84,12 +93,12 @@ import {
 	shellSideOverlay,
 	shellSideRail,
 	shellSideSlot,
-	shellSlot,
 	shellSplitHandle,
 	shellSplitHandleNarrow,
 } from "../design";
 import { useDragScroll } from "../desk/autoscroll";
 import { linkRule } from "../desk/open";
+import { FloatLayer } from "../float/FloatLayer";
 import { ViewerSkeleton } from "../pane/ViewerSkeleton";
 import {
 	bindSidebar,
@@ -122,6 +131,8 @@ export function Shell() {
 	const route = useRoute();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the route is the trigger, not an input.
 	useEffect(() => setSidebarOverlay(false), [route]);
+	// The floats' side panel's width while it is open over main.
+	const [floatInset, setFloatInset] = useState(0);
 	const closeOverlay = () => {
 		setSidebarOverlay(false);
 		focusSidebarToggle();
@@ -191,8 +202,8 @@ export function Shell() {
 							/>,
 						]
 					: null}
-				<ResizablePanel key="main" id="shell-main" className={shellSlot}>
-					<main className={shellMain} inert={overlay}>
+				<ResizablePanel key="main" id="shell-main" className={shellMainSlot}>
+					<main className={shellMain} inert={overlay} style={shellMainInset(floatInset)}>
 						{viewer ? (
 							<NodeView path={viewer} />
 						) : booted ? (
@@ -211,6 +222,14 @@ export function Shell() {
 							</div>
 						)}
 					</main>
+					{viewer ? (
+						<FloatLayer
+							viewerPath={viewer}
+							sidebarPath={sidebar}
+							inert={overlay}
+							onInset={setFloatInset}
+						/>
+					) : null}
 				</ResizablePanel>
 			</ResizablePanelGroup>
 			{overlay ? (

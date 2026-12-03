@@ -491,12 +491,14 @@ export function openPane(desk: string, item: string, plane: string): void {
 /**
  * A link followed inside what the tab shows: on a desk item it navigates the
  * plane item, or the pane showing `pane` (the focused one when not given), in
- * place and writes its recent; anywhere else it opens the plane solo.
+ * place and writes its recent; anywhere else it opens the plane solo. A
+ * `pane` main does not show (a floating window's) counts as outside any
+ * pane: the plane opens solo.
  */
 export function navigate(link: Link, pane = ""): void {
 	if (!link.plane) return;
 	const route = currentRoute();
-	if (route.kind !== "item") {
+	if (route.kind !== "item" || (pane && !currentRoutes().includes(pane))) {
 		openPlane(link);
 		return;
 	}
@@ -611,12 +613,25 @@ export function planeLinkOf(href: string): Link | null {
 }
 
 /**
+ * The plane of the main pane `el` sits in (`[data-pane]`), "" outside any.
+ * A pane in a floating window counts as outside: a link there never
+ * navigates the float in place, it opens the way a link outside any pane
+ * does.
+ */
+export function paneOf(el: Element | null | undefined): string {
+	const pane = el?.closest?.("[data-pane]");
+	if (!pane || pane.closest("[data-slot=float]")) return "";
+	return pane.getAttribute("data-pane") ?? "";
+}
+
+/**
  * The rule for a plain click on an in app link, the AnchorCatcher's on the
  * shell (through ../desk/open.ts `linkRule`, which takes the Option
  * gestures). A plane url (or "/", home's) decides by where the anchor sits:
- * inside a pane (`[data-pane]`) of the desk item the tab shows, it navigates
- * that pane in place; anywhere else it opens the plane solo. A desk or item
- * url opens it. False, so native, for anything else.
+ * inside a main pane (`paneOf`) of the desk item the tab shows, it navigates
+ * that pane in place; anywhere else, a floating window included, it opens
+ * the plane solo. A desk or item url opens it. False, so native, for
+ * anything else.
  */
 export const paneRule: AnchorRule = (href, _gesture, anchor) => {
 	const hit = shapeOfHref(href);
@@ -626,7 +641,7 @@ export const paneRule: AnchorRule = (href, _gesture, anchor) => {
 	else if (shape.kind === "item") openItem(shape.desk, shape.item);
 	else {
 		const link = planeLinkOf(href);
-		const pane = anchor?.closest?.("[data-pane]")?.getAttribute("data-pane") ?? "";
+		const pane = paneOf(anchor);
 		if (!link) go("/");
 		else if (pane) navigate(link, pane);
 		else openPlane(link);

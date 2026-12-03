@@ -1,12 +1,15 @@
 // What a long-press on a plane row opens: one bottom sheet, three steps.
 //
-//   actions   Rename, Add plane inside, Delete (no delete on a system plane)
+//   actions   Open in window (not for the plane on the screen),
+//             Rename, Add plane inside, Delete (no delete on a system plane)
 //   rename    one input, Save; the title as it is now, selected (../RenameForm.tsx)
 //   delete    the confirm: what goes with it, Delete or Cancel
 //
 // One sheet whose body changes, so a step never closes one sheet to open the
-// next. The ops are desktop's (../../sidebar/ops.ts); delete toasts an Undo
-// like desktop's row delete does. Deleting what the screen shows closes the
+// next. A floating window closes the sidebar first, as a row's open does
+// (./open.ts), then floats the plane (../../float/store.ts). The ops are
+// desktop's (../../sidebar/ops.ts); delete toasts an Undo like desktop's row
+// delete does. Deleting what the screen shows closes the
 // sidebar first: the screen then leaves for home from a plain entry, and
 // back never lands on a sidebar over a plane that is gone.
 
@@ -18,8 +21,9 @@ import {
 	BottomSheetItem,
 	Button,
 } from "@nustackdev/ui-kit";
-import { FilePlus, Pencil, Trash2 } from "lucide-react";
+import { FilePlus, Pencil, PictureInPicture2, Trash2 } from "lucide-react";
 import { focusedRoute } from "../../core/router";
+import { floatPlane } from "../../float/store";
 import { openAddPlane } from "../../sidebar/add";
 import type { Notify } from "../../sidebar/ops";
 import { deletePlane } from "../../sidebar/remove";
@@ -63,7 +67,12 @@ export function PlaneSheet({
 			>
 				{!pressed || !row ? null : pressed.step === "actions" ? (
 					<Actions
-						actions={planeActions(tree, pressed.id)}
+						actions={planeActions(tree, pressed.id, focusedRoute() === pressed.id)}
+						onFloat={() => {
+							const id = pressed.id;
+							close();
+							leaveThen(() => floatPlane({ plane: id, params: {} }));
+						}}
 						onRename={() => onPressed({ id: pressed.id, step: "rename" })}
 						onInside={() => {
 							close();
@@ -112,11 +121,13 @@ export function PlaneSheet({
 
 function Actions({
 	actions,
+	onFloat,
 	onRename,
 	onInside,
 	onDelete,
 }: {
 	actions: ReturnType<typeof planeActions>;
+	onFloat: () => void;
 	onRename: () => void;
 	onInside: () => void;
 	onDelete: () => void;
@@ -124,7 +135,12 @@ function Actions({
 	return (
 		<div role="menu">
 			{actions.map((action) =>
-				action === "rename" ? (
+				action === "float" ? (
+					<BottomSheetItem key={action} role="menuitem" onClick={onFloat}>
+						<PictureInPicture2 aria-hidden="true" />
+						Open in window
+					</BottomSheetItem>
+				) : action === "rename" ? (
 					<BottomSheetItem key={action} role="menuitem" onClick={onRename}>
 						<Pencil aria-hidden="true" />
 						Rename

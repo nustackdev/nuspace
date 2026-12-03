@@ -32,11 +32,10 @@
 // makes a new desk of the two (`dropOnSolo`). Where it lands is drawn as the
 // region the drop makes (./DropRegion.tsx).
 //
-// The effect here ships `planes.open` with every shown plane in order and its
-// params whenever either changes, and once on load. One way: the server
-// writes them, and a cell that follows its params reads them again
-// (`nuspace.ui.on_params`); nothing runs again. A focus move changes neither,
-// so it sends nothing.
+// The desk reports every shown plane to the server through
+// `useShownPlanes` (../core/shown.ts): the router's, then the open floats,
+// with their params, whenever either changes and once on load. A focus move
+// changes neither, so it sends nothing.
 //
 // One Viewer, and it never asks what kind of thing it is drawing. Each pane
 // reads its own node (`<viewer>/panes/<plane>`, ../pane/state.ts), renders
@@ -47,19 +46,11 @@
 //
 // Column widths are ./Column.tsx's: nothing here measures the canvas.
 
-import {
-	Badge,
-	EmptyState,
-	type NodeProps,
-	pathKey,
-	ScrollArea,
-	Spinner,
-} from "@nustackdev/ui-kit";
+import { Badge, EmptyState, type NodeProps, ScrollArea, Spinner } from "@nustackdev/ui-kit";
 import { Columns2 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useDesks } from "../core/desks";
 import {
-	currentRoutes,
 	onReveal,
 	paramsOf,
 	type Route,
@@ -67,8 +58,8 @@ import {
 	useRoute,
 	useRoutes,
 } from "../core/router";
-import { settlePanes, useCellSpecs } from "../core/viewer";
-import { notifyOp } from "../core/wire";
+import { useShownPlanes } from "../core/shown";
+import { useCellSpecs } from "../core/viewer";
 import {
 	deskArea,
 	deskColumns,
@@ -86,7 +77,6 @@ import type { PaneAt, Surface } from "../desk/drag";
 import { locate, shown } from "../desk/model";
 import { NotFound } from "../pane/NotFound";
 import { Pane } from "../pane/Pane";
-import type { ViewerOps } from "../plane/ops";
 import { Column } from "./Column";
 import { DeskHeader } from "./DeskHeader";
 import { DropRegion } from "./DropRegion";
@@ -117,34 +107,14 @@ export function Desk({ path }: NodeProps) {
 	const routes = useRoutes();
 	const focused = useFocusedRoute();
 	const desks = useDesks();
-	const key = pathKey(path);
-	// What `planes.open` says, as a key: the panes in order with their params.
+	// The panes in order with their params, as a key.
 	const panesKey = JSON.stringify(routes.map((id) => [id, paramsOf(id)]));
 	const areaRef = useRef<HTMLDivElement | null>(null);
 	// What the drop region measures against: the strip's columns, or the solo pane's box.
 	const dropHost = useRef<HTMLDivElement | null>(null);
 	const drop = useCanvasDrop(surfaceOf(route));
 
-	// The viewer's one op. The op name is the tail of the wire path, not a key
-	// in the payload. `path` is this node's own address in the tree.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
-	const open = useCallback(
-		(args: ViewerOps["planes.open"]) =>
-			notifyOp<ViewerOps, "planes.open">(path, "planes.open", args),
-		[key],
-	);
-
-	// The full list with its params, every time either changes and once on
-	// load, an empty one included, so the server stops shipping a Plane nobody
-	// has open. Panes that closed go first, node and cell ui, and a reopened
-	// plane's cell ui is cleared, so nothing it draws predates the ask.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the panes are compared by their key; path by value.
-	useEffect(() => {
-		const shown = currentRoutes();
-		settlePanes(path, shown);
-		const params = Object.fromEntries(shown.map((id) => [id, paramsOf(id)]));
-		open({ plane_ids: shown, params });
-	}, [panesKey, open]);
+	useShownPlanes(path);
 
 	// The focused pane on screen. On every focus change, when the panes change
 	// under it, and when its place changes (a move, a drop).

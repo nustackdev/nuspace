@@ -31,6 +31,7 @@ import {
 	openItem,
 	openPane,
 	openPlane,
+	paneOf,
 	paneRule,
 	paramsOf,
 	renameDesk,
@@ -388,6 +389,19 @@ describe("navigation inside a desk item", () => {
 		expect(desk()).toEqual(usual());
 	});
 
+	it("opens solo from a pane main does not show (a floating window's), nothing written", () => {
+		const wrote = vi.fn();
+		onDeskWrite(wrote);
+		at(itemHref(DESK, P));
+		navigate(L("m"), "floated");
+		expect(url()).toBe("/p/m");
+		at(itemHref(DESK, S));
+		navigate(L("n"), "floated");
+		expect(url()).toBe("/p/n");
+		expect(wrote).not.toHaveBeenCalled();
+		expect(desk()).toEqual(usual());
+	});
+
 	it("reads a program's push to a plane url as navigation, the item url put back", async () => {
 		at(itemHref(DESK, P));
 		ensureLanding();
@@ -667,5 +681,27 @@ describe("gestures", () => {
 		for (const [a, init] of cases) expect(click(a, init).defaultPrevented).toBe(false);
 		expect(currentRoutes()).toEqual(["b", "c"]);
 		expect(url()).toBe(itemHref(DESK, S));
+	});
+});
+
+describe("paneOf", () => {
+	afterEach(() => {
+		document.body.innerHTML = "";
+	});
+
+	it("names the main pane an element sits in", () => {
+		document.body.innerHTML = `<section data-pane="p1"><a href="/p/p2">x</a></section>`;
+		expect(paneOf(document.querySelector("a"))).toBe("p1");
+	});
+
+	it("is empty outside any pane", () => {
+		document.body.innerHTML = `<nav><a href="/p/p2">x</a></nav>`;
+		expect(paneOf(document.querySelector("a"))).toBe("");
+		expect(paneOf(null)).toBe("");
+	});
+
+	it("is empty for a pane in a floating window", () => {
+		document.body.innerHTML = `<div data-slot="float"><section data-pane="p1"><a href="/p/p2">x</a></section></div>`;
+		expect(paneOf(document.querySelector("a"))).toBe("");
 	});
 });

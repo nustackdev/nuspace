@@ -4,20 +4,22 @@
 // A desk item shows its panes as pages you swipe through (./desk/MobileDesk.tsx),
 // and an empty desk says so.
 //
-// Like desktop's desk (../main/Desk.tsx) it ships `planes.open` with every
-// plane the route shows and their params, whenever either changes and once
-// on load, so the server ships exactly those panes.
+// Like desktop's desk (../main/Desk.tsx) it reports every shown plane, the
+// route's and the open float's, with their params (../core/shown.ts), so the
+// server ships exactly those panes. While the floating windows are minimized
+// (./Floats.tsx) the screen keeps the mini player's height clear at its
+// bottom.
 
-import { EmptyState, type NodeProps, pathKey, Spinner } from "@nustackdev/ui-kit";
-import { useCallback, useEffect } from "react";
-import { currentRoutes, paramsOf, type Route, useRoute, useRoutes } from "../core/router";
-import { settlePanes, useCellSpecs } from "../core/viewer";
-import { notifyOp } from "../core/wire";
+import { EmptyState, FLOAT_TOUCH_BAR, type NodeProps, Spinner } from "@nustackdev/ui-kit";
+import type { ReactNode } from "react";
+import { type Route, useRoute } from "../core/router";
+import { useShownPlanes } from "../core/shown";
+import { useCellSpecs } from "../core/viewer";
 import { mobileMissing, mobileScreen } from "../design";
 import type { PaneAt } from "../desk/drag";
 import { NotFound } from "../pane/NotFound";
-import type { ViewerOps } from "../plane/ops";
 import { MobileDesk } from "./desk/MobileDesk";
+import { useFloatBar } from "./Floats";
 import { MobilePlane } from "./plane/MobilePlane";
 
 /** The plane the screen shows for a route, and where it sits; null for none. */
@@ -34,64 +36,57 @@ export function shownPlane(route: Route): { plane: string; at: PaneAt } | null {
 export function MobileViewer({ path }: NodeProps) {
 	const cellSpecs = useCellSpecs(path);
 	const route = useRoute();
-	const routes = useRoutes();
-	const key = pathKey(path);
-	const panesKey = JSON.stringify(routes.map((id) => [id, paramsOf(id)]));
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
-	const open = useCallback(
-		(args: ViewerOps["planes.open"]) =>
-			notifyOp<ViewerOps, "planes.open">(path, "planes.open", args),
-		[key],
-	);
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the panes are compared by their key; path by value.
-	useEffect(() => {
-		const shown = currentRoutes();
-		settlePanes(path, shown);
-		const params = Object.fromEntries(shown.map((id) => [id, paramsOf(id)]));
-		open({ plane_ids: shown, params });
-	}, [panesKey, open]);
+	useShownPlanes(path);
 
 	if (route.kind === "missing") {
 		return (
-			<div className={mobileScreen}>
+			<Screen>
 				<NotFound what={route.what} />
-			</div>
+			</Screen>
 		);
 	}
 	if (route.kind === "desk") {
 		return (
-			<div className={mobileScreen}>
+			<Screen>
 				<EmptyState className={mobileMissing} description="Add planes to it on desktop.">
 					{route.name} is empty
 				</EmptyState>
-			</div>
+			</Screen>
 		);
 	}
 	if (route.kind === "item") {
 		return (
-			<div className={mobileScreen}>
+			<Screen>
 				<MobileDesk viewerPath={path} route={route} cellSpecs={cellSpecs} />
-			</div>
+			</Screen>
 		);
 	}
 	const shown = shownPlane(route);
 	if (!shown) {
 		return (
-			<div className={mobileScreen}>
+			<Screen>
 				<EmptyState className={mobileMissing} icon={<Spinner size="lg" tone="neutral" />} />
-			</div>
+			</Screen>
 		);
 	}
 	return (
-		<div className={mobileScreen}>
+		<Screen>
 			<MobilePlane
 				key={shown.plane}
 				viewerPath={path}
 				planeId={shown.plane}
 				cellSpecs={cellSpecs}
 			/>
+		</Screen>
+	);
+}
+
+/** The screen's box, clear of the mini player while the floats are minimized. */
+function Screen({ children }: { children: ReactNode }) {
+	const bar = useFloatBar();
+	return (
+		<div className={mobileScreen} style={bar ? { paddingBottom: FLOAT_TOUCH_BAR } : undefined}>
+			{children}
 		</div>
 	);
 }

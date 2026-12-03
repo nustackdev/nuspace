@@ -9,6 +9,10 @@ Below is the changelog for **nuspace** - the full commit stream. Newest first.
 The `nuspace-ui` wheel is the same source tree's vite output and is not tracked
 separately here.
 
+## Unreleased
+
+- Planes open in floating windows at the bottom, as a side overlay or anywhere
+
 ## 0.8.4 - 2026-12-02
 
 - Release nuspace 0.8.4, nuspace-ui 0.8.4

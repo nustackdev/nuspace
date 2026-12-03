@@ -10,17 +10,30 @@
 // turns missing leaves (`leavePlanes`: a solo plane goes home, a desk item is
 // pruned by the server).
 //
-// Where it sits (`at`) is solo, a plane item, or a pane in a strip. In a
-// strip a click focuses it (per tab, never stored), and the focused pane's
-// title is the bright one (`data-focused` on the pane), the others dimmed.
-// Solo and a plane item are always focused: there is nothing else to focus.
+// Where it sits (`at`) is solo, a plane item, a pane in a strip, or a
+// floating window. In a strip a click focuses it (per tab, never stored), and
+// the focused pane's title is the bright one (`data-focused` on the pane),
+// the others dimmed. Solo, a plane item and a float are always focused:
+// there is nothing else to focus.
 //
 // `data-pane` is the plane the pane shows (its recent, else its original):
 // the router finds the pane a link was clicked in by it, and navigates that
-// pane in place.
+// pane in place. Not in a float: a link there opens as if clicked outside
+// any pane (../core/router.ts `paneOf`).
 //
-// Close takes the pane out of its strip, or the plane item out of its desk.
-// A solo plane has nothing to close.
+// Close takes the pane out of its strip, the plane item out of its desk, or
+// the plane out of its floating window. A solo plane has nothing to close.
+//
+// In a floating window (../float/FloatLayer.tsx) the pane is always focused,
+// and a plane that goes leaves the float quietly instead: no toast, no
+// navigation, main is not the float's business. It has no header of its own:
+// the window's is its header, and the window's menu holds the pane menu's
+// plane items, handed out through `header`.
+//
+// Solo and as a plane item, the pane is main's scroller: while the floats'
+// side panel is open over main, its body pads its right by the panel's width
+// (`--float-inset`, set on main by ../shell/Shell.tsx), so what is under the
+// panel can be read clear of it.
 //
 // A pane whose Plane is absent (none by that id, or one that runs without a
 // view) says so in place of the cells, with a way to close it where there is
@@ -39,7 +52,7 @@
 
 import type { Path } from "@nustackdev/ui-core";
 import { Button, pathKey, ScrollArea } from "@nustackdev/ui-kit";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
 import { closeItem, closePane, focusPane, leavePlanes } from "../core/router";
 import { notifyOp } from "../core/wire";
 import {
@@ -48,11 +61,13 @@ import {
 	docTitleLine,
 	docTitleRow,
 	paneBody,
+	paneBodyInset,
 	paneBodyScroll,
 	paneBodyViewport,
 	shellPane,
 } from "../design";
 import type { PaneAt } from "../desk/drag";
+import { closeFloatPlane } from "../float/store";
 import type { PlaneHandle } from "../plane/api";
 import type { Notify, Ops } from "../plane/ops";
 import { Plane } from "../plane/Plane";
@@ -61,6 +76,7 @@ import { deletedPlane } from "../refs/toast";
 import { takeFresh } from "../sidebar/add";
 import { GoHome, NotFoundBody } from "./NotFound";
 import { PaneHeader } from "./PaneHeader";
+import type { PaneMenuProps } from "./PaneMenu";
 import { useScroller } from "./scroll";
 import {
 	clearPanePlaneInfo,
@@ -108,6 +124,7 @@ export function deleteFromPane(notify: Notify, planeId: string, title: string): 
 export function closeOf(at: PaneAt, planeId: string): (() => void) | undefined {
 	if (at.kind === "strip") return () => closePane(at.desk, at.item, planeId);
 	if (at.kind === "plane") return () => closeItem(at.desk, at.item);
+	if (at.kind === "float") return () => closeFloatPlane(planeId);
 	return undefined;
 }
 
@@ -119,6 +136,7 @@ export function Pane({
 	planeId,
 	cellSpecs,
 	focused,
+	header,
 }: {
 	/** The ViewerRef node: the panes and every cell's ui hang under it. */
 	viewerPath: Path;
@@ -127,6 +145,8 @@ export function Pane({
 	planeId: string;
 	cellSpecs: CellSpec[];
 	focused: boolean;
+	/** Drawn in place of the pane's header, with what its menu needs: a floating window's. */
+	header?: (menu: PaneMenuProps) => ReactNode;
 }) {
 	const viewerKey = pathKey(viewerPath);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
@@ -175,16 +195,22 @@ export function Pane({
 		notify("plane.icon", { icon });
 	};
 
-	// A pane that had its plane and turns missing leaves: the plane went.
+	// A pane that had its plane and turns missing leaves: the plane went. A
+	// float drops it, had or not: one restored on load may name a plane gone
+	// since.
+	const floated = at.kind === "float";
 	const had = useRef(false);
 	useEffect(() => {
 		if (head) had.current = true;
 	}, [head]);
 	useEffect(() => {
-		if (absent === "missing" && had.current) leavePlanes([planeId], true);
-	}, [absent, planeId]);
+		if (absent !== "missing") return;
+		if (floated) closeFloatPlane(planeId);
+		else if (had.current) leavePlanes([planeId], true);
+	}, [absent, planeId, floated]);
 
 	// Capture, so a click that a cell handles and stops still moves focus.
+	// Only a strip has focus to move; a float is always focused.
 	const [deskId, itemId] = at.kind === "strip" ? [at.desk, at.item] : ["", ""];
 	const claim = useCallback(() => {
 		if (deskId) focusPane(deskId, itemId, planeId);
@@ -214,6 +240,9 @@ export function Pane({
 	const key = plane?.meta.key ?? "";
 	const setKey = (next: string) =>
 		next === "" ? notify("plane.remove_key", {}) : notify("plane.key", { key: next });
+	const onRestart = absent ? undefined : () => notify("plane.restart", {});
+	// Main's scroller: solo or a plane item, clear of the floats' side panel.
+	const inset = at.kind === "solo" || at.kind === "plane";
 
 	return (
 		<section
@@ -223,24 +252,28 @@ export function Pane({
 			data-focused={focused ? "" : undefined}
 			onPointerDownCapture={claim}
 		>
-			<PaneHeader
-				at={at}
-				planeId={planeId}
-				title={title}
-				trail={absent ? [] : trail.map((c) => ({ ...c, title: c.title || TITLE_FALLBACK }))}
-				meta={head?.meta ?? null}
-				onMeta={onMeta}
-				onDelete={onDelete}
-				onRestart={absent ? undefined : () => notify("plane.restart", {})}
-				onClose={close}
-				focused={focused}
-				panePath={path}
-				onAskInfo={() => {
-					clearPanePlaneInfo(path);
-					notify("plane.info", {});
-				}}
-				onKey={head?.meta.editable ? setKey : undefined}
-			/>
+			{header ? (
+				header({ planeId, meta: head?.meta ?? null, onChange: onMeta, onDelete, onRestart })
+			) : (
+				<PaneHeader
+					at={at}
+					planeId={planeId}
+					title={title}
+					trail={absent ? [] : trail.map((c) => ({ ...c, title: c.title || TITLE_FALLBACK }))}
+					meta={head?.meta ?? null}
+					onMeta={onMeta}
+					onDelete={onDelete}
+					onRestart={onRestart}
+					onClose={close}
+					focused={focused}
+					panePath={path}
+					onAskInfo={() => {
+						clearPanePlaneInfo(path);
+						notify("plane.info", {});
+					}}
+					onKey={head?.meta.editable ? setKey : undefined}
+				/>
+			)}
 			<ScrollArea
 				className={paneBodyScroll}
 				viewportClassName={paneBodyViewport}
@@ -249,7 +282,7 @@ export function Pane({
 				{/* A press off the cells starts a box selection over them. */}
 				<div
 					ref={content}
-					className={paneBody}
+					className={inset ? paneBodyInset : paneBody}
 					onPointerDown={(e) => planeHandle.current?.press(e)}
 				>
 					{absent ? (

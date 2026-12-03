@@ -11,7 +11,8 @@
 // new column right of the pane the link sits in, or of the focused pane when
 // the link is outside any pane (a sidebar row). A plane the strip shows
 // already is focused and brought on screen instead, never shown twice. On an
-// empty desk it is the desk's first item. The new pane takes focus.
+// empty desk it is the desk's first item. The new pane takes focus. A link in
+// a floating window counts as outside any pane (../core/router.ts `paneOf`).
 //
 // Both are the drag table's moves (./dnd.ts), as if the plane were dropped
 // there, so a click and a drop land the same way. `linkRule` is the shell's
@@ -24,6 +25,7 @@ import {
 	openDesk,
 	openPane,
 	openPlane,
+	paneOf,
 	paneRule,
 	planeLinkOf,
 } from "../core/router";
@@ -68,6 +70,6 @@ export function openToTheSide(link: Link, pane = ""): void {
 export const linkRule: AnchorRule = (href, gesture, anchor, event) => {
 	const link = gesture === "alt-mod" ? planeLinkOf(href) : null;
 	if (!link) return paneRule(href, gesture, anchor, event);
-	openToTheSide(link, anchor.closest("[data-pane]")?.getAttribute("data-pane") ?? "");
+	openToTheSide(link, paneOf(anchor));
 	return true;
 };

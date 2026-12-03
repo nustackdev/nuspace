@@ -72,6 +72,7 @@ import {
 	sidebarTooltipHint,
 	sidebarTwisty,
 } from "../design";
+import { floatPlane } from "../float/store";
 import { planeIcon, RECENT_ICONS } from "../icon/parse";
 import { PlaneMenuItems } from "../menu/PlaneMenuItems";
 import { contextParts, dropdownParts } from "../menu/parts";
@@ -263,6 +264,7 @@ function PlaneRow({
 	const menu = {
 		planeId: id,
 		open: openRow,
+		float: () => floatPlane({ plane: id, params: {} }),
 		add: () => openAddPlane({ parent: id }),
 		rename: () => onRename(row),
 		changeIcon,
