@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Tab feeds watch the entries they show, so edits elsewhere stop resending them
 - Run, places and export modules pass the linter and formatter again
 - Needs the nu release with pools and live entry points; tests get httpx
 - Web notes say stage and place, and undo restores cells where they were

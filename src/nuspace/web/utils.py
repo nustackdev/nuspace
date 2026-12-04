@@ -256,6 +256,36 @@ class Arms:
         """
         return self.guard(nu.Reconcile(nu.OnAny(*changes), self.guard(ship, name)), name)
 
+    def distinct(
+        self,
+        name: str,
+        changes: Sequence[nu.Nu],
+        read: Callable[[nu.ObjectRef], nu.Nu],
+        send: Callable[[nu.Object], nu.Nu],
+    ) -> nu.Nu:
+        """:meth:`states` that ships only what differs from what it shipped last.
+
+        For a display whose watches cannot name its rows (which planes sit
+        above a pane, which planes a desk links), so they hear writes
+        elsewhere: a wake costs the read, never a write to the browser.
+
+        Args:
+            name: What failures say.
+            changes: Subscriptions, each built fresh, heard as one.
+            read: Sets the value into the ref it is given, bracketed by the caller.
+            send: Writes the value to the browser.
+        """
+
+        def keep(last: nu.ObjectRef) -> nu.Nu:
+            def ship(held: nu.ObjectRef) -> nu.Nu:
+                now = nu.Object(held)
+                fresh = nu.IfDo(now != nu.Object(last), send(now) >> last.set(now))
+                return read(held) >> fresh
+
+            return self.states(name, changes, nu.let(ship, held=None))
+
+        return nu.let(keep, last=None)
+
 
 # --- Reading one event's fields ---------------------------------------------
 #

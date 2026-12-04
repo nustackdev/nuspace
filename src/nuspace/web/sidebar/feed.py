@@ -200,12 +200,13 @@ def _changes(sid: nu.StrArg) -> list[nu.Nu]:
     return [
         atomic(entries.on_children_change()),
         atomic(entries.on_descendants_change("*", "children")),
+        # An entry added or deleted, then a rename or a stamp on its fields.
         atomic(entries.on_descendants_change("*", "children", "*")),
-        # A rename or a stamp writes the entry's fields; a reorder the ordered dict's order rows.
         atomic(entries.on_descendants_change("*", "children", "*", "*")),
         atomic(Space.nodes.on_descendants_change("*", "icon")),
-        # Entries live in ordered dicts, whose rows a descendant pattern does not
-        # reach: every entry write also bumps its plane's ``version``.
+        # A reorder writes only the ordered dict's own order rows, which no
+        # pattern hears; it bumps its plane's ``version``, so a move in any
+        # plane the tree may show is heard (and so is any cell write).
         atomic(Space.nodes.on_descendants_change("*", "version")),
         atomic(Conn.connections[sid].expanded.on_change()),
     ]

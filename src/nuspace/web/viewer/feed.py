@@ -448,10 +448,10 @@ def statuses(plane: nu.StrArg, run: nu.StrArg) -> nu.List:
 def _head(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
     """The pane's head, or why it has none, shipped again on what changes it.
 
-    Watched on the plane's node and its parents' entries, and its view,
-    so a plane that lands after its pane opened, is renamed, or comes back
-    from removal, is heard. A removal higher up reships nothing until the
-    next change here (its runs stop; the pane says so then).
+    Watched on the plane's node, its own entry, its view, and removal
+    stamps anywhere, so a plane that lands after its pane opened, is
+    renamed, is removed or comes back (itself or with a plane above it) is
+    heard. A write to another plane's entries or cells is not.
     """
 
     def show(held: nu.ObjectRef) -> nu.Nu:
@@ -472,12 +472,11 @@ def _head(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
     changes = [
         # Every field of its node, ``version`` included: a cell added or edited may change the viewer.
         atomic(Space.nodes.on_descendants_change(plane, "*")),
-        # The entry it sits in: its name and its removal stamp.
+        # The entry it sits in: added or dropped, then its name.
         atomic(Space.entries.on_descendants_change("*", "children", plane)),
-        atomic(Space.entries.on_descendants_change("*", "children", plane, "*")),
-        # Entries live in ordered dicts, whose rows a descendant pattern does not
-        # reach: a removal or a restore is also logged in ``Space.removed``.
-        atomic(Space.removed.on_change()),
+        atomic(Space.entries.on_descendants_change("*", "children", plane, "name")),
+        # A removal or a restore, its own or a plane's above it, which takes it along.
+        atomic(Space.entries.on_descendants_change("*", "children", "*", "removed_at")),
     ]
     # The view's flags, not the whole row: a layout write never reships the head.
     changes.extend(atomic(Web.views.on_descendants_change(plane, f)) for f in WEB_FLAGS)
@@ -508,25 +507,24 @@ def _cells(arms: Arms, pane: Ref, plane: nu.Str, specs: Sequence[CellSpec]) -> n
 
 
 def _trail(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
-    """The pane's trail, shipped again when any plane is renamed or moved.
+    """The pane's trail, shipped again when a plane above it is renamed or moved.
 
-    Broad on purpose: which planes sit above this one is itself what a move
-    changes, so there is no fixed set of rows to watch. A wake is one climb,
-    O(depth), and renames and moves are rare.
+    Heard broadly: which planes sit above this one is itself what a move
+    changes, so there is no fixed set of rows to watch, and any entry's
+    name or any parent index write wakes it. A wake is one climb, O(depth),
+    and ships only a trail that changed.
     """
-
-    def ship(held: nu.ObjectRef) -> nu.Nu:
-        return atomic(trail(plane, into=held)) >> interactions.set_trail(pane, nu.List(held))
-
     changes = [
         # A rename or a move writes an entry; a move also the planes' parent index.
         atomic(Space.entries.on_descendants_change("*", "children", "*", "name")),
         atomic(Space.indexes.by_node.on_descendants_change("*", "ids")),
-        # Entries live in ordered dicts, whose rows a descendant pattern does not
-        # reach: a rename or a move also bumps the planes' ``version``.
-        atomic(Space.nodes.on_descendants_change("*", "version")),
     ]
-    return arms.states("trail", changes, nu.let(ship, held=[]))
+    return arms.distinct(
+        "trail",
+        changes,
+        lambda into: atomic(trail(plane, into=into)),
+        lambda held: interactions.set_trail(pane, nu.List(held)),
+    )
 
 
 def _status(arms: Arms, pane: Ref, sid: nu.StrArg, pane_id: nu.Str, plane: nu.Str) -> nu.Nu:

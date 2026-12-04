@@ -12,9 +12,10 @@
   changed: the roles ship again.
 - **titles.** The title and icon of every plane a desk links to, original
   or recent, ship as their own write, so a tab names an item it neither
-  has open nor sees in its lazy tree. They ship again when the desks
-  change and when a plane's name or icon changes, the watches the
-  sidebar's tree uses. A plane with no row, or removed, is left out.
+  has open nor sees in its lazy tree. They are read again when the desks
+  change, an entry is renamed, removed or restored, or an icon changes,
+  and ship only when they differ from the last ones shipped. A plane with
+  no row, or removed, is left out.
 
 Level, with no re-checks, as the sidebar: a missed notification leaves
 the tab stale until the next change.
@@ -113,7 +114,6 @@ def desks_feed(desks: Ref, toasts: Ref) -> nu.Nu:
 
     shipped_desks = _ship(DesksView(Web.desks.extract()), send_desks)
     shipped_roles = _ship(Web.roles.extract(), lambda r: interactions.set_roles(desks, r))
-    shipped_titles = _ship(titles(), lambda t: interactions.set_titles(desks, t))
     on_desks = atomic(Web.desks.on_change())
     return nu.ParallelAsync(
         arms.states("desks", [on_desks], shipped_desks),
@@ -122,17 +122,17 @@ def desks_feed(desks: Ref, toasts: Ref) -> nu.Nu:
             [atomic(Web.roles.on_children_change()), atomic(Web.roles.on_descendants_change("*"))],
             shipped_roles,
         ),
-        arms.states(
+        arms.distinct(
             "titles",
             [
                 atomic(Web.desks.on_change()),
                 atomic(Space.entries.on_descendants_change("*", "children", "*", "name")),
-                # Entries live in ordered dicts, whose rows a descendant pattern does
-                # not reach: a rename also stamps the node's ``modified_at``.
-                atomic(Space.nodes.on_descendants_change("*", "modified_at")),
+                # A removed plane is left out, a restored one comes back.
+                atomic(Space.entries.on_descendants_change("*", "children", "*", "removed_at")),
                 atomic(Space.nodes.on_descendants_change("*", "icon")),
             ],
-            shipped_titles,
+            lambda into: atomic(into.set(titles())),
+            lambda held: interactions.set_titles(desks, nu.Dict(held)),
         ),
         op("create", interactions.on_create_desk(desks), _create),
         op(
