@@ -10,6 +10,12 @@ What a worker needs of its parent's run, eg the space's root, is no term
 the worker could run: it is a value of the parent's. So the pool takes its
 init as a query, run where the pool opens, yielding the bracket the
 workers enter, the parent's values in it as plain values.
+
+A worker is a carrier of one ``nustd.pool`` mp pool, and a carrier runs one
+run at a time. So every worker also holds a tasks pool inside
+that bracket, tagged ``CELLS_TAG``: a backend that runs many cell runs in
+one worker (``async``) dispatches each into it with a short run and reads
+it back the same way.
 """
 
 from __future__ import annotations
@@ -17,7 +23,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-import nustd.mp
+from nuspace.kernel.backends.pool import CELLS_TAG
+from nustd.pool.fabric import POLITE
+from nustd.pool.pools import mp, tasks
 
 from .resources import Warmed
 
@@ -57,6 +65,15 @@ def worker_context(bindings: nu.Nu, blobs: Provide) -> nu.With:
     return nu.With(bindings, blobs, nu.Provide(Warmed, kwargs={}))
 
 
+def _holding_cells(init: nu.Nu, grace: float) -> nu.With:
+    """``init``'s bracket with the cells' tasks pool inside it, so its runs see what it binds.
+
+    The tasks pool's close fits in the polite part of the worker's stop, so
+    a cell run still going there is cancelled in time to unwind.
+    """
+    return nu.With(init, tasks.pool(name="cells", grace=POLITE * grace, tags=(CELLS_TAG,)))
+
+
 def worker_pool(
     init: nu.Nu,
     *,
@@ -64,11 +81,10 @@ def worker_pool(
     spares: int = DEFAULT_SPARES,
     grace: float = DEFAULT_GRACE,
 ) -> nu.Provide:
-    """The fleet, every worker holding what ``init`` yields. Closing stops them all.
+    """The fleet, every worker holding what ``init`` yields and the cells' tasks pool. Closing stops them all.
 
-    ``nustd.mp.pool`` quotes its init, a bracket fixed when the tree is
-    built; this is its ``Provide`` with the init computed where the pool
-    opens instead.
+    ``mp.pool`` quotes its ctx, a bracket fixed when the tree is built; this
+    is its ``Provide`` with the ctx computed where the pool opens instead.
 
     Args:
         init: A query yielding the bracket every worker enters, eg a
@@ -78,5 +94,6 @@ def worker_pool(
         spares: Idle workers to keep up, so a launch does not wait for a spawn.
         grace: Seconds a worker gets to end, polite first, killed past it.
     """
-    options = {"init": init, "name": name, "spares": spares, "grace": grace}
-    return nu.Provide(nustd.mp.WorkerPool, kwargs=options)
+    ctx = nu.Literal(factory=_holding_cells, init=init, grace=grace)
+    options = {"ctx": ctx, "name": name, "spares": spares, "grace": grace}
+    return nu.Provide(mp.ProcessPool, kwargs=options)

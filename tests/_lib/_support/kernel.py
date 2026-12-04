@@ -29,14 +29,13 @@ import nu
 import nuspace
 import nustd.fs
 import nustd.kv
-import nustd.mp
 from _support.made import MADE, MADE_STORE
 from nu.lang import ScalarQuery
 from nuspace import kernel
 from nuspace.kernel.kernel import loop
 from nuspace.shapes import Space
 from nuspace.shapes.stores import CORE
-from nuspace.space.blocks.workers import worker_context
+from nuspace.space.blocks.workers import worker_context, worker_pool
 from nuspace.space.local import binding
 from nuspace.space.local.layout import DATA
 
@@ -132,7 +131,7 @@ def kernel_open(
     mount = nustd.fs.mount(data, tag=DATA)
     served = nu.With(mount, binding.served(), navigators(data), *held)
     init = navigators(data) if blobs is None else worker_context(navigators(data), blobs)
-    pool = nustd.mp.pool(name=name, init=init, spares=spares, grace=grace)
+    pool = worker_pool(nu.Literal(init), name=name, spares=spares, grace=grace)
     if driver:
         drivers = nu.With(pool, kernel.bound(**bound), body=nu.Race(kernel.driver(), body))
         return nu.With(served, body=init_stores() >> drivers)

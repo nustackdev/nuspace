@@ -62,8 +62,10 @@ from nuspace.kernel import (
 from nuspace.kernel.backends import PER_PLANE_RUN, provided
 from nuspace.kernel.kernel import _release
 from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_KILLED, EXIT_OK, Space, State
+from nuspace.space.blocks.workers import worker_pool
 from nuspace.system import init
-from nustd.mp import WorkerPool
+from nustd.pool import as_handle
+from nustd.pool.pools.mp import ProcessPool
 
 
 module_loop = pytest.mark.asyncio(loop_scope="module")
@@ -553,7 +555,8 @@ async def test_closing_leaves_no_workers(space):
 # --- Backends -------------------------------------------------------------------------
 
 #: Ticks until cancelled, and marks ``cleaned`` on the way out. The mark lives
-#: in the worker's mem store, where a later read finds it.
+#: in the worker's mem store, where a later read finds it: a read on the
+#: worker's carrier, which waits its turn behind an ``mp`` cell run.
 _TICKS = nu.TryCatch(
     Probe.cleaned.set(False) >> nu.ForeverDo(nu.Delay(0.01)),
     finally_=Probe.cleaned.set(True),
@@ -563,20 +566,20 @@ _TICKS = nu.TryCatch(
 @contextlib.asynccontextmanager
 async def _backend(cls: type[Backend]):
     """A bare backend over a bare pool, no store: bodies here are plain Nu."""
-    pool = {"name": "nuspace-test-backend", "init": nu.Literal(PROBE_INIT)}
-    async with nu.Provide(WorkerPool, kwargs=pool)._aenter(nu.Context()) as ctx:
+    pool = worker_pool(nu.Literal(PROBE_INIT), name="nuspace-test-backend", spares=0)
+    async with pool._aenter(nu.Context()) as ctx:
         backend = cls()
         await backend.asetup(ctx)
         try:
-            yield backend, ctx.get(WorkerPool)
+            yield backend, ctx.get(ProcessPool)
         finally:
             await backend.acleanup()
 
 
-async def _cleaned(pool: WorkerPool, wid: int, want: bool) -> bool:
+async def _cleaned(pool: ProcessPool, carrier: dict, want: bool) -> bool:
     deadline = time.monotonic() + SLOW
     while time.monotonic() < deadline:
-        if await pool.ateleport(wid, Probe.cleaned) is want:
+        if await pool.ateleport(Probe.cleaned, as_handle(carrier)) is want:
             return True
         await asyncio.sleep(0.02)
     return False
@@ -599,10 +602,11 @@ async def test_placements_and_the_reap_default():
 async def test_launch_hands_back_a_handle_keyed_by_the_minted_id(cls):
     async with _backend(cls) as (backend, pool):
         handle = await backend.alaunch("w_test")
-        assert handle["pid"] == pool.status(handle["wid"]).pid
+        assert handle["pid"] > 0
+        assert pool.status(as_handle(handle)).state == "running"
         assert await backend.arun("w_test", "cr", Probe.cleaned.set(True)) == ""
         await backend.astop("w_test")
-        assert pool.status(handle["wid"]).state == "exited"
+        assert pool.status(as_handle(handle)).state == "ended"
         # Let go twice, or a worker never launched: nothing happens.
         await backend.astop("w_test")
         await backend.akill("w_never")
@@ -613,27 +617,31 @@ async def test_launch_hands_back_a_handle_keyed_by_the_minted_id(cls):
 @pytest.mark.parametrize("cls", [AsyncBackend, MpBackend])
 async def test_cancelling_a_cell_run_cancels_its_body_on_the_worker(cls):
     async with _backend(cls) as (backend, pool):
-        wid = (await backend.alaunch("w"))["wid"]
+        carrier = await backend.alaunch("w")
         arm = asyncio.create_task(backend.arun("w", "c", _TICKS))
-        assert await _cleaned(pool, wid, want=False)
+        if cls is AsyncBackend:
+            assert await _cleaned(pool, carrier, want=False)
+        else:
+            # One run at a time: a read would wait behind the body.
+            await asyncio.sleep(0.3)
         arm.cancel()
         with pytest.raises(asyncio.CancelledError):
             await arm
         # The body's own cleanup ran where it was, and the worker lives on.
-        assert await _cleaned(pool, wid, want=True)
-        assert pool.status(wid).state != "exited"
+        assert await _cleaned(pool, carrier, want=True)
+        assert pool.status(as_handle(carrier)).state != "ended"
 
 
 @pytest.mark.parametrize("cls", [AsyncBackend, MpBackend])
 async def test_a_worker_dying_under_bodies_is_their_loss(cls):
-    async with _backend(cls) as (backend, pool):
-        wid = (await backend.alaunch("w"))["wid"]
+    async with _backend(cls) as (backend, _):
+        carrier = await backend.alaunch("w")
         arms = [
             asyncio.create_task(backend.arun("w", cell, nu.ForeverDo(nu.Delay(0.01))))
             for cell in ("a", "b")
         ]
         await asyncio.sleep(0.3)
-        os.kill(pool.status(wid).pid, signal.SIGKILL)
+        os.kill(carrier["pid"], signal.SIGKILL)
         for arm in arms:
             assert await asyncio.wait_for(arm, SLOW) == "Worker exited: -9"
         with pytest.raises(RuntimeError, match="not up"):
@@ -1073,7 +1081,7 @@ async def test_reap_after_a_host_crash(tmp_path):
     finally:
         if host.poll() is None:
             host.kill()
-    # nustd.mp's parent watch: every worker goes with its host.
+    # The mp pool's parent watch: every worker goes with its host.
     await _all_gone(left["pids"])
 
     k = await opened("nuspace-reopened", data=data, spares=0)

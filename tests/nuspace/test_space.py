@@ -37,7 +37,7 @@ import nu
 import nuspace
 import nustd.fs
 import nustd.kv
-import nustd.mp
+import nustd.pool
 import nustd.valkey
 from nuspace._cli._meta import nearest_space
 from nuspace.errors import Missing, Refused
@@ -1388,10 +1388,10 @@ def test_served_is_nustds_own_server(tmp_path):
     ("error", "code", "said"),
     [
         (Refused("a web runs"), REFUSED, "was refused (a web runs)"),
-        (nustd.mp.Interrupted(), 0, "was interrupted"),
-        (nustd.mp.WorkerGone(cause="crashed", exitcode=-9), 137, "exited (137, crashed)"),
-        (nustd.mp.WorkerGone(exitcode=3), 3, "exited (3, gone)"),
-        (nustd.mp.WorkerGone(), 1, "exited (1, gone)"),
+        (nustd.pool.Cancelled(), 0, "was interrupted"),
+        (nustd.pool.CarrierGone(cause="crashed", exitcode=-9), 137, "exited (137, crashed)"),
+        (nustd.pool.CarrierGone(exitcode=3), 3, "exited (3, gone)"),
+        (nustd.pool.CarrierGone(), 1, "exited (1, gone)"),
         (ValueError("bad"), 1, "failed (ValueError: bad)"),
     ],
 )

@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Run kernel, web and cell workers on nustd's pool protocol, same behavior
 - Planes open in floating windows at the bottom, as a side overlay or anywhere
 
 ## 0.8.4 - 2026-12-02

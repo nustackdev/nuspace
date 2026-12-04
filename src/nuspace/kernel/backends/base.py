@@ -111,7 +111,7 @@ class Backend(Fabric):
         """Tear down a worker an earlier open left, known only by its handle.
 
         Not called yet: reap marks leftovers killed and relies on the
-        backend's own guard (``nustd.mp``'s parent watch kills a worker whose
+        backend's own guard (the mp pool's parent watch kills a carrier whose
         kernel died). Kill by handle comes in only if leftovers show up. The
         default does nothing.
         """

@@ -1,4 +1,4 @@
-"""local.run: infra held here, the kernel and web each in a worker of one ``nustd.mp`` pool, as one tree.
+"""local.run: infra held here, the kernel and web each in a worker of one ``nustd.pool`` mp pool, as one tree.
 
 The run process holds infra itself (``local.infra``, its body the pool):
 the notification server lives as long as run does. The kernel and web run
@@ -49,7 +49,7 @@ What a driver starts in its own worker ends with it. The kernel's cell
 workers lead their own process groups and each watches its parent, the
 kernel's worker: gone, however it went, they end their groups themselves;
 stopped politely, the kernel's own pool closes them first. Web holds no
-workers: what nav runs, the kernel runs. All of it is ``nustd.mp``'s
+workers: what nav runs, the kernel runs. All of it is the mp pool's
 doing, nothing here.
 
 The workers' stdout and stderr are this process's: web's server says where
@@ -62,11 +62,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-import nustd.mp
+import nustd.pool
 from nu.core.io import STDERR
 from nu.lang import wire
 from nuspace.errors import Refused
 from nuspace.kernel.interactions import ErrorText
+from nustd.pool.pools import mp
 from nustd.webbrowser import tab_opened
 
 from ..blocks.meta import said
@@ -111,7 +112,7 @@ POOL_NAME = "nuspace-run"
 POOL_TAG = "nuspace.local.run"
 
 #: The pool run's workers are launched from.
-POOL = nustd.mp.PoolRef(POOL_TAG)
+POOL = mp.Pool(POOL_TAG)
 
 #: The options each entry point takes, so ``run`` hands each its own.
 KERNEL = frozenset({"extensions", "envs", "space_envs", "backends", "spares", "name", "blobs"})
@@ -146,7 +147,7 @@ def in_worker(build: Callable[[nu.Nu], nu.Nu], root: str | nu.Nu) -> nu.Nu:
 
 
 def _gone(exc: nu.Nu) -> nu.Nu:
-    """A ``WorkerGone``'s exit code as a shell tells it: a signal ``n`` is ``128 + n``, unknown 1."""
+    """A ``CarrierGone``'s exit code as a shell tells it: a signal ``n`` is ``128 + n``, unknown 1."""
     code = nu.GetAttr(exc, "exitcode")
     return nu.If(nu.Is(code, None), 1, nu.If(nu.Lt(code, 0), nu.Sub(128, code), code))
 
@@ -154,8 +155,9 @@ def _gone(exc: nu.Nu) -> nu.Nu:
 def ended(err: nu.Nu) -> nu.Tuple:
     """How a driver ended, from its error: ``(status, words)``, eg ``(137, "exited (137, crashed)")``.
 
-    Refused is 2, ``was refused (...)``; interrupted 0; a gone worker its
-    exit code; anything else 1, ``failed (Type: message)``.
+    Refused is 2, ``was refused (...)``; interrupted 0 (a SIGINT ended its
+    request, which the pool tells as ``Cancelled``); a gone worker its exit
+    code; anything else 1, ``failed (Type: message)``.
 
     Args:
         err: What a catch or a ``Retry`` hook binds, a ``CaughtError``.
@@ -170,10 +172,10 @@ def ended(err: nu.Nu) -> nu.Tuple:
             nu.IsInstance(exc, Refused),
             nu.Tuple.of(REFUSED, said("was refused ({why})", why=nu.Str(err))),
             nu.If(
-                nu.IsInstance(exc, nustd.mp.Interrupted),
+                nu.IsInstance(exc, nustd.pool.Cancelled),
                 nu.Tuple.of(0, "was interrupted"),
                 nu.If(
-                    nu.IsInstance(exc, nustd.mp.WorkerGone),
+                    nu.IsInstance(exc, nustd.pool.CarrierGone),
                     nu.Tuple.of(code, gone),
                     nu.Tuple.of(1, said("failed ({error})", error=ErrorText(err))),
                 ),
@@ -334,7 +336,7 @@ def run(
             kernel_arm(lambda r: drivers.kernel(r, **kernel), root, into),
             web_arm(lambda r: drivers.web(r, **{**web, "open_browser": False}), root, beside, into),
         )
-        pooled = nustd.mp.pool(name=POOL_NAME, grace=GRACE, tags=(POOL_TAG,), body=race)
+        pooled = mp.pool(name=POOL_NAME, grace=GRACE, tags=(POOL_TAG,), body=race)
         return drivers.infra(root, body=pooled)
 
     return fresh(path, on)

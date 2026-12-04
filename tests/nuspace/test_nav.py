@@ -33,11 +33,11 @@ import nuspace
 import nuspace.web as web
 import nustd.fs
 import nustd.kv
-import nustd.mp
 from nuspace import kernel
 from nuspace.kernel import CLOSED, LEFT_OVER, Env
 from nuspace.kernel.kernel import loop
 from nuspace.shapes import EXIT_FAILED, Space
+from nuspace.space.blocks.workers import worker_pool
 from nuspace.space.local import binding
 from nuspace.space.local.layout import DATA
 from nuspace.space.local.session import AddressFile
@@ -343,7 +343,7 @@ class _Up:
     def __init__(self, data: str, term: nu.Nu, name: str) -> None:
         loop_ = asyncio.get_running_loop()
         self.ready, self.done = loop_.create_future(), asyncio.Event()
-        pool = nustd.mp.pool(name=name, init=navigators(data), spares=0, grace=2.0)
+        pool = worker_pool(nu.Literal(navigators(data)), name=name, spares=0, grace=2.0)
         held = nu.let(lambda _: nu.Noop(), _=_Hold(self.ready, self.done))
         body = nu.Race(term, nu.With(MADE_STORE, body=held))
         opened = nu.With(navigators(data), pool, kernel.bound(envs=ENVS), body=body)
