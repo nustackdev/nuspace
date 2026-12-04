@@ -689,7 +689,7 @@ describe("dropping", () => {
 		rect(a);
 		const payload = JSON.stringify({ desk: OTHER, item: "other1", plane: "x" });
 		drag(a, "dragover", PANE_MIME, payload, 200, 150);
-		expect(one("[data-drop-region]").textContent).toBe("Stack below");
+		expect(one("[data-drop-region]").textContent).toBe("Place below");
 		drag(a, "drop", PANE_MIME, payload, 200, 150);
 		expect(dropOn).toHaveBeenCalledWith(
 			{ kind: "pane", desk: OTHER, item: "other1", plane: "x" },
@@ -743,7 +743,7 @@ describe("dropping", () => {
 		rect(f);
 		const over = drag(f, "dragover", PLANE_MIME, "", 200, 20);
 		expect(over.defaultPrevented).toBe(true);
-		expect(one("[data-drop-region]").textContent).toBe("Stack above");
+		expect(one("[data-drop-region]").textContent).toBe("Place above");
 		drag(f, "drop", PLANE_MIME, plane("z"), 200, 20);
 		expect(dropOn).toHaveBeenCalledWith(
 			{ kind: "plane", link: link("z") },
