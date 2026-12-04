@@ -1,4 +1,4 @@
-"""The desks: their ops, the tab's copy of the desks and the roles, and the pruner.
+"""The desks: their ops, the tab's copy of the desks and the roles.
 
 ``ops``
     The desk ops a program calls, re-exported here::
@@ -16,8 +16,6 @@
 ``feed``
     One arm per interaction. An event runs one op, a store change ships
     the desks, the roles or the desk planes' titles again.
-``pruner``
-    The system plane taking removed planes off every desk.
 
 The wire contract is ``task-167/contract.md`` in Go.
 """

@@ -4,14 +4,14 @@ The kernel seeds ``/`` (core's init) and ``/.init`` only, and at boot runs
 ``/.init`` and nothing else (:func:`ensure`, :func:`start`, in its driver).
 Every other system plane comes from an install tree that adds it under
 root and puts it on ``/.init``'s boot list (:func:`install`): nuverse's
-(the supervisor's, ``nuverse.system.planes.supervisor``) and the reactions'
-(:func:`nuspace.system.reactions.install`, until it moves to nuverse with
-web's indexer and pruner).
+(``nuverse.system.planes``: the supervisor, the reactions, the home
+indexer, the desk pruner).
 
 A system plane is ``system`` (remove and transfer refuse it), dot-named
 (the sidebar hides it) and holds cells whose progs are short shims: the
-code lives in ``nuspace.system.<plane>``, the store holds the shim. Its
-prog is ``/.init``'s: its cells in its one process, each supervised.
+code lives in the package that installs it, the store holds the shim.
+Its prog is ``/.init``'s unless its tree gives one: its cells in its one
+process, each supervised.
 """
 
 from __future__ import annotations
@@ -44,14 +44,18 @@ def plane_named(name: str) -> nu.Str:
     return nu.Str(nu.If(names.exists(), names.get_item(name, ""), ""))
 
 
-def _made(name: str, cells: Sequence[tuple[str, str]]) -> nu.Nu:
+def _made(
+    name: str, cells: Sequence[tuple[str, str]], *, prog: str = init.PROG, spec: str = ""
+) -> nu.Nu:
     """A system plane under root and its cells, minted ids, when root has no child of that name. One commit."""
 
     def made(minted: nu.ObjectRef) -> nu.Nu:
         plane = nu.Str(minted)
-        adds = ops.plane.add(ROOT, init.PROG, id=plane, name=name, system=True, origin="system")
-        for cell, prog in cells:
-            adds = adds >> ops.cell.add(plane, prog, name=cell, fabrics=[], origin="system")
+        adds = ops.plane.add(
+            ROOT, prog, id=plane, name=name, system=True, spec=spec, origin="system"
+        )
+        for cell, source in cells:
+            adds = adds >> ops.cell.add(plane, source, name=cell, fabrics=[], origin="system")
         return adds
 
     return atomic(nu.IfDo(plane_named(name) == "", nu.let(made, minted=MintId("p"))))
@@ -68,7 +72,14 @@ def ensure() -> nu.Nu:
     return made >> atomic(init.boot_list().init({}) >> init.held_list().init({}))
 
 
-def install(name: str, cells: Sequence[tuple[str, str]], *, boot: bool = True) -> nu.Nu:
+def install(
+    name: str,
+    cells: Sequence[tuple[str, str]],
+    *,
+    boot: bool = True,
+    prog: str = init.PROG,
+    spec: str = "",
+) -> nu.Nu:
     """A system plane's install tree: made under root where missing, then on the boot list.
 
     Safe to run again: an existing plane is left as it is and booting it
@@ -78,8 +89,11 @@ def install(name: str, cells: Sequence[tuple[str, str]], *, boot: bool = True) -
         name: Its name under root, dot-named so the sidebar hides it.
         cells: ``(name, prog)`` per cell.
         boot: Put it on ``/.init``'s boot list, so it runs in every open.
+        prog: Its prog. ``/.init``'s when absent.
+        spec: The registered name of the spec it is made from, recorded on
+            its node (``Node.spec``). None when absent.
     """
-    made = _made(name, cells)
+    made = _made(name, cells, prog=prog, spec=spec)
     if not boot:
         return made
     return made >> atomic(init.boot(plane_named(name), exists_ok=True))

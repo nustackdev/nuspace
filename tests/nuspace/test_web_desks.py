@@ -10,6 +10,7 @@ import asyncio
 import copy
 
 import pytest
+from _support.roles import install_roles
 
 import nu
 import nuspace
@@ -17,7 +18,7 @@ import nuspace.web as web
 from nu.lang import is_null
 from nuspace.errors import Exists, Missing, Refused
 from nuspace.ops.node import DEFAULT_ICON
-from nuspace.shapes import ROOT, Space
+from nuspace.shapes import ROOT
 from nuspace.utils.tree import entry
 from nuspace.web.desks.model import (
     DESK_ID,
@@ -29,8 +30,7 @@ from nuspace.web.desks.model import (
     saved_entries,
     write_problem,
 )
-from nuspace.web.home import NAME as HOME_NAME
-from nuspace.web.planes import install_favorites, install_roles
+from nuspace.web.driver import ensure_favorites as install_favorites
 from nuspace.web.specs import Specs, listing
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
@@ -472,60 +472,6 @@ async def test_set_role_refuses_an_unknown_role_or_plane(store):
     assert await store.read(web.Web.roles.extract()) == {}
 
 
-# --- Seeding the role planes -------------------------------------------------------------
-
-
-async def roles(store):
-    return await store.read(web.Web.roles.extract())
-
-
-async def test_install_roles_without_roles_mints_a_system_plane_per_role(store):
-    await store.run(install_roles())
-    held = await roles(store)
-    assert set(held) == set(web.ROLES)
-    assert len(set(held.values())) == 3
-    for pid in held.values():
-        assert pid.startswith("p_")
-        assert await store.read(Space.nodes[pid].system) is True
-        assert await store.read(web.view(pid)) == {"editable": True, "width": "doc"}
-    await store.run(install_roles())
-    assert await roles(store) == held
-
-
-async def test_install_roles_leaves_a_role_that_is_set_alone(store):
-    await do(store, plane("mine", name="Mine"))
-    await do(store, web.set_role("home", "mine"))
-    await store.run(install_roles())
-    held = await roles(store)
-    assert held["home"] == "mine"
-    assert await name_of(store, "mine") == "Mine"
-    assert await store.read(nuspace.plane.children("mine")) == []
-    # The other two were made.
-    assert held["search"].startswith("p_") and held["settings"].startswith("p_")
-
-
-async def test_install_roles_remakes_a_role_whose_plane_has_no_node(store):
-    await store.run(install_roles())
-    await do(store, web.Web.roles.set_item("settings", "gone"))
-    await store.run(install_roles())
-    held = await roles(store)
-    assert held["settings"] not in ("gone", "")
-    assert held["settings"].startswith("p_")
-    assert await store.read(Space.nodes[held["settings"]].system) is True
-    # The first Settings plane is still there under its name: the new one takes another.
-    assert await name_of(store, held["settings"]) != ""
-
-
-async def test_install_roles_mints_a_role_plane_even_with_a_plane_named_like_the_role(store):
-    await do(store, plane("home", name=HOME_NAME))
-    await store.run(install_roles())
-    held = (await roles(store))["home"]
-    assert held.startswith("p_")
-    # The name is taken: the role plane gets another, the role finds it all the same.
-    assert await name_of(store, held) != HOME_NAME
-    assert await name_of(store, "home") == HOME_NAME
-
-
 # --- Favorites ----------------------------------------------------------------------------
 
 
@@ -621,7 +567,7 @@ async def test_two_tabs_get_desks_and_roles_live(store):
         await _until(lambda: one.writes("set_roles") and two.writes("set_roles"))
         assert _desks(one) == {fav: favorites_desk}
         assert one.writes("set_desks")[-1]["order"] == [fav]
-        assert one.writes("set_roles")[-1]["roles"] == await roles(store)
+        assert one.writes("set_roles")[-1]["roles"] == await store.read(web.Web.roles.extract())
 
         # A create in one tab reaches the other, after Favorites in the order.
         one.notify("desk.create", {"desk_id": "abcd1234", "desk": DESK})

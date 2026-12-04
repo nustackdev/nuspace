@@ -584,11 +584,11 @@ def test_init_seeds_a_fresh_space_and_keeps_an_existing_one(tmp_path):
     assert info["format"] == FORMAT
     nodes = set(_read(root, nu.list(Space.nodes.keys())))
     first = _read(root, plane_named(init.NAME))
-    reactions = _read(root, plane_named(nuspace.system.reactions.NAME))
-    assert {ROOT_ID, first, reactions, _read(root, Web.roles["home"])} <= nodes
-    # The reactions boot through /.init; an installed autoseed spec may boot its own too.
+    assert {ROOT_ID, first} <= nodes
+    # Web's own init: Favorites, once. Its planes come from installed autoseed specs.
+    assert _read(root, Web.desks_seeded) is True
+    # Installed autoseed specs may boot their planes through /.init.
     booted = set(_read(root, nu.list(init.boot_list().keys())))
-    assert reactions in booted
     assert booted <= nodes
     # A second make keeps what is there: a booted plane stays booted.
     booting = nuspace.at.id(first).state(init.Boot).planes

@@ -11,17 +11,20 @@ from _support.made import MADE
 
 import nu
 import nuspace
-from nu.prog import ConstructionError
 from nuspace import system
 from nuspace.errors import Exists, Missing, Refused, Removed
-from nuspace.shapes import ROOT, Space, State
-from nuspace.system import init, reactions
+from nuspace.shapes import ROOT, Space
+from nuspace.system import init
 from nuspace.utils.tree import parent_of, stamped
 
 
 STORES = ("memory", "sqlite")
 
 PROG = "def out():\n    return nu.Noop()\n"
+
+#: A system plane as an install tree makes one (nuverse's reactions, say): one cell parked forever.
+PARKED = ".parked"
+PARK_PROG = "import nu\n\n\ndef out():\n    return nu.Park()\n"
 
 
 async def made_plane(store, **kwargs) -> str:
@@ -39,13 +42,13 @@ async def cells_of(store, name: str) -> list[str]:
 
 
 async def installed(store) -> None:
-    """``/.init`` seeded, then the reactions installed (the supervisor is nuverse's)."""
-    await store.run(system.ensure() >> reactions.install())
+    """``/.init`` seeded, then a system plane installed through it (nuverse's are installed by autoseed)."""
+    await store.run(system.ensure() >> system.install(PARKED, (("park", PARK_PROG),)))
 
 
 async def park(store) -> str:
-    """The reactions plane's park cell: its first."""
-    return (await cells_of(store, reactions.NAME))[0]
+    """The parked plane's one cell."""
+    return (await cells_of(store, PARKED))[0]
 
 
 async def removed(store, cell: str) -> bool:
@@ -63,7 +66,7 @@ async def test_ensure_seeds_init_once_and_nothing_else(store):
     # The kernel seeds nothing else: no supervisor, no reactions, no reload.
     names = Space.indexes.by_name[ROOT].ids
     assert init_id in await store.read(nuspace.plane.children(ROOT))
-    for name in (".supervisor", reactions.NAME, "reload", "supervisor", "reactions"):
+    for name in (".supervisor", ".reactions", "reload", "supervisor", "reactions"):
         assert await store.read(names.contains(name)) is False
     node = await store.read(Space.nodes[init_id].extract())
     assert (node["system"], node["kind"], node["prog"]) == (True, "plane", init.PROG)
@@ -85,18 +88,28 @@ async def test_ensure_seeds_init_once_and_nothing_else(store):
 
 async def test_install_trees_add_their_plane_once_and_boot_it(store):
     await installed(store)
-    ids = {name: await named(store, name) for name in (reactions.NAME,)}
+    ids = {name: await named(store, name) for name in (PARKED,)}
     assert all(pid.startswith("p_") for pid in ids.values())
     for pid in ids.values():
         node = await store.read(Space.nodes[pid].extract())
         assert (node["system"], node["prog"]) == (True, init.PROG)
-    assert await store.read(Space.nodes[await park(store)].prog) == reactions.PARK_PROG
+    assert await store.read(Space.nodes[await park(store)].prog) == PARK_PROG
     assert set(await store.read(nu.list(init.boot_list().keys()))) == set(ids.values())
-    assert await store.read(reactions.registry().by_plane.extract()) == {}
     # Safe to run again.
     await installed(store)
     assert {name: await named(store, name) for name in ids} == ids
-    assert await cells_of(store, reactions.NAME) == [await park(store)]
+    assert await cells_of(store, PARKED) == [await park(store)]
+
+
+async def test_an_install_tree_may_give_its_prog_and_spec_and_stay_off_the_boot_list(store):
+    await store.run(system.ensure())
+    await store.run(system.install(".folder", (), boot=False, prog=PROG, spec="pkg..folder"))
+    pid = await named(store, ".folder")
+    node = await store.read(Space.nodes[pid].extract())
+    assert (node["system"], node["prog"], node["spec"]) == (True, PROG, "pkg..folder")
+    assert await store.read(Space.indexes.by_spec["pkg..folder"].ids.contains(pid)) is True
+    assert await cells_of(store, ".folder") == []
+    assert await store.read(nu.list(init.boot_list().keys())) == []
 
 
 async def test_start_asks_for_one_init_run(store):
@@ -111,7 +124,7 @@ async def test_start_asks_for_one_init_run(store):
 
 async def test_a_system_plane_cannot_be_removed(store):
     await installed(store)
-    for name in (init.NAME, reactions.NAME):
+    for name in (init.NAME, PARKED):
         with pytest.raises(Refused):
             await store.run(nuspace.atomic(nuspace.cell.remove(await named(store, name))))
 
@@ -153,89 +166,3 @@ async def test_hold_and_release(store):
     assert await store.read(init.boot_list()[p].exists()) is False
     await store.run(nuspace.atomic(init.release(p) >> init.release(p)))
     assert await store.read(init.held_list().extract()) == {}
-
-
-# --- reactions ------------------------------------------------------------------------
-
-
-CHANGE = 'nuspace.at.id("watched").state(Box).body.on_change()'
-IMPORTS = ("from _support.contents import Note as Box",)
-
-
-async def test_add_writes_a_reaction_cell_and_where_it_is_kept(store):
-    await installed(store)
-    p = await made_plane(store)
-    r = await store.made(reactions.add(CHANGE, p, imports=IMPORTS, into=MADE))
-    cell = await store.read(Space.nodes[r].extract())
-    assert (await store.read(parent_of(r)), cell["fabrics"]) == (
-        await named(store, reactions.NAME),
-        [],
-    )
-    assert await store.read(nuspace.cell.title(r)) == r
-    assert f"react(\n        {CHANGE},\n        PLANE,\n        REACTION,\n    )" in cell["prog"]
-    assert "nuspace.utils" not in cell["prog"]
-    assert f"PLANE = {p!r}" in cell["prog"]
-    assert f"REACTION = {r!r}" in cell["prog"]
-    assert IMPORTS[0] in cell["prog"]
-    assert await cells_of(store, reactions.NAME) == [await park(store), r]
-    assert await store.read(State.nodes[r].extract()) == {"plane": p}
-    assert await store.read(reactions.registry().by_plane[p].ids.extract()) == {r: True}
-    # Additive: the same pair twice is two reactions.
-    again = await store.made(reactions.add(CHANGE, p, imports=IMPORTS, into=MADE))
-    assert again != r
-    assert set(await store.read(reactions.registry().by_plane[p].ids.extract())) == {r, again}
-
-
-@pytest.mark.parametrize(
-    ("change", "imports"),
-    [("not python (", ()), (CHANGE, ()), (CHANGE, ("from nowhere import Box",))],
-)
-async def test_add_refuses_source_that_does_not_load_and_writes_nothing(store, change, imports):
-    await installed(store)
-    p = await made_plane(store)
-    with pytest.raises(ConstructionError):
-        await store.run(reactions.add(change, p, imports=imports))
-    assert await cells_of(store, reactions.NAME) == [await park(store)]
-    assert await store.read(reactions.registry().by_plane[p].exists()) is False
-
-
-async def test_add_refuses_a_missing_or_removed_plane(store):
-    await installed(store)
-    with pytest.raises(Missing):
-        await store.run(reactions.add(CHANGE, "nope", imports=IMPORTS))
-    p = await made_plane(store)
-    await store.run(nuspace.atomic(nuspace.cell.remove(p)))
-    with pytest.raises(Removed):
-        await store.run(reactions.add(CHANGE, p, imports=IMPORTS))
-    assert await cells_of(store, reactions.NAME) == [await park(store)]
-
-
-async def test_remove_takes_the_cell_and_its_entry(store):
-    await installed(store)
-    p = await made_plane(store)
-    r = await store.made(reactions.add(CHANGE, p, imports=IMPORTS, into=MADE))
-    await store.run(reactions.remove(r))
-    assert await removed(store, r) is True
-    assert await store.read(reactions.registry().by_plane[p].ids.extract()) == {}
-    with pytest.raises(Missing):
-        await store.run(reactions.remove(r))
-    with pytest.raises(Missing):
-        await store.run(reactions.remove("nope"))
-    with pytest.raises(Missing):
-        await store.run(reactions.remove(await park(store)))
-
-
-async def test_clear_removes_every_reaction_of_a_plane(store):
-    await installed(store)
-    p, other = await made_plane(store), await made_plane(store)
-    mine = [await store.made(reactions.add(CHANGE, p, imports=IMPORTS, into=MADE)) for _ in "ab"]
-    kept = await store.made(reactions.add(CHANGE, other, imports=IMPORTS, into=MADE))
-    # An entry naming no live reaction, as a crash between commits leaves: dropped.
-    await store.run(nuspace.atomic(reactions.registry().by_plane[p].ids.set_item("gone", True)))
-    await store.run(reactions.clear(p))
-    assert all([await removed(store, r) for r in mine])
-    assert await store.read(reactions.registry().by_plane[p].ids.extract()) == {}
-    assert await removed(store, kept) is False
-    # None is fine.
-    await store.run(reactions.clear(p))
-    await store.run(reactions.clear("never"))

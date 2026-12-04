@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Home, search, settings, indexer, pruner and reactions leave nuspace for nuverse's system planes
 - A plane already shown opens again in the tray as a second pane with its own run
 - The inspector leaves room between its sections so its info, prog and cells read apart
 - Stage drop tests expect the place labels the desk drops now show

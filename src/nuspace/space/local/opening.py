@@ -50,9 +50,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-import nuspace.system
+import nuspace.specs
 import nuspace.web
-import nuspace.web.planes
 import nustd.fs
 import nustd.kv
 from nuspace import kernel
@@ -98,15 +97,11 @@ def initialized(root: str | nu.Nu) -> nu.Nu:
     """``init`` on ``root``, a path or a term yielding one: see the module for its steps. Yields nothing."""
     locks = [(INFRA_LOCK, "infra"), (KERNEL_LOCK, "kernel"), (WEB_LOCK, "web")]
     # Autoseed after every component's own seeding: an install tree may use any store.
+    # It installs the system planes too (nuverse's: reactions, web's planes, supervisor).
     inits = (
         stores.init()
         >> kernel.init()
-        # Until it moves to nuverse with web's indexer and pruner (V3). The supervisor is
-        # nuverse's autoseed spec now: installed by autoseed below.
-        >> nuspace.system.reactions.install()
         >> nuspace.web.init()
-        # Until they move to nuverse (V3): web's planes, home, settings, search and its services.
-        >> nuspace.web.planes.install()
         >> nuspace.specs.autoseed()
         >> path_set()
     )

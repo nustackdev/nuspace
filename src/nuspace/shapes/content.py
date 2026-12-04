@@ -14,7 +14,7 @@ reads: :func:`holders` lists the nodes holding its items, :func:`matched`
 the items ``match`` holds for at one node, :meth:`Content.find` both
 together. A search reads per kind, so it never touches another kind's
 items; the web device's search drives it a node at a time
-(:mod:`nuspace.web.planes.search`).
+(``nuverse.system.planes.search``).
 
 Workers import this module: nothing here may pull in a server.
 """
@@ -175,7 +175,7 @@ class Content(Generic[S]):
       only the checks asked for.
     - :meth:`render`, :meth:`render_hit`: how an item draws in full and as a
       search hit. Bare ui chains, landed under wherever the drawing goes
-      (the search plane's hits, :mod:`nuspace.web.planes.search`).
+      (the search plane's hits, ``nuverse.system.planes.search``).
     - :meth:`form`: the search form, generated from ``match``'s keywords.
     - :meth:`find`: every item ``match`` holds for, at every node.
 

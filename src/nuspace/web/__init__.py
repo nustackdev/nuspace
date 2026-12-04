@@ -21,12 +21,10 @@ The sdk, what a program calls, is the ops (:mod:`.ops`), flat here::
   init terms and Conn's reset.
 - :mod:`.ops`: the ops over them, all but the desks'.
 - :mod:`.desks`: the desks: their ops (``web.desks.add_plane``, ...), the
-  browser node and feed, the desk pruner.
+  browser node and feed.
 - :mod:`.layout`: how a web plane arranges its cells, rows of cells and
   strips, read and written whole (``web.layout.get``, ``web.layout.set``).
 - :mod:`.items`: desk item ids, placing, and the shape and share rules layouts share.
-- :mod:`.home`: Home and the home indexer; :mod:`.planes`: every plane
-  the device ships with, made by :func:`init` (search and settings live there).
 - :mod:`.nav`: the driver running what the panes show.
 - :mod:`.device`: the server and one arm per tab, the sidebar, viewer and
   desks feeds under it. Imported by the driver only when built: it pulls

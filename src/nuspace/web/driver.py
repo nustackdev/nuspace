@@ -1,15 +1,16 @@
 """Web's two terms: :func:`init`, once per space, and :func:`driver`, its whole life at every start.
 
-:func:`init` makes web's stores' containers; it seeds no planes. An
-assembly runs it when it inits a space, after core's and the kernel's, and
-then web's planes' install trees (:func:`nuspace.web.planes.install`).
+:func:`init` makes web's stores' containers and the Favorites desk; it
+seeds no planes. An assembly runs it when it inits a space, after core's
+and the kernel's; the planes web shows (home, settings, search, ...) come
+from installed specs' install trees (nuverse's system planes), run at
+the same init.
 :func:`driver`, from Conn cleared to the server and nav::
 
     Conn cleared         one commit, then its containers made again: no tab
                          of a web before outlives it
     nav's runs stopped   every live plane run asked ``by="nav"``: their tabs
                          are gone with Conn
-    wakes                one home indexer run, one desk pruner run
     specs scanned        the device's listing (:mod:`.specs`), kept
     server + nav         side by side, never returning
 
@@ -30,9 +31,10 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.kv
 
+from . import desks
 from . import nav as _nav
-from .desks import pruner
-from .home import indexer
+from .desks.model import FAVORITES
+from .shapes import Web
 from .specs import Specs, listing
 from .stores import init_conn, init_web, reset_conn
 
@@ -43,17 +45,29 @@ if TYPE_CHECKING:
     from nustd.blob import BlobBackend
 
 
-__all__ = ["driver", "init"]
+__all__ = ["driver", "ensure_favorites", "init"]
 
 
 def init() -> nu.Nu:
-    """Web's init: the Web and Conn containers, a commit each. Idempotent. Seeds no planes.
+    """Web's init: the Web and Conn containers, a commit each, then Favorites. Idempotent. Seeds no planes.
 
     Needs the stores bound and core's init run before it. The planes web
-    shows (home, settings, search, ...) come from their install trees
-    (:func:`nuspace.web.planes.install`), run by the assembly.
+    shows (home, settings, search, ...) come from installed specs' install
+    trees, run by the assembly. A closed Favorites stays closed.
     """
-    return nustd.kv.atomic(init_web()) >> nustd.kv.atomic(init_conn())
+    return nustd.kv.atomic(init_web()) >> nustd.kv.atomic(init_conn()) >> ensure_favorites()
+
+
+def ensure_favorites() -> nu.Nu:
+    """The Favorites desk, made once per space, empty, last among the desks (first on a new space). One Web commit, once.
+
+    Made only while ``Web.desks_seeded`` is not set, and it sets it: a
+    closed Favorites never comes back. Its id is minted as the browser
+    mints them.
+    """
+    fresh = Web.desks_seeded.fallback(False).not_()
+    made = desks.create_desk(FAVORITES) >> Web.desks_seeded.set(True)
+    return nustd.kv.atomic(nu.IfDo(fresh, made))
 
 
 def _cleared() -> nu.Nu:
@@ -115,11 +129,4 @@ def driver(
             blobs=blobs,
         )
     )
-    return (
-        _cleared()
-        >> _nav.stop_left()
-        >> indexer.wake()
-        >> pruner.wake()
-        >> listing(specs)
-        >> nu.ParallelAsync(served, _nav.nav())
-    )
+    return _cleared() >> _nav.stop_left() >> listing(specs) >> nu.ParallelAsync(served, _nav.nav())

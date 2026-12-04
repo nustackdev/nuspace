@@ -1,4 +1,4 @@
-"""The desk shape in plain python, and the hosts the desk ops, the feed and the pruner run it through.
+"""The desk shape in plain python, and the hosts the desk ops, the feed and the desk pruner (nuverse) run it through.
 
 - Checks: :data:`DeskIdProblem`, :data:`ItemIdProblem`, :data:`ItemProblem`
   (one stored item), :data:`WriteProblem` (one desk's items write), each

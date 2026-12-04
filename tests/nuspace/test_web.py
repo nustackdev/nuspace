@@ -19,6 +19,7 @@ from pathlib import Path
 
 import pytest
 from _support.made import MADE
+from _support.roles import install_roles
 from _support.specs import TEXT_SRC
 
 import nu
@@ -42,7 +43,7 @@ from nuspace.shapes import (
 )
 from nuspace.utils.tree import entry, parent_of
 from nuspace.web import rules as web_rules
-from nuspace.web.planes import install_favorites, install_roles, install_searches, search
+from nuspace.web.driver import ensure_favorites
 from nuspace.web.rules import WebRule
 from nuspace.web.shapes import Web
 from nuspace.web.shell import Shell
@@ -89,8 +90,8 @@ async def plane(store, pid, name="", *, parent=ROOT, **kw):
 
 
 def ensure() -> nu.Nu:
-    """Web's planes as a local init makes them: the role planes, the searches folder, Favorites."""
-    return install_roles() >> install_searches() >> install_favorites()
+    """The role planes, as nuverse's install trees make them, then Favorites, as web's init does."""
+    return install_roles() >> ensure_favorites()
 
 
 # --- The web rule -------------------------------------------------------------------
@@ -1146,23 +1147,3 @@ async def test_a_plane_opened_before_it_lands_is_waited_for(store, monkeypatch):
         assert session.toasts() == []
     finally:
         await _closed(task)
-
-
-async def test_install_makes_the_web_planes_once(store):
-    await store.run(ensure())
-    roles = await store.read(Web.roles.extract())
-    assert set(roles) == {"home", "search", "settings"}
-    home = roles["home"]
-    await do(store, nuspace.cell.rename(home, "My home"))
-    await store.run(ensure())
-    assert await store.read(Web.roles.extract()) == roles
-    folder = await store.read(search.folder())
-    assert folder != ""
-    for pid in (*roles.values(), folder):
-        assert await store.read(Space.nodes[pid].system) is True
-    assert await store.read(entry(ROOT, home).name) == "My home"
-    assert await store.read(web.Web.views.contains(home)) is True
-    assert await store.read(web.Web.views.contains(folder)) is False
-    cells = await store.read(nuspace.plane.children(home))
-    names = [await store.read(entry(home, c).name) for c in cells]
-    assert names == ["space", "history", "now"]
