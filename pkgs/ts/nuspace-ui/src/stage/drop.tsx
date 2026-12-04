@@ -1,16 +1,16 @@
-// The canvas as a drop target: one set of handlers on what the canvas shows,
+// The stage as a drop target: one set of handlers on what the stage shows,
 // and the target they aim at, which ./DropRegion.tsx draws (../desk/drag.ts
 // has where a drop lands).
 //
 // Every kind of drag is taken (../desk/dnd.ts): a plane (a Planes tree or nav
 // row, a solo pane's header), an item (a desk item row, a plane item's
 // header) and a pane (a pane row, a pane header in a strip). Anything else
-// dragged over the canvas (a file, a cell) passes through untouched. A drop
+// dragged over the stage (a file, a cell) passes through untouched. A drop
 // goes out through `dropOn`, which does the drag table, and is offered only
 // where the table writes something (`canDrop`, `canDropOnSolo`). Where the
 // table refuses it for a reason (dnd `whyNot`: a plane a strip shows already,
 // a whole strip), the region says why and the drop is not offered.
-// Leaving the canvas, dropping or ending the drag anywhere clears the region.
+// Leaving the stage, dropping or ending the drag anywhere clears the region.
 
 import type * as React from "react";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -28,16 +28,16 @@ import {
 } from "../desk/dnd";
 import { type StageView, sameTarget, targetAt } from "../desk/drag";
 
-/** Where a drag event over `surface` points: the target, and why it is refused, if it is. */
+/** Where a drag event over `view` points: the target, and why it is refused, if it is. */
 type Aim = { target: Target; refused: string | null };
 
-/** The aim of a drag event over `surface`, or null where it offers nothing. */
-function aimOf(surface: StageView, e: React.DragEvent): Aim | null {
+/** The aim of a drag event over `view`, or null where it offers nothing. */
+function aimOf(view: StageView, e: React.DragEvent): Aim | null {
 	if (!dragKind(e.dataTransfer)) return null;
-	const target = targetAt(surface, e.target as Element, e.clientX, e.clientY, e.currentTarget);
+	const target = targetAt(view, e.target as Element, e.clientX, e.clientY, e.currentTarget);
 	if (!target) return null;
-	if (surface.kind === "solo") {
-		return canDropOnSolo(dragging(), surface.plane) ? { target, refused: null } : null;
+	if (view.kind === "solo") {
+		return canDropOnSolo(dragging(), view.plane) ? { target, refused: null } : null;
 	}
 	if (canDrop(dragging(), target)) return { target, refused: null };
 	const refused = whyNot(dragging(), target);
@@ -53,11 +53,11 @@ export type StageDrop = {
 };
 
 /**
- * The stage's drop handlers and the target they aim at. `surface` is what
- * the canvas shows, null for what takes no drop. A solo plane takes a drop
+ * The stage's drop handlers and the target they aim at. `view` is what
+ * the stage shows, null for what takes no drop. A solo plane takes a drop
  * anywhere, making a new desk of the two.
  */
-export function useStageDrop(surface: StageView | null): StageDrop {
+export function useStageDrop(view: StageView | null): StageDrop {
 	const [aim, setAim] = useState<Aim | null>(null);
 	const show = useCallback(
 		(next: Aim | null) =>
@@ -80,14 +80,14 @@ export function useStageDrop(surface: StageView | null): StageDrop {
 		};
 	}, []);
 
-	// The surface by value: a new route object for the same view keeps the handlers.
-	const key = surface ? JSON.stringify(surface) : "";
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the surface is compared by its key.
+	// The view by value: a new route object for the same view keeps the handlers.
+	const key = view ? JSON.stringify(view) : "";
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the view is compared by its key.
 	const props = useMemo(() => {
-		if (!surface) return {};
+		if (!view) return {};
 		return {
 			onDragOver: (e: React.DragEvent) => {
-				const next = aimOf(surface, e);
+				const next = aimOf(view, e);
 				show(next);
 				if (!next || next.refused) return;
 				e.preventDefault();
@@ -97,20 +97,16 @@ export function useStageDrop(surface: StageView | null): StageDrop {
 				if (!e.currentTarget.contains(e.relatedTarget as Node | null)) show(null);
 			},
 			onDrop: (e: React.DragEvent) => {
-				const at = aimOf(surface, e);
+				const at = aimOf(view, e);
 				show(null);
 				if (!at || at.refused) return;
 				const { target } = at;
 				e.preventDefault();
 				const payload = readDrag(e.dataTransfer);
 				if (!payload) return;
-				if (surface.kind === "solo") {
+				if (view.kind === "solo") {
 					if (target.kind === "onto") {
-						dropOnSolo(
-							payload,
-							{ plane: surface.plane, params: paramsOf(surface.plane) },
-							target.edge,
-						);
+						dropOnSolo(payload, { plane: view.plane, params: paramsOf(view.plane) }, target.edge);
 					}
 				} else dropOn(payload, target);
 			},
@@ -118,8 +114,8 @@ export function useStageDrop(surface: StageView | null): StageDrop {
 	}, [show, key]);
 
 	return {
-		aim: surface ? (aim?.target ?? null) : null,
-		refused: surface ? (aim?.refused ?? null) : null,
+		aim: view ? (aim?.target ?? null) : null,
+		refused: view ? (aim?.refused ?? null) : null,
 		props,
 	};
 }

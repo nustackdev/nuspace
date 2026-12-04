@@ -102,8 +102,8 @@ export const paneBody =
 	"relative flex min-w-0 flex-1 flex-col px-doc-pad-x py-doc-pad-y font-display text-text-primary";
 
 /**
- * The body of main's scroller (a solo plane, a plane item): its right
- * gutter grows by the trays' side panel while it is open over main
+ * The body of the stage's scroller (a solo plane, a plane item): its right
+ * gutter grows by the tray's side panel while it is open over the stage
  * (`--tray-inset`, 0 otherwise), so the plane reads clear of the panel.
  */
 export const paneBodyInset = cn(

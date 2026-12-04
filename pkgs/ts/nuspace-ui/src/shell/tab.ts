@@ -1,6 +1,6 @@
 // The browser tab: its title and its favicon say what the tab shows.
 //
-// The tab follows the plane the canvas focuses: a solo plane, a plane
+// The tab follows the plane the stage focuses: a solo plane, a plane
 // item's shown plane, or a strip's focused pane. It reads that pane's head
 // off the pane's own node (../pane/state.ts), nothing else. On a desk item the desk's
 // name follows the plane's title (`Logs · Favorites`); an empty desk, or a
@@ -142,7 +142,7 @@ function focusedHead(
 }
 
 /**
- * Keep the tab in step with what the canvas shows. Used once, by the shell.
+ * Keep the tab in step with what the stage shows. Used once, by the shell.
  * Selects strings, so a cell edit re-renders nothing here.
  */
 export function useTab(stage: Path | null): void {

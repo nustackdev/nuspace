@@ -2,8 +2,8 @@
 // its share of the column's height. A pane is named by the plane it shows
 // (its recent, else its original).
 //
-// Its width: the canvas's full width when it is the strip's only column,
-// else its stored px (at least `MIN_WIDTH`), else two thirds of the canvas
+// Its width: the stage's full width when it is the strip's only column,
+// else its stored px (at least `MIN_WIDTH`), else two thirds of the stage
 // (`deskColumnWidth`).
 // The window never changes a stored width.
 //
@@ -52,7 +52,7 @@ export function Column({
 	const shares = liveShares ?? column.panes.map((p) => p.share);
 
 	// The width drawn as a width drag starts, and the most it may get: the
-	// canvas's width less the gap its handle sits in, so the handle stays on
+	// stage's width less the gap its handle sits in, so the handle stays on
 	// screen.
 	const from = useRef<{ px: number; most: number } | null>(null);
 	const widthAt = (delta: number): number => {

@@ -26,7 +26,7 @@
 // row is the solo plane's; on a desk item no tree row is selected.
 // Drag and drop is ./drag.ts; this draws its marks (./DropMarks.tsx): the
 // line on a gap between rows, the ring on a row. A row also drags onto a desk folder
-// or the canvas, as a plane.
+// or the stage, as a plane.
 //
 // A cell dragged off a pane lands on a row too (../plane/layout/drag.ts,
 // `PLANE_ROW`): it goes to the end of that plane. The row rings as a tree

@@ -47,7 +47,7 @@
 	--doc-box-line: var(--accent-line);
 
 	/* Drag + drop. The handles themselves are kit IconButtons and bring their
-	 * own text and hover tiers; only the drop line and the canvas's drop
+	 * own text and hover tiers; only the drop line and the stage's drop
 	 * region (a light wash of the primary inside that line) are ours. */
 	--doc-drop-line: var(--accent);
 	--doc-drop: color-mix(in oklab, var(--accent) 10%, transparent);

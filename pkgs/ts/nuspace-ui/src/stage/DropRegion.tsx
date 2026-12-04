@@ -1,4 +1,4 @@
-// The drop target on the canvas, drawn as the region the drop makes
+// The drop target on the stage, drawn as the region the drop makes
 // (../design `deskDropRegion`), labeled with what it does:
 //
 //   a pane's left / right edge, in a strip    "New column": the half of its

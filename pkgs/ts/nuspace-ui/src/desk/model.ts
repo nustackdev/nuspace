@@ -21,7 +21,7 @@
 // recent), an empty strip goes away. An empty desk stays.
 //
 // A pane is named by the plane it shows: a strip shows each plane once, and
-// that is how the canvas and `Conn.Tab.panes` key it. Focus is per tab and
+// that is how the stage and `Conn.Tab.panes` key it. Focus is per tab and
 // never part of a desk; the moves that pick a pane to focus say so
 // (`Landed`).
 //

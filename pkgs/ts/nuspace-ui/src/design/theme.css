@@ -10,7 +10,7 @@
  *                    hairlines. Only these read the roles below.
  *
  * The look is the nustack color language: Dusk in dark, Dawn in
- * light (go/projects/nustackdev/design/language/color.md). One canvas,
+ * light (go/projects/nustackdev/design/language/color.md). One ground,
  * `ground-deep`, behind the sidebar and the desk alike; panes are tiles on
  * it, on `ground-raised` with a `line-subtle` border.
  *

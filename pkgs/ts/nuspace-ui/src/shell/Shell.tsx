@@ -133,7 +133,7 @@ export function Shell() {
 	const route = useRoute();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the route is the trigger, not an input.
 	useEffect(() => setSidebarOverlay(false), [route]);
-	// The trays' side panel's width while it is open over main.
+	// The tray's side panel's width while it is open over the stage.
 	const [trayInset, setTrayInset] = useState(0);
 	const closeOverlay = () => {
 		setSidebarOverlay(false);

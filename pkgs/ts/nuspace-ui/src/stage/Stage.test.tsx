@@ -1,4 +1,4 @@
-// The canvas drawn in jsdom, one view per route: a strip (one row of columns
+// The stage drawn in jsdom, one view per route: a strip (one row of columns
 // at their px width, the end zone, panes by share), a plane item, a solo
 // plane, the empty desk, pending and not found. Click focus, reveal, close per
 // view, links navigating in place through the router, `planes.open` getting
@@ -151,7 +151,7 @@ function landPane(plane: string, props: Record<string, unknown>) {
 	});
 }
 
-/** The item the canvas shows, from the route. */
+/** The item the stage shows, from the route. */
 function shownItem(): Item {
 	const route = currentRoute();
 	if (route.kind !== "item") throw new Error(`not on an item: ${route.kind}`);
@@ -466,7 +466,7 @@ describe("solo, the empty desk, pending and not found", () => {
 	});
 });
 
-describe("links inside the canvas", () => {
+describe("links inside the stage", () => {
 	let release: () => void;
 	beforeEach(() => {
 		release = catchAnchors(host, paneRule);
@@ -623,7 +623,7 @@ describe("resizing", () => {
 });
 
 describe("dropping", () => {
-	/** A drag event carrying `payload` under `mime`, as the browser hands it to the canvas. */
+	/** A drag event carrying `payload` under `mime`, as the browser hands it to the stage. */
 	function drag(
 		target: Element,
 		type: "dragover" | "drop",

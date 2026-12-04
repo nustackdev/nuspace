@@ -1,7 +1,7 @@
 // The router: what the tab shows, off the kit's History entry, the desks and
 // the roles, and the ops that change them.
 //
-// The url names exactly what the canvas shows (the task's iteration-3.md):
+// The url names exactly what the stage shows (the task's iteration-3.md):
 //
 //   /                         replaced by the home role's plane url
 //   /p/<plane id>?<params>    solo: one plane outside any desk, its params in
@@ -315,7 +315,7 @@ export function currentRoute(): Route {
 	return snapshot().route;
 }
 
-/** The planes the canvas shows, in order: what `planes.open` reports. Callable outside a render. */
+/** The planes the stage shows, in order: what `planes.open` reports. Callable outside a render. */
 export function currentRoutes(): string[] {
 	return snapshot().routes;
 }
@@ -376,7 +376,7 @@ export function useRoute(): Route {
 	return useSyncExternalStore(subscribe, currentRoute, currentRoute);
 }
 
-/** The planes the canvas shows, in order. */
+/** The planes the stage shows, in order. */
 export function useRoutes(): string[] {
 	return useSyncExternalStore(subscribe, currentRoutes, currentRoutes);
 }
@@ -429,7 +429,7 @@ function isOn(desk: string, item?: string): boolean {
 }
 
 // A pane asked for while it is already shown (a sidebar click, a dedupe) takes
-// focus and should come on screen. The canvas listens here.
+// focus and should come on screen. The stage listens here.
 const revealers = new Set<(planeId: string) => void>();
 
 /** Listen for a shown pane being asked for again. Returns the unsubscribe. */
@@ -493,7 +493,7 @@ export function openPane(desk: string, item: string, plane: string): void {
  * A link followed inside what the tab shows: on a desk item it navigates the
  * plane item, or the pane showing `pane` (the focused one when not given), in
  * place and writes its recent; anywhere else it opens the plane solo. A
- * `pane` main does not show (a tray pane's) counts as outside any
+ * `pane` the stage does not show (a tray pane's) counts as outside any
  * pane: the plane opens solo.
  */
 export function navigate(link: Link, pane = ""): void {
@@ -614,7 +614,7 @@ export function planeLinkOf(href: string): Link | null {
 }
 
 /**
- * The plane of the main pane `el` sits in (`[data-pane]`), "" outside any.
+ * The plane of the stage pane `el` sits in (`[data-pane]`), "" outside any.
  * A pane in a tray pane counts as outside: a link there never
  * navigates the tray in place, it opens the way a link outside any pane
  * does.
@@ -629,7 +629,7 @@ export function paneOf(el: Element | null | undefined): string {
  * The rule for a plain click on an in app link, the AnchorCatcher's on the
  * shell (through ../desk/open.ts `linkRule`, which takes the Option
  * gestures). A plane url (or "/", home's) decides by where the anchor sits:
- * inside a main pane (`paneOf`) of the desk item the tab shows, it navigates
+ * inside a stage pane (`paneOf`) of the desk item the tab shows, it navigates
  * that pane in place; anywhere else, a tray pane included, it opens
  * the plane solo. A desk or item url opens it. False, so native, for
  * anything else.

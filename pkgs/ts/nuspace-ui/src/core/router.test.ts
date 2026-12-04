@@ -389,7 +389,7 @@ describe("navigation inside a desk item", () => {
 		expect(desk()).toEqual(usual());
 	});
 
-	it("opens solo from a pane main does not show (a tray pane's), nothing written", () => {
+	it("opens solo from a pane the stage does not show (a tray pane's), nothing written", () => {
 		const wrote = vi.fn();
 		onDeskWrite(wrote);
 		at(itemHref(DESK, P));
@@ -689,7 +689,7 @@ describe("paneOf", () => {
 		document.body.innerHTML = "";
 	});
 
-	it("names the main pane an element sits in", () => {
+	it("names the stage pane an element sits in", () => {
 		document.body.innerHTML = `<section data-pane="p1"><a href="/p/p2">x</a></section>`;
 		expect(paneOf(document.querySelector("a"))).toBe("p1");
 	});

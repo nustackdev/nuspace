@@ -98,7 +98,7 @@ export function DeskFolders({
 	const settle = useSettle();
 
 	// A drag that ends anywhere (Esc, a drop elsewhere, a drag from the tree)
-	// clears the aim, as the canvas's does.
+	// clears the aim, as the stage's does.
 	const { reset } = settle;
 	useEffect(() => {
 		const clear = () => {
@@ -201,7 +201,7 @@ export function DeskFolders({
 		},
 	});
 
-	// Leaving every folder, for the tree or the canvas, drops the aim.
+	// Leaving every folder, for the tree or the stage, drops the aim.
 	const leave = (e: React.DragEvent<HTMLElement>) => {
 		if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
 		setAim(null);

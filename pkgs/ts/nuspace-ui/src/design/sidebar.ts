@@ -52,7 +52,7 @@ const sidebarControlWash = "data-[state=open]:bg-bg-press";
 
 /**
  * The sidebar itself, filling the split panel it sits in. The panel owns the
- * width and the fold (../shell/Shell.tsx). No fill: the canvas shows.
+ * width and the fold (../shell/Shell.tsx). No fill: the stage shows.
  */
 export const sidebarAside = "relative flex min-w-0 flex-1 flex-col";
 
@@ -121,7 +121,7 @@ export const sidebarStatus = cn(
 
 /*
  * What the sidebar folds to (../sidebar/SidebarRail.tsx): a 48px column of
- * 28px icon buttons, centered, on the canvas like the sidebar. Its toggle sits
+ * 28px icon buttons, centered, on the stage like the sidebar. Its toggle sits
  * in a bar as tall as the header, so it stays where the header had it.
  */
 

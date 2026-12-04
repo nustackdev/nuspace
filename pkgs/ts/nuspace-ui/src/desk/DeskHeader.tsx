@@ -1,4 +1,4 @@
-// The desk header: the row across the canvas's top while the tab is on a
+// The desk header: the row across the stage's top while the tab is on a
 // desk (an empty desk or one of its items). A solo plane has none.
 //
 // Only the desk's name, and close right beside it. A desk has no icon. The desk's

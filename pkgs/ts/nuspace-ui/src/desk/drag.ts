@@ -1,5 +1,5 @@
-// Drag and drop on the canvas side: what a pane header's drag carries, and
-// where a drag over the canvas would land. The payloads, the targets and the
+// Drag and drop on the stage side: what a pane header's drag carries, and
+// where a drag over the stage would land. The payloads, the targets and the
 // one drop call are ./dnd.ts, shared with the sidebar.
 //
 // Native HTML5 drag and drop: the browser tells a drag from a click. A pane
@@ -13,7 +13,7 @@
 //                   it, but a drop on the stage would lock its tray as the stage
 //                   shows it (../tray/store.ts `useLockedTrays`)
 //
-// Where a drop lands is read off the pointer against what the canvas shows
+// Where a drop lands is read off the pointer against what the stage shows
 // (`StageView`) and what is under the pointer:
 //
 //   the empty desk                    the end of the desk
@@ -41,7 +41,7 @@ export type PaneAt =
 	| { kind: "strip"; desk: string; item: string }
 	| { kind: "tray" };
 
-/** What the canvas shows, as a drop surface: an empty desk, a plane item or a strip. */
+/** What the stage shows, as a drop target: an empty desk, a plane item or a strip. */
 export type StageView =
 	/** A solo plane: a drop on its edge makes a new desk of the two (`dropOnSolo`). */
 	| { kind: "solo"; plane: string }
@@ -72,7 +72,7 @@ function inside(el: Element | null, sel: string, within?: Element): HTMLElement 
  * Where a drop at (`x`, `y`) on `el` lands in a strip: an edge or half of the
  * pane it is in (`[data-pane]`). Null off every pane: a new column at the end
  * is the last pane's right edge. `within` bounds the lookup, so nothing
- * outside the canvas is read.
+ * outside the stage is read.
  */
 export function dropAt(el: Element | null, x: number, y: number, within?: Element): Drop | null {
 	const pane = inside(el, "[data-pane]", within);
@@ -85,25 +85,25 @@ export function dropAt(el: Element | null, x: number, y: number, within?: Elemen
 	return null;
 }
 
-/** Where a drop at (`x`, `y`) on `el` lands on `surface`, or null where it offers none. */
+/** Where a drop at (`x`, `y`) on `el` lands on `view`, or null where it offers none. */
 export function targetAt(
-	surface: StageView,
+	view: StageView,
 	el: Element | null,
 	x: number,
 	y: number,
 	within?: Element,
 ): Target | null {
-	if (surface.kind === "desk") return { kind: "end", desk: surface.desk };
-	if (surface.kind === "solo" || surface.kind === "plane") {
+	if (view.kind === "desk") return { kind: "end", desk: view.desk };
+	if (view.kind === "solo" || view.kind === "plane") {
 		const pane = inside(el, "[data-pane]", within);
 		if (!pane) return null;
 		const edge = edgeAt(pane.getBoundingClientRect(), x, y);
 		// A solo plane has no desk yet: the target only says the edge.
-		if (surface.kind === "solo") return { kind: "onto", desk: "", item: "", edge };
-		return { kind: "onto", desk: surface.desk, item: surface.item, edge };
+		if (view.kind === "solo") return { kind: "onto", desk: "", item: "", edge };
+		return { kind: "onto", desk: view.desk, item: view.item, edge };
 	}
 	const drop = dropAt(el, x, y, within);
-	return drop ? { kind: "strip", desk: surface.desk, item: surface.item, drop } : null;
+	return drop ? { kind: "strip", desk: view.desk, item: view.item, drop } : null;
 }
 
 /** Whether two drops in a strip name the same target. */

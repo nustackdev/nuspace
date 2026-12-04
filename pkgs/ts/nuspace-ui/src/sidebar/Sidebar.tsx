@@ -14,7 +14,7 @@
 // per plane, hierarchy in `parent` and `children`.
 //
 // Selection is the router's (../core/router.ts), one look for all: the row of
-// what the canvas shows. On a desk item: its row in its folder (in a strip,
+// what the stage shows. On a desk item: its row in its folder (in a strip,
 // the focused pane's), nothing in the nav or the Planes tree. On a solo
 // plane: its nav or tree row. Folder titles never. The sidebar holds no
 // selection state.
