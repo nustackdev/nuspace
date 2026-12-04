@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Desk drop labels say place and add to column instead of stack
 - The pane rerun test allows more time for its commits on a loaded machine
 - Home, scroll, layout and desk tests follow pane ids, runs, execs and the live listing
 - Home history tiles and desk titles redraw again when a plane is renamed

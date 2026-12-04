@@ -18,7 +18,7 @@ const GLYPHS: Record<HintIcon, typeof Pin> = {
 	move: ArrowUpDown,
 	side: Columns2,
 	column: Columns2,
-	stack: Rows2,
+	place: Rows2,
 	inside: CornerDownRight,
 	refused: Ban,
 };

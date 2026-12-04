@@ -764,7 +764,7 @@ describe("drop targets", () => {
 		const w = box(rowOf(paneKey(W, "strip1", "w")));
 		settle(w, carrying(plane), 2);
 		expect(line()?.style.left).toBe("calc(3rem)");
-		expect(line()?.textContent).toBe("Stack above");
+		expect(line()?.textContent).toBe("Place above");
 	});
 
 	it("says why a plane the strip shows already takes no drop there, and offers none", () => {

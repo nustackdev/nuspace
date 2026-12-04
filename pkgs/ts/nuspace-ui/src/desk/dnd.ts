@@ -244,7 +244,7 @@ export function planDrop(
 // -- What a drop says --------------------------------------------------------
 
 /** What a drop does, the one word every drop site shows it by. */
-export type Does = "pin" | "move" | "side" | "column" | "stack";
+export type Does = "pin" | "move" | "side" | "column" | "place";
 
 /**
  * What a drop of `payload` on `target` does, and its label: the same words
@@ -252,16 +252,16 @@ export type Does = "pin" | "move" | "side" | "column" | "stack";
  *
  *   between items, the end    "Pin" a link or pane as an item of its own,
  *                             "Move here" for an item already on a desk
- *   onto a plane item         "Side by side" on a side, "Stack above" /
- *                             "Stack below" on a half: a strip of the two
- *   in a strip                "New column", "Stack above" / "Stack below",
- *                             "Stack in column" at a column's bottom
+ *   onto a plane item         "Side by side" on a side, "Place above" /
+ *                             "Place below" on a half: a strip of the two
+ *   in a strip                "New column", "Place above" / "Place below",
+ *                             "Add to column" at a column's bottom
  */
 export function dropDoes(payload: Payload | null, target: Target): { does: Does; label: string } {
-	const stack = (edge: Edge) =>
+	const place = (edge: Edge) =>
 		edge === "top"
-			? { does: "stack" as const, label: "Stack above" }
-			: { does: "stack" as const, label: "Stack below" };
+			? { does: "place" as const, label: "Place above" }
+			: { does: "place" as const, label: "Place below" };
 	if (target.kind === "end" || target.kind === "between") {
 		return payload?.kind === "item"
 			? { does: "move", label: "Move here" }
@@ -270,11 +270,11 @@ export function dropDoes(payload: Payload | null, target: Target): { does: Does;
 	if (target.kind === "onto") {
 		return target.edge === "left" || target.edge === "right"
 			? { does: "side", label: "Side by side" }
-			: stack(target.edge);
+			: place(target.edge);
 	}
 	const drop = target.drop;
-	if ("column" in drop) return { does: "stack", label: "Stack in column" };
-	if ("plane" in drop && (drop.edge === "top" || drop.edge === "bottom")) return stack(drop.edge);
+	if ("column" in drop) return { does: "place", label: "Add to column" };
+	if ("plane" in drop && (drop.edge === "top" || drop.edge === "bottom")) return place(drop.edge);
 	return { does: "column", label: "New column" };
 }
 
