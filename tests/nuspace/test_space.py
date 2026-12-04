@@ -47,6 +47,7 @@ from nuspace.kernel import CLOSED, LEFT_OVER
 from nuspace.shapes import (
     EXIT_INTERRUPTED,
     EXIT_LOST,
+    EXIT_OK,
     EXIT_REVOKED,
     FORMAT,
     Space,
@@ -560,16 +561,58 @@ def _booted() -> nu.Nu:
 
 
 def _runs_up() -> nu.Nu:
-    """``[the planes an open runs, the live runs, every run's row]``. One read."""
-    return nu.List.of(_booted(), nu.list(Space.run_indexes.live.keys()), Space.runs.extract())
+    """``[the planes an open runs, the live runs, every run's row, opened_at]``. One read."""
+    return nu.List.of(
+        _booted(),
+        nu.list(Space.run_indexes.live.keys()),
+        Space.runs.extract(),
+        Space.info.opened_at.fallback(0.0),
+    )
 
 
-def _all_up(read) -> bool:
-    """Whether every plane an open runs has one live run, started: what :func:`_runs_up` read."""
-    (first, boot, held), live, rows = read
+#: How long the live runs stay the same before the open counts as settled, in seconds.
+SETTLED = 2.0
+
+
+def _up(read) -> bool:
+    """Whether every plane an open runs is up: what :func:`_runs_up` read.
+
+    Up is one live run, started, or a run of this open that ended ``ok``:
+    an installed autoseed plane may run to completion at each open (eg
+    nuverse's home indexer and desk pruner), the others stay live.
+    """
+    (first, boot, held), live, rows, opened = read
     want = {first, *boot, *held}
     planes = [rows[r]["cell"][-1] for r in live]
-    return sorted(planes) == sorted(want) and all(rows[r].get("started_at") for r in live)
+    done = {
+        row["cell"][-1]
+        for row in rows.values()
+        if row.get("exit") == EXIT_OK and row.get("created_at", 0.0) >= opened
+    }
+    once = len(planes) == len(set(planes)) and set(planes) <= want
+    started = all(rows[r].get("started_at") for r in live)
+    return once and started and want <= set(planes) | done
+
+
+def _all_up():
+    """A check of :func:`_runs_up`'s reads: every plane up, and the live runs the same for :data:`SETTLED` seconds.
+
+    Settled, so a plane that runs to completion has ended before a test
+    reads which runs are live: those are the ones a close or a kill meets.
+    """
+    seen: dict = {}
+
+    def check(read) -> bool:
+        if not _up(read):
+            seen.clear()
+            return False
+        live, now = tuple(sorted(read[1])), time.monotonic()
+        if seen.get("live") != live:
+            seen.update(live=live, at=now)
+            return False
+        return now - seen["at"] >= SETTLED
+
+    return check
 
 
 def _make(root: Path) -> None:
@@ -763,9 +806,9 @@ async def test_a_clean_close_ends_what_is_live_so_the_reopen_reaps_nothing(tmp_p
         assert info["opened_at"] >= before
         # One run per plane the open runs, each started: close ends only what was started,
         # an ask still pending is the next kernel's to start.
-        (first, boot, held), runs, rows = await _until(ctx, _runs_up(), _all_up)
+        (first, boot, held), runs, rows, _ = await _until(ctx, _runs_up(), _all_up())
         planes = {rows[r]["cell"][-1] for r in runs}
-        assert planes == {first, *boot, *held}
+        assert planes <= {first, *boot, *held}
         assert first in planes
         assert len(planes) >= 2
         with pytest.raises(
@@ -788,7 +831,7 @@ async def test_a_clean_close_ends_what_is_live_so_the_reopen_reaps_nothing(tmp_p
         assert {(c["exit"], c["error"]) for c in execs} == {(EXIT_INTERRUPTED, CLOSED)}
         # Every run's every exec ended by the close: none left live in any run.
         assert all(sheet["live"] == {} for sheet in sheets.values()), sheets
-        _, fresh, _ = await _until(ctx, _runs_up(), _all_up)
+        _, fresh, _, _ = await _until(ctx, _runs_up(), _all_up())
         assert set(fresh).isdisjoint(runs)
     finally:
         done.set()
@@ -1621,7 +1664,7 @@ async def _alive_runs(root: Path) -> list[str]:
 
     Close and reap end only what was started: so wait until every one is.
     """
-    _, runs, _ = await _apoll(root, _runs_up(), _all_up, stores=stores.CORE)
+    _, runs, _, _ = await _apoll(root, _runs_up(), _all_up(), stores=stores.CORE)
     return runs
 
 

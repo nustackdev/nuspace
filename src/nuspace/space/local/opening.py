@@ -117,9 +117,9 @@ def init(path: str | os.PathLike[str] | nu.Nu) -> nu.Nu:
     """The space at ``path`` made and initialized: every component's init, then the flag. Nothing runs.
 
     The root, the data dir, ``meta.json``, every store and its containers, the
-    kernel's live indexes and system planes, web's planes, made where
-    missing; every installed autoseed spec's install tree (safe to run
-    again); ``Space.info.path`` written; then ``"init": true`` in
+    kernel's live indexes and ``/.init``, web's containers and Favorites,
+    made where missing; every installed autoseed spec's install tree (safe
+    to run again: the system planes come from these, nuverse's); ``Space.info.path`` written; then ``"init": true`` in
     ``meta.json``. No reap, no workers, no driver, no notification server.
     A space already there keeps what it holds: a second init changes
     nothing. Every component's lock is held while it works.

@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Open and close tests allow booted planes that run once and end each open
 - Home, search, settings, indexer, pruner and reactions leave nuspace for nuverse's system planes
 - A plane already shown opens again in the tray as a second pane with its own run
 - The inspector leaves room between its sections so its info, prog and cells read apart
