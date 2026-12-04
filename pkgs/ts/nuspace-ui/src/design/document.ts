@@ -70,7 +70,7 @@ export const docContentTrack = "col-[content] row-start-1 min-w-0";
 
 /**
  * The column of cells. Each child is a `docRow`, and the ones that are not
- * (the tail, the slash menu) span it or float over it.
+ * (the tail, the slash menu) span it or sit over it.
  *
  * The top pad is the air between the title and the first cell
  * (`--spacing-doc-lead`). Under the last cell the tail is the air, so there

@@ -8,8 +8,8 @@
 // of its desk; a solo plane has none); then a plane's menu
 // (../menu/PlaneMenuItems.tsx), the same groups as the sidebar row's, with
 // what a pane adds, less its "Copy plane ID". A group with nothing in it
-// takes no separator. "Open in window" moves the pane into a float
-// (../float/open.ts), on every pane but a floating one and the solo home
+// takes no separator. "Open in tray" moves the pane into a tray
+// (../tray/open.ts), on every pane but one in the tray and the solo home
 // plane. "Restart
 // plane" runs it again, a fresh run for this pane; "Add plane inside" opens
 // the child in this pane; "Delete plane" shows when `onDelete` is given,
@@ -74,8 +74,8 @@ export type PaneMenuProps = {
 	onDelete?: () => void;
 	/** Adds a Restart plane row. */
 	onRestart?: () => void;
-	/** Adds Open in window: the pane moves into a float. Left out in a float. */
-	onFloat?: () => void;
+	/** Adds Open in tray: the pane moves into a tray. Left out in a tray. */
+	onTray?: () => void;
 };
 
 /** The `...` on a pane's bar. */
@@ -223,7 +223,7 @@ export function PaneMenuItems({
 	onChange,
 	onDelete,
 	onRestart,
-	onFloat,
+	onTray,
 	copyId = true,
 }: PaneMenuProps & { parts: MenuParts; copyId?: boolean }) {
 	if (!meta) return null;
@@ -232,7 +232,7 @@ export function PaneMenuItems({
 			parts={parts}
 			planeId={planeId}
 			copyId={copyId}
-			float={onFloat}
+			tray={onTray}
 			add={() => openAddPlane({ parent: planeId, pane: planeId })}
 			restart={onRestart}
 			settings={PLANE_SETTINGS.map((s) => (

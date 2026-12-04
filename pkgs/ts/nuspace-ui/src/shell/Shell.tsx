@@ -28,12 +28,12 @@
 // Shift and middle clicks. The sidebar routes its pane
 // rows first (../sidebar/links.ts): the strip opens with that pane focused.
 //
-// Over the desk area, beside `<main>` and outside the route, the floating
-// windows (../float/FloatLayer.tsx): planes opened over whatever main shows.
+// Over the desk area, beside `<main>` and outside the route, the tray
+// windows (../tray/TrayLayer.tsx): planes opened over whatever main shows.
 // They stay put across solo, desks and navigation, need the viewer like the
 // desk does, and go inert with the desk while the narrow sidebar is open
-// over it. Their side panel floats over main without moving it: main only
-// gets the panel's width as `--float-inset`, which its scrollers pad by.
+// over it. Their side panel trays over main without moving it: main only
+// gets the panel's width as `--tray-inset`, which its scrollers pad by.
 //
 // The two sit in the kit's split (`ResizablePanelGroup`): the sidebar is a
 // collapsible panel with the kit's sidebar bounds and a px default, so it
@@ -98,7 +98,6 @@ import {
 } from "../design";
 import { useDragScroll } from "../desk/autoscroll";
 import { linkRule } from "../desk/open";
-import { FloatLayer } from "../float/FloatLayer";
 import { ViewerSkeleton } from "../pane/ViewerSkeleton";
 import {
 	bindSidebar,
@@ -114,6 +113,7 @@ import {
 	useSidebarOverlay,
 	useSidebarShortcut,
 } from "../sidebar/api";
+import { TrayLayer } from "../tray/TrayLayer";
 import { useTab } from "./tab";
 
 export function Shell() {
@@ -131,8 +131,8 @@ export function Shell() {
 	const route = useRoute();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the route is the trigger, not an input.
 	useEffect(() => setSidebarOverlay(false), [route]);
-	// The floats' side panel's width while it is open over main.
-	const [floatInset, setFloatInset] = useState(0);
+	// The trays' side panel's width while it is open over main.
+	const [trayInset, setTrayInset] = useState(0);
 	const closeOverlay = () => {
 		setSidebarOverlay(false);
 		focusSidebarToggle();
@@ -203,7 +203,7 @@ export function Shell() {
 						]
 					: null}
 				<ResizablePanel key="main" id="shell-main" className={shellMainSlot}>
-					<main className={shellMain} inert={overlay} style={shellMainInset(floatInset)}>
+					<main className={shellMain} inert={overlay} style={shellMainInset(trayInset)}>
 						{viewer ? (
 							<NodeView path={viewer} />
 						) : booted ? (
@@ -223,11 +223,11 @@ export function Shell() {
 						)}
 					</main>
 					{viewer ? (
-						<FloatLayer
+						<TrayLayer
 							viewerPath={viewer}
 							sidebarPath={sidebar}
 							inert={overlay}
-							onInset={setFloatInset}
+							onInset={setTrayInset}
 						/>
 					) : null}
 				</ResizablePanel>

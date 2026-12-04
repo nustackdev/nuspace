@@ -1,5 +1,5 @@
-// Opening in a window: where a pane has the move and what it is, and where
-// the plane menu shows "Open in window".
+// Opening in the tray: where a pane has the move and what it is, and where
+// the plane menu shows "Open in tray".
 
 import type * as React from "react";
 import { act } from "react";
@@ -7,26 +7,26 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { PlaneMenuItems } from "../menu/PlaneMenuItems";
 import type { MenuParts } from "../menu/parts";
-import { paneFloatMove } from "./open";
+import { paneTrayMove } from "./open";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-describe("paneFloatMove", () => {
-	it("has none for a pane already in a float", () => {
-		expect(paneFloatMove({ kind: "float" }, "a", "home")).toBeNull();
+describe("paneTrayMove", () => {
+	it("has none for a pane already in a tray", () => {
+		expect(paneTrayMove({ kind: "tray" }, "a", "home")).toBeNull();
 	});
 
-	it("sends a solo plane's main home", () => {
-		expect(paneFloatMove({ kind: "solo" }, "a", "home")).toEqual({ kind: "solo", home: "home" });
+	it("sends a solo plane home", () => {
+		expect(paneTrayMove({ kind: "solo" }, "a", "home")).toEqual({ kind: "solo", home: "home" });
 	});
 
 	it("has none for the solo home plane, nor before the roles land", () => {
-		expect(paneFloatMove({ kind: "solo" }, "home", "home")).toBeNull();
-		expect(paneFloatMove({ kind: "solo" }, "a", "")).toBeNull();
+		expect(paneTrayMove({ kind: "solo" }, "home", "home")).toBeNull();
+		expect(paneTrayMove({ kind: "solo" }, "a", "")).toBeNull();
 	});
 
 	it("takes a plane item out of its desk", () => {
-		expect(paneFloatMove({ kind: "plane", desk: "d", item: "i" }, "a", "home")).toEqual({
+		expect(paneTrayMove({ kind: "plane", desk: "d", item: "i" }, "a", "home")).toEqual({
 			kind: "plane",
 			desk: "d",
 			item: "i",
@@ -34,7 +34,7 @@ describe("paneFloatMove", () => {
 	});
 
 	it("takes a pane out of its strip, the home plane's too", () => {
-		expect(paneFloatMove({ kind: "strip", desk: "d", item: "s" }, "home", "home")).toEqual({
+		expect(paneTrayMove({ kind: "strip", desk: "d", item: "s" }, "home", "home")).toEqual({
 			kind: "strip",
 			desk: "d",
 			item: "s",
@@ -67,23 +67,23 @@ afterEach(() => {
 	host.remove();
 });
 
-const LABEL = "Open in window";
+const LABEL = "Open in tray";
 const row = (text: string) =>
 	[...host.querySelectorAll("button")].find((b) => b.textContent === text);
 
-describe("the plane menu's float item", () => {
-	it("shows with the open items where the caller floats, and floats", () => {
-		const float = vi.fn();
+describe("the plane menu's tray item", () => {
+	it("shows with the open items where the caller trays, and trays", () => {
+		const tray = vi.fn();
 		act(() =>
-			root.render(<PlaneMenuItems parts={parts} planeId="p1" open={() => {}} float={float} />),
+			root.render(<PlaneMenuItems parts={parts} planeId="p1" open={() => {}} tray={tray} />),
 		);
 		const labels = [...host.querySelectorAll("button")].map((b) => b.textContent);
 		expect(labels.slice(0, 3)).toEqual(["Open", "Open to the side", LABEL]);
 		act(() => row(LABEL)?.click());
-		expect(float).toHaveBeenCalledOnce();
+		expect(tray).toHaveBeenCalledOnce();
 	});
 
-	it("is left out where the caller has no float", () => {
+	it("is left out where the caller has no tray", () => {
 		act(() => root.render(<PlaneMenuItems parts={parts} planeId="p1" open={() => {}} />));
 		expect(row(LABEL)).toBeUndefined();
 	});

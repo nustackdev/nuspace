@@ -4,7 +4,7 @@
 // The connection dot and the theme flip belong to the window rather than to
 // the space: the server writes no node for either, and a reconnect is the one
 // thing in the shell nobody on the other end knows about. They live down here
-// because the sidebar is the only edge the shell has, and two controls floating
+// because the sidebar is the only edge the shell has, and two controls sitting
 // over a document you are writing in are two controls with nothing holding
 // them.
 //

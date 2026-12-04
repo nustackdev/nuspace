@@ -20,8 +20,8 @@
 // tapped in a cell navigates this screen in place, as it would its pane.
 //
 // A plane deleted while it is on screen turns absent `missing`, and the
-// screen leaves for home, as desktop's pane does. In a floating window
-// (../Floats.tsx, `floated`) it leaves the float instead, quietly.
+// screen leaves for home, as desktop's pane does. In a tray pane
+// (../Tray.tsx, `inTray`) it leaves the tray instead, quietly.
 
 import type { Path } from "@nustackdev/ui-core";
 import { AppBar, AppBarAction, AppBarBack, pathKey } from "@nustackdev/ui-kit";
@@ -31,7 +31,6 @@ import { usePlaneLooks } from "../../core/looks";
 import { leavePlanes } from "../../core/router";
 import { notifyOp } from "../../core/wire";
 import { mobilePlaneBody, mobilePlaneEmpty, mobilePlaneScroll, mobileScreen } from "../../design";
-import { closeFloatPlane } from "../../float/store";
 import { GoHome, NotFoundBody } from "../../pane/NotFound";
 import { useScroller } from "../../pane/scroll";
 import {
@@ -54,6 +53,7 @@ import { inReadingOrder, plainLayout } from "../../plane/layout/model";
 import type { Notify, Ops } from "../../plane/ops";
 import type { CellSpec } from "../../plane/types";
 import { deletedCells } from "../../refs/toast";
+import { closeTrayPlane } from "../../tray/store";
 import { openAddCell } from "../addCell";
 import { AddCellSheet } from "./AddCellSheet";
 import { type CellPressed, CellSheet, SourceScreen } from "./CellSheet";
@@ -68,7 +68,7 @@ export function MobilePlane({
 	cellSpecs,
 	active = true,
 	titled = true,
-	floated = false,
+	inTray = false,
 }: {
 	/** The ViewerRef node: the panes and every cell's ui hang under it. */
 	viewerPath: Path;
@@ -79,8 +79,8 @@ export function MobilePlane({
 	active?: boolean;
 	/** Whether it wears its own header: a desk's header names its pages instead. */
 	titled?: boolean;
-	/** Whether it is in a floating window (../Floats.tsx), whose plane gone leaves the float quietly. */
-	floated?: boolean;
+	/** Whether it is in a tray pane (../Tray.tsx), whose plane gone leaves the tray quietly. */
+	inTray?: boolean;
 }) {
 	const viewerKey = pathKey(viewerPath);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
@@ -124,7 +124,7 @@ export function MobilePlane({
 	});
 
 	// A screen that had its plane and turns missing leaves: the plane went. A
-	// float drops it, had or not: one restored on load may name a plane gone
+	// tray drops it, had or not: one restored on load may name a plane gone
 	// since.
 	const had = useRef(false);
 	useEffect(() => {
@@ -132,9 +132,9 @@ export function MobilePlane({
 	}, [head]);
 	useEffect(() => {
 		if (absent !== "missing") return;
-		if (floated) closeFloatPlane(planeId);
+		if (inTray) closeTrayPlane(planeId);
 		else if (had.current) leavePlanes([planeId], true);
-	}, [absent, planeId, floated]);
+	}, [absent, planeId, inTray]);
 
 	// What the server shipped: creates landed, and deletes done with.
 	const added = useRef<string | null>(null);

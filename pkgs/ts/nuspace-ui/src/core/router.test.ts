@@ -389,14 +389,14 @@ describe("navigation inside a desk item", () => {
 		expect(desk()).toEqual(usual());
 	});
 
-	it("opens solo from a pane main does not show (a floating window's), nothing written", () => {
+	it("opens solo from a pane main does not show (a tray pane's), nothing written", () => {
 		const wrote = vi.fn();
 		onDeskWrite(wrote);
 		at(itemHref(DESK, P));
-		navigate(L("m"), "floated");
+		navigate(L("m"), "inTray");
 		expect(url()).toBe("/p/m");
 		at(itemHref(DESK, S));
-		navigate(L("n"), "floated");
+		navigate(L("n"), "inTray");
 		expect(url()).toBe("/p/n");
 		expect(wrote).not.toHaveBeenCalled();
 		expect(desk()).toEqual(usual());
@@ -700,8 +700,8 @@ describe("paneOf", () => {
 		expect(paneOf(null)).toBe("");
 	});
 
-	it("is empty for a pane in a floating window", () => {
-		document.body.innerHTML = `<div data-slot="float"><section data-pane="p1"><a href="/p/p2">x</a></section></div>`;
+	it("is empty for a pane in a tray pane", () => {
+		document.body.innerHTML = `<div data-slot="tray"><section data-pane="p1"><a href="/p/p2">x</a></section></div>`;
 		expect(paneOf(document.querySelector("a"))).toBe("");
 	});
 });

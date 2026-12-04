@@ -5,12 +5,12 @@
 // and an empty desk says so.
 //
 // Like desktop's desk (../main/Desk.tsx) it reports every shown plane, the
-// route's and the open float's, with their params (../core/shown.ts), so the
-// server ships exactly those panes. While the floating windows are minimized
-// (./Floats.tsx) the screen keeps the mini player's height clear at its
+// route's and the open tray's, with their params (../core/shown.ts), so the
+// server ships exactly those panes. While the tray panes are minimized
+// (./Tray.tsx) the screen keeps the mini player's height clear at its
 // bottom.
 
-import { EmptyState, FLOAT_TOUCH_BAR, type NodeProps, Spinner } from "@nustackdev/ui-kit";
+import { EmptyState, type NodeProps, Spinner, TRAY_TOUCH_BAR } from "@nustackdev/ui-kit";
 import type { ReactNode } from "react";
 import { type Route, useRoute } from "../core/router";
 import { useShownPlanes } from "../core/shown";
@@ -19,8 +19,8 @@ import { mobileMissing, mobileScreen } from "../design";
 import type { PaneAt } from "../desk/drag";
 import { NotFound } from "../pane/NotFound";
 import { MobileDesk } from "./desk/MobileDesk";
-import { useFloatBar } from "./Floats";
 import { MobilePlane } from "./plane/MobilePlane";
+import { useTrayBar } from "./Tray";
 
 /** The plane the screen shows for a route, and where it sits; null for none. */
 export function shownPlane(route: Route): { plane: string; at: PaneAt } | null {
@@ -81,11 +81,11 @@ export function MobileViewer({ path }: NodeProps) {
 	);
 }
 
-/** The screen's box, clear of the mini player while the floats are minimized. */
+/** The screen's box, clear of the mini player while the trays are minimized. */
 function Screen({ children }: { children: ReactNode }) {
-	const bar = useFloatBar();
+	const bar = useTrayBar();
 	return (
-		<div className={mobileScreen} style={bar ? { paddingBottom: FLOAT_TOUCH_BAR } : undefined}>
+		<div className={mobileScreen} style={bar ? { paddingBottom: TRAY_TOUCH_BAR } : undefined}>
 			{children}
 		</div>
 	);

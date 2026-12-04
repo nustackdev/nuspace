@@ -1,7 +1,7 @@
 // The mobile shell's frame, the kit AppFrame: one screen, the full visible
 // height and the safe areas, the dock under it as the frame's bottom bar
 // (./dock/Dock.tsx: ☰, home, search, settings), and over the screen in the
-// frame's overlay the disconnect banner, the floating windows (./Floats.tsx),
+// frame's overlay the disconnect banner, the tray panes (./Tray.tsx),
 // the sidebar screen (./sidebar/MobileSidebar.tsx) and the toaster. The screen is the plane the
 // route shows (./Viewer.tsx).
 //
@@ -27,8 +27,8 @@ import { mobileMissing, mobileRoot, mobileScreen, mobileToaster } from "../desig
 import { ViewerSkeleton } from "../pane/ViewerSkeleton";
 import { DisconnectBanner } from "./Banner";
 import { Dock } from "./dock/Dock";
-import { MobileFloats } from "./Floats";
 import { MobileSidebar } from "./sidebar/MobileSidebar";
+import { MobileTray } from "./Tray";
 
 export function MobileShell() {
 	const viewer = useTypePath("ViewerRef");
@@ -51,7 +51,7 @@ export function MobileShell() {
 			overlay={
 				<>
 					<DisconnectBanner />
-					{viewer ? <MobileFloats viewerPath={viewer} /> : null}
+					{viewer ? <MobileTray viewerPath={viewer} /> : null}
 					<MobileSidebar />
 					<Toaster className={mobileToaster} />
 				</>

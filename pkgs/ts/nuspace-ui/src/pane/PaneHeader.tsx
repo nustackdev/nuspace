@@ -14,8 +14,8 @@
 // the plane with its params on a solo plane (../desk/drag.ts). The plane's icon
 // is not shown here, only carried hidden for the drag chip.
 //
-// Where it sits (`at`) also says whether its menu can move it into a floating
-// window (../float/open.ts `paneFloater`).
+// Where it sits (`at`) also says whether its menu can move it into the
+// tray (../tray/open.ts `paneTrayer`).
 
 import type { Path } from "@nustackdev/ui-core";
 import {
@@ -46,9 +46,9 @@ import {
 	paneHeaderTitle,
 } from "../design";
 import { headerDragProps, type PaneAt } from "../desk/drag";
-import { paneFloater } from "../float/open";
 import { planeIcon } from "../icon/parse";
 import type { Crumb, PlaneMeta } from "../plane/types";
+import { paneTrayer } from "../tray/open";
 import { PaneMenu } from "./PaneMenu";
 
 /** The parents a header shows: all of them up to two, else the top one, a fold, the nearest. */
@@ -140,7 +140,7 @@ export function PaneHeader({
 					onChange={onMeta}
 					onDelete={onDelete}
 					onRestart={onRestart}
-					onFloat={paneFloater(at, planeId)}
+					onTray={paneTrayer(at, planeId)}
 					onClose={onClose}
 					panePath={panePath}
 					onAskInfo={onAskInfo}

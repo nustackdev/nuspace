@@ -1,53 +1,52 @@
-// The floating windows over the desk area: planes opened beside whatever main
-// shows, the third placement next to solo and desk.
+// The tray on the stage: small panes at its edge, over whatever solo or the
+// desk shows. Solo and desk are exclusive; the tray overlays either.
 //
-// The kit's `FloatStack` draws them: one bar in the bottom right corner with
-// an item per floated plane, and the windows laid out bottom, side or free,
-// as the bar's menu picks. This layer only feeds it the float store
+// The kit's `TrayStack` draws it: one bar in the bottom right corner with an
+// item per plane in the tray, and the open panes laid out bottom, side or
+// free, as the bar's menu picks. This layer only feeds it the tray store
 // (./store.ts) and takes its changes back. Each item shows the plane's title
 // and icon off the space's tree, as the sidebar shows them.
 //
-// A float is a regular pane (../pane/Pane.tsx, `at` a float) only while its
-// window is open: the same run, the same visit, the same menu as anywhere. A
-// shut float is a chip in the bar and draws no pane, so its plane is not
-// shown (../core/shown.ts). The kit keeps every window mounted; this layer
-// mounts the pane only in an open one.
+// A tray item is a regular pane (../pane/Pane.tsx, `at` the tray) only while
+// it is open: the same run, the same visit, the same menu as anywhere. A
+// minimized one is a chip in the bar and draws no pane, so its plane is not
+// shown (../core/shown.ts) and runs nothing. The kit keeps every item
+// mounted; this layer mounts the pane only in an open one.
 //
-// The window has no pane header: in bottom the open bar item is its header,
+// A tray pane has no pane header: in bottom the open bar item is its header,
 // in side and free the kit's slim one. Its more menu holds the two ways out,
 // "Open to the side" (into the current desk, or a new desk of two on a solo
-// plane) and "Open full" (the plane solo), both closing the float first, then
-// the pane menu's plane items.
+// plane) and "Open full" (the plane solo), both closing the tray pane first,
+// then the pane menu's plane items.
 //
-// A plane main shows locks its float (`useLockedFloats`): shut, dimmed, "Open
-// in main" on its item, until main lets it go. A plane the space no longer
-// has leaves the floats.
+// A plane the stage shows locks its tray pane (`useLockedTrays`): shut,
+// dimmed, "Open on stage" on its item, until the stage lets it go. A plane
+// the space no longer has leaves the tray.
 //
-// In side, the panel's width goes up to the shell (`onInset`), which pads
-// main's scrollers by it: the panel floats over main, main's layout stays.
+// In side, the panel's width goes up to the shell (`onInset`), which pads the
+// stage's scrollers by it: the panel sits over the stage, whose layout stays.
 //
-// Mounted by the shell (../shell/Shell.tsx) in the desk area's panel, beside
-// `<main>` and outside the route, so it stays put across solo, desks and
-// every navigation.
+// Mounted by the shell (../shell/Shell.tsx) beside the stage and outside the
+// route, so it stays put across solo, desks and every navigation.
 
 import type { Path } from "@nustackdev/ui-core";
 import {
 	DropdownMenuItem,
 	DropdownMenuSeparator,
-	Float,
-	FloatActions,
-	FloatClose,
-	FloatContent,
-	FloatHeader,
-	FloatMenu,
-	FloatStack,
 	IconMark,
 	pathKey,
+	Tray,
+	TrayActions,
+	TrayClose,
+	TrayContent,
+	TrayHeader,
+	TrayMenu,
+	TrayStack,
 } from "@nustackdev/ui-kit";
 import { Maximize2, PanelRight } from "lucide-react";
 import { useMemo } from "react";
 import { useCellSpecs } from "../core/viewer";
-import { floatBody } from "../design";
+import { trayBody } from "../design";
 import { planeMenu } from "../design/menu";
 import type { PaneAt } from "../desk/drag";
 import { openToTheSide } from "../desk/open";
@@ -60,26 +59,26 @@ import { TITLE_FALLBACK } from "../pane/titles";
 import type { CellSpec } from "../plane/types";
 import { usePlaneTree } from "../sidebar/state";
 import type { TreeRow } from "../sidebar/types";
-import { OPEN_IN_MAIN, openFloatPlanes } from "./model";
+import { OPEN_ON_STAGE, openTrayPlanes, TRAY_LABEL } from "./model";
 import {
-	closeFloatPlane,
-	floatLink,
-	floatToFull,
-	setFloatState,
-	useDropMissingFloats,
-	useLockedFloats,
+	closeTrayPlane,
+	setTrayState,
+	trayLink,
+	trayToFull,
+	useDropMissingTrays,
+	useLockedTrays,
 } from "./store";
 
-const FLOAT: PaneAt = { kind: "float" };
+const TRAY: PaneAt = { kind: "tray" };
 
-/** Move the float of `plane` into main to the side of the focused pane. */
-export function floatToTheSide(plane: string): void {
-	const link = floatLink(plane);
-	closeFloatPlane(plane);
+/** Move the tray of `plane` onto the stage to the side of the focused pane. */
+export function trayToTheSide(plane: string): void {
+	const link = trayLink(plane);
+	closeTrayPlane(plane);
 	openToTheSide(link);
 }
 
-export function FloatLayer({
+export function TrayLayer({
 	viewerPath,
 	sidebarPath,
 	inert,
@@ -89,24 +88,25 @@ export function FloatLayer({
 	/** The SidebarRef node: the space's tree, for the items' looks and planes gone. */
 	sidebarPath: Path | null;
 	inert?: boolean;
-	/** The side panel's width while it is open over main, else 0. */
+	/** The side panel's width while it is open over the stage, else 0. */
 	onInset?: (inset: number) => void;
 }) {
-	const { floats, locked } = useLockedFloats();
-	useDropMissingFloats(sidebarPath);
+	const { trays, locked } = useLockedTrays();
+	useDropMissingTrays(sidebarPath);
 	const tree = usePlaneTree(sidebarPath);
 	const cellSpecs = useCellSpecs(viewerPath);
-	const open = new Set(openFloatPlanes(floats, locked, false));
+	const open = new Set(openTrayPlanes(trays, locked, false));
 
 	return (
-		<FloatStack
-			state={floats}
-			onStateChange={setFloatState}
+		<TrayStack
+			label={TRAY_LABEL}
+			state={trays}
+			onStateChange={setTrayState}
 			onSideInsetChange={onInset}
 			inert={inert}
 		>
-			{floats.order.map((plane) => (
-				<FloatedPane
+			{trays.order.map((plane) => (
+				<TrayPane
 					key={plane}
 					viewerPath={viewerPath}
 					plane={plane}
@@ -116,12 +116,12 @@ export function FloatLayer({
 					cellSpecs={cellSpecs}
 				/>
 			))}
-		</FloatStack>
+		</TrayStack>
 	);
 }
 
-/** One float: its item off the tree, and while open the pane under the window's header. */
-function FloatedPane({
+/** One tray: its item off the tree, and while open the pane under the tray pane's header. */
+function TrayPane({
 	viewerPath,
 	plane,
 	row,
@@ -145,34 +145,34 @@ function FloatedPane({
 	const icon = useMemo(() => <IconMark icon={planeIcon(glyph)} />, [glyph]);
 
 	return (
-		<Float id={plane} title={title} icon={icon} locked={locked ? OPEN_IN_MAIN : undefined}>
+		<Tray id={plane} title={title} icon={icon} locked={locked ? OPEN_ON_STAGE : undefined}>
 			{open ? (
-				<FloatContent className={floatBody}>
+				<TrayContent className={trayBody}>
 					<Pane
 						viewerPath={viewerPath}
-						at={FLOAT}
+						at={TRAY}
 						planeId={plane}
 						cellSpecs={cellSpecs}
 						focused
 						header={(menu) => <WindowHeader plane={plane} menu={menu} />}
 					/>
-				</FloatContent>
+				</TrayContent>
 			) : null}
-		</Float>
+		</Tray>
 	);
 }
 
-/** The window's actions: its more menu (the ways out, then the plane's items) and close. */
+/** The tray pane's actions: its more menu (the ways out, then the plane's items) and close. */
 function WindowHeader({ plane, menu }: { plane: string; menu: PaneMenuProps }) {
 	return (
-		<FloatHeader>
-			<FloatActions>
-				<FloatMenu contentClassName={planeMenu}>
-					<DropdownMenuItem onSelect={() => floatToTheSide(plane)}>
+		<TrayHeader>
+			<TrayActions>
+				<TrayMenu contentClassName={planeMenu}>
+					<DropdownMenuItem onSelect={() => trayToTheSide(plane)}>
 						<PanelRight />
 						Open to the side
 					</DropdownMenuItem>
-					<DropdownMenuItem onSelect={() => floatToFull(plane)}>
+					<DropdownMenuItem onSelect={() => trayToFull(plane)}>
 						<Maximize2 />
 						Open full
 					</DropdownMenuItem>
@@ -182,9 +182,9 @@ function WindowHeader({ plane, menu }: { plane: string; menu: PaneMenuProps }) {
 							<PaneMenuItems parts={dropdownParts} {...menu} />
 						</>
 					) : null}
-				</FloatMenu>
-				<FloatClose />
-			</FloatActions>
-		</FloatHeader>
+				</TrayMenu>
+				<TrayClose />
+			</TrayActions>
+		</TrayHeader>
 	);
 }

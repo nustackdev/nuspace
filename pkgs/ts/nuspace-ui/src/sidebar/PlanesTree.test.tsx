@@ -186,7 +186,7 @@ describe("tree row icon and chevron slot", () => {
 		expect(labels.slice(open0, open0 + 5)).toEqual([
 			"Open",
 			"Open to the side",
-			"Open in window",
+			"Open in tray",
 			"Open in a new desk",
 			"Open in new tab",
 		]);

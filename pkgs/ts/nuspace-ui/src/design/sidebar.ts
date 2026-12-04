@@ -1,6 +1,6 @@
 // Sidebar class recipes + geometry. The sidebar's whole vocabulary.
 //
-// The sidebar floats on the canvas (`ground-deep`, the shell's root) with no
+// The sidebar sits on the canvas (`ground-deep`, the shell's root) with no
 // surfaces of its own: no fill, no border, its groups apart by spacing only
 // (10px). A fixed header and footer, everything between in the kit's
 // `ScrollArea`.

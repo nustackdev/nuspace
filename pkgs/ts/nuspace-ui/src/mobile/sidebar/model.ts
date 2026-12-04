@@ -113,16 +113,16 @@ export function deskPlanes(desks: Desk[]): string[] {
 }
 
 /** What a long-press on a plane row offers. */
-export type PlaneAction = "float" | "rename" | "inside" | "delete";
+export type PlaneAction = "tray" | "rename" | "inside" | "delete";
 
 /**
- * The actions plane `id` offers, in sheet order: a floating window unless it
+ * The actions plane `id` offers, in sheet order: a tray pane unless it
  * is the plane on the screen (`onScreen`, it is shown already), delete only
  * where the server takes one.
  */
 export function planeActions(tree: PlaneTree, id: string, onScreen = false): PlaneAction[] {
 	if (!tree[id]) return [];
-	const out: PlaneAction[] = onScreen ? [] : ["float"];
+	const out: PlaneAction[] = onScreen ? [] : ["tray"];
 	out.push("rename", "inside");
 	if (canDelete(tree, id)) out.push("delete");
 	return out;

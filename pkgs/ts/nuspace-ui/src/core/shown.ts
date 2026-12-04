@@ -1,9 +1,9 @@
 // Which planes the viewer shows, and the one report of them to the server.
 //
-// A plane is shown when the main surface shows it (the router's routes, in
-// order) or when its floating window is open over it: a shut float, a chip
-// in the bar, shows nothing. `planes.open` ships them all in one list, main
-// first, then the open floats main does not show, each with the params it is
+// A plane is shown when the stage shows it (the router's routes, in
+// order) or when its tray pane is open over it: a shut tray, a chip
+// in the bar, shows nothing. `planes.open` ships them all in one list, the stage
+// first, then the open trays the stage does not show, each with the params it is
 // shown with. The server ships exactly those panes.
 //
 // `useShownPlanes` runs the report: every time the list or a params changes,
@@ -16,40 +16,40 @@
 //
 // Desktop's canvas (../main/Desk.tsx) and the phone viewer
 // (../mobile/Viewer.tsx) both run it. The decision is `shownPlanes`, pure;
-// the hook only feeds it the router and the float store (../float/store.ts).
+// the hook only feeds it the router and the tray store (../tray/store.ts).
 
 import type { Path } from "@nustackdev/ui-core";
 import { pathKey } from "@nustackdev/ui-kit";
 import { useCallback, useEffect } from "react";
-import { useOpenFloats } from "../float/store";
 import type { ViewerOps } from "../plane/ops";
+import { useOpenTrays } from "../tray/store";
 import { type Params, paramsOf, useRoutes } from "./router";
 import { settlePanes } from "./viewer";
 import { notifyOp } from "./wire";
 
-/** A floated plane and the params it is shown with. */
-export type FloatedPlane = { plane: string; params: Params };
+/** A plane in the tray and the params it is shown with. */
+export type TrayPlane = { plane: string; params: Params };
 
 /** What `planes.open` says. */
 export type ShownPlanes = ViewerOps["planes.open"];
 
 /**
- * Every plane shown: main's in order, then each open float main does not
- * show, in the order given. Params per plane: main's for a plane main shows.
+ * Every plane shown: the stage's in order, then each open tray the stage does not
+ * show, in the order given. Params per plane: the stage's for a plane the stage shows.
  */
 export function shownPlanes(
-	main: readonly string[],
-	mainParams: Readonly<Record<string, Params>>,
-	floats: readonly FloatedPlane[],
+	stage: readonly string[],
+	stageParams: Readonly<Record<string, Params>>,
+	trays: readonly TrayPlane[],
 ): ShownPlanes {
 	const plane_ids: string[] = [];
 	const params: Record<string, Params> = {};
-	for (const id of main) {
+	for (const id of stage) {
 		if (id in params) continue;
 		plane_ids.push(id);
-		params[id] = mainParams[id] ?? {};
+		params[id] = stageParams[id] ?? {};
 	}
-	for (const f of floats) {
+	for (const f of trays) {
 		if (f.plane in params) continue;
 		plane_ids.push(f.plane);
 		params[f.plane] = f.params;
@@ -60,11 +60,11 @@ export function shownPlanes(
 /** Report the shown planes to the viewer at `viewerPath` whenever they change. */
 export function useShownPlanes(viewerPath: Path): void {
 	const routes = useRoutes();
-	const floats = useOpenFloats();
+	const trays = useOpenTrays();
 	const shown = shownPlanes(
 		routes,
 		Object.fromEntries(routes.map((id) => [id, paramsOf(id)])),
-		floats,
+		trays,
 	);
 	// The list with its params, as a key: the effect runs when it changes.
 	const shownKey = JSON.stringify(shown.plane_ids.map((id) => [id, shown.params[id]]));

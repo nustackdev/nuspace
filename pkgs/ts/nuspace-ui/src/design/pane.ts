@@ -103,12 +103,12 @@ export const paneBody =
 
 /**
  * The body of main's scroller (a solo plane, a plane item): its right
- * gutter grows by the floats' side panel while it is open over main
- * (`--float-inset`, 0 otherwise), so the plane reads clear of the panel.
+ * gutter grows by the trays' side panel while it is open over main
+ * (`--tray-inset`, 0 otherwise), so the plane reads clear of the panel.
  */
 export const paneBodyInset = cn(
 	paneBody,
-	"pr-[calc(var(--spacing-doc-pad-x)+var(--float-inset,0px))]",
+	"pr-[calc(var(--spacing-doc-pad-x)+var(--tray-inset,0px))]",
 );
 
 /** A setting's row, on a kit menu item: label on the left, its switch on the right. */

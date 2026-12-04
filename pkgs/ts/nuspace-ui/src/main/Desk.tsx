@@ -33,7 +33,7 @@
 // region the drop makes (./DropRegion.tsx).
 //
 // The desk reports every shown plane to the server through
-// `useShownPlanes` (../core/shown.ts): the router's, then the open floats,
+// `useShownPlanes` (../core/shown.ts): the router's, then the open trays,
 // with their params, whenever either changes and once on load. A focus move
 // changes neither, so it sends nothing.
 //

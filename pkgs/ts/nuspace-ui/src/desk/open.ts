@@ -12,7 +12,7 @@
 // the link is outside any pane (a sidebar row). A plane the strip shows
 // already is focused and brought on screen instead, never shown twice. On an
 // empty desk it is the desk's first item. The new pane takes focus. A link in
-// a floating window counts as outside any pane (../core/router.ts `paneOf`).
+// a tray pane counts as outside any pane (../core/router.ts `paneOf`).
 //
 // Both are the drag table's moves (./dnd.ts), as if the plane were dropped
 // there, so a click and a drop land the same way. `linkRule` is the shell's

@@ -11,28 +11,28 @@
 // pruned by the server).
 //
 // Where it sits (`at`) is solo, a plane item, a pane in a strip, or a
-// floating window. In a strip a click focuses it (per tab, never stored), and
+// tray pane. In a strip a click focuses it (per tab, never stored), and
 // the focused pane's title is the bright one (`data-focused` on the pane),
-// the others dimmed. Solo, a plane item and a float are always focused:
+// the others dimmed. Solo, a plane item and a tray are always focused:
 // there is nothing else to focus.
 //
 // `data-pane` is the plane the pane shows (its recent, else its original):
 // the router finds the pane a link was clicked in by it, and navigates that
-// pane in place. Not in a float: a link there opens as if clicked outside
+// pane in place. Not in a tray: a link there opens as if clicked outside
 // any pane (../core/router.ts `paneOf`).
 //
 // Close takes the pane out of its strip, the plane item out of its desk, or
-// the plane out of its floating window. A solo plane has nothing to close.
+// the plane out of its tray pane. A solo plane has nothing to close.
 //
-// In a floating window (../float/FloatLayer.tsx) the pane is always focused,
-// and a plane that goes leaves the float quietly instead: no toast, no
-// navigation, main is not the float's business. It has no header of its own:
-// the window's is its header, and the window's menu holds the pane menu's
+// In a tray pane (../tray/TrayLayer.tsx) the pane is always focused,
+// and a plane that goes leaves the tray quietly instead: no toast, no
+// navigation, the stage is not the tray's business. It has no header of its own:
+// the tray pane's is its header, and the tray pane's menu holds the pane menu's
 // plane items, handed out through `header`.
 //
-// Solo and as a plane item, the pane is main's scroller: while the floats'
-// side panel is open over main, its body pads its right by the panel's width
-// (`--float-inset`, set on main by ../shell/Shell.tsx), so what is under the
+// Solo and as a plane item, the pane is the stage's scroller: while the trays'
+// side panel is open over the stage, its body pads its right by the panel's width
+// (`--tray-inset`, set on the stage by ../shell/Shell.tsx), so what is under the
 // panel can be read clear of it.
 //
 // A pane whose Plane is absent (none by that id, or one that runs without a
@@ -67,13 +67,13 @@ import {
 	shellPane,
 } from "../design";
 import type { PaneAt } from "../desk/drag";
-import { closeFloatPlane } from "../float/store";
 import type { PlaneHandle } from "../plane/api";
 import type { Notify, Ops } from "../plane/ops";
 import { Plane } from "../plane/Plane";
 import type { AbsentReason, ActivePlane, CellSpec, LayoutRow, PaneHead } from "../plane/types";
 import { deletedPlane } from "../refs/toast";
 import { takeFresh } from "../sidebar/add";
+import { closeTrayPlane } from "../tray/store";
 import { GoHome, NotFoundBody } from "./NotFound";
 import { PaneHeader } from "./PaneHeader";
 import type { PaneMenuProps } from "./PaneMenu";
@@ -124,7 +124,7 @@ export function deleteFromPane(notify: Notify, planeId: string, title: string): 
 export function closeOf(at: PaneAt, planeId: string): (() => void) | undefined {
 	if (at.kind === "strip") return () => closePane(at.desk, at.item, planeId);
 	if (at.kind === "plane") return () => closeItem(at.desk, at.item);
-	if (at.kind === "float") return () => closeFloatPlane(planeId);
+	if (at.kind === "tray") return () => closeTrayPlane(planeId);
 	return undefined;
 }
 
@@ -145,7 +145,7 @@ export function Pane({
 	planeId: string;
 	cellSpecs: CellSpec[];
 	focused: boolean;
-	/** Drawn in place of the pane's header, with what its menu needs: a floating window's. */
+	/** Drawn in place of the pane's header, with what its menu needs: a tray pane's. */
 	header?: (menu: PaneMenuProps) => ReactNode;
 }) {
 	const viewerKey = pathKey(viewerPath);
@@ -196,21 +196,21 @@ export function Pane({
 	};
 
 	// A pane that had its plane and turns missing leaves: the plane went. A
-	// float drops it, had or not: one restored on load may name a plane gone
+	// tray drops it, had or not: one restored on load may name a plane gone
 	// since.
-	const floated = at.kind === "float";
+	const inTray = at.kind === "tray";
 	const had = useRef(false);
 	useEffect(() => {
 		if (head) had.current = true;
 	}, [head]);
 	useEffect(() => {
 		if (absent !== "missing") return;
-		if (floated) closeFloatPlane(planeId);
+		if (inTray) closeTrayPlane(planeId);
 		else if (had.current) leavePlanes([planeId], true);
-	}, [absent, planeId, floated]);
+	}, [absent, planeId, inTray]);
 
 	// Capture, so a click that a cell handles and stops still moves focus.
-	// Only a strip has focus to move; a float is always focused.
+	// Only a strip has focus to move; a tray is always focused.
 	const [deskId, itemId] = at.kind === "strip" ? [at.desk, at.item] : ["", ""];
 	const claim = useCallback(() => {
 		if (deskId) focusPane(deskId, itemId, planeId);
@@ -241,7 +241,7 @@ export function Pane({
 	const setKey = (next: string) =>
 		next === "" ? notify("plane.remove_key", {}) : notify("plane.key", { key: next });
 	const onRestart = absent ? undefined : () => notify("plane.restart", {});
-	// Main's scroller: solo or a plane item, clear of the floats' side panel.
+	// the stage's scroller: solo or a plane item, clear of the trays' side panel.
 	const inset = at.kind === "solo" || at.kind === "plane";
 
 	return (
