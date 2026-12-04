@@ -130,7 +130,11 @@ export function PlaneInfoSheet({
 						</DropdownMenuDetails>
 						<BottomSheetSeparator />
 						<div role="menu">
-							{planeInfoActions(head.system, (cells?.length ?? 0) > 0).map((action) => (
+							{planeInfoActions(
+								head.system,
+								(cells?.length ?? 0) > 0,
+								head.viewer === "inspector",
+							).map((action) => (
 								<ActionRow key={action} action={action} onClick={() => act(action)} />
 							))}
 						</div>

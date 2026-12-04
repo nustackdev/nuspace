@@ -201,7 +201,9 @@ export function Pane({
 	// The viewer fills this in: a press anywhere in the pane can start a box
 	// selection over its cells.
 	const viewerHandle = useRef<PlaneHandle | null>(null);
-	const onRestart = absent ? undefined : () => notify("plane.restart", {});
+	// Nothing runs in an absent pane, nor in one the inspector draws.
+	const runs = !absent && head?.viewer !== "inspector";
+	const onRestart = runs ? () => notify("plane.restart", {}) : undefined;
 	// The stage's scroller: solo or a plane item, clear of the tray's side panel.
 	const inset = at.kind === "solo" || at.kind === "plane";
 

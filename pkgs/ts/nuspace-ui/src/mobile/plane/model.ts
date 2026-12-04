@@ -29,12 +29,18 @@ export type PlaneInfoAction = "inside" | "edit" | "rename" | "icon" | "restart" 
  * cells after Add plane inside: every plane can take a child, a new title
  * and icon, a restart; one with cells can have them edited (a plane that
  * cannot be written still has options per cell: restart, copy, source); a
- * system plane cannot be deleted.
+ * system plane cannot be deleted. One the inspector draws (`inspected`)
+ * runs nothing and its cells are read-only: no restart, no Edit cells.
  */
-export function planeInfoActions(system: boolean, hasCells = false): PlaneInfoAction[] {
+export function planeInfoActions(
+	system: boolean,
+	hasCells = false,
+	inspected = false,
+): PlaneInfoAction[] {
 	const out: PlaneInfoAction[] = ["inside"];
-	if (hasCells) out.push("edit");
-	out.push("rename", "icon", "restart");
+	if (hasCells && !inspected) out.push("edit");
+	out.push("rename", "icon");
+	if (!inspected) out.push("restart");
 	if (!system) out.push("delete");
 	return out;
 }

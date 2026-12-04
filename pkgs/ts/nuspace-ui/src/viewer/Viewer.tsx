@@ -2,8 +2,8 @@
 // layout.
 //
 // Two viewers by design: the web viewer (./WebViewer.tsx) for planes with
-// UI, and the inspector for planes without, a read-only look at the plane's
-// info, its prog and its cells that runs nothing. The server picks by what
+// UI, and the inspector (./Inspector.tsx) for planes without, a read-only
+// look at the plane's info, its prog and its cells that runs nothing. The server picks by what
 // the plane's node draws (`Node.fabrics`) and says which in the pane's head
 // (`viewer`); `viewerFor` is the one place that reads it.
 //
@@ -17,6 +17,7 @@ import type { RefObject } from "react";
 import type { PlaneHandle } from "../plane/api";
 import type { Notify } from "../plane/ops";
 import type { ActivePlane, CellSpec, ViewerKind } from "../plane/types";
+import { Inspector } from "./Inspector";
 import { WebViewer } from "./WebViewer";
 
 /** The viewers a pane can hold. */
@@ -44,8 +45,8 @@ export function viewerFor(plane: ActivePlane): ViewerKind {
 
 export function Viewer(props: ViewerProps) {
 	switch (viewerFor(props.plane)) {
-		// The inspector is not built yet: its planes draw through the web viewer until it is.
 		case "inspector":
+			return <Inspector panePath={props.panePath} plane={props.plane} />;
 		case "web":
 			return <WebViewer {...props} />;
 	}

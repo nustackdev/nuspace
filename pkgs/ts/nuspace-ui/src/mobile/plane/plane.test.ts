@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { retriedCreate } from "../../plane/create";
 import { inReadingOrder } from "../../plane/layout/model";
 import type { CellSpec, LayoutRow } from "../../plane/types";
-import { addCellGroups, appendCell, appendRows, cellActions } from "./model";
+import { addCellGroups, appendCell, appendRows, cellActions, planeInfoActions } from "./model";
 
 const spec = (name: string, label = name): CellSpec => ({ name, label });
 
@@ -13,6 +13,20 @@ describe("cellActions", () => {
 	it("offers delete only where the plane can be written", () => {
 		expect(cellActions(true)).toEqual(["restart", "copy", "source", "delete"]);
 		expect(cellActions(false)).toEqual(["restart", "copy", "source"]);
+	});
+});
+
+describe("planeInfoActions", () => {
+	it("drops restart and Edit cells on a plane the inspector draws", () => {
+		expect(planeInfoActions(false, true)).toEqual([
+			"inside",
+			"edit",
+			"rename",
+			"icon",
+			"restart",
+			"delete",
+		]);
+		expect(planeInfoActions(false, true, true)).toEqual(["inside", "rename", "icon", "delete"]);
 	});
 });
 

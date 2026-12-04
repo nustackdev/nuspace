@@ -7,7 +7,9 @@
 //
 // It reads the same PaneRef node desktop's pane does (../../pane/state.ts)
 // and sends the same ops on it, so nothing about the server changes. A cell
-// shows what it draws (./MobileCell.tsx), and its touches are its own.
+// shows what it draws (./MobileCell.tsx), and its touches are its own. A
+// plane without ui shows the inspector instead (../../viewer/Inspector.tsx),
+// read-only: no +, no Edit cells, no restart.
 // The header's + (where the plane can be written) opens the add sheet
 // (./AddCellSheet.tsx), which adds at the end. Its ⋯ opens the plane's facts
 // and actions (./PlaneInfoSheet.tsx), Edit cells among them. Editing cells
@@ -55,6 +57,7 @@ import type { Notify, Ops } from "../../plane/ops";
 import type { CellSpec } from "../../plane/types";
 import { deletedCells } from "../../refs/toast";
 import { closeTrayPlane } from "../../tray/store";
+import { Inspector } from "../../viewer/Inspector";
 import { openAddCell } from "../addCell";
 import { AddCellSheet } from "./AddCellSheet";
 import { type CellPressed, CellSheet, SourceScreen } from "./CellSheet";
@@ -90,7 +93,9 @@ export function MobilePlane({
 	const shipped = usePaneCells(path);
 	const shippedLayout = usePaneLayout(path);
 	const absent = usePaneAbsent(path);
-	const editable = head?.meta.editable ?? false;
+	// The inspector draws a plane without ui, read-only (../../viewer/Inspector.tsx).
+	const inspected = head?.viewer === "inspector";
+	const editable = !inspected && (head?.meta.editable ?? false);
 
 	// The layout as drawn, and the cells in its reading order: the stack.
 	const layout = useMemo(
@@ -197,6 +202,12 @@ export function MobilePlane({
 						<NotFoundBody text={ABSENT_TEXT[absent]} action={<GoHome />} />
 					) : !head || !cells ? (
 						<ViewerSkeleton />
+					) : inspected ? (
+						<Inspector
+							panePath={path}
+							plane={{ plane_id: planeId, title: head.title, meta: head.meta, cells }}
+							titled={false}
+						/>
 					) : (
 						<>
 							{cells.map((cell) => (
