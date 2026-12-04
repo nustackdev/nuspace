@@ -50,6 +50,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
+import nuspace.system
 import nuspace.web
 import nustd.fs
 import nustd.kv
@@ -99,6 +100,9 @@ def initialized(root: str | nu.Nu) -> nu.Nu:
     inits = (
         stores.init()
         >> kernel.init()
+        # Until they move to nuverse as autoseed specs (V2): what a space had at init.
+        >> nuspace.system.supervisor.install()
+        >> nuspace.system.reactions.install()
         >> nuspace.web.init()
         >> nuspace.specs.autoseed()
         >> path_set()

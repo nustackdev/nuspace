@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Local spaces still get the supervisor and reactions at init until nuverse ships them
 - Kernel tests cover nested planes, cell reloads, restarts and crash sweeps on runs
 - Panes start runs with their tab in the env and restart one cell in place
 - A new space holds only root and .init; supervisor and reactions install themselves
