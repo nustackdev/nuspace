@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Needs the nu release with pools and live entry points; tests get httpx
 - Web notes say stage and place, and undo restores cells where they were
 - Kernel tests name the core prog a plane runs, not a backend
 - Changelog entries trimmed to the fourteen word limit
