@@ -51,7 +51,7 @@ backend its blob routes serve.
     path, telemetry       Space.info.path; the open told to telemetry
     worker pool           spare workers, each mounting the data dir and
                           binding the same stores and blobs
-    kernel config         backends, the registry's envs, the session env
+    kernel config         the registry's envs, the session env
                           reading session.addr at every cell run
     race                  the kernel's driver (reap, stamp, system planes,
                           loop, finally close), and the body when given
@@ -117,7 +117,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from nu.context import Provide
-    from nuspace.kernel import Backend, EnvFactory
+    from nuspace.kernel import EnvFactory
     from nuspace.specs import PlaneSpec
     from nustd.blob import BlobBackend
 
@@ -187,7 +187,6 @@ def kernel(
     extensions: Sequence[str] | None = None,
     envs: Mapping[str, EnvFactory] | None = None,
     space_envs: Sequence[Sequence[str] | str] = (),
-    backends: Mapping[str, type[Backend]] | None = None,
     spares: int = DEFAULT_SPARES,
     name: str = DEFAULT_NAME,
     blobs: Provide | None = None,
@@ -211,8 +210,6 @@ def kernel(
             entry point name. None registers every installed one, ``()`` none.
         envs: Env factories of the space's own, ahead of every package's.
         space_envs: Env specs every plane run executes inside, outermost.
-        backends: Backend classes by name, on top of the built in ``async``
-            and ``mp``.
         spares: Idle workers to keep up.
         name: Process name prefix for workers.
         blobs: The blob store (``nuspace.Blobs``): a ``nustd.blob`` spec,
@@ -235,7 +232,7 @@ def kernel(
     driver = _kernel.driver()
     running = nu.With(
         worker_pool(pool_init, name=name, spares=spares),
-        _kernel.bound(backends=backends, envs=factories, space_envs=space_envs),  # type: ignore[arg-type]  # a config child, made at open
+        _kernel.bound(envs=factories, space_envs=space_envs),  # type: ignore[arg-type]  # a config child, made at open
         body=driver if body is None else nu.Race(driver, body),
     )
     return bracketed(

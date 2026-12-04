@@ -1,12 +1,12 @@
 """The kernel's own nu interactions. The driver and the body are composed of these and the ops.
 
 - :class:`KernelConfigRef`: the env registry bound at open.
-- :class:`Body`: a cell run's body, built in the kernel's process from its record.
+- :class:`Item`, :class:`ItemPart`, :class:`KeyBelow`: reconcile keys and exec keys.
+- :class:`LostText`: why a placement lost its cell.
 - :class:`Captured`: a bracket capturing a body's output, in the worker.
 - :class:`HasOut`, :class:`TakeOut`: the output not written yet.
 - :class:`ErrorText`: a caught error as text.
 
-The backend calls are in :mod:`nuspace.kernel.backends.interactions`.
 """
 
 from __future__ import annotations
@@ -32,11 +32,14 @@ if TYPE_CHECKING:
 
 
 __all__ = [
-    "Body",
     "Captured",
     "ErrorText",
     "HasOut",
+    "Item",
+    "ItemPart",
     "KernelConfigRef",
+    "KeyBelow",
+    "LostText",
     "RunOutRef",
     "TakeOut",
 ]
@@ -49,7 +52,7 @@ class KernelConfigRef(FabricRef):
 
 
 class RunOutRef(FabricRef):
-    """The :class:`~.out.RunOut` bound on the context. NULL outside a cell run."""
+    """The :class:`~.out.RunOut` bound on the context. NULL outside a run."""
 
     fabric = _out.RunOut
 
@@ -77,47 +80,60 @@ class _Pure(ScalarQuery):
         return athunk
 
 
-class Body(_Pure):
-    """A cell run's whole life on its worker, as a term: :func:`~.body.build_body`. Kernel only.
+class Item(_Pure):
+    """A reconcile key for one child: ``"<id>|<prog_version>|<restart token>"``. Hashable, so arms key by it."""
 
-    Resolves the plane run's env specs through the
-    :class:`~.envs.KernelConfig` on the context (none bound resolves no
-    spec and refuses any), then builds the body. The wraps run here, so
-    their lambdas never cross; the term built is what the backend runs.
+    def __init__(self, child: object, version: object, token: object) -> None:
+        super().__init__(child, version, token)
+
+    def _apply(self, child: object, version: object, token: object) -> object:
+        return f"{child}|{int(_value(version, 0))}|{_value(token, '')}"
+
+
+class ItemPart(_Pure):
+    """One part of an :class:`Item`: 0 the child's id, 1 its version (an int), 2 its token."""
+
+    def __init__(self, item: object, part: int) -> None:
+        super().__init__(item, part)
+
+    def _apply(self, item: object, part: object) -> object:
+        value = str(item).split("|")[int(part)]  # type: ignore[call-overload]
+        return int(value) if part == 1 else value
+
+
+class KeyBelow(_Pure):
+    """An exec's key: the ids of ``chain`` below the run's cell, then ``child``, joined by ``/``.
 
     Args:
-        plane_run: The plane run's id.
-        cell_run: The cell run's id.
-        plane: The plane id.
-        cell: The cell id.
-        envs: The plane run's env specs, ``[name, *args]`` each.
-
-    Yields:
-        The body, a picklable term.
-
-    Raises:
-        UnknownEnvError: A spec names no registered env.
+        chain: The chain of the cell whose child it is (``Here.cell``).
+        depth: The length of the run's own chain.
+        child: The child's id.
     """
 
-    def __init__(
-        self,
-        plane_run: nu.StrArg,
-        cell_run: nu.StrArg,
-        plane: nu.StrArg,
-        cell: nu.StrArg,
-        envs: object,
-    ) -> None:
-        super().__init__(KernelConfigRef(), plane_run, cell_run, plane, cell, envs)
+    def __init__(self, chain: object, depth: object, child: object) -> None:
+        super().__init__(chain, depth, child)
 
-    def _apply(self, *values: object) -> object:
-        # The body imports these interactions, so it is reached at run time.
-        from .body import build_body
+    def _apply(self, chain: object, depth: object, child: object) -> object:
+        below = [*list(chain)[int(depth) :], str(child)]  # type: ignore[call-overload]
+        return "/".join(below)
 
-        config, plane_run, cell_run, plane, cell, specs = values
-        if not isinstance(config, KernelConfig):
-            config = KernelConfig()
-        envs = config.resolve(_value(specs, []))
-        return build_body(str(plane_run), str(cell_run), str(plane), str(cell), envs)
+
+class LostText(_Pure):
+    """Why a placement lost its cell, as text: ``Worker exited: <code>`` for a process gone, else the error."""
+
+    def __init__(self, error: object) -> None:
+        super().__init__(error)
+
+    def _apply(self, error: object) -> object:
+        from nustd.pool import CarrierGone
+
+        exc = getattr(error, "exception", None)
+        if isinstance(exc, CarrierGone):
+            return f"Worker exited: {exc.exitcode}"
+        if exc is None:
+            return str(_value(error, ""))
+        text = str(exc)
+        return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
 
 
 class Captured(Bracket):
@@ -147,7 +163,7 @@ class Captured(Bracket):
 
 
 class HasOut(_Pure):
-    """Whether the cell run has whole lines not written yet. False outside a cell run."""
+    """Whether the run or exec has whole lines not written yet. False outside one."""
 
     def __init__(self) -> None:
         super().__init__(RunOutRef())
@@ -157,7 +173,7 @@ class HasOut(_Pure):
 
 
 class TakeOut(ScalarAction):
-    """The cell run's output not written yet, what ``CellRun.out`` is extended with.
+    """The output not written yet, what ``Run.out`` or ``Exec.out`` is extended with.
 
     Marks it taken.
 
@@ -167,7 +183,7 @@ class TakeOut(ScalarAction):
         final: Take unfinished lines too. A config child.
 
     Yields:
-        A list of ``[ts, stream, text]``, ``[]`` outside a cell run.
+        A list of ``[ts, stream, text]``, ``[]`` outside a run.
     """
 
     _mutates = Declared(value=frozenset({0}), name="mutates")

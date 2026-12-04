@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- The kernel hosts each run on a pool carrier; backends are gone
 - Runs record kernel-dispatched work; execs record each cell running inside a run
 - State and content merge into one scope per cell, reached through its path
 - CLI tests make their plane specs with a prog instead of a backend

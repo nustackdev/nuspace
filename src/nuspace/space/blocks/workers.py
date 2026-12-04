@@ -12,10 +12,12 @@ init as a query, run where the pool opens, yielding the bracket the
 workers enter, the parent's values in it as plain values.
 
 A worker is a carrier of one ``nustd.pool`` mp pool, and a carrier runs one
-run at a time. So every worker also holds a tasks pool inside
-that bracket, tagged ``CELLS_TAG``: a backend that runs many cell runs in
-one worker (``async``) dispatches each into it with a short run and reads
-it back the same way.
+run at a time: the dispatcher hosts one kernel run on each. Inside that
+bracket every worker also holds a tasks pool tagged :data:`CELLS_TAG`, for
+a prog running its cells as tasks in its one process, and an mp pool of
+its own built the same way (no spares, so it spawns nothing until a prog
+launches a carrier), so a prog there places a cell in a process of its
+own, and a plane run there can do the same one level down.
 """
 
 from __future__ import annotations
@@ -23,7 +25,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-from nuspace.kernel.backends.pool import CELLS_TAG
 from nustd.pool.fabric import POLITE
 from nustd.pool.pools import mp, tasks
 
@@ -34,7 +35,18 @@ if TYPE_CHECKING:
     from nu.context import Provide
 
 
-__all__ = ["DEFAULT_GRACE", "DEFAULT_NAME", "DEFAULT_SPARES", "worker_context", "worker_pool"]
+__all__ = [
+    "CELLS_TAG",
+    "DEFAULT_GRACE",
+    "DEFAULT_NAME",
+    "DEFAULT_SPARES",
+    "worker_context",
+    "worker_pool",
+]
+
+
+#: The tag of the tasks pool every worker holds, for cells sharing its process.
+CELLS_TAG = "nuspace.cells"
 
 
 #: Process name prefix for the pool's workers, so a space shows in a process list.
@@ -65,13 +77,17 @@ def worker_context(bindings: nu.Nu, blobs: Provide) -> nu.With:
     return nu.With(bindings, blobs, nu.Provide(Warmed, kwargs={}))
 
 
-def _holding_cells(init: nu.Nu, grace: float) -> nu.With:
-    """``init``'s bracket with the cells' tasks pool inside it, so its runs see what it binds.
+def _holding_cells(init: nu.Nu, grace: float, name: str = DEFAULT_NAME) -> nu.With:
+    """``init``'s bracket with the cells' tasks pool and a nested mp pool inside it.
 
     The tasks pool's close fits in the polite part of the worker's stop, so
-    a cell run still going there is cancelled in time to unwind.
+    a cell still going there is cancelled in time to unwind. The nested mp
+    pool's carriers enter this same bracket, built where that pool opens,
+    so nesting goes as deep as progs place it and costs nothing unused.
     """
-    return nu.With(init, tasks.pool(name="cells", grace=POLITE * grace, tags=(CELLS_TAG,)))
+    nested = worker_pool(nu.Literal(init), name=name, spares=0, grace=grace)
+    cells = tasks.pool(name="cells", grace=POLITE * grace, tags=(CELLS_TAG,))
+    return nu.With(init, cells, nested)
 
 
 def worker_pool(
@@ -94,6 +110,6 @@ def worker_pool(
         spares: Idle workers to keep up, so a launch does not wait for a spawn.
         grace: Seconds a worker gets to end, polite first, killed past it.
     """
-    ctx = nu.Literal(factory=_holding_cells, init=init, grace=grace)
+    ctx = nu.Literal(factory=_holding_cells, init=init, grace=grace, name=name)
     options = {"ctx": ctx, "name": name, "spares": spares, "grace": grace}
     return nu.Provide(mp.ProcessPool, kwargs=options)
