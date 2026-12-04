@@ -421,14 +421,6 @@ export function Plane({
 							? notify("cell.restart", { cell_id: cell.id })
 							: commitSource(cell.id, src)
 					}
-					onKey={
-						editable
-							? (key) =>
-									key === ""
-										? notify("cell.remove_key", { cell_id: cell.id })
-										: notify("cell.key", { cell_id: cell.id, key })
-							: undefined
-					}
 					onExit={(dir, column) => step(cell.id, dir, column)}
 					onCaret={(where, nowhere) => caret(cell, where, nowhere)}
 				/>

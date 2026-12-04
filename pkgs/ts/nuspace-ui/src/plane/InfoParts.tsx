@@ -117,11 +117,7 @@ export function RunDetails({
 					{run.exit}
 				</DropdownMenuDetail>
 			) : null}
-			{run.by || run.backend ? (
-				<DropdownMenuDetail label="By">
-					{[run.by, run.backend].filter(Boolean).join(" on ")}
-				</DropdownMenuDetail>
-			) : null}
+			{run.by ? <DropdownMenuDetail label="By">{run.by}</DropdownMenuDetail> : null}
 			{shown ? (
 				<DropdownMenuDetail label="Error" tone="danger" wrap className="line-clamp-4">
 					{shown}

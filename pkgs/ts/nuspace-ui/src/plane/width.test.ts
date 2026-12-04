@@ -1,20 +1,15 @@
-// A plane's width across the wire: the UI says `doc`, the server still says
-// `page`, and both read back as `doc`.
+// A plane's width across the wire: doc, board or full on both sides, and
+// anything else (the old `page` among them) read as doc.
 
 import { describe, expect, it } from "vitest";
-import { coerceMeta, widthFromWire, widthToWire } from "./types";
+import { coerceMeta } from "./types";
 
 describe("plane width on the wire", () => {
-	it("reads the server's page, and anything unknown, as doc", () => {
-		expect(widthFromWire("page")).toBe("doc");
-		expect(widthFromWire("doc")).toBe("doc");
-		expect(widthFromWire("board")).toBe("board");
-		expect(widthFromWire("wide")).toBe("doc");
+	it("reads doc, board and full as they are, and anything unknown as doc", () => {
+		expect(coerceMeta({ width: "doc" }).width).toBe("doc");
+		expect(coerceMeta({ width: "board" }).width).toBe("board");
+		expect(coerceMeta({ width: "full" }).width).toBe("full");
 		expect(coerceMeta({ width: "page" }).width).toBe("doc");
-	});
-
-	it("sends doc as page and the others as they are", () => {
-		expect(widthToWire("doc")).toBe("page");
-		expect(widthToWire("full")).toBe("full");
+		expect(coerceMeta({}).width).toBe("doc");
 	});
 });

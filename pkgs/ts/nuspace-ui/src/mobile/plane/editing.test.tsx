@@ -70,7 +70,6 @@ describe("a cell in and out of editing", () => {
 	const cell = {
 		id: "c1",
 		name: "welcome",
-		key: "hello",
 		source: "",
 		draws: false,
 		classes: [],
@@ -118,7 +117,7 @@ describe("a cell in and out of editing", () => {
 		const onOptions = vi.fn();
 		draw(true, onOptions);
 		expect(el().getAttribute("role")).toBe("button");
-		expect(el().getAttribute("aria-label")).toBe("Options for @hello");
+		expect(el().getAttribute("aria-label")).toBe("Options for welcome");
 		expect(el().firstElementChild?.hasAttribute("inert")).toBe(true);
 		act(() => el().click());
 		act(() => {

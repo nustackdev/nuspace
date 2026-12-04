@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Plane and cell keys leave the web UI; panes say which viewer draws them
 - Assembly tests cover runs, reap as lost, rules and the live specs listing
 - The address bar shows each plane's path; links copy as paths or permalinks
 - Shape and packaging tests follow plane views, pane rows and the live listing

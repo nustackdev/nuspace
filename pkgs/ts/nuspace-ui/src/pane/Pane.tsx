@@ -5,7 +5,7 @@
 //
 // It reads its own PaneRef node (./state.ts) and nothing else: head, cells,
 // trail and why it is absent all ride that node, and every op it sends
-// rides that node's path (rename, icon, delete, key, flags, restart and the
+// rides that node's path (rename, icon, delete, flags, restart and the
 // plane's cell ops). Its `...` offers delete off its own head's `system`.
 // A delete sends the op and nothing more: when the plane goes, every pane on
 // it (or under it) turns absent `missing`, and a pane that had a plane and
@@ -37,10 +37,9 @@
 // panel's width (`--tray-inset`, set by ../shell/Shell.tsx), so what is
 // under the panel can be read clear of it.
 //
-// A pane whose Plane is absent (none by that id, or one that runs without a
-// view) says so in place of the viewer, with a way to close it where there
-// is one, and offers no title or icon to edit. Its header carries the plane
-// id.
+// A pane whose Plane is absent (none by that id, or a removed one) says so
+// in place of the viewer, with a way to close it where there is one, and
+// offers no title or icon to edit. Its header carries the plane id.
 //
 // A pane whose head or cells have not landed yet draws the viewer skeleton,
 // the same one the boot draws, so a switch and a first load look alike.
@@ -54,19 +53,11 @@ import { Button, pathKey, ScrollArea } from "@nustackdev/ui-kit";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
 import { closeItem, closePane, focusPane, leavePlanes } from "../core/router";
 import { notifyOp } from "../core/wire";
-import type { PlaneWidth } from "../design";
 import { paneBody, paneBodyInset, paneBodyScroll, paneBodyViewport, shellPane } from "../design";
 import type { PaneAt } from "../desk/drag";
 import type { PlaneHandle } from "../plane/api";
 import type { Notify, Ops } from "../plane/ops";
-import {
-	type AbsentReason,
-	type ActivePlane,
-	type CellSpec,
-	type LayoutRow,
-	type PaneHead,
-	widthToWire,
-} from "../plane/types";
+import type { AbsentReason, ActivePlane, CellSpec, LayoutRow, PaneHead } from "../plane/types";
 import { deletedPlane } from "../refs/toast";
 import { closeTrayPlane } from "../tray/store";
 import { Viewer } from "../viewer/Viewer";
@@ -181,7 +172,6 @@ export function Pane({
 		const flags = Object.fromEntries(
 			Object.entries(patch).filter(([, v]) => typeof v === "boolean" || typeof v === "string"),
 		) as Record<string, boolean | string>;
-		if (flags.width) flags.width = widthToWire(flags.width as PlaneWidth);
 		notify("plane.web", { flags });
 	};
 	// A pane that had its plane and turns missing leaves: the plane went. A
@@ -193,7 +183,7 @@ export function Pane({
 		if (head) had.current = true;
 	}, [head]);
 	useEffect(() => {
-		if (absent !== "missing") return;
+		if (!absent) return;
 		if (inTray) closeTrayPlane(planeId);
 		else if (had.current) leavePlanes([planeId], true);
 	}, [absent, planeId, inTray]);
@@ -211,8 +201,6 @@ export function Pane({
 	// The viewer fills this in: a press anywhere in the pane can start a box
 	// selection over its cells.
 	const viewerHandle = useRef<PlaneHandle | null>(null);
-	const setKey = (next: string) =>
-		next === "" ? notify("plane.remove_key", {}) : notify("plane.key", { key: next });
 	const onRestart = absent ? undefined : () => notify("plane.restart", {});
 	// The stage's scroller: solo or a plane item, clear of the tray's side panel.
 	const inset = at.kind === "solo" || at.kind === "plane";
@@ -244,7 +232,6 @@ export function Pane({
 						clearPanePlaneInfo(path);
 						notify("plane.info", {});
 					}}
-					onKey={head?.meta.editable ? setKey : undefined}
 				/>
 			)}
 			<ScrollArea
@@ -307,6 +294,7 @@ function usePlane(
 						title: head.title,
 						meta: head.meta,
 						system: head.system,
+						viewer: head.viewer,
 						cells,
 						layout: layout ?? undefined,
 					}

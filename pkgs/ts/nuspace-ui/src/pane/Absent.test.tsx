@@ -97,14 +97,6 @@ describe("absent pane", () => {
 		expect(closeButton()).toBeDefined();
 	});
 
-	it("says a headless plane runs without a view, with no links", () => {
-		render("svc", "headless");
-		expect(host.textContent).toContain(ABSENT_TEXT.headless);
-		expect(host.querySelector("a")).toBeNull();
-		expect(host.querySelector("h1")).toBeNull();
-		expect(closeButton()).toBeDefined();
-	});
-
 	it("has no close on a solo plane", () => {
 		render("gone", "missing", { kind: "solo" });
 		expect(host.textContent).toContain(ABSENT_TEXT.missing);

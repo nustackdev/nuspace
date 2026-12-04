@@ -3,9 +3,9 @@
 // (../../pane/PlaneInfoBlock.tsx), read-only, then the plane actions of the
 // pane menu the phone has, in its order: Add plane inside, Edit cells where
 // it has cells, Rename, Change icon, Restart, and Delete with a confirm, not
-// on a system plane. Key editing stays on desktop.
+// on a system plane.
 //
-//   info     the facts and the run, the id and the key, then the actions
+//   info     the facts and the run, the id, then the actions
 //   rename   one input, Save (../RenameForm.tsx)
 //   icon     the kit's icon picker, filling the sheet: a pick sets it, Remove
 //            puts the default back, as desktop's title icon does
@@ -89,7 +89,6 @@ export function PlaneInfoSheet({
 	}, [open, path]);
 
 	const title = head?.title || TITLE_FALLBACK;
-	const key = head?.meta.key ?? "";
 	const icon = head?.meta.icon;
 
 	const act = (action: PlaneInfoAction) => {
@@ -128,11 +127,6 @@ export function PlaneInfoSheet({
 							<DropdownMenuDetail label="ID" mono>
 								{planeId}
 							</DropdownMenuDetail>
-							{key ? (
-								<DropdownMenuDetail label="Key" mono>
-									@{key}
-								</DropdownMenuDetail>
-							) : null}
 						</DropdownMenuDetails>
 						<BottomSheetSeparator />
 						<div role="menu">

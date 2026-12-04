@@ -32,8 +32,7 @@ const docPlane = cn(
  * A plane's width setting: how wide its grid runs in its pane, at most. It
  * is a cap, never more than the pane: `doc` is the reading measure,
  * `board` a dashboard's, `full` the whole pane. The server keeps the same
- * three (`nuspace.web.shapes.WIDTHS`), and still spells `doc` as `page` on
- * the wire (../plane/types.ts `widthFromWire`, `widthToWire`).
+ * three (`nuspace.web.shapes.WIDTHS`), spelled the same on the wire.
  */
 export const PLANE_WIDTHS = ["doc", "board", "full"] as const;
 export type PlaneWidth = (typeof PLANE_WIDTHS)[number];
@@ -210,14 +209,6 @@ export function docTitle(): string {
 	)} text-display`;
 }
 
-/**
- * The plane's `@key`, one small muted mono line under the title, there only
- * when the plane has a key. A kit ghost button pulled out by its own pad, so
- * the `@` starts on the title's text edge.
- */
-export const docTitleKeyLine = cn(docContentTrack, "px-doc-cell");
-export const docTitleKey = "-mx-1.5 font-mono font-normal text-text-muted";
-
 /** Code inside a cell. Editor tier is 14px mono, per typography.md §1. */
 export const docCode = "font-mono text-lg text-text-primary";
 
@@ -286,10 +277,9 @@ export function docCell(state: CellStateFlags = {}): string {
  * One gutter of a cell's row, left or right, holding one row of controls.
  * A document at rest shows text, not controls, so they show only when this
  * row is the one in question: hovered, one of its controls reached by
- * keyboard, it is the one selected cell, or its menu is open. `data-pinned`
- * on the lane keeps it out regardless (while the key editor is open on the
- * grip). All of it is read off the row in CSS, so no row knows about any
- * other and the plane does not arbitrate.
+ * keyboard, it is the one selected cell, or its menu is open. All of it is
+ * read off the row in CSS, so no row knows about any other and the plane
+ * does not arbitrate.
  *
  * The top pad (`--spacing-doc-gutter-top`) centres the 24px controls on a
  * text cell's first line. Each sits against the content edge, 4px off it.
@@ -303,7 +293,6 @@ export function docGutterLane(side: "left" | "right"): string {
 		"group-has-[[data-cell-gutter]_:focus-visible]/cell:opacity-100",
 		"group-data-[selected]/cell:opacity-100",
 		"group-has-[[data-cell-grip][data-menu=open]]/cell:opacity-100",
-		"data-[pinned]:opacity-100",
 	);
 }
 

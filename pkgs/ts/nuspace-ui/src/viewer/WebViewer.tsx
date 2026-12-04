@@ -1,6 +1,6 @@
 // The web viewer: a plane with UI, drawn through the web driver. Its title
-// block on top (icon, title, the `@key` when it has one) and its cells under
-// it, in the plane's layout (../plane/Plane.tsx).
+// block on top (icon, title) and its cells under it, in the plane's layout
+// (../plane/Plane.tsx).
 //
 // The title commits a rename and the icon a change through the pane's
 // `notify`, both optimistic on the pane's node; the next `set_head`
@@ -11,17 +11,12 @@
 // A plane just made with no name opens with the caret in its title, so it
 // is named first. After the plane's own effects, so this wins over its end
 // line. Once: a reopen, or one made with a name (a spec's), leaves it.
-//
-// Under the title, the plane's `@key` when it has one, a click copying it
-// (../pane/TitleKey.tsx). The key changes from the pane's `...` menu, and
-// only on an editable plane.
 
 import { useCallback, useEffect, useRef } from "react";
-import { docRow, docTitleHead, docTitleLine, docTitleRow } from "../design";
+import { docTitleHead, docTitleLine, docTitleRow } from "../design";
 import { patchPaneMeta, patchPaneTitle } from "../pane/state";
 import { focusTitle, Title } from "../pane/Title";
 import { TitleIcon } from "../pane/TitleIcon";
-import { KeyHandle } from "../pane/TitleKey";
 import { TITLE_FALLBACK } from "../pane/titles";
 import { Plane } from "../plane/Plane";
 import { takeFresh } from "../sidebar/add";
@@ -54,7 +49,6 @@ export function WebViewer({
 		patchPaneMeta(panePath, { icon });
 		notify("plane.icon", { icon });
 	};
-	const key = plane.meta.key;
 
 	return (
 		<>
@@ -71,11 +65,6 @@ export function WebViewer({
 						/>
 					</div>
 				</div>
-				{key ? (
-					<div className={docRow}>
-						<KeyHandle value={key} />
-					</div>
-				) : null}
 			</header>
 			<Plane
 				stagePath={stagePath}

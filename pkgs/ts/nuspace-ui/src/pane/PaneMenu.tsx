@@ -1,8 +1,6 @@
 // A pane's menu off the `...` on its header, a kit dropdown. A landed plane's
 // opens on its facts (./PlaneInfoBlock.tsx), asked for as it opens, then its
-// id, a row that copies, and its key, a row with a submenu
-// (../plane/KeySub.tsx). Editing the key closes the menu and opens a popover
-// on the `...`, once the menu has let go of the focus. Then "Copy link"
+// id, a row that copies. Then "Copy link"
 // (the plane's path url with this pane's params, once its names have
 // landed) and "Copy permalink" (its `/c/~<id>` url, which survives renames
 // and moves), each confirmed in a toast; then Close where the pane has one (out of its strip, or the plane item out
@@ -33,14 +31,11 @@ import {
 	DropdownMenuShortcut,
 	DropdownMenuTrigger,
 	IconButton,
-	Popover,
-	PopoverAnchor,
-	PopoverContent,
 	Switch,
 } from "@nustackdev/ui-kit";
 import { Check, Ellipsis, Hash, Link, Link2, X } from "lucide-react";
-import { useRef, useState } from "react";
-import { useCopyRow } from "../core/clipboard";
+import { useState } from "react";
+import { copyWithToast, useCopyRow } from "../core/clipboard";
 import { usePaneNames } from "../core/paths";
 import { hrefFor, paramsOf, pathHref } from "../core/router";
 import {
@@ -59,8 +54,6 @@ import {
 } from "../design";
 import { PlaneMenuItems } from "../menu/PlaneMenuItems";
 import { dropdownParts, type MenuParts } from "../menu/parts";
-import { KeyEditor, KeySub } from "../plane/KeySub";
-import { copyWithToast } from "../plane/key";
 import type { PlaneMeta } from "../plane/types";
 import { openAddPlane } from "../sidebar/add";
 import { PlaneInfoBlock } from "./PlaneInfoBlock";
@@ -87,7 +80,6 @@ export function PaneMenu({
 	onClose,
 	panePath,
 	onAskInfo,
-	onKey,
 	...props
 }: PaneMenuProps & {
 	/** Adds a Close row. Left out on a solo plane. */
@@ -99,87 +91,43 @@ export function PaneMenu({
 	panePath?: Path;
 	/** Ask for the plane's info: the menu is opening. */
 	onAskInfo?: () => void;
-	/** Set the plane's key, "" to remove it. Left out on a read-only plane. */
-	onKey?: (key: string) => void;
 }) {
 	// Uncontrolled unless the caller says, so "Add plane inside" can shut it either way.
 	const [own, setOwn] = useState(false);
-	// The key editor, open on the `...`. Asked for from the menu, it opens as
-	// the menu finishes closing, so the two never pass the focus back and forth.
-	const [keying, setKeying] = useState(false);
-	const keyNext = useRef(false);
 	const setOpen = (next: boolean) => {
-		if (next) {
-			keyNext.current = false;
-			onAskInfo?.();
-		}
+		if (next) onAskInfo?.();
 		(onOpenChange ?? setOwn)(next);
 	};
 	const copyId = useCopyRow(props.planeId);
 	const meta = props.meta;
-	const key = meta?.key ?? "";
 	return (
-		<Popover open={keying} onOpenChange={setKeying}>
-			<DropdownMenu open={open ?? own} onOpenChange={setOpen}>
-				<PopoverAnchor asChild>
-					<DropdownMenuTrigger asChild>
-						<IconButton
-							variant="ghost"
-							size="sm"
-							aria-label="Plane settings"
-							className={chromeButton}
-						>
-							<Ellipsis />
-						</IconButton>
-					</DropdownMenuTrigger>
-				</PopoverAnchor>
-				<DropdownMenuContent
-					align="end"
-					className={planeMenu}
-					onCloseAutoFocus={(e) => {
-						if (!keyNext.current) return;
-						e.preventDefault();
-						setKeying(true);
-					}}
-				>
-					{meta && panePath ? (
-						<>
-							<PlaneInfoBlock panePath={panePath} icon={String(meta.icon ?? "")} />
-							<DropdownMenuSeparator />
-							<DropdownMenuItem onSelect={copyId.onSelect} aria-label="Copy plane ID">
-								{copyId.copied ? <Check /> : <Hash />}
-								<span className="min-w-0 truncate font-mono text-xs">{props.planeId}</span>
-								<DropdownMenuShortcut>{copyId.copied ? "Copied" : "Copy"}</DropdownMenuShortcut>
-							</DropdownMenuItem>
-							<KeySub
-								owner="plane"
-								value={key}
-								onEdit={
-									onKey
-										? () => {
-												keyNext.current = true;
-											}
-										: undefined
-								}
-								onRemove={onKey ? () => onKey("") : undefined}
-							/>
-							<DropdownMenuSeparator />
-						</>
-					) : null}
-					<PaneMenuBody
-						onClose={onClose}
-						{...props}
-						panePath={panePath}
-						headed={!!(meta && panePath)}
-					/>
-				</DropdownMenuContent>
-			</DropdownMenu>
-			{onKey ? (
-				<PopoverContent align="end" side="bottom">
-					<KeyEditor owner="plane" value={key} onSave={onKey} onClose={() => setKeying(false)} />
-				</PopoverContent>
-			) : null}
-		</Popover>
+		<DropdownMenu open={open ?? own} onOpenChange={setOpen}>
+			<DropdownMenuTrigger asChild>
+				<IconButton variant="ghost" size="sm" aria-label="Plane settings" className={chromeButton}>
+					<Ellipsis />
+				</IconButton>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end" className={planeMenu}>
+				{meta && panePath ? (
+					<>
+						<PlaneInfoBlock panePath={panePath} icon={String(meta.icon ?? "")} />
+						<DropdownMenuSeparator />
+						<DropdownMenuItem onSelect={copyId.onSelect} aria-label="Copy plane ID">
+							{copyId.copied ? <Check /> : <Hash />}
+							<span className="min-w-0 truncate font-mono text-xs">{props.planeId}</span>
+							<DropdownMenuShortcut>{copyId.copied ? "Copied" : "Copy"}</DropdownMenuShortcut>
+						</DropdownMenuItem>
+						<DropdownMenuSeparator />
+					</>
+				) : null}
+				<PaneMenuBody
+					onClose={onClose}
+					{...props}
+					panePath={panePath}
+					headed={!!(meta && panePath)}
+				/>
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 }
 

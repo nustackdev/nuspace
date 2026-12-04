@@ -18,7 +18,7 @@
 // tray (../tray/open.ts), and a pane already in the tray has none. A group with nothing in it takes no separator.
 // "Open in new tab" and "Copy plane ID" need only the id, so they are on
 // every menu with a plane, but the pane's: it heads its menu with the
-// plane's facts, its id and its key (../pane/PaneMenu.tsx), so it leaves
+// plane's facts and its id (../pane/PaneMenu.tsx), so it leaves
 // "Copy plane ID" out here (`copyId`). The
 // close group shows when `desk` is set and the tab is on a desk item showing
 // the plane: Close takes the plane item out of its desk, or the pane out of

@@ -12,7 +12,7 @@ import { admits, settlePanes } from "./stage";
 
 describe("a closed pane", () => {
 	const stage = ["closed-ui", "viewer"];
-	const cell = { id: "c1", key: "", source: "", draws: true, classes: [] };
+	const cell = { id: "c1", name: "c1", source: "", draws: true, classes: [] };
 	const ui = [...cellUiPath(stage, "a", "c1"), "out"];
 	const draw = (value: string) => ({ op: OPS.write, ref: ui, payload: { value } });
 	const pane = (id: string) => [...panePath(stage, id)].map((s) => [s, null] as [string, null]);

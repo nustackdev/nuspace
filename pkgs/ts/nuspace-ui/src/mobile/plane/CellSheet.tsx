@@ -66,7 +66,7 @@ export function CellSheet({
 	// Closing clears `pressed`; the kit's sheet holds its body as it slides away.
 	const close = () => onPressed(null);
 	const id = pressed?.id ?? "";
-	const label = cell?.key ? `@${cell.key}` : "Cell";
+	const label = cell?.name || "Cell";
 
 	const act = (action: CellAction) => {
 		if (action === "delete") {
@@ -176,9 +176,7 @@ export function SourceScreen({
 		<Sheet open={open && !!cell} onOpenChange={(next) => (next ? null : onClose())}>
 			<SheetContent side="right" data-source-screen="">
 				<SheetHeader>
-					<SheetTitle className={mobileSourceTitle}>
-						{shown?.key ? `@${shown.key}` : shown?.id}
-					</SheetTitle>
+					<SheetTitle className={mobileSourceTitle}>{shown?.name || shown?.id}</SheetTitle>
 					<SheetDescription>Source, read-only</SheetDescription>
 				</SheetHeader>
 				<div className={mobileSourceBody}>

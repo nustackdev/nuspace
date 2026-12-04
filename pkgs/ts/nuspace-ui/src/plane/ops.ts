@@ -8,7 +8,7 @@
 //
 // A pane's ops ride its own PaneRef node (`<viewer>/panes/<pane id>`), so none
 // names its plane: the path says it. Every Cell write is here, and every
-// Plane write a pane makes (rename, icon, delete, key, flags, restart). The
+// Plane write a pane makes (rename, icon, delete, flags, restart). The
 // sidebar has its own rename, icon and delete for its own rows
 // (../sidebar/ops.ts). `planes.open` is the viewer's, because which panes are
 // open is a fact about the viewer, not about one pane.
@@ -82,15 +82,6 @@ export type Ops = {
 	 *  id is unique across the space, so it is the whole address. */
 	"cell.update": { cell_id: string; source: string };
 	"cell.delete": { cell_id: string };
-	/** Set or change the cell's key. A key taken or misspelled is refused
-	 *  server side, and the refusal toasts. */
-	"cell.key": { cell_id: string; key: string };
-	/** Drop the cell's key, free for another cell. */
-	"cell.remove_key": { cell_id: string };
-	/** Set or change the plane's key, refused server side like a cell's. */
-	"plane.key": { key: string };
-	/** Drop the plane's key, free for another plane. */
-	"plane.remove_key": Record<string, never>;
 	/** One cell before or after another of its plane, neither for the end. Not
 	 *  sent from here: a web plane's reorder is `layout.set`. Kept as the
 	 *  server's, for non-web and headless use. */

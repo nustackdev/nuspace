@@ -3,9 +3,9 @@
 //
 // Two viewers by design: the web viewer (./WebViewer.tsx) for planes with
 // UI, and the inspector for planes without, a read-only look at the plane's
-// info, its prog and its cells that runs nothing. Only the web viewer exists
-// yet; `viewerFor` is the one place that picks, by what the plane's node
-// says it draws (`Node.fabrics`), once the pane's node carries it.
+// info, its prog and its cells that runs nothing. The server picks by what
+// the plane's node draws (`Node.fabrics`) and says which in the pane's head
+// (`viewer`); `viewerFor` is the one place that reads it.
 //
 // A viewer gets the plane as its pane read it and the pane's node path, and
 // sends every op through the pane's `notify`. It draws the plane's own
@@ -16,11 +16,11 @@ import type { Path } from "@nustackdev/ui-core";
 import type { RefObject } from "react";
 import type { PlaneHandle } from "../plane/api";
 import type { Notify } from "../plane/ops";
-import type { ActivePlane, CellSpec } from "../plane/types";
+import type { ActivePlane, CellSpec, ViewerKind } from "../plane/types";
 import { WebViewer } from "./WebViewer";
 
 /** The viewers a pane can hold. */
-export type ViewerKind = "web";
+export type { ViewerKind };
 
 /** What a viewer gets from its pane. */
 export type ViewerProps = {
@@ -37,13 +37,15 @@ export type ViewerProps = {
 	focused: boolean;
 };
 
-/** Which viewer draws `plane`. Always the web viewer until the inspector lands. */
-export function viewerFor(_plane: ActivePlane): ViewerKind {
-	return "web";
+/** Which viewer draws `plane`: what its head says, the web viewer when it says nothing. */
+export function viewerFor(plane: ActivePlane): ViewerKind {
+	return plane.viewer ?? "web";
 }
 
 export function Viewer(props: ViewerProps) {
 	switch (viewerFor(props.plane)) {
+		// The inspector is not built yet: its planes draw through the web viewer until it is.
+		case "inspector":
 		case "web":
 			return <WebViewer {...props} />;
 	}

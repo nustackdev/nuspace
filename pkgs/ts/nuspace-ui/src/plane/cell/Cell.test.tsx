@@ -33,7 +33,7 @@ function render(
 				<Cell
 					cell={{
 						id: "c1",
-						key: "",
+						name: "c1",
 						source: "",
 						draws,
 						classes: [],

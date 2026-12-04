@@ -113,7 +113,7 @@ export function render(
 export function cell(id: string, classes: string[] = ["prose"], error: string | null = null): Cell {
 	return {
 		id,
-		key: "",
+		name: id,
 		source: "",
 		draws: null,
 		classes,

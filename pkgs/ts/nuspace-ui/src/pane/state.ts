@@ -6,7 +6,7 @@
 // here, each from its own watch on the server, so each keeps beside the
 // others and any order is fine:
 //
-//   set_head    title, icon, key, system, editable, width. Clears an absent
+//   set_head    title, icon, system, editable, width, viewer. Clears an absent
 //   set_cells   the cells in order, statuses folded in from what is kept,
 //               and the layout drawing them (../plane/types.ts `coerceLayout`)
 //   set_status  each cell's state, kept by cell id and folded into the cells

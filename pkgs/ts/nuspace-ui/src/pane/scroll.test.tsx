@@ -91,7 +91,6 @@ const HEAD = {
 	op: "set_head",
 	title: "P",
 	icon: "",
-	key: "",
 	system: false,
 	editable: false,
 	width: "doc",

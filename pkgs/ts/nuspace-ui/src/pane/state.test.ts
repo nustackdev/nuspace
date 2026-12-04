@@ -12,15 +12,15 @@ const HEAD = {
 	op: "set_head",
 	title: "P",
 	icon: "emoji:🌱",
-	key: "p-1",
 	system: false,
 	editable: true,
 	width: "board",
+	viewer: "inspector",
 };
-const cell = (id: string) => ({ id, name: id, key: "", source: "", draws: true, classes: [] });
+const cell = (id: string) => ({ id, name: id, source: "", draws: true, classes: [] });
 
 describe("a pane node", () => {
-	it("lives under the viewer, at panes/<plane>", () => {
+	it("lives under the viewer, at panes/<pane id>", () => {
 		expect(panePath(["shell", "viewer"], "p")).toEqual(["shell", "viewer", "panes", "p"]);
 	});
 
@@ -30,8 +30,11 @@ describe("a pane node", () => {
 		expect(props.head).toEqual({
 			title: "P",
 			system: false,
-			meta: { editable: true, width: "board", key: "p-1", icon: "emoji:🌱" },
+			meta: { editable: true, width: "board", icon: "emoji:🌱" },
+			viewer: "inspector",
 		});
+		applyPaneWrite(props, { ...HEAD, viewer: undefined });
+		expect((props.head as { viewer: string }).viewer).toBe("web");
 	});
 
 	it("keeps statuses by cell and folds them into cells, whichever lands first", () => {
@@ -111,7 +114,7 @@ describe("a pane node", () => {
 			op: "set_cell_info",
 			info: {
 				cell_id: "c1",
-				key: "intro",
+				name: "intro",
 				spec: "testing.text",
 				label: "Text",
 				version: 3,
@@ -122,7 +125,7 @@ describe("a pane node", () => {
 		});
 		expect(props.cellInfo).toMatchObject({
 			cellId: "c1",
-			key: "intro",
+			name: "intro",
 			label: "Text",
 			version: 3,
 			createdAt: 10_000,
@@ -138,17 +141,35 @@ describe("a pane node", () => {
 		const run = (r: Record<string, unknown>) => {
 			applyPaneWrite(props, {
 				op: "set_plane_info",
-				info: { plane_id: "p1", label: "Jobs", cells: 3, children: 1, run: r },
+				info: {
+					plane_id: "p1",
+					label: "Jobs",
+					prog: "nu.Noop()",
+					classes: ["jobs"],
+					cells: 3,
+					children: 1,
+					run: r,
+				},
 			});
 			const info = props.planeInfo as PlaneInfo;
 			return runState(info.run);
 		};
 		expect(run({ id: "" })).toBe("idle");
-		expect(props.planeInfo).toMatchObject({ planeId: "p1", label: "Jobs", cells: 3, children: 1 });
+		expect(props.planeInfo).toMatchObject({
+			planeId: "p1",
+			label: "Jobs",
+			prog: "nu.Noop()",
+			classes: ["jobs"],
+			cells: 3,
+			children: 1,
+		});
 		expect(run({ id: "r", created_at: 1 })).toBe("starting");
 		expect(run({ id: "r", started_at: 2 })).toBe("running");
 		expect(run({ id: "r", started_at: 2, ended_at: 3, exit: "failed" })).toBe("failed");
+		expect(run({ id: "r", started_at: 2, ended_at: 3, exit: "lost" })).toBe("failed");
 		expect(run({ id: "r", started_at: 2, ended_at: 3, exit: "killed" })).toBe("stopped");
+		expect(run({ id: "r", started_at: 2, ended_at: 3, exit: "cancelled" })).toBe("stopped");
+		expect(run({ id: "r", started_at: 2, ended_at: 3, exit: "revoked" })).toBe("stopped");
 		expect(run({ id: "r", started_at: 2, ended_at: 3, exit: "ok" })).toBe("idle");
 	});
 });
