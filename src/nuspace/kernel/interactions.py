@@ -1,6 +1,7 @@
 """The kernel's own nu interactions. The driver and the body are composed of these and the ops.
 
-- :class:`KernelConfigRef`: the env registry bound at open.
+- :class:`RulesRef`, :class:`Ruled`: the rules bound, and a loaded program through them.
+- :class:`Merged`: an env with a parent's override on top.
 - :class:`Item`, :class:`ItemPart`, :class:`KeyBelow`: reconcile keys and exec keys.
 - :class:`LostText`: why a placement lost its cell.
 - :class:`Captured`: a bracket capturing a body's output, in the worker.
@@ -21,7 +22,7 @@ from nu.engine.structure import Declared
 from nu.lang import Bracket, ScalarAction, ScalarQuery, is_null
 
 from . import out as _out
-from .envs import KernelConfig
+from .rules import Rules
 
 
 if TYPE_CHECKING:
@@ -37,18 +38,20 @@ __all__ = [
     "HasOut",
     "Item",
     "ItemPart",
-    "KernelConfigRef",
     "KeyBelow",
     "LostText",
+    "Merged",
+    "Ruled",
+    "RulesRef",
     "RunOutRef",
     "TakeOut",
 ]
 
 
-class KernelConfigRef(FabricRef):
-    """The :class:`~.envs.KernelConfig` bound on the context. NULL when none is."""
+class RulesRef(FabricRef):
+    """The :class:`~.rules.Rules` bound on the context. NULL when none is."""
 
-    fabric = KernelConfig
+    fabric = Rules
 
 
 class RunOutRef(FabricRef):
@@ -134,6 +137,52 @@ class LostText(_Pure):
             return str(_value(error, ""))
         text = str(exc)
         return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
+
+
+class Ruled(_Pure):
+    """A loaded program through the rules matching its node's classes, first innermost.
+
+    Runs where the prog loads, on the rules bound there; none bound, the
+    program as it came. A rule that raises fails the body loading it.
+
+    Args:
+        rules: :class:`RulesRef`.
+        program: The loaded program, a term.
+        classes: The node's classes.
+        chain: The chain it runs as, root first.
+        env: The run's env, a dict.
+    """
+
+    def __init__(
+        self, rules: object, program: object, classes: object, chain: object, env: object
+    ) -> None:
+        super().__init__(rules, program, classes, chain, env)
+
+    def _apply(
+        self, rules: object, program: object, classes: object, chain: object, env: object
+    ) -> object:
+        if not isinstance(rules, Rules):
+            return program
+        from nuspace.places import Cell  # places imports the ops, which import the kernel
+
+        held = _value(env, {})
+        return rules.apply(
+            program,  # type: ignore[arg-type]
+            Cell(tuple(chain)),  # type: ignore[arg-type]
+            dict(held) if isinstance(held, dict) else {},
+            list(_value(classes, [])),  # type: ignore[call-overload]
+        )
+
+
+class Merged(_Pure):
+    """``env`` with ``override``'s namespaces on top: what a parent hands its children."""
+
+    def __init__(self, env: object, override: object) -> None:
+        super().__init__(env, override)
+
+    def _apply(self, env: object, override: object) -> object:
+        base, top = _value(env, {}), _value(override, {})
+        return {**dict(base), **dict(top)}  # type: ignore[call-overload]
 
 
 class Captured(Bracket):

@@ -32,7 +32,10 @@ from .resources import Warmed
 
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from nu.context import Provide
+    from nuspace.kernel import Rule
 
 
 __all__ = [
@@ -61,20 +64,26 @@ DEFAULT_SPARES = 2
 DEFAULT_GRACE = 2.0
 
 
-def worker_context(bindings: nu.Nu, blobs: Provide) -> nu.With:
+def worker_context(
+    bindings: nu.Nu, blobs: Provide, *, rules: Sequence[tuple[str, Rule]] = ()
+) -> nu.With:
     """What every worker comes up holding. Pickled to the child, entered there.
 
     Process scope only, since the pool pays it on every launch: the stores
-    as the assembly binds them, the blob store and the warm module cache.
-    Whatever one run needs rides in its body, its mem shapes in frames of
-    their own.
+    as the assembly binds them, the blob store, the rules progs load with
+    and the warm module cache. Whatever one run needs rides in its body,
+    its mem shapes in frames of their own.
 
     Args:
         bindings: Every store bound to its navigators, the same term the
             assembly opens its own stores with. Must pickle.
         blobs: The blob store's spec (``nuspace.Blobs``).
+        rules: The kernel's rules, in ``load``'s order
+            (``nuspace.kernel.rule_list``). Each must pickle.
     """
-    return nu.With(bindings, blobs, nu.Provide(Warmed, kwargs={}))
+    from nuspace.kernel.rules import bound  # here: importing the kernel loads the ops
+
+    return nu.With(bindings, blobs, bound(rules), nu.Provide(Warmed, kwargs={}))
 
 
 def _holding_cells(init: nu.Nu, grace: float, name: str = DEFAULT_NAME) -> nu.With:

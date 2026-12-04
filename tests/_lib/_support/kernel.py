@@ -103,7 +103,7 @@ SET_42 = prog("return nuspace.atomic(nuspace.at('.').state(Tick).n.set(42))")
 RAISES = prog('raise ValueError("boom")')
 FOREVER = prog('print("built")', 'return nu.print("tick") >> nu.ForeverDo(nu.Delay(0.05))')
 READS_TAG = prog(
-    "from _support.kernel_envs import Tag",
+    "from _support.kernel_rules import Tag",
     "return nuspace.atomic(nuspace.at('.').state(Tick).s.set(Tag.value))",
 )
 #: Holds its worker's loop, so it never hears an interrupt.
@@ -155,28 +155,32 @@ def kernel_open(
     grace: float = 2.0,
     blobs: nu.Provide | None = None,
     driver: bool = False,
-    **bound: object,
+    rules: tuple = (),
 ) -> nu.With:
     """The kernel open on the space whose data dir is ``data``, beside ``body``.
 
     The open's order: server and stores, the containers, reap;
     then the pool (spare carriers, each opening the stores itself), the
-    config, and inside them the dispatcher racing ``body``. Reap needs no
+    rules, and inside them the dispatcher racing ``body``. Reap needs no
     carrier, so nothing is spawned before it. ``blobs``, a blob store spec,
     is bound in the kernel and in every carrier, the carriers through
-    :func:`~nuspace.space.blocks.workers.worker_context`. ``driver`` runs
+    :func:`~nuspace.space.blocks.workers.worker_context`; ``rules``
+    (``nuspace.kernel.rule_list`` pairs) likewise. ``driver`` runs
     ``nuspace.kernel.driver`` in place of reap and the loop.
     """
     (Path(data) / "store").mkdir(parents=True, exist_ok=True)
     held = () if blobs is None else (blobs,)
     mount = nustd.fs.mount(data, tag=DATA)
     served = nu.With(mount, binding.served(), navigators(data), *held)
-    init = navigators(data) if blobs is None else worker_context(navigators(data), blobs)
+    if blobs is None:
+        init = nu.With(navigators(data), kernel.bound(rules))
+    else:
+        init = worker_context(navigators(data), blobs, rules=rules)
     pool = worker_pool(nu.Literal(init), name=name, spares=spares, grace=grace)
     if driver:
-        drivers = nu.With(pool, kernel.bound(**bound), body=nu.Race(kernel.driver(), body))
+        drivers = nu.With(pool, kernel.bound(rules), body=nu.Race(kernel.driver(), body))
         return nu.With(served, body=init_stores() >> drivers)
-    drivers = nu.With(pool, kernel.bound(**bound), body=nu.Race(loop(), body))
+    drivers = nu.With(pool, kernel.bound(rules), body=nu.Race(loop(), body))
     return nu.With(served, body=init_stores() >> kernel.reap() >> drivers)
 
 

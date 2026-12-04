@@ -31,7 +31,7 @@ at the top: ``nuspace.cell_body`` and the rest.
 - :mod:`.reap`: at start, what an earlier kernel started and left live, ended lost.
 - :mod:`.close`: at a clean close, what this kernel started and left live, ended interrupted.
 - :mod:`.live`: the live indexes' sets, made by :func:`init`.
-- :mod:`.envs`: named env factories (rules replace them).
+- :mod:`.rules`: what to do with a class when a prog loads: :class:`Rules`, :func:`rule_list`.
 - :mod:`.out`: a body's stdout and stderr, captured where it runs.
 - :mod:`.records`: the guarded end writes the dispatcher, reap and close share.
 - :mod:`.interactions`: the kernel's own nu interactions.
@@ -41,10 +41,10 @@ from .body import FLUSH_SECONDS, cell_body, load
 from .close import CLOSED, close
 from .compose import in_process, own_process, supervise, until_no_live_runs
 from .driver import driver, init
-from .envs import Env, EnvFactory, KernelConfig, UnknownEnvError
 from .kernel import ORPHAN, POOL, UNENDED, bound
 from .live import init_live
 from .reap import LEFT_OVER, REAPERS, reap
+from .rules import Rule, Rules, class_of, rule_list
 
 
 __all__ = [
@@ -55,12 +55,11 @@ __all__ = [
     "POOL",
     "REAPERS",
     "UNENDED",
-    "Env",
-    "EnvFactory",
-    "KernelConfig",
-    "UnknownEnvError",
+    "Rule",
+    "Rules",
     "bound",
     "cell_body",
+    "class_of",
     "close",
     "driver",
     "in_process",
@@ -69,6 +68,7 @@ __all__ = [
     "load",
     "own_process",
     "reap",
+    "rule_list",
     "supervise",
     "until_no_live_runs",
 ]

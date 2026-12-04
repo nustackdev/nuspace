@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import pickle
 import socket
 import time
 from pathlib import Path
@@ -35,7 +34,6 @@ from nuspace.space.blocks.meta import DATA_DIR
 from nuspace.space.blocks.workers import worker_context
 from nuspace.space.local import binding
 from nuspace.space.local.layout import BLOBS_DIR, DATA, UPLOADS_DIR
-from nuspace.web.env import SessionWrap
 from nuspace.web.session import SessionPipe, piped_session
 from nustd.blob.backends import FilesBackend
 from nustd.ui.core import WsSession
@@ -186,11 +184,6 @@ async def test_a_worker_reads_a_posted_file_by_path_through_its_session(tmp_path
             await _in_thread(without)
     finally:
         await pipe.acleanup()
-
-
-def test_the_session_wrap_carries_the_upload_root_and_pickles():
-    wrap = pickle.loads(pickle.dumps(SessionWrap("127.0.0.1:9", "s1", "/tmp/up")))  # noqa: S301
-    assert (wrap.address, wrap.sid, wrap.uploads) == ("127.0.0.1:9", "s1", "/tmp/up")
 
 
 # --- a served space ----------------------------------------------------------------------

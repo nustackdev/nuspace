@@ -45,15 +45,15 @@ from nustd.functools import reduce
 from nustd.pool.pools import mp
 
 from .body import cell_body
-from .envs import KernelConfig
 from .interactions import ErrorText, LostText
 from .records import end_run
+from .rules import bound as _rules_bound
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Sequence
 
-    from .envs import EnvFactory
+    from .rules import Rule
 
 
 __all__ = ["ORPHAN", "POOL", "UNENDED", "bound", "loop"]
@@ -109,7 +109,9 @@ def _host(run: nu.Str, carrier: nu.Nu) -> nu.Nu:
     teleported = POOL.teleport(
         _run_body, carrier, run=run, cell=atomic(row.cell), env=atomic(row.env.fallback({}))
     )
-    unended = nu.IfDo(atomic(row.ended_at.exists().not_()), atomic(end_run(run, EXIT_FAILED, UNENDED)))
+    unended = nu.IfDo(
+        atomic(row.ended_at.exists().not_()), atomic(end_run(run, EXIT_FAILED, UNENDED))
+    )
     return nu.TryCatch(teleported, catch=lost) >> unended
 
 
@@ -158,9 +160,7 @@ def _hosted(run: nu.Str, carrier: nu.ObjectRef) -> nu.Nu:
     """A run's life once its carrier is up: started, then the race, the carrier let go after."""
     row = Space.runs[run]
     handle = nu.Dict(carrier)
-    started = atomic(
-        nu.IfDo(row.ended_at.exists().not_(), ops.run.start(run, carrier=handle))
-    )
+    started = atomic(nu.IfDo(row.ended_at.exists().not_(), ops.run.start(run, carrier=handle)))
     race = nu.Race(_host(run, handle), _due(run, handle), _removals(run))
     going = nu.IfDo(atomic(row.ended_at.exists().not_()), race)
     return nu.TryCatch(started >> going, finally_=POOL.stop(handle))
@@ -199,16 +199,14 @@ def loop() -> nu.Nu:
     )
 
 
-def bound(
-    *,
-    envs: Mapping[str, EnvFactory] | None = None,
-    space_envs: Sequence[Sequence[str] | str] = (),
-) -> nu.Provide:
-    """What the kernel needs bound around it: its config. Goes inside the stores and the pool.
+def bound(rules: Sequence[tuple[str, Rule]] | nu.Nu = ()) -> nu.Provide:
+    """What the kernel needs bound around it: the rules, in ``load``'s order. Inside the stores and the pool.
+
+    The same rules go into every carrier's context, where progs load
+    (:func:`~.rules.bound`): the assembly hands them to both.
 
     Args:
-        envs: Env factories by name (:mod:`~nuspace.kernel.envs`). Kept for
-            the rules that replace them; nothing applies them now.
-        space_envs: Env specs every run executes inside, outermost.
+        rules: ``(class, rule)`` pairs as :func:`~.rules.rule_list` gives
+            them, or a term yielding them where the bracket opens.
     """
-    return nu.Provide(KernelConfig, kwargs={"envs": envs, "space_envs": space_envs})
+    return _rules_bound(rules)

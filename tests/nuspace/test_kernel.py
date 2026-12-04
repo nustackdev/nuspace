@@ -10,7 +10,8 @@ bare store, and reap after a real crash of a host process.
 Ported from the plane run kernel tests: a plane run is a run, a cell run
 an exec. The backend contract, placement and misbehaving-backend tests
 went with ``kernel/backends`` (placement is the prog's, through pools);
-the env tests return with rules (S3b).
+the env tests became the rule tests: rules by class in ``load``, the run's
+env inherited by every child, the ``.web`` rule headless.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ import os
 import signal
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -36,6 +38,7 @@ from _support.kernel import (
     MP,
     PID,
     RAISES,
+    READS_TAG,
     SET_42,
     Kernel,
     Tick,
@@ -47,6 +50,7 @@ from _support.kernel import (
     texts,
     workers_named,
 )
+from _support.kernel_rules import Boom, Mark, Tagged, Trail
 from _support.made import MADE
 
 import nu
@@ -54,7 +58,7 @@ import nuspace
 import nustd.kv
 from nu.lang import is_null
 from nuspace import system
-from nuspace.kernel import CLOSED, LEFT_OVER, ORPHAN, close, reap
+from nuspace.kernel import CLOSED, LEFT_OVER, ORPHAN, close, reap, rule_list
 from nuspace.shapes import (
     EXIT_FAILED,
     EXIT_INTERRUPTED,
@@ -65,6 +69,7 @@ from nuspace.shapes import (
     Space,
     State,
 )
+from nuspace.space.local.session import web_rules
 
 
 module_loop = pytest.mark.asyncio(loop_scope="module")
@@ -77,6 +82,15 @@ SLOW = 20.0
 
 _live = Space.run_indexes.live
 
+#: Where no web ever answers: the ``.web`` rule fails a cell it wraps.
+_NO_WEB = str(Path(tempfile.gettempdir()) / "nuspace-kernel-no-web" / "session.addr")
+
+#: The module kernel's rules: the web device's and a test device's first, the assembly's on top.
+RULES = rule_list(
+    [web_rules(_NO_WEB, ""), {".tagged": Tagged(), ".marked": Mark("d")}],
+    {".late": Mark("L"), ".marked": Mark("M"), ".boom": Boom()},
+)
+
 
 def tick(cell: str) -> nu.Nu:
     return nuspace.at.id(cell).state(Tick)
@@ -84,7 +98,7 @@ def tick(cell: str) -> nu.Nu:
 
 @pytest_asyncio.fixture(loop_scope="module", scope="module")
 async def space():
-    k = await opened(spares=2)
+    k = await opened(spares=2, rules=RULES)
     yield k
     await k.close()
 
@@ -206,7 +220,9 @@ async def test_one_failing_cell_does_not_stop_its_siblings(space, backend):
     p, (steady, bad, ok) = await space.plane(FOREVER, RAISES, SET_42, backend=backend)
     r = await space.start(p)
     row = await space.run_row(
-        r, lambda x: ended(cell_of(x, bad)) and ended(cell_of(x, ok)) and live(cell_of(x, steady)), SLOW
+        r,
+        lambda x: ended(cell_of(x, bad)) and ended(cell_of(x, ok)) and live(cell_of(x, steady)),
+        SLOW,
     )
     assert (cell_of(row, bad)["exit"], cell_of(row, ok)["exit"]) == (EXIT_FAILED, EXIT_OK)
     assert not ended(row)
@@ -400,6 +416,112 @@ async def test_a_run_under_a_removed_plane_gets_stopped(space):
     await space.do(nuspace.cell.remove(outer))
     row = await space.run_row(r, ended, SLOW)
     assert (row["exit"], "kill_at" in row) == (EXIT_INTERRUPTED, True)
+
+
+# --- Rules and env ---------------------------------------------------------------------
+
+
+def trail(cell: str) -> nu.Nu:
+    return nuspace.at.id(cell).state(Trail).s.fallback("")
+
+
+async def classed(space, plane: str, prog: str, *classes: str) -> str:
+    """A cell of ``plane`` with ``classes``: its id."""
+    return await space.made(nuspace.cell.add(plane, prog, classes=list(classes), into=MADE))
+
+
+@module_loop
+async def test_rules_match_a_cells_classes_only(space):
+    p, (bare,) = await space.plane(SET_42)
+    marked = await classed(space, p, SET_42, "marked")
+    r = await space.start(p)
+    assert (await space.run_row(r, ended, SLOW))["exit"] == EXIT_OK
+    assert await space.read(trail(marked)) == "Md"
+    assert await space.read(trail(bare)) == ""
+
+
+@module_loop
+async def test_device_rules_go_innermost_then_the_assemblys_in_declared_order(space):
+    """``.marked`` (device d), ``.late`` (assembly L), ``.marked`` (assembly M): M(L(d(prog)))."""
+    p, _ = await space.plane()
+    c = await classed(space, p, SET_42, "late", "marked")
+    r = await space.start(p)
+    assert (await space.run_row(r, ended, SLOW))["exit"] == EXIT_OK
+    # The outermost runs first: M, then L, then d, then the prog.
+    assert await space.read(trail(c)) == "MLd"
+    assert await space.read(tick(c).n) == 42
+
+
+@pytest.mark.parametrize("backend", ["async", "mp"])
+@module_loop
+async def test_the_runs_env_reaches_every_child_wherever_it_runs(space, backend):
+    p, _ = await space.plane(backend=backend)
+    a = await classed(space, p, READS_TAG, "tagged")
+    q, _ = await space.plane(parent=p, prog=MP)
+    b = await classed(space, q, READS_TAG, "tagged")
+    r = await space.start(p, env={"tag": "inner"})
+    row = await space.run_row(r, ended, SLOW)
+    assert row["exit"] == EXIT_OK, row
+    assert row["env"] == {"tag": "inner"}
+    assert await space.read(tick(a).s) == "inner"
+    assert await space.read(tick(b).s) == "inner"
+
+
+@module_loop
+async def test_a_parent_overrides_part_of_the_env_for_its_children(space):
+    prog = "\n".join(
+        [
+            "import nu",
+            "import nuspace",
+            "def out():",
+            "    over = nuspace.supervise(env={'tag': 'over'})",
+            "    return nu.Race(over, nuspace.until_no_live_runs())",
+        ]
+    )
+    p, _ = await space.plane(prog=prog)
+    c = await classed(space, p, READS_TAG, "tagged")
+    r = await space.start(p, env={"tag": "inner", "other": {"x": 1}})
+    assert (await space.run_row(r, ended, SLOW))["exit"] == EXIT_OK
+    assert await space.read(tick(c).s) == "over"
+
+
+@module_loop
+async def test_a_missing_env_means_no_wrap(space):
+    """No ``tag`` in the env: the rule leaves the prog bare, so a read of its frame fails."""
+    p, _ = await space.plane()
+    ok = await classed(space, p, SET_42, "tagged")
+    reads = await classed(space, p, READS_TAG, "tagged")
+    r = await space.start(p)
+    row = await space.run_row(r, ended, SLOW)
+    assert cell_of(row, ok)["exit"] == EXIT_OK
+    assert cell_of(row, reads)["exit"] == EXIT_FAILED
+    assert await space.read(tick(ok).n) == 42
+
+
+@module_loop
+async def test_a_rule_that_raises_fails_the_cell_only(space):
+    p, (keep,) = await space.plane(SET_42)
+    c = await classed(space, p, SET_42, "boom")
+    r = await space.start(p)
+    row = await space.run_row(r, ended, SLOW)
+    assert (row["exit"], cell_of(row, keep)["exit"]) == (EXIT_FAILED, EXIT_OK)
+    assert (cell_of(row, c)["exit"], "rule boom" in cell_of(row, c)["error"]) == (EXIT_FAILED, True)
+
+
+@module_loop
+async def test_a_web_cell_runs_headless_with_no_tab_in_its_env(space):
+    """The ``.web`` rule wraps only a run asked from a tab: from init, an agent or a test it runs bare."""
+    p, _ = await space.plane()
+    c = await classed(space, p, SET_42, "web")
+    r = await space.start(p)
+    row = await space.run_row(r, ended, SLOW)
+    assert (row["exit"], cell_of(row, c)["exit"]) == (EXIT_OK, EXIT_OK)
+    assert await space.read(tick(c).n) == 42
+    # From a tab, the rule asks where web is: none answers here, so the cell fails saying so.
+    r2 = await space.start(p, env={"web": {"sid": "t1", "pane": "x"}})
+    row = await space.run_row(r2, ended, SLOW)
+    assert cell_of(row, c)["exit"] == EXIT_FAILED
+    assert "No web runs on this space" in cell_of(row, c)["error"]
 
 
 # --- Stop and kill -------------------------------------------------------------------

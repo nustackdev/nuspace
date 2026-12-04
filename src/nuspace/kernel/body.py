@@ -12,8 +12,8 @@
         finally (an exec): cancelled where it stood, ended interrupted)
 
 The program is ``load(cell, env)``: the node's prog fetched from the store
-as it is now, the rules matching its classes applied (a pass-through hook
-until rules land), constructed where the body runs. The dispatcher runs a
+as it is now, the rules matching its classes applied, constructed where
+the body runs. The dispatcher runs a
 run's own body on the carrier it hosts the run on; a prog's ``supervise``
 runs a child's wherever its placement puts it. Its ids ride in as values,
 so the body works in any process holding the stores.
@@ -47,7 +47,7 @@ from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_OK, Space
 from nuspace.utils.tree import entry, stamped
 from nustd.functools import reduce
 
-from .interactions import Captured, ErrorText, HasOut, TakeOut
+from .interactions import Captured, ErrorText, HasOut, Ruled, RulesRef, TakeOut
 from .records import end_run
 
 
@@ -78,28 +78,30 @@ class _Attempt(nu.Shape):
 
 
 def load(cell: nu.ListArg, env: Mapping[str, object] | nu.Nu | None = None) -> nu.Nu:
-    """The prog of the node ``cell`` names, as a term yielding the program to run.
+    """The prog of the node ``cell`` names, as a term yielding the program to run, rules applied.
 
-    Fetches the prog as it is now (in a snapshot of its own, closed before
-    the program runs), offers ``plane`` (the plane it was reached through,
-    ``""`` for root) and ``cell`` (its node id) to its entry point, and
-    applies the rules matching the node's classes. Used by the dispatcher
-    and by ``cell_body`` for every child, in any process: nothing runs
-    unrewritten.
-
-    Rules are a pass-through hook for now: ``env`` is taken and handed on,
-    nothing rewrites the term yet.
+    Fetches the prog and the node's classes as they are now (in a snapshot
+    of their own, closed before the program runs), offers ``plane`` (the
+    plane it was reached through, ``""`` for root) and ``cell`` (its node
+    id) to its entry point, then puts the program through the rules
+    matching the node's classes, in order (:mod:`.rules`: devices' first,
+    innermost, then the assembly's). Rules read ``env``; a missing
+    namespace means no wrap. Used by the dispatcher and by ``cell_body``
+    for every child, in any process holding the rules: nothing runs
+    unrewritten. With no rules bound there, the program runs as loaded.
 
     Args:
         cell: The chain from root, a list of ids or a term yielding one.
-        env: The run's env, what rules read.
+        env: The run's env, what rules read. None is an empty one.
     """
-    del env  # read by rules, once they apply
+    held = env if isinstance(env, nu.Nu) else nu.Literal(dict(env or {}))
     ids = nu.List(cell)
     node = nu.Str(ids[-1])
     plane = nu.Str(nu.If(nu.Int(nu.Len(ids)) > 1, ids[-2], ""))
-    source = Space.nodes[node].prog
-    return atomic(source.load(scope={"plane": plane, "cell": node}))
+    row = Space.nodes[node]
+    program = atomic(row.prog.load(scope={"plane": plane, "cell": node}))
+    classes = atomic(row.classes.fallback([]))
+    return Ruled(RulesRef(), program, classes, ids, held)
 
 
 def _flush(out: nu.Nu) -> nu.Nu:

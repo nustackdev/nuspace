@@ -41,17 +41,18 @@ from nustd.functools import reduce
 from nustd.pool.pools import mp
 
 from .body import cell_body
-from .interactions import Item, ItemPart, KeyBelow, LostText
+from .interactions import Item, ItemPart, KeyBelow, LostText, Merged
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
 
 __all__ = ["in_process", "own_process", "supervise", "until_no_live_runs"]
 
 
 _RECHECK = {"after": nu.RECHECK_AFTER, "every": nu.RECHECK_EVERY}
+
 
 def in_process(body: Callable[..., nu.Nu], **args: nu.Nu) -> nu.Nu:
     """Run ``body`` here, as a task of the prog: the default placement."""
@@ -138,7 +139,7 @@ def _child_body(
 def supervise(
     place: Callable[..., nu.Nu] | None = None,
     *,
-    env: nu.Nu | None = None,
+    env: Mapping[str, object] | nu.Nu | None = None,
 ) -> nu.Nu:
     """Keep one isolated arm per live child of the running plane, keyed by ``(id, prog_version, token)``.
 
@@ -150,10 +151,15 @@ def supervise(
         place: Where a child runs: ``place(body, **args)`` runs the lambda
             ``body`` over ``args`` to its end (a pool facade's ``teleport``
             fits). None runs each child here, as a task.
-        env: The env children run with. None: the plane's own (``Here.env``).
+        env: Namespaces to override for the children, on top of the
+            plane's own env (``Here.env``), which they inherit. None: the
+            plane's own, as it is.
     """
     placing = place or in_process
-    handed = Here.env if env is None else env
+    if env is None:
+        handed: nu.Nu = Here.env
+    else:
+        handed = Merged(Here.env, env if isinstance(env, nu.Nu) else nu.Literal(dict(env)))
 
     def held(depth: nu.ObjectRef) -> nu.Nu:
         def arm(item: nu.Nu) -> nu.Nu:
@@ -165,7 +171,12 @@ def supervise(
 
             def lost(err: nu.Nu) -> nu.Nu:
                 settled = ops.execs.settle(
-                    Here.run, key, chain, version=version, ran=ran, exit=EXIT_FAILED,
+                    Here.run,
+                    key,
+                    chain,
+                    version=version,
+                    ran=ran,
+                    exit=EXIT_FAILED,
                     error=LostText(err),
                 )
                 return report("supervise", child, LostText(err)) >> atomic(settled)
@@ -205,9 +216,7 @@ def until_no_live_runs() -> nu.Nu:
 
     def held(depth: nu.ObjectRef) -> nu.Nu:
         children = ops.node.children(here_id())
-        over = reduce(
-            lambda ok, c: nu.Bool(ok).and_(_done(nu.Str(c), depth)), children, True
-        )
+        over = reduce(lambda ok, c: nu.Bool(ok).and_(_done(nu.Str(c), depth)), children, True)
         return nu.WaitUntil(_changes(), atomic(nu.Bool(over)), **_RECHECK)
 
     return nu.let(held, depth=atomic(_depth()))
