@@ -92,7 +92,6 @@ from typing import TYPE_CHECKING
 
 import nu
 import nuspace
-from nuspace import specs as spec_ops
 from nuspace.ops.brackets import atomic
 from nuspace.ops.interactions import Fabrics
 from nuspace.shapes import (
@@ -476,6 +475,9 @@ def _head(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
         # The entry it sits in: its name and its removal stamp.
         atomic(Space.entries.on_descendants_change("*", "children", plane)),
         atomic(Space.entries.on_descendants_change("*", "children", plane, "*")),
+        # Entries live in ordered dicts, whose rows a descendant pattern does not
+        # reach: a removal or a restore is also logged in ``Space.removed``.
+        atomic(Space.removed.on_change()),
     ]
     # The view's flags, not the whole row: a layout write never reships the head.
     changes.extend(atomic(Web.views.on_descendants_change(plane, f)) for f in WEB_FLAGS)
@@ -520,6 +522,9 @@ def _trail(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
         # A rename or a move writes an entry; a move also the planes' parent index.
         atomic(Space.entries.on_descendants_change("*", "children", "*", "name")),
         atomic(Space.indexes.by_node.on_descendants_change("*", "ids")),
+        # Entries live in ordered dicts, whose rows a descendant pattern does not
+        # reach: a rename or a move also bumps the planes' ``version``.
+        atomic(Space.nodes.on_descendants_change("*", "version")),
     ]
     return arms.states("trail", changes, nu.let(ship, held=[]))
 
@@ -626,13 +631,14 @@ def _create(
 
     def from_spec(spec: CellSpec) -> nu.Nu:
         def made(fabrics: nu.ObjectRef) -> nu.Nu:
-            return atomic(spec_ops.add_cell(plane, spec, id=cell, fabrics=nu.Object(fabrics)))
+            return atomic(nuspace.cell.add(plane, spec=spec, id=cell, fabrics=nu.Object(fabrics)))
 
         return nu.let(made, fabrics=Fabrics(spec.source, plane, cell))
 
     def starter(fabrics: nu.ObjectRef) -> nu.Nu:
         return atomic(
-            nuspace.cell.add(plane, PROGRAM, id=cell, name=name, fabrics=nu.Object(fabrics))
+            # ``name`` names a spec, not the cell: the starter cell gets a generated name.
+            nuspace.cell.add(plane, PROGRAM, id=cell, fabrics=nu.Object(fabrics))
         )
 
     known = {registered_name(s): from_spec(s) for s in specs}

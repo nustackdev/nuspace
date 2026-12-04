@@ -204,6 +204,9 @@ def _changes(sid: nu.StrArg) -> list[nu.Nu]:
         # A rename or a stamp writes the entry's fields; a reorder the ordered dict's order rows.
         atomic(entries.on_descendants_change("*", "children", "*", "*")),
         atomic(Space.nodes.on_descendants_change("*", "icon")),
+        # Entries live in ordered dicts, whose rows a descendant pattern does not
+        # reach: every entry write also bumps its plane's ``version``.
+        atomic(Space.nodes.on_descendants_change("*", "version")),
         atomic(Conn.connections[sid].expanded.on_change()),
     ]
 
