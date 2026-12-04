@@ -524,3 +524,11 @@ async def test_restore_refuses_and_writes_nothing(store):
         await do(store, nuspace.cell.restore("b"))
     assert await store.read(Space.entries["a"].children["b"].removed_at.exists()) is True
     assert await children(store, "a") == ["other"]
+
+
+async def test_add_with_a_prog_records_a_spec_name_given(store):
+    await do(store, plane("p1", spec="nudemos.jobs"))
+    assert await store.read(Space.nodes["p1"].spec) == "nudemos.jobs"
+    assert await store.read(nu.list(Space.indexes.by_spec["nudemos.jobs"].ids.keys())) == ["p1"]
+    await do(store, plane("p2"))
+    assert await store.read(Space.nodes["p2"].spec) == ""

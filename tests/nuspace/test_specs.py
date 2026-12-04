@@ -108,16 +108,16 @@ async def test_add_plane_makes_the_whole_tree_named_and_placed(store):
     assert await store.read(nuspace.at("/Tracker/Leaf/note").path) == "/Tracker/Leaf/note"
     assert await store.read(Space.indexes.by_spec["tracker"].ids.last()) == top
     assert await store.read(State.nodes.extract()) == {}
-    # No web= here: no web row.
-    assert await store.read(Web.planes.contains(top)) is False
+    # No web= here: no view row (it shows with the defaults).
+    assert await store.read(Web.views.contains(top)) is False
 
 
-async def test_add_plane_writes_the_web_row_and_names_it(store):
+async def test_add_plane_writes_the_view_and_names_it(store):
     spec = PlaneSpec("meter", "Meter", web=WebOptions(width="board"), prog=PLANE_SRC)
     p = await store.made(nuspace.plane.add(ROOT, spec=spec, id="m1", name="Mine", into=MADE))
     assert p == "m1"
     assert await store.read(nuspace.cell.title("m1")) == "Mine"
-    assert await store.read(Web.planes["m1"].extract()) == {"editable": True, "width": "board"}
+    assert await store.read(Web.views["m1"].extract()) == {"editable": True, "width": "board"}
     # The label when free, else a generated name: never a clash.
     first = await store.made(nuspace.plane.add(ROOT, spec=spec, into=MADE))
     second = await store.made(nuspace.plane.add(ROOT, spec=spec, into=MADE))
@@ -139,8 +139,8 @@ async def test_add_plane_sets_a_kv_into_in_its_own_commit(store):
     await store.run(nuspace.plane.add(ROOT, spec=spec, into=into))
     top = await store.read(into)
     assert await store.read(nodes[top].spec) == "t"
-    # The step after it ran too: its web row.
-    assert await store.read(Web.planes.contains(top)) is True
+    # The step after it ran too: its view.
+    assert await store.read(Web.views.contains(top)) is True
 
 
 async def test_add_plane_by_registered_name_and_placed(store):
@@ -188,7 +188,7 @@ async def test_add_cell_from_a_spec_or_its_name(store):
     assert len((await store.read(nuspace.cell.title(again))).split("-")) == 3
     with pytest.raises(Missing, match="no cell spec"):
         nuspace.cell.add("p", spec="testing.nope")
-    with pytest.raises(TypeError, match="prog or a spec"):
+    with pytest.raises(TypeError, match="not a spec"):
         nuspace.cell.add("p", "src", spec=plain)
 
 
@@ -237,7 +237,8 @@ async def test_the_default_install_puts_the_plane_under_root_once(store):
 
 
 async def test_a_spec_brings_its_own_install_tree(store):
-    def mine(spec):
+    def mine(spec, **placement):
+        assert placement == {"id": None, "parent": None, "name": None}
         return nuspace.atomic(
             nuspace.plane.add(ROOT, "s", id="side", name="side")
         ) >> nuspace.plane.add("side", spec=spec, name="inside")
@@ -257,3 +258,24 @@ async def test_autoseed_installs_only_the_specs_that_ask(store, monkeypatch):
     await store.run(autoseed())
     await store.run(autoseed())
     assert await cell_names(store, ROOT) == ["Auto"]
+
+
+async def test_install_with_a_placement_makes_the_plane_there(store):
+    """The web's ``+``: the browser's id, parent and name, never the seeding dedup."""
+    spec = PlaneSpec("meter", "Meter", prog=PLANE_SRC)
+    await store.run(nuspace.atomic(nuspace.plane.add(ROOT, "s", id="side", name="side")))
+    await store.run(install(spec, id="m1", parent="side", name="Mine"))
+    await store.run(install(spec, id="m2", parent="side", name="Again"))
+    assert await store.read(nuspace.at("/side/Mine").id) == "m1"
+    assert await store.read(nuspace.at("/side/Again").id) == "m2"
+
+    seen = []
+
+    def own(spec, **placement):
+        seen.append(placement)
+        return nuspace.plane.add(placement["parent"], spec=spec, id=placement["id"])
+
+    custom = PlaneSpec("own", "Own", install=own, prog=PLANE_SRC)
+    await store.run(install(custom, id="o1", parent="side", name="Own"))
+    assert seen == [{"id": "o1", "parent": "side", "name": "Own"}]
+    assert await store.read(nuspace.cell.exists("o1")) is True

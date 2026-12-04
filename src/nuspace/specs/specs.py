@@ -76,10 +76,12 @@ class PlaneSpec:
         web: How it shows on the web, None for a plane the web never shows.
         autoseed: Installed at the assembly's init (a space's creation),
             never at open.
-        install: The nu tree that installs it, given the spec: it adds the
-            plane and whatever else it needs, places and dedups it, and is
-            safe to run again. None: the plane under root named by its
-            label, unless one is there (:func:`~nuspace.specs.install`).
+        install: The nu tree that installs it, called ``install(spec, id=,
+            parent=, name=)``: it adds the plane and whatever else it needs,
+            places and dedups it, and is safe to run again. The placement is
+            None when seeding; from the web's ``+`` it is the id the browser
+            minted, the plane asked under and the name typed. None: the
+            default (:func:`~nuspace.specs.install`).
         prog: Keyword, required: the plane's program over its children
             (eg nuverse's ``core.inproc-async``). No default.
 
@@ -101,7 +103,7 @@ class PlaneSpec:
     layout: dict[str, Any] | None = None
     web: WebOptions | None = None
     autoseed: bool = False
-    install: Callable[[PlaneSpec], nu.Nu] | None = None
+    install: Callable[..., nu.Nu] | None = None
     prog: str = field(kw_only=True)
 
     def __post_init__(self) -> None:

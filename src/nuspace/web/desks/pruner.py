@@ -55,7 +55,6 @@ __all__ = [
     "ICON",
     "NAME",
     "PATH",
-    "NAME",
     "PROG",
     "REMOVED",
     "SETTLE",

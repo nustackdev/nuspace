@@ -92,8 +92,10 @@ def add(
     ``modified_at`` stamped and ``version`` +1. A plane run picks the cell
     up. Told to telemetry. Cost: O(depth), about 20 keys.
 
-    ``spec=`` makes it from a :class:`~nuspace.specs.CellSpec` (or its
-    registered name) instead of ``prog``: its source, classes and short name.
+    ``spec=`` without ``prog`` makes it from a
+    :class:`~nuspace.specs.CellSpec` (or its registered name): its source,
+    classes and short name. ``spec="<name>"`` with ``prog`` only records the
+    name (``Node.spec``, ``Space.indexes.by_spec``).
 
     Working out the fabrics builds the prog in this process (its module
     code runs). A caller that brackets more than this op, or retries it,
@@ -103,7 +105,8 @@ def add(
     Args:
         plane: The plane it goes in, an id or a cell.
         prog: Its source. Required unless ``spec`` is given.
-        spec: The spec to make it from, or its registered name.
+        spec: The spec to make it from, or its registered name. With
+            ``prog``, a name to record, nothing looked up.
         id: Its id, key chars. Minted when the op evaluates when absent.
         name: Its name in the plane, unique among the plane's live entries.
             Absent: a generated one (``happy-pink-zebra``), or the spec's.
@@ -126,13 +129,16 @@ def add(
         Refused: The plane is a cell, an anchor elsewhere, an id that is not
             key chars, a name spelled wrong (a literal at build).
         TypeError: Both ``before`` and ``after``; neither ``prog`` nor
-            ``spec``, or both; at build.
+            ``spec``; ``prog`` with a spec object; at build.
     """
     container = plane.id if isinstance(plane, Cell) else plane
-    if (prog is None) == (spec is None):
-        msg = "cell.add takes a prog or a spec=, exactly one"
+    if prog is None and spec is None:
+        msg = "cell.add takes a prog or a spec="
         raise TypeError(msg)
-    if spec is not None:
+    if prog is not None and spec is not None and not isinstance(spec, str):
+        msg = "cell.add with a prog takes spec= as a name to record, not a spec"
+        raise TypeError(msg)
+    if prog is None:
         from nuspace.specs.ops import add_cell  # the spec ops read this module
 
         return add_cell(
@@ -154,6 +160,7 @@ def add(
         before=before,
         after=after,
         classes=classes,
+        spec="" if spec is None else spec,
         meta=meta,
         fabrics=fabrics,
         into=into,

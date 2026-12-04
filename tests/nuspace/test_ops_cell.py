@@ -559,3 +559,10 @@ async def test_ops_by_path_act_on_the_entry_reached(plane):
     await do(store, nuspace.cell.move(nuspace.at("/p/notes")))
     with pytest.raises(Missing, match="no cell nope under p"):
         await do(store, nuspace.cell.remove(nuspace.at("/p/nope")))
+
+
+async def test_add_with_a_prog_records_a_spec_name_given(store):
+    await do(store, nuspace.plane.add(ROOT, "s", id="p"))
+    await do(store, nuspace.cell.add("p", "x = 1", id="c", spec="mine.counter", fabrics=[]))
+    assert await store.read(Space.nodes["c"].spec) == "mine.counter"
+    assert await store.read(nu.list(Space.indexes.by_spec["mine.counter"].ids.keys())) == ["c"]

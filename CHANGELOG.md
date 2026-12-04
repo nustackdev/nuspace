@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Hand-made planes and cells can record their spec; the web's + runs the spec's install
 - Every plane shows on the web; views replace web rows, and recents keep cell chains
 - Web UI code speaks of the stage instead of the canvas and main area
 - The sidebar hides dot-named planes, with a footer switch to show them per device

@@ -41,10 +41,11 @@ import nu
 import nuspace
 from nuspace.errors import Missing
 from nuspace.ops.brackets import atomic
+from nuspace.ops.node import free_name
 from nuspace.shapes.node import PLANE, ROOT
 from nuspace.shapes.space import Space
 from nuspace.specs import registered_name
-from nuspace.specs.ops import add_plane
+from nuspace.specs.ops import install
 from nuspace.utils import keys_of
 from nuspace.utils.tree import entry, parent_of
 from nuspace.web import ops as web
@@ -168,11 +169,13 @@ def rows(sid: nu.StrArg, *, into: nu.Ref) -> nu.Nu:
 def create(
     planes: Sequence[PlaneSpec], spec: nu.Nu, plane_id: nu.Nu, parent_id: nu.Nu, title: nu.Nu
 ) -> nu.Nu:
-    """Make ``plane_id`` from the registered PlaneSpec ``spec`` names.
+    """Make ``plane_id`` from the registered PlaneSpec ``spec`` names, through its install tree.
 
-    :func:`nuspace.specs.ops.add_plane`, a wrapper that brackets itself:
-    the plane, then its web row. An empty ``title`` takes the spec's label.
-    The empty plane is a spec of nuverse's now (nuspace ships no prog).
+    :func:`nuspace.specs.install` with the browser's placement: the id it
+    minted, the parent and the title, so a spec that dedups (a once per
+    space plane) decides in its own tree. Brackets itself. An empty
+    ``title`` takes the spec's label when free, else a generated name. The
+    empty plane is a spec of nuverse's now (nuspace ships no prog).
 
     Raises:
         Missing: No registered PlaneSpec of that name.
@@ -181,8 +184,9 @@ def create(
     name = nu.Str(spec)
 
     def made(found: PlaneSpec) -> nu.Nu:
-        called = nu.If(nu.Str(title) == "", found.label, title)
-        return add_plane(found, id=plane_id, parent=node(parent_id), name=called)
+        under = node(parent_id)
+        called = nu.If(nu.Str(title) == "", free_name(under, found.label), title)
+        return install(found, id=plane_id, parent=under, name=nu.Str(called))
 
     unknown = nu.Raise(nu.Str("no plane spec ") + name, exc_cls=Missing)
     return nu.SwitchDo(name, {key: made(found) for key, found in specs.items()}, default=unknown)

@@ -89,6 +89,7 @@ __all__ = [
 #: The name of the service plane every search hangs under, under root. Dot-named: the sidebar hides it.
 SEARCHES = ".searches"
 
+
 def folder() -> nu.Str:
     """The searches plane's id, ``""`` when there is none: one point read under root."""
     return plane_named(SEARCHES)

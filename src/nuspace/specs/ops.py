@@ -271,20 +271,37 @@ def add_cell(
     return nu.let(_Minted, nu.Sequential(*first, made), ids=nu.Dict.of(), fabrics=nu.Dict.of())
 
 
-def install(spec: PlaneSpec) -> nu.Nu:
+def install(
+    spec: PlaneSpec,
+    *,
+    id: nu.StrArg | None = None,
+    parent: nu.StrArg | None = None,
+    name: nu.StrArg | None = None,
+) -> nu.Nu:
     """``spec``'s install tree: its own (``spec.install``), else the default.
 
-    The default puts the plane under root, named by its label, unless root
-    holds that name already: safe to run again. Told to telemetry as made
-    by the system. Runs on its own (its add brackets itself).
+    Two callers. Seeding (:func:`autoseed`) gives no placement. The web's
+    ``+`` gives one: the id the browser minted (it opens the plane at once),
+    the plane it was asked under, and the name typed (None for the spec's
+    label when free). A custom tree is called ``spec.install(spec, id=,
+    parent=, name=)``: it places and dedups as it likes, and makes its plane
+    under ``id`` when it makes one, so the browser finds it.
+
+    The default, with no placement, puts the plane under root, named by its
+    label, unless root holds that name already: safe to run again, told to
+    telemetry as made by the system. With a placement it makes the plane
+    there, as a bare ``plane.add(spec=)`` does. Runs on its own (its add
+    brackets itself).
     """
     if spec.install is not None:
-        return spec.install(spec)
-    free = Space.indexes.by_name[ROOT].ids.get_item(spec.label, "") == ""
-    return nu.IfDo(
-        nustd.kv.atomic(free),
-        add_plane(spec, parent=ROOT, name=spec.label, origin="system"),
-    )
+        return spec.install(spec, id=id, parent=parent, name=name)
+    if id is None and parent is None and name is None:
+        free = Space.indexes.by_name[ROOT].ids.get_item(spec.label, "") == ""
+        return nu.IfDo(
+            nustd.kv.atomic(free),
+            add_plane(spec, parent=ROOT, name=spec.label, origin="system"),
+        )
+    return add_plane(spec, id, parent=ROOT if parent is None else parent, name=name)
 
 
 def autoseed() -> nu.Nu:

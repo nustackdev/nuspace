@@ -54,16 +54,20 @@ def add(
     ``modified_at`` stamped and ``version`` +1. Told to telemetry. Cost:
     O(depth), about 25 keys.
 
-    ``spec=`` makes it from a :class:`~nuspace.specs.PlaneSpec` (or its
-    registered name) instead: its prog, its cells and child planes, a tree
-    in one Space commit, then its view. That form brackets itself (see
-    :mod:`nuspace.specs.ops`): run it on its own.
+    ``spec=`` without ``prog`` makes it from a
+    :class:`~nuspace.specs.PlaneSpec` (or its registered name) instead: its
+    prog, its cells and child planes, a tree in one Space commit, then its
+    view. That form brackets itself (see :mod:`nuspace.specs.ops`): run it
+    on its own. ``spec="<name>"`` with ``prog`` only records the name: a
+    plane made by hand that says which spec it belongs to (``Node.spec``
+    and ``Space.indexes.by_spec``, what ``--with`` opens).
 
     Args:
         parent: The plane it goes in, an id or a cell.
         prog: Its program over its children. Mandatory, no default, unless
             ``spec`` is given.
-        spec: The spec to make it from, or its registered name.
+        spec: The spec to make it from, or its registered name. With
+            ``prog``, a name to record, nothing looked up.
         id: Its id, key chars. Minted when the op evaluates when absent.
         name: Its name in ``parent``, unique among its live entries.
             Absent: a generated one (``happy-pink-zebra``); from a spec, the
@@ -85,13 +89,16 @@ def add(
         Refused: The parent is a cell, an anchor elsewhere, an id that is
             not key chars, a name or an icon spelled wrong (a literal at build).
         TypeError: Both ``before`` and ``after``; neither ``prog`` nor
-            ``spec``, or both; at build.
+            ``spec``; ``prog`` with a spec object; at build.
     """
     container = parent.id if isinstance(parent, Cell) else parent
-    if (prog is None) == (spec is None):
-        msg = "plane.add takes a prog or a spec=, exactly one: a plane's prog is mandatory"
+    if prog is None and spec is None:
+        msg = "plane.add takes a prog or a spec=: a plane's prog is mandatory"
         raise TypeError(msg)
-    if spec is not None:
+    if prog is not None and spec is not None and not isinstance(spec, str):
+        msg = "plane.add with a prog takes spec= as a name to record, not a spec"
+        raise TypeError(msg)
+    if prog is None:
         from nuspace.specs.ops import add_plane  # the spec ops read this module
 
         return add_plane(
@@ -115,6 +122,7 @@ def add(
         icon=icon,
         classes=classes,
         system=system,
+        spec="" if spec is None else spec,
         meta=meta,
         into=into,
         origin=origin,
