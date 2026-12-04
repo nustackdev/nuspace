@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Panes get their own ids, so one plane can run in two panes of a tab
 - The supervisor leaves for nuverse; init leaves planes another system plane holds
 - Web tests cover views, recents, every-plane sidebar, installs and the services' new homes
 - A run whose plane moves restarts there, so its paths follow the plane

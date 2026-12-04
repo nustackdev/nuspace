@@ -13,9 +13,9 @@ the arm factory, and the strict readers an arm reads a browser event with.
   because the browser registers one handler per node and a write to a path
   with no handler is dropped.
 
-**Where a cell's ui lands.** A program names its ui refs bare. The session
-env's rewrite, :class:`CellRoot`, splices every bare ui chain under the
-cell's own node on the viewer, and :func:`rooted` keeps store chains (and
+**Where a cell's ui lands.** A program names its ui refs bare. The ``.web``
+rule's rewrite, :class:`CellRoot`, splices every bare ui chain under the
+cell's own node in its pane on the viewer, and :func:`rooted` keeps store chains (and
 nuspace's own refs) out of it.
 
 **A failed interaction toasts.** Every browser event runs under one guard
@@ -72,13 +72,13 @@ __all__ = [
 #: collides with a write path or a nested field of the ref.
 OPS = "ops"
 
-#: The segment a cell's own node sits under, one level below the viewer. The
-#: browser's spelling (``pkgs/ts/nuspace-ui/src/plane/cell/address.ts``):
+#: The segment cells' nodes sit under, one level below the viewer:
+#: ``viewer/cells/<pane>/<cell>``. The browser's spelling (``pkgs/ts/nuspace-ui/src/plane/cell/address.ts``):
 #: moving it here without moving it there breaks drawing.
 CELLS = "cells"
 
 #: The segment every open pane's node sits under, one level below the viewer:
-#: ``viewer/panes/<plane>``. The browser's spelling is
+#: ``viewer/panes/<pane>``. The browser's spelling is
 #: ``pkgs/ts/nuspace-ui/src/pane/state.ts``.
 PANES = "panes"
 
@@ -127,45 +127,53 @@ def rooted(ref: StructuredRef) -> bool:
     return not isinstance(ref, Ref) or isinstance(ref, SpaceRef)
 
 
-def cells_ui(viewer: Ref) -> SectionRef:
-    """Every drawn cell's node under ``viewer``, as one ref: the plane, as drawn.
+def cells_ui(viewer: Ref, pane: nu.StrArg) -> SectionRef:
+    """Every drawn cell's node of one pane under ``viewer``, as one ref: the plane, as that pane drew it.
 
-    Erasing it takes the plane off screen in one frame.
+    ``viewer/cells/<pane>``: under the pane, so two panes on one plane never
+    draw over each other. Erasing it takes the pane's cells off screen in
+    one frame.
     """
-    return SectionRef(CELLS, section_cls=nustd.ui.Column, parent_ref=viewer)
+    return SectionRef(
+        pane,
+        section_cls=nustd.ui.Column,
+        parent_ref=SectionRef(CELLS, section_cls=nustd.ui.Column, parent_ref=viewer),
+    )
 
 
-def cell_ui(viewer: Ref, cell: nu.StrArg) -> SectionRef:
-    """One cell's own node under ``viewer``: a Column with no gap.
+def cell_ui(viewer: Ref, pane: nu.StrArg, cell: nu.StrArg) -> SectionRef:
+    """One cell's own node in one pane under ``viewer``: a Column with no gap.
 
-    It holds what the program draws, one ref under another, and adds no
-    spacing of its own: a program that wants air between its refs draws its
-    own Column (or Container) around them.
+    ``viewer/cells/<pane>/<cell>``. It holds what the program draws, one
+    ref under another, and adds no spacing of its own: a program that wants
+    air between its refs draws its own Column (or Container) around them.
 
     Args:
         viewer: The ref cells are drawn on, bound to its place on the shell.
+        pane: The pane id the run draws in (``env["web"]["pane"]``).
         cell: The cell id, any ``StrArg`` (eg ``Here.cell``).
     """
     return SectionRef(
-        cell, section_cls=nustd.ui.Column, parent_ref=cells_ui(viewer), props={"gap": 0}
+        cell, section_cls=nustd.ui.Column, parent_ref=cells_ui(viewer, pane), props={"gap": 0}
     )
 
 
 class CellRoot:
-    """Splice a program's bare ui chains under its cell's node on ``viewer``.
+    """Splice a program's bare ui chains under its cell's node in its pane on ``viewer``.
 
-    A class rather than a closure: it is an env rewrite, pickled into the
+    A class rather than a closure: it is a rule's rewrite, pickled into the
     worker with the body that loads the program.
 
     Args:
         viewer: The ref cells are drawn on.
+        pane: The pane id the run draws in.
         cell: The cell id, as whatever the worker binds it to.
     """
 
     __slots__ = ("_under",)
 
-    def __init__(self, viewer: Ref, cell: nu.StrArg) -> None:
-        self._under = cell_ui(viewer, cell)
+    def __init__(self, viewer: Ref, pane: nu.StrArg, cell: nu.StrArg) -> None:
+        self._under = cell_ui(viewer, pane, cell)
 
     def __call__(self, term: nu.Nu) -> nu.Nu:
         """The term, every bare ui chain landing under the cell."""

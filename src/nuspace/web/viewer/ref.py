@@ -6,14 +6,14 @@ the classes it is the default of, which is how the input line finds what
 typing creates. It is mounted with them when the shell boots (D19), since the
 Cells are the host's registry and the shell is a static class. It hears
 ``planes.open``, the tab's layout, and every cell's own ui hangs under it at
-``viewer/cells/<cell>``.
+``viewer/cells/<pane>/<cell>``.
 
-:class:`PaneRef` is one open plane, at ``viewer/panes/<plane>``: everything
+:class:`PaneRef` is one open pane, at ``viewer/panes/<pane>``: everything
 that pane shows, and everything it says. Its first write mounts it, the
 feed erases it when the pane closes. It never asks what kind of plane it
-draws; what it reads off the plane is its head (name, icon, key, ``system``)
-and its web flags (``editable``, ``width``), and those go back through the
-pane's own ops.
+draws; what it reads off the plane is its head (name, icon, ``system``),
+its web flags (``editable``, ``width``) and which viewer draws it, and those
+go back through the pane's own ops.
 
 A pane's body scroll is driven here too, by the server or by a cell on the
 pane (``nuspace.web.pane()``): :meth:`PaneRef.follow` keeps it at its end as
@@ -81,7 +81,7 @@ class ViewerRef(SpaceRef):
         return super().slot(cell_specs=[dict(s) for s in cell_specs or ()])
 
     def on_open(self) -> Changed:
-        """``{plane_ids, params}``, the full ordered list."""
+        """``{pane_ids, planes, params}``, the full ordered list."""
         return interactions.on_open(self)
 
 
@@ -101,14 +101,20 @@ class PaneRef(SpaceRef):
         *,
         title: StrArg,
         icon: StrArg,
-        key: StrArg,
         system: BoolArg,
         editable: BoolArg,
         width: StrArg,
+        viewer: StrArg,
     ) -> Nu:
-        """Replace how the pane heads its plane. Clears an absent."""
+        """Replace how the pane heads its plane, and which viewer draws it. Clears an absent."""
         return interactions.set_head(
-            self, title=title, icon=icon, key=key, system=system, editable=editable, width=width
+            self,
+            title=title,
+            icon=icon,
+            system=system,
+            editable=editable,
+            width=width,
+            viewer=viewer,
         )
 
     def set_cells(self, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
@@ -116,7 +122,7 @@ class PaneRef(SpaceRef):
         return interactions.set_cells(self, cells, layout)
 
     def set_absent(self, reason: StrArg) -> Nu:
-        """Say the pane has nothing to draw: its plane is missing or headless."""
+        """Say the pane has nothing to draw: its plane is missing."""
         return interactions.set_absent(self, reason)
 
     def set_status(self, statuses: ListArg[dict]) -> Nu:
@@ -231,11 +237,11 @@ class PaneRef(SpaceRef):
         return interactions.on_restart_cell(self)
 
 
-def pane_ref(viewer: Ref, plane: StrArg) -> PaneRef:
-    """The pane on ``plane`` under ``viewer``: ``viewer/panes/<plane>``.
+def pane_ref(viewer: Ref, pane: StrArg) -> PaneRef:
+    """The pane ``pane`` under ``viewer``: ``viewer/panes/<pane>``.
 
     Args:
         viewer: The ref panes are drawn on, bound to its place on the shell.
-        plane: The plane id, any ``StrArg`` (eg ``Here.plane``).
+        pane: The pane id, any ``StrArg`` (eg ``web.pane_id()``).
     """
-    return PaneRef(plane, parent_ref=PanesRef(PANES, parent_ref=viewer))
+    return PaneRef(pane, parent_ref=PanesRef(PANES, parent_ref=viewer))

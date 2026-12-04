@@ -16,8 +16,9 @@ then web's planes' install trees (:func:`nuspace.web.planes.install`).
 It works on the shapes (Space, State, Web, Conn) and on what it finds in
 context: the stores bound and the ``Blobs`` store. It picks no file, port,
 address or process: the assembly hands it the server's interface, the
-session address workers reach the tabs at, and the upload dir, and builds
-the kernel's session env (:func:`~.env.session_env`) from the same two.
+session address workers reach the tabs at, and the upload dir; the
+assembly hands the kernel the ``.web`` rule (:mod:`.rules`) built from the
+same two.
 Conn is cleared by a commit, never by a deleted file: a worker may hold
 the store open.
 """
@@ -88,7 +89,7 @@ def driver(
         open_browser: Open the URL once the server is up.
         log_level: How much the server says.
         session_address: ``host:port`` where workers reach the tab sessions,
-            the assembly's choice. The kernel's session env is handed the same.
+            the assembly's choice. The kernel's ``.web`` rule is handed the same.
         upload_root: The upload area's dir, absolute, the assembly's choice.
             Wiping it before start is the assembly's too.
         blobs: The backend the server's blob routes serve, not open yet:

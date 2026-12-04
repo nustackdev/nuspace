@@ -47,6 +47,7 @@ from .ops import (
     link,
     on_params,
     open_tab,
+    pane_id,
     params,
     path,
     plane_link,
@@ -59,9 +60,22 @@ from .ops import (
     set_role,
     set_view,
     view,
+    viewer_of,
     visit,
 )
-from .shapes import RECENTS_CAP, ROLES, WIDTHS, Conn, Pane, Tab, View, Web
+from .shapes import (
+    RECENTS_CAP,
+    ROLES,
+    VIEWER_INSPECTOR,
+    VIEWER_WEB,
+    VIEWERS,
+    WIDTHS,
+    Conn,
+    Pane,
+    Tab,
+    View,
+    Web,
+)
 from .stores import CONN_STORE, WEB_STORE
 
 
@@ -69,6 +83,9 @@ __all__ = [
     "CONN_STORE",
     "RECENTS_CAP",
     "ROLES",
+    "VIEWERS",
+    "VIEWER_INSPECTOR",
+    "VIEWER_WEB",
     "WEB_STORE",
     "WIDTHS",
     "Conn",
@@ -88,6 +105,7 @@ __all__ = [
     "on_params",
     "open_tab",
     "pane",
+    "pane_id",
     "params",
     "path",
     "plane_link",
@@ -101,5 +119,6 @@ __all__ = [
     "set_view",
     "url",
     "view",
+    "viewer_of",
     "visit",
 ]

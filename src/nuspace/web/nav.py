@@ -1,10 +1,11 @@
 """nav: the driver that runs what the panes show. One arm per open pane.
 
-For each pane in ``Conn.connections[sid].panes``, nav adds a run of its
-plane for the tab (``run.add`` with ``env={"web": {"sid": sid}}``) and
-records it in the pane (``Pane.plane_run``):
+For each pane in ``Conn.connections[sid].panes`` that draws through the web
+viewer, nav adds a run of its plane for the pane (``run.add`` with
+``env={"web": {"sid": sid, "pane": pane}}``) and records it in the pane
+(``Pane.run``):
 
-    pane opened        a plane run added, recorded in the pane
+    pane opened        a run added, recorded in the pane
     restart asked      (a new ``Pane.restart`` token) the run stopped, a
                          fresh one added
     run gone           (ended by a kernel's close or reap, or no row) a
@@ -14,6 +15,9 @@ records it in the pane (``Pane.plane_run``):
     run over           nothing: a run that failed or finished stays so, its
                          drawn output stays. Restarting is the supervisor's job
 
+A pane is its own: two panes on one plane are two runs, each drawing in
+its own pane (the ``.web`` rule roots the ui under ``env["web"]["pane"]``).
+
 Level: an open pane wants one live run. A run a kernel ended without
 anyone asking (:data:`~nuspace.kernel.CLOSED` at a clean stop,
 ``lost`` at the reap after a crash) is asked for
@@ -21,9 +25,10 @@ again, and the next kernel to run starts it, so web never cares when the
 kernel restarts. A run that ended any other way waits for the restart
 token, so a plane that crashes never loops.
 
-A pane on a plane that is not in the space or not on the web (one the
-viewer says is missing or headless) waits for that to change before its
-run: opening a plane in a browser never runs one that has no view. Cells
+Only web-viewer panes own a run. A pane on a plane that is not in the
+space, or one the inspector draws (no cell of it draws:
+:func:`~nuspace.web.ops.viewer_of`), waits for that to change before its
+run: opening a plane in a browser never runs one that has no ui. Cells
 added to a live run's plane start through its prog's reconcile; a removed
 plane's runs are stopped by the dispatcher.
 
@@ -47,13 +52,14 @@ from nuspace.shapes import EXIT_LOST
 from nuspace.utils import keys_of
 from nuspace.utils.policies import report, restarting
 
-from .shapes import Conn
+from .ops import viewer_of
+from .shapes import VIEWER_WEB, Conn
 
 
 __all__ = ["BY", "nav", "pane", "stop_left"]
 
 
-#: What plane runs nav adds are recorded as ``by``.
+#: What runs nav adds are recorded as ``by``.
 BY = "nav"
 
 _RECHECK = {"after": nu.RECHECK_AFTER, "every": nu.RECHECK_EVERY}
@@ -91,29 +97,34 @@ def stop_left() -> nu.Nu:
     return atomic(nu.ForEachDo(live, stopped))
 
 
-def _turn(sid: nu.Str, plane: nu.Str, token: nu.Str) -> nu.Nu:
-    """One plane run of the pane: added, recorded, held until the token moves off ``token`` or the run is gone, stopped.
+def _turn(sid: nu.Str, pane: nu.Str, token: nu.Str) -> nu.Nu:
+    """One run of the pane: added, recorded, held until the token moves off ``token`` or the run is gone, stopped.
 
     The stop runs on every way out, from the start of the add on: before
     the add lands ``made`` reads ``""``, which stops nothing.
     """
     panes = _tabs[sid].panes
-    asked = panes[plane].restart
-    env = nu.Dict.of(web=nu.Dict.of(sid=sid))
+    asked = panes[pane].restart
+    plane = nu.Str(panes[pane].plane.fallback(""))
+    env = nu.Dict.of(web=nu.Dict.of(sid=sid, pane=pane))
 
-    # A plane made in the same breath may land after its pane opened.
-    # Interim (S4a): every plane shows on the web now; which panes own a
-    # run (web-viewer panes only, never the inspector) is S4b's.
-    shown = nuspace.cell.exists(plane)
-    landing = nuspace.Space.nodes.on_children_change()
+    # A plane made in the same breath may land after its pane opened, and
+    # only a pane the web viewer draws owns a run: wait for both. A plane
+    # whose cells come to draw (a cell added or edited) is heard on its
+    # node's version.
+    shown = nuspace.cell.exists(plane).and_(viewer_of(plane) == VIEWER_WEB)
+    landing = nu.OnAny(
+        nuspace.Space.nodes.on_children_change(),
+        nuspace.Space.nodes.on_descendants_change(plane, "version"),
+    )
     on_web = nu.WaitUntil(atomic(landing), atomic(shown), **_RECHECK)
 
     def held(made: nu.ObjectRef) -> nu.Nu:
         run = nu.Str(made)
         start = on_web >> atomic(nuspace.run.add(plane, by=BY, env=env, into=made))
         # The pane may have closed meanwhile: never write a pane back into being.
-        open_now = nu.If(panes.exists(), panes.contains(plane), False)
-        remember = atomic(nu.IfDo(open_now, panes[plane].plane_run.set(run)))
+        open_now = nu.If(panes.exists(), panes.contains(pane), False)
+        remember = atomic(nu.IfDo(open_now, panes[pane].run.set(run)))
         failed = nu.TryCatch(start >> remember, catch=lambda err: report("nav", plane, err))
         # The tab watched from the tabs, which always exist: a closed tab's row is deleted.
         changed = nu.OnAny(_tabs.on_child_change(sid), _runs[run].on_change())
@@ -125,25 +136,40 @@ def _turn(sid: nu.Str, plane: nu.Str, token: nu.Str) -> nu.Nu:
     return nu.let(held, made="")
 
 
-def pane(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
+def pane(sid: nu.StrArg, pane: nu.StrArg) -> nu.Nu:
     """One open pane: a run per restart token or gone run, for as long as the pane is open. Never returns.
 
     Cancelled when the pane closes, which stops its run.
     """
-    sid, plane = nu.Str(sid), nu.Str(plane)
-    asked = _tabs[sid].panes[plane].restart
-    turn = nu.let(lambda token: _turn(sid, plane, nu.Str(token)), token=atomic(asked.fallback("")))
-    return nu.ForeverDo(restarting(turn, "nav", plane))
+    sid, pane = nu.Str(sid), nu.Str(pane)
+    asked = _tabs[sid].panes[pane].restart
+    turn = nu.let(lambda token: _turn(sid, pane, nu.Str(token)), token=atomic(asked.fallback("")))
+    return nu.ForeverDo(restarting(turn, "nav", pane))
+
+
+#: Between a pane id and its ``opened`` token in an arm's key. Never in an id.
+_OPEN = ":"
 
 
 def _tab(sid: nu.Str) -> nu.Nu:
-    """One tab: :func:`pane` per pane, opens and closes included. Never returns."""
+    """One tab: :func:`pane` per pane, opens and closes included. Never returns.
+
+    Keyed by the pane and its ``opened`` token: a pane opened again (closed
+    and reopened, or listed with another plane) is a new arm, its old run
+    stopped.
+    """
     panes = _tabs[sid].panes
+
+    def opening(at: nu.Nu) -> nu.Str:
+        p = nu.Str(at)
+        return p + _OPEN + nu.Str(panes[p].opened.fallback(""))
+
+    listed = keys_of(panes).iter().map(opening).to_list()
     return nu.ReconcileLatestEach(
-        atomic(keys_of(panes)),
+        atomic(listed),
         # The tab's whole row, watched from the tabs: a closed tab's row is deleted.
         atomic(_tabs.on_child_change(sid)),
-        lambda plane: pane(sid, nu.Str(plane)),
+        lambda at: pane(sid, nu.Str(nu.Str(at).partition(_OPEN)[0])),
         **_RECHECK,
     )
 
@@ -152,7 +178,7 @@ def nav() -> nu.Nu:
     """The nav driver: :func:`pane` for every pane of every open tab. Never returns.
 
     Needs the stores bound (Space and Conn), and a kernel somewhere to
-    make the plane runs it adds true; none up, they wait for the next.
+    make the runs it adds true; none up, they wait for the next.
     Only web's driver runs it.
     """
     return nu.ReconcileLatestEach(

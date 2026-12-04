@@ -1,10 +1,10 @@
 """``nuspace.web``: the ops over the web device's stores, Web and Conn.
 
-Web says which planes are on the web and how they show,
-what was opened lately and which plane fills each role (the desk ops are
-:mod:`.desks.ops`). Conn (cleared when web starts) holds the open tabs: each one's panes in order, each pane's params,
-the plane run nav keeps for it and its restart token, and the sidebar
-branches it has open. The browser turns clicks into these ops; nav runs
+Web says how each plane shows, what was opened lately and which plane
+fills each role (the desk ops are :mod:`.desks.ops`). Conn (cleared when
+web starts) holds the open tabs: each one's panes in order, by their own
+ids, each pane's plane and params, the run nav keeps for it and its restart
+token, and the sidebar branches it has open. The browser turns clicks into these ops; nav runs
 what the panes show.
 
 Every op is a bare term the caller brackets, as the core ops are:
@@ -38,8 +38,9 @@ import nustd.ui
 from nuspace.errors import Exists, Missing, Refused
 from nuspace.ops import execs
 from nuspace.ops.brackets import atomic
-from nuspace.places import Cell, Here, here_container
-from nuspace.shapes.node import ROOT, UNTITLED
+from nuspace.ops.node import children as nuspace_children
+from nuspace.places import Cell, Here
+from nuspace.shapes.node import CELL, ROOT, UNTITLED
 from nuspace.shapes.space import Space
 from nuspace.utils import MintId
 from nuspace.utils.checks import a_plane, node_known, node_live, not_root, refuse
@@ -47,7 +48,16 @@ from nuspace.utils.tree import alive, chain_of, entry, parent_of, path_of
 from nustd.functools import reduce
 
 from .interactions import Href, IconName, UrlParts
-from .shapes import RECENTS_CAP, ROLES, WIDTH, WIDTHS, Conn, Web
+from .shapes import (
+    RECENTS_CAP,
+    ROLES,
+    VIEWER_INSPECTOR,
+    VIEWER_WEB,
+    WIDTH,
+    WIDTHS,
+    Conn,
+    Web,
+)
 
 
 if TYPE_CHECKING:
@@ -62,6 +72,7 @@ __all__ = [
     "link",
     "on_params",
     "open_tab",
+    "pane_id",
     "params",
     "path",
     "plane_link",
@@ -74,6 +85,7 @@ __all__ = [
     "set_role",
     "set_view",
     "view",
+    "viewer_of",
     "visit",
 ]
 
@@ -104,15 +116,15 @@ def _tab_known(sid: nu.StrArg) -> nu.Nu:
     return refuse(_tabs.contains(sid).not_(), Missing, "no tab ", sid)
 
 
-def _pane_known(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
-    """The tab has a pane on the plane.
+def _pane_known(sid: nu.StrArg, pane: nu.StrArg) -> nu.Nu:
+    """The tab has the pane.
 
     Raises:
-        Missing: No such tab, or no pane on that plane in it.
+        Missing: No such tab, or no pane by that id in it.
     """
     panes = _tabs[sid].panes
     return _tab_known(sid) >> refuse(
-        panes.contains(plane).not_(), Missing, "tab ", sid, " has no pane on plane ", plane
+        panes.contains(pane).not_(), Missing, "tab ", sid, " has no pane ", pane
     )
 
 
@@ -181,6 +193,28 @@ def _width_ok(width: nu.StrArg) -> nu.Nu:
     """
     known = nu.List.of(*WIDTHS).contains(width)
     return refuse(known.not_(), Refused, "a width is ", ", ".join(WIDTHS), ", not ", width)
+
+
+def _draws(node: nu.StrArg) -> nu.Bool:
+    """Whether a node's prog draws: ``"ui"`` among its ``fabrics``. 1 read."""
+    return nu.Bool(nu.List(Space.nodes[node].fabrics.fallback([])).contains("ui"))
+
+
+def viewer_of(plane: nu.StrArg) -> nu.Str:
+    """Which viewer draws a plane in a pane: ``web`` or ``inspector``. A read, never raises.
+
+    ``Node.fabrics`` picks: the web viewer when the plane's prog or one of
+    its live cells' progs draws (``"ui"`` among its fabrics), or when it has
+    no cell yet (nothing to inspect, and the web viewer is where a first
+    cell is added); the inspector otherwise, a plane whose cells all run
+    without ui. A web-viewer pane owns a run (nav), an inspector pane runs
+    nothing. Cost: O(the plane's entries), one read a cell.
+    """
+    kids = nu.List(nuspace_children(plane))
+    cells = kids.iter().filter(lambda n: Space.nodes[nu.Str(n)].kind == CELL).to_list()
+    drawn = nu.List(cells).iter().filter(lambda n: _draws(nu.Str(n))).to_list()
+    web = _draws(plane).or_(nu.List(cells).len() == 0).or_(nu.List(drawn).len() > 0)
+    return nu.Str(nu.If(web, VIEWER_WEB, VIEWER_INSPECTOR))
 
 
 # --- Recents ------------------------------------------------------------------------------
@@ -274,94 +308,102 @@ def close_tab(sid: nu.StrArg) -> nu.Nu:
     return _tab_known(sid) >> _tabs.del_item(sid)
 
 
-def _pane(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
+def _pane(sid: nu.StrArg, pane: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
     """A new pane on ``plane``: no params, no run yet, no restart asked, a fresh ``opened`` token."""
-    pane = _tabs[sid].panes[plane]
+    row = _tabs[sid].panes[pane]
     return (
-        pane.params.set({})
-        >> pane.plane_run.set("")
-        >> pane.restart.set("")
-        >> pane.opened.set(MintId("po"))
+        row.plane.set(plane)
+        >> row.params.set({})
+        >> row.run.set("")
+        >> row.restart.set("")
+        >> row.opened.set(MintId("po"))
     )
 
 
-def set_panes(sid: nu.StrArg, order: nu.ListArg[str]) -> nu.Nu:
+def set_panes(sid: nu.StrArg, order: nu.ListArg[str], planes: nu.DictArg[str, str]) -> nu.Nu:
     """The tab's panes, left to right, rewritten whole as the browser sends them.
 
-    A plane new to the list gets its pane (nav starts its run once the
-    plane is on the web); one left out loses it (nav stops its run).
-    Reordering touches the order only. A plane not in the space, removed,
-    or not on the web gets its pane all the same: the viewer tells it why
-    there is nothing to draw, and a tab never gets stuck on a plane another
-    tab removed. Cost: O(its panes).
+    ``order`` is the pane ids, ``planes`` the plane each one shows. A pane
+    new to the list gets its row (nav starts its run once its plane is
+    there and draws through the web viewer); one left out loses it (nav
+    stops its run). A pane listed with another plane than it had is a new
+    pane on that plane. Reordering touches the order only. One plane may
+    show in several panes. A plane not in the space or removed gets its
+    pane all the same: the viewer tells it why there is nothing to draw,
+    and a tab never gets stuck on a plane another tab removed. Cost: O(its
+    panes).
 
     Raises:
         Missing: No tab with that id, or the space's root listed new.
-        Refused: A plane listed twice, or an empty id.
+        Refused: A pane listed twice, an empty pane or plane id, or a pane
+            with no plane.
     """
     row = _tabs[sid]
     wanted = nu.List(order)
+    shown = nu.Dict(planes)
 
     def rewrite(held: nu.ObjectRef) -> nu.Nu:
         before = nu.List(held)
 
         def opened(at: nu.Nu) -> nu.Nu:
-            plane = nu.Str(at)
+            pane = nu.Str(at)
+            plane = nu.Str(shown.get_item(pane, ""))
+            had = before.contains(pane).and_(row.panes[pane].plane.fallback("") == plane)
             fresh = (
-                refuse(plane == "", Refused, "an empty plane id")
+                refuse(pane == "", Refused, "an empty pane id")
+                >> refuse(plane == "", Refused, "pane ", pane, " shows no plane")
                 >> refuse(plane == ROOT, Missing, "no plane ", plane)
-                >> _pane(sid, plane)
+                >> _pane(sid, pane, plane)
             )
-            return nu.IfDo(before.contains(plane).not_(), fresh)
+            return nu.IfDo(had.not_(), fresh)
 
         def closed(at: nu.Nu) -> nu.Nu:
-            plane = nu.Str(at)
-            return nu.IfDo(
-                wanted.contains(plane).not_(), row.panes.del_item(plane, missing_ok=True)
-            )
+            pane = nu.Str(at)
+            return nu.IfDo(wanted.contains(pane).not_(), row.panes.del_item(pane, missing_ok=True))
 
         twice = nu.Int(nu.Count(nu.Unique(nu.Iter(wanted)))) != wanted.len()
         return (
-            refuse(twice, Refused, "a plane listed twice in tab ", sid)
-            >> nu.ForEachDo(wanted, opened)
+            refuse(twice, Refused, "a pane listed twice in tab ", sid)
             >> nu.ForEachDo(before, closed)
+            >> nu.ForEachDo(wanted, opened)
             >> row.order.set(wanted)
         )
 
     return _tab_known(sid) >> nu.let(rewrite, held=nu.list(row.order))
 
 
-def set_pane_params(sid: nu.StrArg, plane: nu.StrArg, params: nu.DictArg[str, str]) -> nu.Nu:
+def set_pane_params(sid: nu.StrArg, pane: nu.StrArg, params: nu.DictArg[str, str]) -> nu.Nu:
     """Set the params a pane's cells read, eg a selected row. Its run keeps going. Cost: O(1), 1 key.
 
     Writes that one pane, never the order. Values are str.
 
     Raises:
-        Missing: No such tab, or no pane on that plane in it.
+        Missing: No such tab, or no pane by that id in it.
     """
-    return _pane_known(sid, plane) >> _tabs[sid].panes[plane].params.set(params)
+    return _pane_known(sid, pane) >> _tabs[sid].panes[pane].params.set(params)
 
 
-def restart_pane(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
+def restart_pane(sid: nu.StrArg, pane: nu.StrArg) -> nu.Nu:
     """Ask nav to restart a pane's run: a new restart token. Cost: O(1), 1 key.
 
     nav stops the pane's run, if it is live, and adds a fresh one.
 
     Raises:
-        Missing: No such tab, or no pane on that plane in it.
+        Missing: No such tab, or no pane by that id in it.
     """
-    token = _tabs[sid].panes[plane].restart
-    return _pane_known(sid, plane) >> token.set(MintId("rs"))
+    token = _tabs[sid].panes[pane].restart
+    return _pane_known(sid, pane) >> token.set(MintId("rs"))
 
 
-def restart_cell(sid: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
-    """Run one cell again in the tab's pane on its plane: its exec restarted in the pane's live run.
+def restart_cell(sid: nu.StrArg, pane: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
+    """Run one cell again in a tab's pane: its exec restarted in the pane's live run.
 
     The pane's run (the one nav keeps for it), when it is live: the cell's
     restart token is bumped (``nuspace.execs.restart``), so the plane's
     prog cancels the cell's current attempt and starts a new one, ``by``
     nobody but the prog; the other cells run on, the run stays. A run not
-    started yet starts every cell anyway.
+    started yet starts every cell anyway. Another pane on the same plane
+    has its own run, untouched.
 
     When the pane has no live run (none recorded yet, or it ended), it falls
     back to :func:`restart_pane`: nav runs the whole plane again. With none
@@ -373,24 +415,23 @@ def restart_cell(sid: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
     A wrapper, not a bare op: it brackets itself, run it on its own. The
     restart is a Space commit, the fallback a Conn one, so the check and
     the restart land in one Space commit, and only when that one finds no
-    live run does the Conn commit follow. Cost: O(depth), a few reads and
-    3 keys in one commit.
+    live run does the Conn commit follow. Cost: O(1), a few reads and 3
+    keys in one commit.
 
     Raises:
-        Missing: No cell with that id, or no pane on its plane in the tab.
+        Missing: No cell with that id, or no pane by that id in the tab.
         Removed: The cell is removed.
     """
-    plane = parent_of(cell)
-    run = nu.Str(_tabs[sid].panes[plane].plane_run.fallback(""))
+    run = nu.Str(_tabs[sid].panes[pane].run.fallback(""))
     row = Space.runs[run]
     going = nu.Bool(nu.If(run == "", False, row.ended_at.exists().not_()))
     again = execs.restart(run, cell)
 
     def decided(done: nu.ObjectRef) -> nu.Nu:
         in_run = (
-            node_live(cell) >> _pane_known(sid, plane) >> nu.IfDo(going, again >> done.set(True))
+            node_live(cell) >> _pane_known(sid, pane) >> nu.IfDo(going, again >> done.set(True))
         )
-        fallback = nu.IfDo(nu.Bool(done).not_(), atomic(restart_pane(sid, plane)))
+        fallback = nu.IfDo(nu.Bool(done).not_(), atomic(restart_pane(sid, pane)))
         return atomic(in_run) >> fallback
 
     return nu.let(decided, done=False)
@@ -442,24 +483,41 @@ def collapse(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
 # --- What a cell on a pane reads ----------------------------------------------------------
 
 
+def _web_env(field: str) -> nu.Str:
+    """One field of the running cell's ``env["web"]``, ``""`` when its run is on no tab."""
+    web = nu.Dict(Here.env).get_item("web", {})
+    return nu.Str(nu.Dict(web).get_item(field, ""))
+
+
 def _sid() -> nu.Str:
     """The tab the running cell's run draws on, ``""`` for a run on no tab: ``env["web"]["sid"]``."""
-    web = nu.Dict(Here.env).get_item("web", {})
-    return nu.Str(nu.Dict(web).get_item("sid", ""))
+    return _web_env("sid")
+
+
+def pane_id() -> nu.Str:
+    """The pane the running cell's run draws in, ``""`` for a run on no tab: ``env["web"]["pane"]``.
+
+    A read of the run's env, no store. Two panes on one plane are two runs,
+    each with its own pane id, so their cells never reach each other's.
+
+    Raises:
+        LookupError: Read outside a cell run, where no Here is bound.
+    """
+    return _web_env("pane")
 
 
 def params() -> nu.Dict:
     """The running cell's pane params, ``{}`` for none or a run on no tab. Values are str. A read.
 
-    In a cell run on a web pane: ``Conn.connections[sid].panes[plane].params``,
-    the tab read off the plane run's session env. Params are data: a pane
-    moving to other params runs nothing again; :func:`on_params` says when
-    they move. Bracket it with ``nuspace.atomic``. Cost: O(1), 3 reads.
+    In a cell run on a web pane: ``Conn.connections[sid].panes[pane].params``,
+    the tab and the pane read off the run's ``env["web"]``. Params are data:
+    a pane moving to other params runs nothing again; :func:`on_params` says
+    when they move. Bracket it with ``nuspace.atomic``. Cost: O(1), 1 read.
 
     Raises:
         LookupError: Read outside a cell run, where no Here is bound.
     """
-    return nu.Dict(_tabs[_sid()].panes[here_container()].params.fallback({}))
+    return nu.Dict(_tabs[_sid()].panes[pane_id()].params.fallback({}))
 
 
 def on_params() -> nu.Nu:
@@ -470,7 +528,7 @@ def on_params() -> nu.Nu:
     Raises:
         LookupError: Built into a term run outside a cell run.
     """
-    return _tabs[_sid()].panes[here_container()].params.on_change()
+    return _tabs[_sid()].panes[pane_id()].params.on_change()
 
 
 def href(plane: nu.StrArg, params: nu.DictArg[str, object] | None = None) -> nu.Str:

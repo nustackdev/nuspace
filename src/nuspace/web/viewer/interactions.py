@@ -42,7 +42,6 @@ if TYPE_CHECKING:
 
 
 __all__ = [
-    "ABSENT_HEADLESS",
     "ABSENT_MISSING",
     "FOLLOWS",
     "FOLLOW_BOTTOM",
@@ -107,8 +106,6 @@ STATES = (STATE_IDLE, STATE_STARTING, STATE_RUNNING, STATE_STOPPED, STATE_FAILED
 #: No plane by that id.
 ABSENT_MISSING = "missing"
 
-#: A plane, but not on the web: no tab shows it.
-ABSENT_HEADLESS = "headless"
 
 #: The body scrolls only when the user scrolls it.
 FOLLOW_NONE = "none"
@@ -136,13 +133,16 @@ def set_head(
     system: BoolArg,
     editable: BoolArg,
     width: StrArg,
+    viewer: StrArg,
 ) -> Nu:
     """Replace how the pane heads its plane: its name and icon, and how it shows.
 
     ``system`` is whether remove refuses the plane, so the pane offers no
-    delete. ``editable`` and ``width`` are its web flags. Clears a
-    :func:`set_absent`. Every open pane is answered with one or with a
-    :func:`set_absent`, or it loads forever.
+    delete. ``editable`` and ``width`` are its web flags. ``viewer`` is
+    which viewer draws it, ``web`` or ``inspector``
+    (:data:`~nuspace.web.shapes.VIEWERS`). Clears a :func:`set_absent`.
+    Every open pane is answered with one or with a :func:`set_absent`, or
+    it loads forever.
     """
     return write(
         pane,
@@ -152,6 +152,7 @@ def set_head(
         system=system,
         editable=editable,
         width=width,
+        viewer=viewer,
     )
 
 
@@ -170,8 +171,9 @@ def set_cells(pane: Ref, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
 def set_absent(pane: Ref, reason: StrArg) -> Nu:
     """Say the pane has nothing to draw, and why.
 
-    ``reason`` is :data:`ABSENT_MISSING` or :data:`ABSENT_HEADLESS`. It
-    stands in for the head; a later :func:`set_head` clears it.
+    ``reason`` is :data:`ABSENT_MISSING` (no plane by that id, or a
+    removed one). It stands in for the head; a later :func:`set_head`
+    clears it. A plane without ui is never absent: the inspector draws it.
     """
     return write(pane, "set_absent", reason=reason)
 
@@ -204,9 +206,10 @@ def set_cell_info(pane: Ref, info: DictArg) -> Nu:
 
 
 def set_plane_info(pane: Ref, info: DictArg) -> Nu:
-    """Answer a ``plane.info``: the pane's plane's info.
+    """Answer a ``plane.info``: the pane's plane's info. Also the inspector's feed.
 
-    See :func:`nuspace.web.viewer.feed.plane_info` for its fields. Sent once per ask.
+    See :func:`nuspace.web.viewer.feed.plane_info` for its fields. Sent once
+    per ask, and pushed on every change to an inspector pane.
     """
     return write(pane, "set_plane_info", info=info)
 
@@ -236,10 +239,12 @@ def scroll(pane: Ref, *, to: StrArg, cell_id: StrArg, smooth: BoolArg, seq: StrA
 
 
 def on_open(viewer: Ref) -> Changed:
-    """The planes the browser has open, as panes, and their params. ``{plane_ids, params}``.
+    """The panes the browser has open, their planes and params. ``{pane_ids, planes, params}``.
 
-    The full ordered list every time, left to right, not a delta. ``params``
-    is plane id to ``{key: str}``, one entry per pane.
+    The full ordered list of pane ids every time, left to right, not a
+    delta. ``planes`` is pane id to the plane it shows (one plane may show
+    in several panes), ``params`` pane id to ``{key: str}``, one entry per
+    pane.
     """
     return event(viewer, "planes.open")
 
@@ -270,7 +275,7 @@ def on_set_web(pane: Ref) -> Changed:
 
 
 def on_restart_plane(pane: Ref) -> Changed:
-    """``{}``. Runs the pane's plane again, a new plane run."""
+    """``{}``. Runs the pane's plane again, a new run."""
     return event(pane, "plane.restart")
 
 
@@ -329,11 +334,12 @@ def on_transfer_layout(pane: Ref) -> Changed:
     """``{cell_id, plane_id, rows}``. A cell to another plane, then that plane's layout as ``rows``.
 
     ``rows`` are the target's, the cell already in place. Two commits,
-    transfer first: a set that fails leaves the cell transferred, drawn last.
+    ``cell.transfer`` then the target's view (``web.set_view(layout=)``): a
+    set that fails leaves the cell transferred, drawn last.
     """
     return event(pane, "layout.transfer")
 
 
 def on_restart_cell(pane: Ref) -> Changed:
-    """``{cell_id}``. Runs the cell again in this pane: a new cell run, or the pane's run when over."""
+    """``{cell_id}``. Runs the cell again in this pane: its exec restarted, or the pane's run when over."""
     return event(pane, "cell.restart")

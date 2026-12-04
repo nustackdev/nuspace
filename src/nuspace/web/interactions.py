@@ -2,7 +2,6 @@
 
 - :data:`ErrorType`, :data:`ErrorMessage`: a caught error's type name and
   its message, what a toast says.
-- :data:`Session`: the tab a plane run draws on, read off its env specs.
 - :func:`url`, :data:`Href`: a pane's URL, encoded the way the browser does, plain and as a term.
 - :data:`IconName`: a stored icon as a page link takes it.
 - :class:`EventField`: one field off a browser event, strict.
@@ -12,7 +11,7 @@ Safe for a worker to import: nothing here pulls in a server.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
@@ -29,22 +28,15 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CELL_URL",
-    "SESSION_ENV",
     "ErrorMessage",
     "ErrorType",
     "EventField",
     "Href",
     "IconName",
-    "Session",
     "UrlParts",
     "path_url",
     "url",
 ]
-
-
-#: The name the session env factory is registered under, and the first item
-#: of a run's env spec for a tab: ``["session", sid]``.
-SESSION_ENV = "session"
 
 
 def _exception(error: object) -> BaseException | None:
@@ -68,19 +60,6 @@ ErrorType = nu.host(_error_type, name="ErrorType")
 
 #: ``ErrorMessage(err)``: a caught error's message, as ``str(exc)`` says it.
 ErrorMessage = nu.host(_error_message, name="ErrorMessage")
-
-
-def _session(envs: object) -> str:
-    # A run's envs are the specs it was asked with, ``[["session", sid]]``
-    # for a pane nav runs. "" for a run with no tab.
-    for spec in envs if isinstance(envs, Sequence) else ():
-        if isinstance(spec, Sequence) and len(spec) > 1 and spec[0] == SESSION_ENV:
-            return str(spec[1])
-    return ""
-
-
-#: ``Session(envs)``: the tab id a plane run's env specs name, ``""`` for a run on no tab.
-Session = nu.host(_session, name="Session")
 
 
 #: Where a cell's URL starts: ``/c/<path>``, or ``/c/~<id>`` for its permalink.

@@ -23,7 +23,6 @@ from nuspace.web.viewer.feed import (
     viewer_feed,
 )
 from nuspace.web.viewer.interactions import (
-    ABSENT_HEADLESS,
     ABSENT_MISSING,
     FOLLOW_BOTTOM,
     FOLLOW_NONE,
@@ -63,7 +62,6 @@ from nuspace.web.viewer.ref import PaneRef, PanesRef, ViewerRef, pane_ref, slash
 
 
 __all__ = [
-    "ABSENT_HEADLESS",
     "ABSENT_MISSING",
     "FOLLOWS",
     "FOLLOW_BOTTOM",

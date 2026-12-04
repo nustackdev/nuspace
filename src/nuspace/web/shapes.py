@@ -17,8 +17,8 @@ them; they name node and run ids only::
 
     Conn                                 cleared when web starts
       connections[sid]                   Tab
-        order                            [plane id], the panes left to right
-        panes[plane_id]                  Pane: params, plane_run, restart
+        order                            [pane id], the panes left to right
+        panes[pane_id]                   Pane: plane, params, run, restart
         expanded[plane_id]               sidebar folds open in this tab
 """
 
@@ -28,7 +28,21 @@ import nu
 import nustd.kv
 
 
-__all__ = ["RECENTS_CAP", "ROLES", "WIDTH", "WIDTHS", "Conn", "Desk", "Pane", "Tab", "View", "Web"]
+__all__ = [
+    "RECENTS_CAP",
+    "ROLES",
+    "VIEWERS",
+    "VIEWER_INSPECTOR",
+    "VIEWER_WEB",
+    "WIDTH",
+    "WIDTHS",
+    "Conn",
+    "Desk",
+    "Pane",
+    "Tab",
+    "View",
+    "Web",
+]
 
 
 #: How many planes ``Web.recents`` keeps. Past it the oldest drops.
@@ -45,6 +59,15 @@ WIDTHS = ("doc", "board", "full")
 
 #: The width of a plane with none set.
 WIDTH = "doc"
+
+#: The viewer for a plane with ui: its cells drawn through the web driver. Its panes own a run.
+VIEWER_WEB = "web"
+
+#: The viewer for a plane without ui: read-only, it runs nothing.
+VIEWER_INSPECTOR = "inspector"
+
+#: Which viewer draws a plane in a pane (``web.viewer_of``). The browser's contract.
+VIEWERS = (VIEWER_WEB, VIEWER_INSPECTOR)
 
 
 class View(nu.Shape):
@@ -108,18 +131,23 @@ class Web(nu.Shape):
 
 
 class Pane(nu.Shape):
-    """One open pane of a tab: ``Conn.connections[sid].panes[plane_id]``.
+    """One open pane of a tab: ``Conn.connections[sid].panes[pane_id]``.
 
-    ``params`` is what the pane's cells read as their own, str to str,
-    written whole. ``plane_run`` is the plane run nav keeps for the pane.
-    ``restart`` is a token: a new one asks nav to restart that run.
-    ``opened`` is a token minted when the pane opens, never changed after:
-    a pane closed and opened again is a new open, even when the tab's order
-    reads the same before and after (the viewer keys its arms on it).
+    A pane has its own id, minted by the browser, so one plane can show in
+    two panes of one tab, each with its own params, run and ui. ``plane`` is
+    the plane it shows, fixed for the pane's life (another plane is another
+    pane). ``params`` is what the pane's cells read as their own, str to
+    str, written whole. ``run`` is the run nav keeps for the pane (a
+    web-viewer pane's; an inspector pane has none). ``restart`` is a token:
+    a new one asks nav to restart that run. ``opened`` is a token minted
+    when the pane opens, never changed after: a pane closed and opened again
+    is a new open, even when the tab's order reads the same before and after
+    (the viewer keys its arms on it).
     """
 
+    plane = nustd.kv.StrRef.slot()
     params = nustd.kv.PrimitiveDictRef.slot()
-    plane_run = nustd.kv.StrRef.slot()
+    run = nustd.kv.StrRef.slot()
     restart = nustd.kv.StrRef.slot()
     opened = nustd.kv.StrRef.slot()
 
@@ -127,8 +155,8 @@ class Pane(nu.Shape):
 class Tab(nu.Shape):
     """One browser tab: ``Conn.connections[sid]``.
 
-    ``order`` is its panes' plane ids left to right, rewritten whole as the
-    browser sends it. ``panes`` holds each open pane's data by plane id, so
+    ``order`` is its panes' ids left to right, rewritten whole as the
+    browser sends it. ``panes`` holds each open pane's data by pane id, so
     nav and params write one pane without touching the order. ``expanded``
     is the plane ids whose sidebar branch is open in this tab.
     """
