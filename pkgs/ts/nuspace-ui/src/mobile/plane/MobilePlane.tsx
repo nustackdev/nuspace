@@ -31,6 +31,7 @@ import { usePlaneLooks } from "../../core/looks";
 import { leavePlanes } from "../../core/router";
 import { notifyOp } from "../../core/wire";
 import { mobilePlaneBody, mobilePlaneEmpty, mobilePlaneScroll, mobileScreen } from "../../design";
+import { paneIdOf } from "../../pane/id";
 import { GoHome, NotFoundBody } from "../../pane/NotFound";
 import { useScroller } from "../../pane/scroll";
 import {
@@ -63,7 +64,7 @@ import { appendCell } from "./model";
 import { PlaneInfoSheet } from "./PlaneInfoSheet";
 
 export function MobilePlane({
-	viewerPath,
+	stagePath,
 	planeId,
 	cellSpecs,
 	active = true,
@@ -71,7 +72,7 @@ export function MobilePlane({
 	inTray = false,
 }: {
 	/** The ViewerRef node: the panes and every cell's ui hang under it. */
-	viewerPath: Path;
+	stagePath: Path;
 	planeId: string;
 	/** The registered Cells: what the + sheet lists. */
 	cellSpecs: CellSpec[];
@@ -82,9 +83,9 @@ export function MobilePlane({
 	/** Whether it is in a tray pane (../Tray.tsx), whose plane gone leaves the tray quietly. */
 	inTray?: boolean;
 }) {
-	const viewerKey = pathKey(viewerPath);
+	const stageKey = pathKey(stagePath);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
-	const path = useMemo(() => panePath(viewerPath, planeId), [viewerKey, planeId]);
+	const path = useMemo(() => panePath(stagePath, paneIdOf(planeId)), [stageKey, planeId]);
 	const head = usePaneHead(path);
 	const shipped = usePaneCells(path);
 	const shippedLayout = usePaneLayout(path);
@@ -175,7 +176,7 @@ export function MobilePlane({
 		<section
 			className={`${mobileScreen} flex-col`}
 			aria-label={absent ? planeId : title}
-			data-pane={planeId}
+			data-pane={paneIdOf(planeId)}
 			data-focused={active ? "" : undefined}
 			data-plane-screen=""
 		>
@@ -202,7 +203,7 @@ export function MobilePlane({
 								<MobileCell
 									key={cell.id}
 									cell={cell}
-									uiPath={cellUiPath(viewerPath, cell.id)}
+									uiPath={cellUiPath(stagePath, cell.id)}
 									pressed={pressed?.id === cell.id}
 									editing={editing}
 									onOptions={() => {
@@ -238,7 +239,7 @@ export function MobilePlane({
 			/>
 			{titled ? (
 				<PlaneInfoSheet
-					viewerPath={viewerPath}
+					stagePath={stagePath}
 					planeId={planeId}
 					open={info}
 					onClose={() => setInfo(false)}

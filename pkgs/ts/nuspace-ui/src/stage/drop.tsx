@@ -26,13 +26,13 @@ import {
 	type Target,
 	whyNot,
 } from "../desk/dnd";
-import { type Surface, sameTarget, targetAt } from "../desk/drag";
+import { type StageView, sameTarget, targetAt } from "../desk/drag";
 
 /** Where a drag event over `surface` points: the target, and why it is refused, if it is. */
 type Aim = { target: Target; refused: string | null };
 
 /** The aim of a drag event over `surface`, or null where it offers nothing. */
-function aimOf(surface: Surface, e: React.DragEvent): Aim | null {
+function aimOf(surface: StageView, e: React.DragEvent): Aim | null {
 	if (!dragKind(e.dataTransfer)) return null;
 	const target = targetAt(surface, e.target as Element, e.clientX, e.clientY, e.currentTarget);
 	if (!target) return null;
@@ -44,17 +44,20 @@ function aimOf(surface: Surface, e: React.DragEvent): Aim | null {
 	return refused ? { target, refused } : null;
 }
 
-/**
- * The canvas's drop handlers and the target they aim at. `surface` is what
- * the canvas shows, null for what takes no drop. A solo plane takes a drop
- * anywhere, making a new desk of the two.
- */
-export function useCanvasDrop(surface: Surface | null): {
+/** The stage's drop handlers and where they aim, handed to the orchestrators. */
+export type StageDrop = {
 	aim: Target | null;
 	/** Why the aim takes no drop, said on its region. Null for one that does. */
 	refused: string | null;
 	props: Pick<React.HTMLAttributes<HTMLElement>, "onDragOver" | "onDragLeave" | "onDrop">;
-} {
+};
+
+/**
+ * The stage's drop handlers and the target they aim at. `surface` is what
+ * the canvas shows, null for what takes no drop. A solo plane takes a drop
+ * anywhere, making a new desk of the two.
+ */
+export function useStageDrop(surface: StageView | null): StageDrop {
 	const [aim, setAim] = useState<Aim | null>(null);
 	const show = useCallback(
 		(next: Aim | null) =>

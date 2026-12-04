@@ -1,10 +1,11 @@
-// The mobile ViewerRef component: the one plane the route shows, full width.
+// The phone stage, the mobile ViewerRef component: the one plane the route
+// shows, full width.
 //
 // A solo plane shows as itself, flattened for the phone (./plane/MobilePlane.tsx).
-// A desk item shows its panes as pages you swipe through (./desk/MobileDesk.tsx),
+// A desk item shows its panes, swiped through one at a time (./desk/MobileDesk.tsx),
 // and an empty desk says so.
 //
-// Like desktop's desk (../main/Desk.tsx) it reports every shown plane, the
+// Like desktop's stage (../stage/Stage.tsx) it reports every shown plane, the
 // route's and the open tray's, with their params (../core/shown.ts), so the
 // server ships exactly those panes. While the tray panes are minimized
 // (./Tray.tsx) the screen keeps the mini player's height clear at its
@@ -14,7 +15,7 @@ import { EmptyState, type NodeProps, Spinner, TRAY_TOUCH_BAR } from "@nustackdev
 import type { ReactNode } from "react";
 import { type Route, useRoute } from "../core/router";
 import { useShownPlanes } from "../core/shown";
-import { useCellSpecs } from "../core/viewer";
+import { useCellSpecs } from "../core/stage";
 import { mobileMissing, mobileScreen } from "../design";
 import type { PaneAt } from "../desk/drag";
 import { NotFound } from "../pane/NotFound";
@@ -33,7 +34,7 @@ export function shownPlane(route: Route): { plane: string; at: PaneAt } | null {
 	return null;
 }
 
-export function MobileViewer({ path }: NodeProps) {
+export function MobileStage({ path }: NodeProps) {
 	const cellSpecs = useCellSpecs(path);
 	const route = useRoute();
 	useShownPlanes(path);
@@ -57,7 +58,7 @@ export function MobileViewer({ path }: NodeProps) {
 	if (route.kind === "item") {
 		return (
 			<Screen>
-				<MobileDesk viewerPath={path} route={route} cellSpecs={cellSpecs} />
+				<MobileDesk stagePath={path} route={route} cellSpecs={cellSpecs} />
 			</Screen>
 		);
 	}
@@ -71,12 +72,7 @@ export function MobileViewer({ path }: NodeProps) {
 	}
 	return (
 		<Screen>
-			<MobilePlane
-				key={shown.plane}
-				viewerPath={path}
-				planeId={shown.plane}
-				cellSpecs={cellSpecs}
-			/>
+			<MobilePlane key={shown.plane} stagePath={path} planeId={shown.plane} cellSpecs={cellSpecs} />
 		</Screen>
 	);
 }

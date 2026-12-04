@@ -1,7 +1,7 @@
 // Shell class recipes.
 //
 // The shell is the frame the two regions hang inside: the sidebar on the left,
-// the desk area (the canvas) claiming the rest, both on one ground. It owns only the frame:
+// the stage claiming the rest, both on one ground. It owns only the frame:
 // how the window splits, the gaps, and the frame around each pane.
 //
 // The window has no chrome of its own. The connection dot and the theme flip
@@ -24,15 +24,15 @@ import { docPlaneSurface } from "./document";
 /* ============================== The frame ================================ */
 
 /**
- * The window: one canvas, `ground-deep` (the kit's `bg-sunken`) behind
+ * The window: one stage, `ground-deep` (the kit's `bg-sunken`) behind
  * everything, the sidebar and the desk alike. Owns the viewport height so
  * every region inside can go flex. Its one child is the kit split that puts
- * the sidebar and the desk area side by side (shell/Shell.tsx).
+ * the sidebar and the stage side by side (shell/Shell.tsx).
  */
 export const shellRoot = "flex h-screen bg-bg-sunken text-text-primary";
 
 /**
- * A kit split panel one region sits in: the sidebar, the desk area.
+ * A kit split panel one region sits in: the sidebar, the stage.
  * The kit sizes it; the region fills it.
  */
 export const shellSlot = "flex min-h-0";
@@ -97,30 +97,30 @@ export const shellScrim = "fixed inset-0 z-30 bg-bg-overlay";
 export const shellSplitHandleNarrow = "hidden";
 
 /**
- * The kit split handle between the sidebar and the desk area, as the kit
+ * The kit split handle between the sidebar and the stage, as the kit
  * draws it: a `line-subtle` hairline, the afterglow line on hover and while
  * dragging. The shell is flat, so this line is the sidebar's edge.
  */
 export const shellSplitHandle = "";
 
 /** Everything right of the sidebar. */
-export const shellMain = "group/main relative flex min-h-0 min-w-0 flex-1";
+export const shellStage = "group/stage relative flex min-h-0 min-w-0 flex-1";
 
 /**
- * Main's style while the trays' side panel is open over it: the panel's
- * width (and its gutter) as `--tray-inset`, which main's scrollers pad
- * their right by. Nothing while it is shut: main's layout never changes.
+ * The stage's style while the tray's side panel is open over it: the panel's
+ * width (and its gutter) as `--tray-inset`, which the stage's scrollers pad
+ * their right by. Nothing while it is shut: the stage's layout never changes.
  */
-export function shellMainInset(inset: number): Record<string, string> | undefined {
+export function shellStageInset(inset: number): Record<string, string> | undefined {
 	return inset > 0 ? { "--tray-inset": `${inset}px` } : undefined;
 }
 
 /**
- * The desk area's split panel: the box the tray panes lay over
+ * The stage's split panel: the box the tray panes lay over
  * (positioned), and its own stacking layer, so the trays' z-index stays
  * inside it and the narrow sidebar's overlay and scrim still cover them.
  */
-export const shellMainSlot = cn(shellSlot, "relative isolate");
+export const shellStageSlot = cn(shellSlot, "relative isolate");
 
 /* ============================== Chrome =================================== */
 
@@ -139,18 +139,18 @@ export const chromeBar = "flex h-chrome shrink-0 items-center";
  */
 export const chromeButton = "size-7 [&_svg]:size-4";
 
-/* ============================== The desk ================================= */
+/* ========================= The stage and the desk ========================= */
 
 /**
- * The desk area: flat, edge to edge, the panes' own fill. No gaps, no
+ * The stage: flat, edge to edge, the panes' own fill. No gaps, no
  * radius: panes meet on hairlines, and a pane cut by the window edge reads
  * like any app window, not a card sliced in half.
  */
-export const deskArea = "relative flex min-h-0 min-w-0 flex-1 bg-nuspace-page";
+export const stageArea = "relative flex min-h-0 min-w-0 flex-1 bg-nuspace-page";
 
 /**
- * A desk on the canvas: its header across the top, the desk area under it.
- * Only a desk route has one; a solo plane is the desk area alone.
+ * A desk on the stage: its header across the top, the stage under it.
+ * Only a desk route has one; a solo plane is the stage alone.
  */
 export const deskFrame = "flex min-h-0 min-w-0 flex-1 flex-col bg-nuspace-page";
 
@@ -175,13 +175,13 @@ export const deskHeaderName =
 	"block max-w-[50%] min-w-0 select-none truncate text-sm font-medium text-text-primary";
 
 /**
- * A strip's desk area: a size container, so a column's default width is a
- * part of the canvas in pure css (`deskColumnWidth`), nothing measured.
+ * A strip's stage: a size container, so a column's default width is a
+ * part of the stage in pure css (`deskColumnWidth`), nothing measured.
  */
-export const deskStripArea = cn(deskArea, "@container");
+export const deskStripArea = cn(stageArea, "@container");
 
 /**
- * A strip's row: the kit's scroll area, sideways only, the desk area's full
+ * A strip's row: the kit's scroll area, sideways only, the stage's full
  * height. Its viewport and content keep a plain flex and full height chain
  * (the kit's horizontal area makes its content a block as tall as the
  * viewport), so Firefox draws it the same as Chrome.
@@ -196,16 +196,16 @@ export const deskRowViewport = "overscroll-x-contain";
  * right is the hairline between them. Nothing shrinks to fit: the row
  * scrolls instead. Holds the drop region, so it scrolls with the columns.
  * A new column at the end is a drop on the last pane's right edge. While
- * the trays' side panel is open over main, the row ends that much later
+ * the tray's side panel is open over the stage, the row ends that much later
  * (`--tray-inset`, 0 otherwise), so its last column scrolls out from under
  * the panel.
  */
 export const deskColumns = "relative flex h-full pr-[var(--tray-inset,0px)]";
 
 /**
- * A column's width, as an inline style value: `null` for the canvas's full
+ * A column's width, as an inline style value: `null` for the stage's full
  * width (a strip's only column), px when stored, else two thirds of the
- * canvas, so a second column shows beside the first.
+ * stage, so a second column shows beside the first.
  */
 export function deskColumnWidth(px: number | null | undefined): string | number {
 	if (px === null) return "100cqw";
@@ -249,7 +249,7 @@ export const deskShareHandle = cn(splitHandleClasses("vertical"), "absolute inse
  * the half of a pane for one stacked there or for a plane item made a strip.
  * A light Afterglow wash inside a 1.5px Afterglow line, square like a flat
  * pane, no elevation. Placed inline, on the region's own edges
- * (main/DropRegion.tsx).
+ * (stage/DropRegion.tsx).
  * Its label is the kit's Badge, centered.
  */
 export const deskDropRegion = cn(
@@ -274,17 +274,17 @@ export const deskDropGlide =
 	"transition-[left,top,width,height] duration-fast ease-out motion-reduce:transition-none";
 
 /**
- * The one pane of a solo plane or a plane item: the whole desk area. Holds
+ * The one pane of a solo plane or a plane item: the whole stage. Holds
  * its drop region.
  */
-export const deskSolo = "relative flex min-h-0 min-w-0 flex-1";
+export const stageOne = "relative flex min-h-0 min-w-0 flex-1";
 
-/** An empty desk: the kit's `EmptyState`, filling the desk area. */
+/** An empty desk: the kit's `EmptyState`, filling the stage. */
 export const deskEmpty = "min-h-0 flex-1";
 
 /**
  * A drag over an empty desk: the drop region over the whole desk, on the
- * desk area's edges, saying "Pin".
+ * stage's edges, saying "Pin".
  */
 export const deskEmptyAim = cn(deskDropRegion, "inset-0");
 
@@ -311,7 +311,7 @@ export const shellPanePlane = cn(docPlaneSurface, "bg-transparent py-doc-pad-y")
 /* ============================ Tray panes ============================ */
 
 /*
- * Planes in the tray over the desk area (../tray/TrayLayer.tsx): the kit's
+ * Planes in the tray over the stage (../tray/TrayLayer.tsx): the kit's
  * `TrayStack`, a regular pane in each tray. The kit draws the window; the
  * pane fills the tray's body and scrolls itself.
  */
@@ -321,7 +321,7 @@ export const trayBody = "flex flex-col overflow-hidden";
 
 /* ============================== States =================================== */
 
-/** A region the tree does not hold: the kit's `EmptyState`, filling the desk area. */
+/** A region the tree does not hold: the kit's `EmptyState`, filling the stage. */
 export const shellMissing = "min-h-0 flex-1";
 
 /* ========================== Keyboard shortcuts ========================== */

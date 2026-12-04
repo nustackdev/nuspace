@@ -21,6 +21,7 @@ import { Badge, cn } from "@nustackdev/ui-kit";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { deskDropGlide, deskDropRefused, deskDropRegion } from "../design";
 import { dragging, dropDoes, type Target } from "../desk/dnd";
+import { paneIdOf } from "../pane/id";
 
 type Box = { left: number; top: number; width: number; height: number };
 
@@ -40,7 +41,7 @@ function regionOf(host: HTMLElement, aim: Target, whole: boolean): Box | null {
 	} else if (aim.kind === "strip" && "plane" in aim.drop) {
 		const plane = aim.drop.plane;
 		const pane = [...host.querySelectorAll<HTMLElement>("[data-pane]")].find(
-			(p) => p.dataset.pane === plane,
+			(p) => p.dataset.pane === paneIdOf(plane),
 		);
 		edge = aim.drop.edge;
 		el =

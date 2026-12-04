@@ -101,7 +101,7 @@ function draw() {
 	act(() => {
 		root.render(
 			<TooltipProvider>
-				<Pane viewerPath={VIEWER} planeId="p1" cellSpecs={[]} focused />
+				<Pane stagePath={VIEWER} paneId="p1" planeId="p1" cellSpecs={[]} focused />
 			</TooltipProvider>,
 		);
 	});

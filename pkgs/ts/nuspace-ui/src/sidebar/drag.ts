@@ -7,7 +7,7 @@
 //
 // ## The drop language
 //
-// The desk's (../main/DropRegion.tsx): a light Afterglow wash in a 1.5px
+// The desk's (../stage/DropRegion.tsx): a light Afterglow wash in a 1.5px
 // Afterglow line, saying what the drop does. In the sidebar it is one of two
 // marks (./DropMarks.tsx):
 //

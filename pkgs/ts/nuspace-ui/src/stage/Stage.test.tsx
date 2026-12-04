@@ -12,6 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyDesksWrite, resetDesks } from "../core/desks";
 import * as router from "../core/router";
 import { notifyOp } from "../core/wire";
+import { EMPTY_DESK, EMPTY_DESK_HINT } from "../desk/Desk";
 import * as dnd from "../desk/dnd";
 import {
 	type Desk as DeskShape,
@@ -27,7 +28,7 @@ import { NOT_FOUND_TEXT } from "../pane/NotFound";
 import { panePath } from "../pane/state";
 import type { ViewerOps } from "../plane/ops";
 import { coerceHead } from "../plane/types";
-import { Desk, EMPTY_DESK, EMPTY_DESK_HINT } from "./Desk";
+import { Stage } from "./Stage";
 
 const { currentRoute, focusPane, onDeskWrite, openPane, paneRule, resetRouter } = router;
 const { ITEM_MIME, PANE_MIME, PLANE_MIME } = dnd;
@@ -114,7 +115,7 @@ function draw(path: string) {
 	act(() => {
 		root.render(
 			<TooltipProvider>
-				<Desk path={VIEWER} />
+				<Stage path={VIEWER} />
 			</TooltipProvider>,
 		);
 	});

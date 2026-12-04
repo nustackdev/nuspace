@@ -45,13 +45,14 @@ import {
 } from "@nustackdev/ui-kit";
 import { Maximize2, PanelRight } from "lucide-react";
 import { useMemo } from "react";
-import { useCellSpecs } from "../core/viewer";
+import { useCellSpecs } from "../core/stage";
 import { trayBody } from "../design";
 import { planeMenu } from "../design/menu";
 import type { PaneAt } from "../desk/drag";
 import { openToTheSide } from "../desk/open";
 import { planeIcon } from "../icon/parse";
 import { dropdownParts } from "../menu/parts";
+import { paneIdOf } from "../pane/id";
 import { Pane } from "../pane/Pane";
 import { PaneMenuItems, type PaneMenuProps } from "../pane/PaneMenu";
 import { panePath, usePaneHead } from "../pane/state";
@@ -79,12 +80,12 @@ export function trayToTheSide(plane: string): void {
 }
 
 export function TrayLayer({
-	viewerPath,
+	stagePath,
 	sidebarPath,
 	inert,
 	onInset,
 }: {
-	viewerPath: Path;
+	stagePath: Path;
 	/** The SidebarRef node: the space's tree, for the items' looks and planes gone. */
 	sidebarPath: Path | null;
 	inert?: boolean;
@@ -94,7 +95,7 @@ export function TrayLayer({
 	const { trays, locked } = useLockedTrays();
 	useDropMissingTrays(sidebarPath);
 	const tree = usePlaneTree(sidebarPath);
-	const cellSpecs = useCellSpecs(viewerPath);
+	const cellSpecs = useCellSpecs(stagePath);
 	const open = new Set(openTrayPlanes(trays, locked, false));
 
 	return (
@@ -108,7 +109,7 @@ export function TrayLayer({
 			{trays.order.map((plane) => (
 				<TrayPane
 					key={plane}
-					viewerPath={viewerPath}
+					stagePath={stagePath}
 					plane={plane}
 					row={tree[plane]}
 					open={open.has(plane)}
@@ -122,23 +123,23 @@ export function TrayLayer({
 
 /** One tray: its item off the tree, and while open the pane under the tray pane's header. */
 function TrayPane({
-	viewerPath,
+	stagePath,
 	plane,
 	row,
 	open,
 	locked,
 	cellSpecs,
 }: {
-	viewerPath: Path;
+	stagePath: Path;
 	plane: string;
 	row: TreeRow | undefined;
 	open: boolean;
 	locked: boolean;
 	cellSpecs: CellSpec[];
 }) {
-	const viewerKey = pathKey(viewerPath);
+	const stageKey = pathKey(stagePath);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
-	const path = useMemo(() => panePath(viewerPath, plane), [viewerKey, plane]);
+	const path = useMemo(() => panePath(stagePath, paneIdOf(plane)), [stageKey, plane]);
 	const head = usePaneHead(path);
 	const title = row?.title || head?.title || TITLE_FALLBACK;
 	const glyph = row?.icon || head?.meta.icon;
@@ -149,8 +150,9 @@ function TrayPane({
 			{open ? (
 				<TrayContent className={trayBody}>
 					<Pane
-						viewerPath={viewerPath}
+						stagePath={stagePath}
 						at={TRAY}
+						paneId={paneIdOf(plane)}
 						planeId={plane}
 						cellSpecs={cellSpecs}
 						focused

@@ -8,14 +8,14 @@ import { nodeAt, tree } from "@nustackdev/ui-kit";
 import { describe, expect, it } from "vitest";
 import { panePath } from "../pane/state";
 import { cellUiPath } from "../plane/cell/address";
-import { admits, settlePanes } from "./viewer";
+import { admits, settlePanes } from "./stage";
 
 describe("a closed pane", () => {
-	const viewer = ["closed-ui", "viewer"];
+	const stage = ["closed-ui", "viewer"];
 	const cell = { id: "c1", key: "", source: "", draws: true, classes: [] };
-	const ui = [...cellUiPath(viewer, "c1"), "out"];
+	const ui = [...cellUiPath(stage, "c1"), "out"];
 	const draw = (value: string) => ({ op: OPS.write, ref: ui, payload: { value } });
-	const pane = (id: string) => [...panePath(viewer, id)].map((s) => [s, null] as [string, null]);
+	const pane = (id: string) => [...panePath(stage, id)].map((s) => [s, null] as [string, null]);
 
 	it("goes at once, node and cell ui, stays gone through late frames, and reopens empty", () => {
 		tree.getState().write(pane("a"), { cells: [cell] });
@@ -23,18 +23,18 @@ describe("a closed pane", () => {
 		tree.getState().dispatch(draw("old"));
 		expect(nodeAt(ui)?.props.value).toBe("old");
 
-		settlePanes(viewer, ["b"]);
-		expect(nodeAt(panePath(viewer, "a"))).toBeNull();
-		expect(nodeAt(panePath(viewer, "b"))).not.toBeNull();
+		settlePanes(stage, ["b"]);
+		expect(nodeAt(panePath(stage, "a"))).toBeNull();
+		expect(nodeAt(panePath(stage, "b"))).not.toBeNull();
 		expect(nodeAt(ui)).toBeNull();
 		expect(admits(draw("late"))).toBe(false);
-		expect(
-			admits({ op: OPS.write, ref: [...cellUiPath(viewer, "c2"), "out"], payload: null }),
-		).toBe(true);
+		expect(admits({ op: OPS.write, ref: [...cellUiPath(stage, "c2"), "out"], payload: null })).toBe(
+			true,
+		);
 
-		settlePanes(viewer, ["a"]);
+		settlePanes(stage, ["a"]);
 		expect(nodeAt(ui)).toBeNull();
 		expect(admits(draw("fresh"))).toBe(true);
-		expect(nodeAt(panePath(viewer, "b"))).toBeNull();
+		expect(nodeAt(panePath(stage, "b"))).toBeNull();
 	});
 });

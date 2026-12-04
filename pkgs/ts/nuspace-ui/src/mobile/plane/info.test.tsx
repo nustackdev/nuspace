@@ -114,7 +114,7 @@ afterEach(() => {
 describe("the plane's facts", () => {
 	const sheet = "[data-plane-info-sheet]";
 	const open = () =>
-		draw(<PlaneInfoSheet viewerPath={VIEWER} planeId={PLANE} open onClose={() => {}} />);
+		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={() => {}} />);
 
 	it("shows desktop's facts, the id and the key, read-only, then the pane menu's actions", () => {
 		land(HEAD);
@@ -162,7 +162,7 @@ describe("the plane's facts", () => {
 	it("restarts the plane on its own node and closes", () => {
 		land(HEAD);
 		const onClose = vi.fn();
-		draw(<PlaneInfoSheet viewerPath={VIEWER} planeId={PLANE} open onClose={onClose} />);
+		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={onClose} />);
 		vi.mocked(notifyOp).mockClear();
 		act(() => {
 			(document.querySelector(`${sheet} [data-action=restart]`) as HTMLElement).click();
@@ -179,7 +179,7 @@ describe("the plane's facts", () => {
 	it("adds a plane inside this one, opened in this pane", () => {
 		land(HEAD);
 		const onClose = vi.fn();
-		draw(<PlaneInfoSheet viewerPath={VIEWER} planeId={PLANE} open onClose={onClose} />);
+		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={onClose} />);
 		tap("inside");
 		expect(openAddPlane).toHaveBeenCalledWith({ parent: PLANE, pane: PLANE });
 		expect(onClose).toHaveBeenCalledOnce();
@@ -188,7 +188,7 @@ describe("the plane's facts", () => {
 	it("renames in a step of its own, the pane's title at once", () => {
 		land(HEAD);
 		const onClose = vi.fn();
-		draw(<PlaneInfoSheet viewerPath={VIEWER} planeId={PLANE} open onClose={onClose} />);
+		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={onClose} />);
 		tap("rename");
 		expect(document.querySelector(sheet)?.getAttribute("data-plane-info-sheet")).toBe("rename");
 		const input = document.querySelector(`${sheet} input`) as HTMLInputElement;
@@ -211,7 +211,7 @@ describe("the plane's facts", () => {
 	it("changes the icon in the kit picker, Remove putting the default back", () => {
 		land(HEAD);
 		const onClose = vi.fn();
-		draw(<PlaneInfoSheet viewerPath={VIEWER} planeId={PLANE} open onClose={onClose} />);
+		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={onClose} />);
 		tap("icon");
 		expect(document.querySelector(sheet)?.getAttribute("data-plane-info-sheet")).toBe("icon");
 		vi.mocked(notifyOp).mockClear();

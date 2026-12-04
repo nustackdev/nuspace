@@ -1,6 +1,6 @@
 import { toast } from "@nustackdev/ui-kit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { typePath } from "../core/surfaces";
+import { typePath } from "../core/regions";
 import { notifyOp } from "../core/wire";
 import { applyToastWrite, deletedCells, deletedPlane } from "./toast";
 
@@ -9,7 +9,7 @@ vi.mock("@nustackdev/ui-kit", async (real) => ({
 	toast: vi.fn(),
 }));
 vi.mock("../core/wire", () => ({ notifyOp: vi.fn() }));
-vi.mock("../core/surfaces", () => ({ typePath: vi.fn() }));
+vi.mock("../core/regions", () => ({ typePath: vi.fn() }));
 
 /** The action of the one toast shown, clicked. */
 function undo(): void {

@@ -16,7 +16,7 @@
 import { type ReactNode, useRef, useState } from "react";
 import { setShares, setWidth } from "../core/router";
 import { deskColumn, deskColumnWidth, deskShare } from "../design";
-import { type Column as ColumnShape, MIN_WIDTH, shown } from "../desk/model";
+import { type Column as ColumnShape, MIN_WIDTH, shown } from "./model";
 import { ColumnHandle, ShareHandle } from "./Resize";
 import { GAP, resizeShares } from "./sizes";
 

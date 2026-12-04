@@ -30,6 +30,7 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { usePlaneLooks } from "../../core/looks";
 import { focusPane, type Route } from "../../core/router";
 import { mobileDesk } from "../../design";
+import { paneIdOf } from "../../pane/id";
 import { panePath, usePaneHead } from "../../pane/state";
 import type { CellSpec } from "../../plane/types";
 import { useEditing } from "../plane/editing";
@@ -38,11 +39,11 @@ import { PlaneInfoSheet } from "../plane/PlaneInfoSheet";
 import { pageCount, pageOf, pagesOf } from "./model";
 
 export function MobileDesk({
-	viewerPath,
+	stagePath,
 	route,
 	cellSpecs,
 }: {
-	viewerPath: Path;
+	stagePath: Path;
 	route: Extract<Route, { kind: "item" }>;
 	cellSpecs: CellSpec[];
 }) {
@@ -77,7 +78,7 @@ export function MobileDesk({
 				<EditHeader />
 			) : (
 				<DeskHeader
-					viewerPath={viewerPath}
+					stagePath={stagePath}
 					name={route.name}
 					plane={planes[shown] ?? ""}
 					count={count}
@@ -96,7 +97,7 @@ export function MobileDesk({
 					// The plane screen is the page as it is: it holds its own scroller.
 					<MobilePlane
 						key={page.plane}
-						viewerPath={viewerPath}
+						stagePath={stagePath}
 						planeId={page.plane}
 						cellSpecs={cellSpecs}
 						active={page.plane === focus}
@@ -106,7 +107,7 @@ export function MobileDesk({
 			</Pager>
 			{infoPlane ? (
 				<PlaneInfoSheet
-					viewerPath={viewerPath}
+					stagePath={stagePath}
 					planeId={infoPlane}
 					open={info !== null}
 					onClose={() => setInfo(null)}
@@ -123,19 +124,19 @@ const NO_PATH: string[] = [];
  * screen and the pager's n/m, and the ⋯ of the pane on screen.
  */
 function DeskHeader({
-	viewerPath,
+	stagePath,
 	name,
 	plane,
 	count,
 	onInfo,
 }: {
-	viewerPath: Path;
+	stagePath: Path;
 	name: string;
 	plane: string;
 	count: string | null;
 	onInfo: () => void;
 }) {
-	const head = usePaneHead(plane ? panePath(viewerPath, plane) : NO_PATH);
+	const head = usePaneHead(plane ? panePath(stagePath, paneIdOf(plane)) : NO_PATH);
 	const looks = usePlaneLooks(useMemo(() => (plane ? [plane] : []), [plane]));
 	const title = head?.title || looks[plane]?.title || "";
 	const where = [title, count].filter(Boolean).join(" · ");

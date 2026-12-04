@@ -1,5 +1,7 @@
-// One pane: a plane on the canvas. Its header on top (icon, title,
-// actions), the plane under it in its body, a native scroller.
+// One pane: one slot on the stage showing one plane. Its header on top
+// (icon, title, actions), the plane under it in its body, a native scroller.
+// What draws the plane is the pane's viewer (../viewer/Viewer.tsx): the pane
+// is the slot, the viewer fills it.
 //
 // It reads its own PaneRef node (./state.ts) and nothing else: head, cells,
 // trail and why it is absent all ride that node, and every op it sends
@@ -10,34 +12,35 @@
 // turns missing leaves (`leavePlanes`: a solo plane goes home, a desk item is
 // pruned by the server).
 //
-// Where it sits (`at`) is solo, a plane item, a pane in a strip, or a
-// tray pane. In a strip a click focuses it (per tab, never stored), and
-// the focused pane's title is the bright one (`data-focused` on the pane),
-// the others dimmed. Solo, a plane item and a tray are always focused:
+// Where it sits (`at`) is solo, a plane item, a pane in a strip, or the
+// tray. In a strip a click focuses it (per tab, never stored), and the
+// focused pane's title is the bright one (`data-focused` on the pane), the
+// others dimmed. Solo, a plane item and a tray pane are always focused:
 // there is nothing else to focus.
 //
-// `data-pane` is the plane the pane shows (its recent, else its original):
-// the router finds the pane a link was clicked in by it, and navigates that
-// pane in place. Not in a tray: a link there opens as if clicked outside
-// any pane (../core/router.ts `paneOf`).
+// `data-pane` is the pane's own id (./id.ts): the router finds the pane a
+// link was clicked in by it, and navigates that pane in place. Not in the
+// tray: a link there opens as if clicked outside any pane
+// (../core/router.ts `paneOf`).
 //
 // Close takes the pane out of its strip, the plane item out of its desk, or
-// the plane out of its tray pane. A solo plane has nothing to close.
+// the plane out of the tray. A solo plane has nothing to close.
 //
-// In a tray pane (../tray/TrayLayer.tsx) the pane is always focused,
-// and a plane that goes leaves the tray quietly instead: no toast, no
-// navigation, the stage is not the tray's business. It has no header of its own:
-// the tray pane's is its header, and the tray pane's menu holds the pane menu's
-// plane items, handed out through `header`.
+// In the tray (../tray/TrayLayer.tsx) the pane is always focused, and a
+// plane that goes leaves the tray quietly instead: no toast, no navigation,
+// the stage is not the tray's business. It has no header of its own: the
+// tray pane's is its header, and its menu holds the pane menu's plane items,
+// handed out through `header`.
 //
-// Solo and as a plane item, the pane is the stage's scroller: while the trays'
-// side panel is open over the stage, its body pads its right by the panel's width
-// (`--tray-inset`, set on the stage by ../shell/Shell.tsx), so what is under the
-// panel can be read clear of it.
+// Solo and as a plane item, the pane is the stage's scroller: while the
+// tray's side panel is open over the stage, its body pads its right by the
+// panel's width (`--tray-inset`, set by ../shell/Shell.tsx), so what is
+// under the panel can be read clear of it.
 //
 // A pane whose Plane is absent (none by that id, or one that runs without a
-// view) says so in place of the cells, with a way to close it where there is
-// one, and offers no title or icon to edit. Its header carries the plane id.
+// view) says so in place of the viewer, with a way to close it where there
+// is one, and offers no title or icon to edit. Its header carries the plane
+// id.
 //
 // A pane whose head or cells have not landed yet draws the viewer skeleton,
 // the same one the boot draws, so a switch and a first load look alike.
@@ -45,35 +48,21 @@
 // The body's scroll is the node's too: `set_follow` keeps it at its end as
 // it grows, `scroll` moves it once (./scroll.ts). The server or a cell on the
 // pane sends them.
-//
-// Under the title, the plane's `@key` when it has one, a click copying it
-// (./TitleKey.tsx). The key changes from the `...` menu, and only on an
-// editable plane, where the menu also heads with the plane's facts.
 
 import type { Path } from "@nustackdev/ui-core";
 import { Button, pathKey, ScrollArea } from "@nustackdev/ui-kit";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
 import { closeItem, closePane, focusPane, leavePlanes } from "../core/router";
 import { notifyOp } from "../core/wire";
-import {
-	docRow,
-	docTitleHead,
-	docTitleLine,
-	docTitleRow,
-	paneBody,
-	paneBodyInset,
-	paneBodyScroll,
-	paneBodyViewport,
-	shellPane,
-} from "../design";
+import { paneBody, paneBodyInset, paneBodyScroll, paneBodyViewport, shellPane } from "../design";
 import type { PaneAt } from "../desk/drag";
 import type { PlaneHandle } from "../plane/api";
 import type { Notify, Ops } from "../plane/ops";
-import { Plane } from "../plane/Plane";
 import type { AbsentReason, ActivePlane, CellSpec, LayoutRow, PaneHead } from "../plane/types";
 import { deletedPlane } from "../refs/toast";
-import { takeFresh } from "../sidebar/add";
 import { closeTrayPlane } from "../tray/store";
+import { Viewer } from "../viewer/Viewer";
+import type { PaneId } from "./id";
 import { GoHome, NotFoundBody } from "./NotFound";
 import { PaneHeader } from "./PaneHeader";
 import type { PaneMenuProps } from "./PaneMenu";
@@ -83,7 +72,6 @@ import {
 	markScrolled,
 	panePath,
 	patchPaneMeta,
-	patchPaneTitle,
 	usePaneAbsent,
 	usePaneCells,
 	usePaneFollow,
@@ -93,9 +81,6 @@ import {
 	usePaneScrolled,
 	usePaneTrail,
 } from "./state";
-import { focusTitle, Title } from "./Title";
-import { TitleIcon } from "./TitleIcon";
-import { KeyHandle } from "./TitleKey";
 import { ABSENT_TEXT, TITLE_FALLBACK } from "./titles";
 import { ViewerSkeleton } from "./ViewerSkeleton";
 
@@ -131,26 +116,30 @@ export function closeOf(at: PaneAt, planeId: string): (() => void) | undefined {
 const SOLO: PaneAt = { kind: "solo" };
 
 export function Pane({
-	viewerPath,
+	stagePath,
 	at = SOLO,
+	paneId,
 	planeId,
 	cellSpecs,
 	focused,
 	header,
 }: {
-	/** The ViewerRef node: the panes and every cell's ui hang under it. */
-	viewerPath: Path;
+	/** The stage (the ViewerRef node): the panes and every cell's ui hang under it. */
+	stagePath: Path;
 	/** Where the pane sits: what its header drags as, what a click and close do. */
 	at?: PaneAt;
+	/** The pane's own id (./id.ts): its node, its `data-pane`. */
+	paneId: PaneId;
+	/** The plane it shows. */
 	planeId: string;
 	cellSpecs: CellSpec[];
 	focused: boolean;
 	/** Drawn in place of the pane's header, with what its menu needs: a tray pane's. */
 	header?: (menu: PaneMenuProps) => ReactNode;
 }) {
-	const viewerKey = pathKey(viewerPath);
+	const stageKey = pathKey(stagePath);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
-	const path = useMemo(() => panePath(viewerPath, planeId), [viewerKey, planeId]);
+	const path = useMemo(() => panePath(stagePath, paneId), [stageKey, paneId]);
 	const head = usePaneHead(path);
 	const cells = usePaneCells(path);
 	const layout = usePaneLayout(path);
@@ -186,15 +175,6 @@ export function Pane({
 		) as Record<string, boolean | string>;
 		notify("plane.web", { flags });
 	};
-	const onRename = (title: string) => {
-		patchPaneTitle(path, title);
-		notify("plane.rename", { title });
-	};
-	const onIcon = (icon: string) => {
-		patchPaneMeta(path, { icon });
-		notify("plane.icon", { icon });
-	};
-
 	// A pane that had its plane and turns missing leaves: the plane went. A
 	// tray drops it, had or not: one restored on load may name a plane gone
 	// since.
@@ -219,36 +199,20 @@ export function Pane({
 	const title = paneTitle(planeId, head, absent);
 	const onDelete =
 		head && !head.system ? () => deleteFromPane(notify, planeId, head.title || planeId) : undefined;
-	const width = plane?.meta.width ?? "page";
-	// The plane fills this in: the title reports its intents to it, and a
-	// press anywhere in the pane can start a box selection over its cells.
-	// The way back up is the title's own heading, which the plane puts the
-	// caret in.
-	const planeHandle = useRef<PlaneHandle | null>(null);
-	const headRef = useRef<HTMLHeadingElement | null>(null);
-	const toTitle = useCallback((at: "start" | "end") => {
-		if (headRef.current) focusTitle(headRef.current, at);
-	}, []);
-	// A plane just made with no name opens with the caret in its title, so it
-	// is named first. After the plane's own effects, so this wins over its end
-	// line. Once: a reopen, or one made with a name (a spec's), leaves it.
-	const loaded = plane != null;
-	const untitled = plane?.title === "";
-	useEffect(() => {
-		if (loaded && takeFresh(planeId) && untitled && headRef.current) toTitle("start");
-	}, [loaded, planeId, untitled, toTitle]);
-	const key = plane?.meta.key ?? "";
+	// The viewer fills this in: a press anywhere in the pane can start a box
+	// selection over its cells.
+	const viewerHandle = useRef<PlaneHandle | null>(null);
 	const setKey = (next: string) =>
 		next === "" ? notify("plane.remove_key", {}) : notify("plane.key", { key: next });
 	const onRestart = absent ? undefined : () => notify("plane.restart", {});
-	// the stage's scroller: solo or a plane item, clear of the trays' side panel.
+	// The stage's scroller: solo or a plane item, clear of the tray's side panel.
 	const inset = at.kind === "solo" || at.kind === "plane";
 
 	return (
 		<section
 			className={shellPane}
 			aria-label={title}
-			data-pane={planeId}
+			data-pane={paneId}
 			data-focused={focused ? "" : undefined}
 			onPointerDownCapture={claim}
 		>
@@ -283,7 +247,7 @@ export function Pane({
 				<div
 					ref={content}
 					className={inset ? paneBodyInset : paneBody}
-					onPointerDown={(e) => planeHandle.current?.press(e)}
+					onPointerDown={(e) => viewerHandle.current?.press(e)}
 				>
 					{absent ? (
 						<NotFoundBody
@@ -301,39 +265,15 @@ export function Pane({
 					) : plane == null ? (
 						<ViewerSkeleton />
 					) : (
-						<>
-							<header className={docTitleHead(width)}>
-								<div className={docTitleRow}>
-									<div className={docTitleLine}>
-										<TitleIcon value={plane.meta.icon} onChange={onIcon} />
-										<Title
-											value={plane.title}
-											placeholder={TITLE_FALLBACK}
-											onCommit={onRename}
-											onIntent={(i) => planeHandle.current?.title(i) ?? false}
-											headRef={headRef}
-										/>
-									</div>
-								</div>
-								{key ? (
-									<div className={docRow}>
-										<KeyHandle value={key} />
-									</div>
-								) : null}
-							</header>
-							<Plane
-								viewerPath={viewerPath}
-								panePath={path}
-								plane={plane}
-								cellSpecs={cellSpecs}
-								editable={plane.meta.editable}
-								width={width}
-								notify={notify}
-								handleRef={planeHandle}
-								onTitle={toTitle}
-								focused={focused}
-							/>
-						</>
+						<Viewer
+							stagePath={stagePath}
+							panePath={path}
+							plane={plane}
+							cellSpecs={cellSpecs}
+							notify={notify}
+							handleRef={viewerHandle}
+							focused={focused}
+						/>
 					)}
 				</div>
 			</ScrollArea>

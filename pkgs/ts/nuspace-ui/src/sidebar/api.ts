@@ -1,4 +1,4 @@
-// The sidebar's public surface: what the shell and the desk (../main) use of
+// The sidebar's public surface: what the shell and the stage (../stage) use of
 // the sidebar. They import from here and never from the sidebar's own files,
 // so those can move and split without the frame noticing.
 //

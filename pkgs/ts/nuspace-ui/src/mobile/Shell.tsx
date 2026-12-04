@@ -3,7 +3,7 @@
 // (./dock/Dock.tsx: ☰, home, search, settings), and over the screen in the
 // frame's overlay the disconnect banner, the tray panes (./Tray.tsx),
 // the sidebar screen (./sidebar/MobileSidebar.tsx) and the toaster. The screen is the plane the
-// route shows (./Viewer.tsx).
+// route shows (./Stage.tsx).
 //
 // Like desktop, it draws before the tree lands: the viewer skeleton until the
 // ViewerRef node arrives, a note once a boot runs long, a note for a real
@@ -21,8 +21,8 @@ import {
 	useAnchorCatcher,
 } from "@nustackdev/ui-kit";
 import { useEffect, useRef } from "react";
+import { BOOTING_DELAY_MS, useBooted, useTypePath } from "../core/regions";
 import { paneRule } from "../core/router";
-import { BOOTING_DELAY_MS, useBooted, useTypePath } from "../core/surfaces";
 import { mobileMissing, mobileRoot, mobileScreen, mobileToaster } from "../design";
 import { ViewerSkeleton } from "../pane/ViewerSkeleton";
 import { DisconnectBanner } from "./Banner";
@@ -31,7 +31,7 @@ import { MobileSidebar } from "./sidebar/MobileSidebar";
 import { MobileTray } from "./Tray";
 
 export function MobileShell() {
-	const viewer = useTypePath("ViewerRef");
+	const stage = useTypePath("ViewerRef");
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const booted = useBooted();
 	const slow = useAfter(!booted, BOOTING_DELAY_MS);
@@ -51,16 +51,16 @@ export function MobileShell() {
 			overlay={
 				<>
 					<DisconnectBanner />
-					{viewer ? <MobileTray viewerPath={viewer} /> : null}
+					{stage ? <MobileTray stagePath={stage} /> : null}
 					<MobileSidebar />
 					<Toaster className={mobileToaster} />
 				</>
 			}
 		>
-			{viewer ? (
-				<NodeView path={viewer} />
+			{stage ? (
+				<NodeView path={stage} />
 			) : booted ? (
-				<EmptyState className={mobileMissing}>no Viewer on the tree</EmptyState>
+				<EmptyState className={mobileMissing}>no stage on the tree</EmptyState>
 			) : slow ? (
 				<EmptyState
 					className={mobileMissing}

@@ -23,6 +23,7 @@ import { useTree } from "@nustackdev/ui-kit";
 import { useEffect } from "react";
 import { useFocusedRoute, useRoute } from "../core/router";
 import { planeIcon } from "../icon/parse";
+import { paneIdOf } from "../pane/id";
 import { TITLE_FALLBACK } from "../pane/Pane";
 import { panePath } from "../pane/state";
 import type { PaneHead } from "../plane/types";
@@ -131,11 +132,11 @@ export function applyTab(tab: Tab): void {
  */
 function focusedHead(
 	root: Parameters<typeof getNode>[0],
-	viewer: Path | null,
+	stage: Path | null,
 	id: string,
 ): PaneHead | null | undefined {
-	if (!viewer || !id) return null;
-	const props = getNode(root, panePath(viewer, id))?.props;
+	if (!stage || !id) return null;
+	const props = getNode(root, panePath(stage, paneIdOf(id)))?.props;
 	if (props?.absent) return null;
 	return props?.head as PaneHead | undefined;
 }
@@ -144,17 +145,17 @@ function focusedHead(
  * Keep the tab in step with what the canvas shows. Used once, by the shell.
  * Selects strings, so a cell edit re-renders nothing here.
  */
-export function useTab(viewer: Path | null): void {
+export function useTab(stage: Path | null): void {
 	const route = useRoute();
 	const desk = route.kind === "item" || route.kind === "desk" ? route.name || DEFAULT_TITLE : "";
 	const empty = route.kind === "desk";
 	const focused = useFocusedRoute();
 	// undefined: still loading, leave the tab as it is. null: the defaults.
 	const title = useTree((s) => {
-		const head = focusedHead(s.root, viewer, focused);
+		const head = focusedHead(s.root, stage, focused);
 		return head === undefined ? undefined : (head?.title ?? null);
 	});
-	const icon = useTree((s) => focusedHead(s.root, viewer, focused)?.meta.icon ?? "");
+	const icon = useTree((s) => focusedHead(s.root, stage, focused)?.meta.icon ?? "");
 	const loading = !empty && title === undefined;
 	const tab = tabFor(empty || title == null ? null : { title, icon }, desk);
 	const shownTitle = tab.title;

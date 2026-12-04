@@ -42,6 +42,7 @@ import type * as React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { notifyOp } from "../../core/wire";
 import { DEFAULT_ICON, RECENT_ICONS } from "../../icon/parse";
+import { paneIdOf } from "../../pane/id";
 import { PlaneInfoBlock } from "../../pane/PlaneInfoBlock";
 import {
 	clearPanePlaneInfo,
@@ -62,19 +63,19 @@ import { type PlaneInfoAction, planeInfoActions } from "./model";
 type Step = "info" | "rename" | "icon" | "delete";
 
 export function PlaneInfoSheet({
-	viewerPath,
+	stagePath,
 	planeId,
 	open,
 	onClose,
 }: {
-	viewerPath: Path;
+	stagePath: Path;
 	planeId: string;
 	open: boolean;
 	onClose: () => void;
 }) {
-	const viewerKey = pathKey(viewerPath);
+	const stageKey = pathKey(stagePath);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
-	const path = useMemo(() => panePath(viewerPath, planeId), [viewerKey, planeId]);
+	const path = useMemo(() => panePath(stagePath, paneIdOf(planeId)), [stageKey, planeId]);
 	const head = usePaneHead(path);
 	const cells = usePaneCells(path);
 	const [step, setStep] = useState<Step>("info");

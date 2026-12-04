@@ -13,7 +13,7 @@
 // plane, or the cells, which come back at the end of their plane.
 
 import { type NodeEntry, toast } from "@nustackdev/ui-kit";
-import { typePath } from "../core/surfaces";
+import { typePath } from "../core/regions";
 import { notifyOp } from "../core/wire";
 import { retriedCreate } from "../plane/create";
 

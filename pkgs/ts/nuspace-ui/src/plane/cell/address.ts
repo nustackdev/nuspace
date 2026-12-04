@@ -33,8 +33,8 @@ import { useChildren } from "@nustackdev/ui-kit";
 export const CELLS = "cells";
 
 /** Where one cell's refs live, relative to the ViewerRef node. */
-export function cellUiPath(viewerPath: Path, cellId: string): Path {
-	return [...viewerPath, CELLS, cellId];
+export function cellUiPath(stagePath: Path, cellId: string): Path {
+	return [...stagePath, CELLS, cellId];
 }
 
 /**

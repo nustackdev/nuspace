@@ -62,7 +62,7 @@ export function admits(frame: Frame): boolean {
  * down and refused. A plane open again has its refusal lifted and what is
  * left of its cell ui cleared, so nothing a reopened plane shows predates it.
  */
-export function settlePanes(viewerPath: Path, open: string[]): void {
+export function settlePanes(stagePath: Path, open: string[]): void {
 	for (const id of open) {
 		const uis = closed.get(id);
 		if (!uis) continue;
@@ -72,11 +72,11 @@ export function settlePanes(viewerPath: Path, open: string[]): void {
 			takeDown(ui);
 		}
 	}
-	const panes = [...viewerPath, PANES];
+	const panes = [...stagePath, PANES];
 	for (const [id, node] of nodeAt(panes)?.children ?? []) {
 		if (open.includes(id)) continue;
 		const cells = (node.props.cells as Cell[] | undefined) ?? [];
-		const uis = cells.map((c) => cellUiPath(viewerPath, c.id));
+		const uis = cells.map((c) => cellUiPath(stagePath, c.id));
 		closed.set(id, uis);
 		for (const ui of uis) {
 			cellDepth = ui.length;

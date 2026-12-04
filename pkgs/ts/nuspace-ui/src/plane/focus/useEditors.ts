@@ -37,7 +37,7 @@ import { CELLS, cellUiPath } from "../cell/address";
 import type { Cell } from "../types";
 
 export function useEditors(
-	viewerPath: Path,
+	stagePath: Path,
 	cells: Cell[],
 	on: {
 		/** An intent from a cell's editor. True when acted on. */
@@ -50,20 +50,20 @@ export function useEditors(
 ): void {
 	const cb = useRef(on);
 	cb.current = on;
-	const at = useRef({ viewerPath, live: new Set<string>() });
-	at.current = { viewerPath, live: new Set(cells.map((c) => c.id)) };
+	const at = useRef({ stagePath, live: new Set<string>() });
+	at.current = { stagePath, live: new Set(cells.map((c) => c.id)) };
 	/** The handle each cell's intents are heard on, and how to stop. */
 	const heard = useRef(new Map<string, { doc: MarkdownHandle; off: () => void }>());
-	const viewerKey = pathKey(viewerPath);
+	const stageKey = pathKey(stagePath);
 	/** Whether cell `id` has a markdown editor mounted now, open for editing or not. */
 	const sense = useRef(
-		(id: string) => markdownAt(cellUiPath(at.current.viewerPath, id)) !== null,
+		(id: string) => markdownAt(cellUiPath(at.current.stagePath, id)) !== null,
 	).current;
 
 	/** Hear cell `id`'s handle as the kit has it now, or none. */
 	const sync = useRef((id: string) => {
-		const { viewerPath, live } = at.current;
-		const doc = live.has(id) ? (markdownAt(cellUiPath(viewerPath, id))?.handle ?? null) : null;
+		const { stagePath, live } = at.current;
+		const doc = live.has(id) ? (markdownAt(cellUiPath(stagePath, id))?.handle ?? null) : null;
 		const map = heard.current;
 		const was = map.get(id);
 		if (was?.doc === doc) return;
@@ -76,7 +76,7 @@ export function useEditors(
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	useEffect(() => {
-		const base = [...viewerPath, CELLS];
+		const base = [...stagePath, CELLS];
 		const map = heard.current;
 		const off = subscribeMarkdown(base, (path, entry) => {
 			const id = path[base.length];
@@ -91,7 +91,7 @@ export function useEditors(
 			for (const h of map.values()) h.off();
 			map.clear();
 		};
-	}, [viewerKey, sync, sense]);
+	}, [stageKey, sync, sense]);
 
 	// Cells come and go: hear the new ones' editors, stop hearing the gone.
 	useEffect(() => {

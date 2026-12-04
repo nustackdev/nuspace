@@ -38,7 +38,7 @@ function render(key: string, editable = true) {
 		);
 		root.render(
 			<TooltipProvider>
-				<Pane viewerPath={VIEWER} planeId="p1" cellSpecs={[]} focused={false} />
+				<Pane stagePath={VIEWER} paneId="p1" planeId="p1" cellSpecs={[]} focused={false} />
 			</TooltipProvider>,
 		);
 	});

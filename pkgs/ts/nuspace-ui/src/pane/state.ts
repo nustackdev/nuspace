@@ -30,7 +30,7 @@
 //
 // The node comes with the first write and goes with the server's erase when
 // the pane closes. The browser drops it itself first, on the route change
-// (../core/viewer.ts `settlePanes`): both are safe, and the browser one does
+// (../core/stage.ts `settlePanes`): both are safe, and the browser one does
 // not wait a round trip.
 
 import type { Path, Props } from "@nustackdev/ui-core";
@@ -55,14 +55,15 @@ import {
 	type LayoutRow,
 	type PaneHead,
 } from "../plane/types";
+import type { PaneId } from "./id";
 import { coerceFollow, coerceScroll, type Follow, type ScrollCommand } from "./scroll";
 
 /** The segment every pane hangs under, below the viewer. `PANES` in `nuspace/web/utils.py`. */
 export const PANES = "panes";
 
-/** Where the pane on `planeId` lives, under the ViewerRef node. */
-export function panePath(viewerPath: Path, planeId: string): Path {
-	return [...viewerPath, PANES, planeId];
+/** Where the pane `pane` lives, under the stage (the ViewerRef node). */
+export function panePath(stagePath: Path, pane: PaneId): Path {
+	return [...stagePath, PANES, pane];
 }
 
 // -- The write handler's body ------------------------------------------------

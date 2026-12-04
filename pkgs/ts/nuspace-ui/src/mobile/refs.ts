@@ -8,7 +8,7 @@
 
 import { type NodeEntry, register } from "@nustackdev/ui-kit";
 import { applySidebarWrite } from "../sidebar/state";
-import { MobileViewer } from "./Viewer";
+import { MobileStage } from "./Stage";
 
 export const mobileEntries: Record<string, NodeEntry> = {
 	SidebarRef: {
@@ -17,7 +17,7 @@ export const mobileEntries: Record<string, NodeEntry> = {
 			write: (ctx, payload) => ctx.update((props) => applySidebarWrite(props, payload)),
 		},
 	},
-	ViewerRef: { component: MobileViewer },
+	ViewerRef: { component: MobileStage },
 };
 
 for (const [type, entry] of Object.entries(mobileEntries)) register(type, entry);

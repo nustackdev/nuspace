@@ -9,7 +9,7 @@
 // way out, "Open full" (the plane on the screen, the tray closed first).
 //
 // While minimized the screen pads its bottom by the mini player's height
-// (`useTrayBar`, read by ./Viewer.tsx), so nothing hides behind it.
+// (`useTrayBar`, read by ./Stage.tsx), so nothing hides behind it.
 //
 // The rules are desktop's (../tray/TrayLayer.tsx). A tray shows its plane
 // only while it is the sheet's front, minimized or not (the mini player
@@ -33,11 +33,12 @@ import {
 } from "@nustackdev/ui-kit";
 import { Maximize2 } from "lucide-react";
 import { useMemo } from "react";
-import { useTypePath } from "../core/surfaces";
-import { useCellSpecs } from "../core/viewer";
+import { useTypePath } from "../core/regions";
+import { useCellSpecs } from "../core/stage";
 import { mobileTrayBody } from "../design";
 import { planeMenu } from "../design/menu";
 import { planeIcon } from "../icon/parse";
+import { paneIdOf } from "../pane/id";
 import { panePath, usePaneHead } from "../pane/state";
 import { TITLE_FALLBACK } from "../pane/titles";
 import type { CellSpec } from "../plane/types";
@@ -59,12 +60,12 @@ export function useTrayBar(): boolean {
 	return trays.minimized && trays.order.length > 0;
 }
 
-export function MobileTray({ viewerPath }: { viewerPath: Path }) {
+export function MobileTray({ stagePath }: { stagePath: Path }) {
 	const { trays, locked } = useLockedTrays();
 	const sidebar = useTypePath("SidebarRef");
 	useDropMissingTrays(sidebar);
 	const tree = usePlaneTree(sidebar);
-	const cellSpecs = useCellSpecs(viewerPath);
+	const cellSpecs = useCellSpecs(stagePath);
 	const open = new Set(openTrayPlanes(trays, locked, true));
 
 	return (
@@ -72,7 +73,7 @@ export function MobileTray({ viewerPath }: { viewerPath: Path }) {
 			{trays.order.map((plane) => (
 				<TrayPlane
 					key={plane}
-					viewerPath={viewerPath}
+					stagePath={stagePath}
 					plane={plane}
 					row={tree[plane]}
 					open={open.has(plane)}
@@ -86,23 +87,23 @@ export function MobileTray({ viewerPath }: { viewerPath: Path }) {
 
 /** One tray: its tab off the space's tree, and while open the plane. */
 function TrayPlane({
-	viewerPath,
+	stagePath,
 	plane,
 	row,
 	open,
 	locked,
 	cellSpecs,
 }: {
-	viewerPath: Path;
+	stagePath: Path;
 	plane: string;
 	row: TreeRow | undefined;
 	open: boolean;
 	locked: boolean;
 	cellSpecs: CellSpec[];
 }) {
-	const viewerKey = pathKey(viewerPath);
+	const stageKey = pathKey(stagePath);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
-	const path = useMemo(() => panePath(viewerPath, plane), [viewerKey, plane]);
+	const path = useMemo(() => panePath(stagePath, paneIdOf(plane)), [stageKey, plane]);
 	const head = usePaneHead(path);
 	const title = row?.title || head?.title || TITLE_FALLBACK;
 	const glyph = row?.icon || head?.meta.icon;
@@ -125,7 +126,7 @@ function TrayPlane({
 			{open ? (
 				<TrayContent className={mobileTrayBody}>
 					<MobilePlane
-						viewerPath={viewerPath}
+						stagePath={stagePath}
 						planeId={plane}
 						cellSpecs={cellSpecs}
 						active={false}

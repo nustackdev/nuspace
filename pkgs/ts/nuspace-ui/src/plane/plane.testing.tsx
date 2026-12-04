@@ -93,7 +93,7 @@ export function render(
 		root.render(
 			<TooltipProvider>
 				<Plane
-					viewerPath={VIEWER}
+					stagePath={VIEWER}
 					panePath={PANE}
 					plane={plane}
 					cellSpecs={specs}

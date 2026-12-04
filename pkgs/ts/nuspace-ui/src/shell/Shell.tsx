@@ -1,64 +1,66 @@
-// The shell: the sidebar and the desk area, side by side on one canvas
-// (`ground-deep` behind both, 6px between them), and the toaster a failed
-// interaction shows in (../refs/toast.ts).
+// The shell: the app in one browser tab. Two regions, the sidebar and the
+// stage, side by side on one ground (`ground-deep` behind both, 6px between
+// them), and the toaster a failed interaction shows in (../refs/toast.ts).
 //
-// There is no top bar, because there is no third region, and the two controls the window still has (the
-// connection dot and the theme flip) sit in the sidebar's bottom bar. Folded,
-// the sidebar does not vanish, it gets thin: its panel folds to the rail's
-// width (../sidebar/SidebarRail.tsx), the toggle that brings it back on top
-// and the sidebar's first level as icons under it. The panel holds both the
-// sidebar and the rail and shows one by its own fold state, which the kit
-// updates on every frame of a drag, so dragging past the minimum lands on
-// the rail and dragging out of the rail lands on the sidebar, never both and
-// never neither. The sidebar lists every Plane that draws, and the desk
-// area draws whatever the router shows (a solo plane or a desk), so navigation
-// is the sidebar's and the links', and the shell only places the two.
+// There is no top bar, because there is no third region, and the two
+// controls the window still has (the connection dot and the theme flip) sit
+// in the sidebar's bottom bar. Folded, the sidebar does not vanish, it gets
+// thin: its panel folds to the rail's width (../sidebar/SidebarRail.tsx), the
+// toggle that brings it back on top and the sidebar's first level as icons
+// under it. The panel holds both the sidebar and the rail and shows one by
+// its own fold state, which the kit updates on every frame of a drag, so
+// dragging past the minimum lands on the rail and dragging out of the rail
+// lands on the sidebar, never both and never neither. The sidebar lists the
+// planes, and the stage (../stage/Stage.tsx) draws whatever the router shows
+// (a solo plane or a desk), so navigation is the sidebar's and the links',
+// and the shell only places the two.
 //
-// Both are found BY TYPE (see core/surfaces.ts), not by a slot name. Where
-// python hangs them is python's call, and the wire type is the one thing about
-// a region both sides already agree on.
+// Both are found BY TYPE (see ../core/regions.ts), not by a slot name. Where
+// python hangs them is python's call, and the wire type is the one thing
+// about a region both sides already agree on. The stage's wire type is
+// `ViewerRef`.
 //
-// Every link is a plain anchor whose href is where it goes: a cell's (the
-// kit's LinkRef, PageLinkRef, a markdown link) and the sidebar's rows
-// alike. The kit's AnchorCatcher on the shell's root hands an in-app click or
-// Enter to the shell's rule (../desk/open.ts `linkRule`): a plain click on a
-// plane url navigates the pane it sits in, in place, and opens solo from
-// anywhere else, Option Cmd opens it to the side,
-// and anything that is not the app's url is left to the browser, as are Cmd,
-// Shift and middle clicks. The sidebar routes its pane
-// rows first (../sidebar/links.ts): the strip opens with that pane focused.
+// Every link is an ordinary anchor whose href is where it goes: a cell's (the
+// kit's LinkRef, PageLinkRef, a markdown link) and the sidebar's rows alike.
+// The kit's AnchorCatcher on the shell's root hands an in-app click or Enter
+// to the shell's rule (../desk/open.ts `linkRule`): a click on a plane url
+// navigates the pane it sits in, in place, and opens solo from anywhere
+// else, Option Cmd opens it to the side, and anything that is not the app's
+// url is left to the browser, as are Cmd, Shift and middle clicks. The
+// sidebar routes its pane rows first (../sidebar/links.ts): the strip opens
+// with that pane focused.
 //
-// Over the desk area, beside `<main>` and outside the route, the tray
-// windows (../tray/TrayLayer.tsx): planes opened over whatever main shows.
-// They stay put across solo, desks and navigation, need the viewer like the
-// desk does, and go inert with the desk while the narrow sidebar is open
-// over it. Their side panel trays over main without moving it: main only
-// gets the panel's width as `--tray-inset`, which its scrollers pad by.
+// Over the stage, beside `<main>` and outside the route, the tray
+// (../tray/TrayLayer.tsx): planes opened over whatever the stage shows. It
+// stays put across solo, desks and navigation, needs the stage node like the
+// desk does, and goes inert with the stage while the narrow sidebar is open
+// over it. Its side panel sits over the stage without moving it: the stage
+// only gets the panel's width as `--tray-inset`, which its scrollers pad by.
 //
 // The two sit in the kit's split (`ResizablePanelGroup`): the sidebar is a
 // collapsible panel with the kit's sidebar bounds and a px default, so it
-// holds its width while the window resizes and the desk area takes the
-// change. The split's handle is the 6px gap, no fill.
-// Drag its border to resize it, past its minimum to fold it; Enter on the
-// border, the sidebar header's button, the reopen button and cmd/ctrl+\ fold
-// and unfold it too, all through the one split (../sidebar/collapse.ts),
-// which keeps the layout across reloads. Home, search and settings have keys
-// from anywhere, mounted here so they work before the sidebar lands.
+// holds its width while the window resizes and the stage takes the change.
+// The split's handle is the 6px gap, no fill. Drag its border to resize it,
+// past its minimum to fold it; Enter on the border, the sidebar header's
+// button, the reopen button and cmd/ctrl+\ fold and unfold it too, all
+// through the one split (../sidebar/collapse.ts), which keeps the layout
+// across reloads. Home, search and settings have keys from anywhere, mounted
+// here so they work before the sidebar lands.
 //
 // A narrow window (../sidebar/collapse.ts `SIDEBAR_NARROW_PX`) keeps the
 // same split, mounted and untouched, and only draws it differently: the
 // sidebar's panel held at the rail's width whatever the split's share, the
-// border gone, and the sidebar, when opened, over the desk with the scrim
-// behind it and the desk inert. Escape, a click on the scrim or a navigation
-// closes it. Nothing is remounted either way across the line, and nothing
-// narrow lands on the split, so a wide window gets back the width and the
-// fold it had.
+// border gone, and the sidebar, when opened, over the stage with the scrim
+// behind it and the stage inert. Escape, a click on the scrim or a
+// navigation closes it. Nothing is remounted either way across the line, and
+// nothing narrow lands on the split, so a wide window gets back the width
+// and the fold it had.
 //
 // Before the tree lands neither region is on it. The shell still draws: the
-// sidebar as its chrome with skeleton rows, the desk as the viewer skeleton, so
-// the boot and a plane switch look alike. Once anything has landed, a region
-// still missing is a real absence and says so. A boot that runs past
-// `BOOTING_DELAY_MS` (a first start compiling python) swaps the desk's
+// sidebar as its chrome with skeleton rows, the stage as the viewer skeleton,
+// so the boot and a plane switch look alike. Once anything has landed, a
+// region still missing is a real absence and says so. A boot that runs past
+// `BOOTING_DELAY_MS` (a first start compiling python) swaps the stage's
 // skeleton for a note, so a long wait reads as booting and not as stuck.
 
 import {
@@ -76,13 +78,10 @@ import {
 } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { BOOTING_DELAY_MS, useBooted, useTypePath } from "../core/regions";
 import { useRoute } from "../core/router";
-import { BOOTING_DELAY_MS, useBooted, useTypePath } from "../core/surfaces";
 import {
 	SIDEBAR_RAIL_PX,
-	shellMain,
-	shellMainInset,
-	shellMainSlot,
 	shellMissing,
 	shellPanePlane,
 	shellRoot,
@@ -95,6 +94,9 @@ import {
 	shellSideSlot,
 	shellSplitHandle,
 	shellSplitHandleNarrow,
+	shellStage,
+	shellStageInset,
+	shellStageSlot,
 } from "../design";
 import { useDragScroll } from "../desk/autoscroll";
 import { linkRule } from "../desk/open";
@@ -118,7 +120,7 @@ import { useTab } from "./tab";
 
 export function Shell() {
 	const sidebar = useTypePath("SidebarRef");
-	const viewer = useTypePath("ViewerRef");
+	const stage = useTypePath("ViewerRef");
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const booted = useBooted();
 	const slow = useAfter(!booted, BOOTING_DELAY_MS);
@@ -148,7 +150,7 @@ export function Shell() {
 	useSidebarShortcut();
 	useNewPlaneShortcut();
 	useNavShortcuts();
-	useTab(viewer);
+	useTab(stage);
 	useDragScroll();
 
 	// Before the first paint, so the reopen button is right from the start.
@@ -202,12 +204,12 @@ export function Shell() {
 							/>,
 						]
 					: null}
-				<ResizablePanel key="main" id="shell-main" className={shellMainSlot}>
-					<main className={shellMain} inert={overlay} style={shellMainInset(trayInset)}>
-						{viewer ? (
-							<NodeView path={viewer} />
+				<ResizablePanel key="main" id="shell-main" className={shellStageSlot}>
+					<main className={shellStage} inert={overlay} style={shellStageInset(trayInset)}>
+						{stage ? (
+							<NodeView path={stage} />
 						) : booted ? (
-							<EmptyState className={shellMissing}>no Viewer on the tree</EmptyState>
+							<EmptyState className={shellMissing}>no stage on the tree</EmptyState>
 						) : slow ? (
 							<EmptyState
 								className={shellMissing}
@@ -222,9 +224,9 @@ export function Shell() {
 							</div>
 						)}
 					</main>
-					{viewer ? (
+					{stage ? (
 						<TrayLayer
-							viewerPath={viewer}
+							stagePath={stage}
 							sidebarPath={sidebar}
 							inert={overlay}
 							onInset={setTrayInset}

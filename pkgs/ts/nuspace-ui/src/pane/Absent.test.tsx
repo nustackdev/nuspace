@@ -54,7 +54,14 @@ function draw(planeId: string, where: PaneAt) {
 	act(() => {
 		root.render(
 			<TooltipProvider>
-				<Pane viewerPath={VIEWER} at={where} planeId={planeId} cellSpecs={[]} focused />
+				<Pane
+					stagePath={VIEWER}
+					at={where}
+					paneId={planeId}
+					planeId={planeId}
+					cellSpecs={[]}
+					focused
+				/>
 			</TooltipProvider>,
 		);
 	});

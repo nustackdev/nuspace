@@ -46,6 +46,7 @@ import { Package, Plus } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useDeskOrder, useDesks, useRoles } from "../../core/desks";
 import { lookOf, type PlaneLook, usePlaneLooks } from "../../core/looks";
+import { useTypePath } from "../../core/regions";
 import {
 	hrefFor,
 	itemHref,
@@ -56,7 +57,6 @@ import {
 	shapeOfHref,
 	useRoute,
 } from "../../core/router";
-import { useTypePath } from "../../core/surfaces";
 import { notifyOp } from "../../core/wire";
 import { mobileSidebarBody, mobileSidebarList, mobileSidebarScreen } from "../../design";
 import { PlaneIcon } from "../../icon/PlaneIcon";

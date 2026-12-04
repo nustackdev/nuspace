@@ -13,8 +13,8 @@ import { IconButton, OverflowTooltip } from "@nustackdev/ui-kit";
 import { X } from "lucide-react";
 import { leaveDesk } from "../core/router";
 import { deskHeader, deskHeaderName } from "../design";
-import type { Desk } from "../desk/model";
 import { deskLabel } from "../sidebar/api";
+import type { Desk } from "./model";
 
 export function DeskHeader({
 	deskId,

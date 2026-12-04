@@ -1,7 +1,7 @@
 // PaneRef: one open plane, at `<viewer>/panes/<plane>`. Mirrors
 // `nuspace/web/viewer/ref.py` `PaneRef`. The write body is ../pane/state.ts.
 //
-// Draws nothing through the tree: the desk (../main/Desk.tsx) puts each pane
+// Draws nothing through the tree: the stage (../stage/Stage.tsx) puts each pane
 // where its layout says, and the pane (../pane/Pane.tsx) reads this node by
 // its path. A node of this type only holds what the pane shows.
 

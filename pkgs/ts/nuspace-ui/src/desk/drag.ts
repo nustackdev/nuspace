@@ -14,7 +14,7 @@
 //                   shows it (../tray/store.ts `useLockedTrays`)
 //
 // Where a drop lands is read off the pointer against what the canvas shows
-// (`Surface`) and what is under the pointer:
+// (`StageView`) and what is under the pointer:
 //
 //   the empty desk                    the end of the desk
 //   a pane's left / right quarter     a new column on that side
@@ -29,6 +29,7 @@
 import type * as React from "react";
 import { paramsOf } from "../core/router";
 import { dragChip } from "../design";
+import { planeOfPane } from "../pane/id";
 import { getTrays } from "../tray/store";
 import { endDrag, type Target, writeItem, writePane, writePlane } from "./dnd";
 import type { Drop, Edge } from "./model";
@@ -41,7 +42,7 @@ export type PaneAt =
 	| { kind: "tray" };
 
 /** What the canvas shows, as a drop surface: an empty desk, a plane item or a strip. */
-export type Surface =
+export type StageView =
 	/** A solo plane: a drop on its edge makes a new desk of the two (`dropOnSolo`). */
 	| { kind: "solo"; plane: string }
 	| { kind: "desk"; desk: string }
@@ -76,14 +77,17 @@ function inside(el: Element | null, sel: string, within?: Element): HTMLElement 
 export function dropAt(el: Element | null, x: number, y: number, within?: Element): Drop | null {
 	const pane = inside(el, "[data-pane]", within);
 	if (pane?.dataset.pane) {
-		return { plane: pane.dataset.pane, edge: edgeAt(pane.getBoundingClientRect(), x, y) };
+		return {
+			plane: planeOfPane(pane.dataset.pane),
+			edge: edgeAt(pane.getBoundingClientRect(), x, y),
+		};
 	}
 	return null;
 }
 
 /** Where a drop at (`x`, `y`) on `el` lands on `surface`, or null where it offers none. */
 export function targetAt(
-	surface: Surface,
+	surface: StageView,
 	el: Element | null,
 	x: number,
 	y: number,

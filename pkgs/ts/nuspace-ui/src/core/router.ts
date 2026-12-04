@@ -60,6 +60,7 @@ import {
 import { useSyncExternalStore } from "react";
 import type { Desk, Item, Landed, Link, Params } from "../desk/model";
 import * as M from "../desk/model";
+import { planeOfPane } from "../pane/id";
 
 export type { Link, Params } from "../desk/model";
 
@@ -621,7 +622,7 @@ export function planeLinkOf(href: string): Link | null {
 export function paneOf(el: Element | null | undefined): string {
 	const pane = el?.closest?.("[data-pane]");
 	if (!pane || pane.closest("[data-slot=tray]")) return "";
-	return pane.getAttribute("data-pane") ?? "";
+	return planeOfPane(pane.getAttribute("data-pane") ?? "");
 }
 
 /**
