@@ -419,17 +419,25 @@ def restart_cell(sid: nu.StrArg, pane: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
     keys in one commit.
 
     Raises:
-        Missing: No cell with that id, or no pane by that id in the tab.
+        Missing: No cell with that id, no pane by that id in the tab, or
+            the cell is not on the pane's plane.
         Removed: The cell is removed.
     """
     run = nu.Str(_tabs[sid].panes[pane].run.fallback(""))
     row = Space.runs[run]
     going = nu.Bool(nu.If(run == "", False, row.ended_at.exists().not_()))
     again = execs.restart(run, cell)
+    plane = nu.Str(_tabs[sid].panes[pane].plane.fallback(""))
+    kids = Space.entries[plane].children
+    on_plane = nu.Bool(nu.If(Space.entries.contains(plane), kids.contains(cell), False))
+    mine = refuse(on_plane.not_(), Missing, "cell ", cell, " is not on the pane's plane ", plane)
 
     def decided(done: nu.ObjectRef) -> nu.Nu:
         in_run = (
-            node_live(cell) >> _pane_known(sid, pane) >> nu.IfDo(going, again >> done.set(True))
+            node_live(cell)
+            >> _pane_known(sid, pane)
+            >> mine
+            >> nu.IfDo(going, again >> done.set(True))
         )
         fallback = nu.IfDo(nu.Bool(done).not_(), atomic(restart_pane(sid, pane)))
         return atomic(in_run) >> fallback

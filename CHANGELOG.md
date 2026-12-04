@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Restarting a cell from a pane refuses a cell that pane does not show
 - Pane heads and the inspector follow every change to their plane, new cells included
 - The browser can ask which cell a path URL names, so path links load
 - The registry read at open is gone; the live listing still refuses unknown packages
