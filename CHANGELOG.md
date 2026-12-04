@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Shape tests check the run and exec sheets and their indexes
 - System plane tests run on paths and runs; reload tests become prog reconcile tests
 - Local spaces still get the supervisor and reactions at init until nuverse ships them
 - Kernel tests cover nested planes, cell reloads, restarts and crash sweeps on runs
