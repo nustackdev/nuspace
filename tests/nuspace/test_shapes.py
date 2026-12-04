@@ -41,7 +41,7 @@ from nuspace.shapes import (
 )
 from nuspace.shapes.stores import SPACE_STORE, STATE_STORE
 from nuspace.space.local.layout import STORES as PLACES
-from nuspace.web.shapes import RECENTS_CAP, Conn, Desk, Pane, Tab, Web, WebPlane
+from nuspace.web.shapes import RECENTS_CAP, Conn, Desk, Pane, Tab, View, Web
 from nuspace.web.stores import CONN_STORE, WEB_STORE
 
 
@@ -136,11 +136,11 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
     assert slots(RunExecs) == {"cells", "live", "failed", "asked_at"}
     assert slots(RunIndexes) == {"history", "live", "live_by_node"}
     assert slots(State) == {"nodes", "entities_by_kind"}
-    assert slots(Web) == {"planes", "recents", "desks", "desks_seeded", "roles"}
+    assert slots(Web) == {"views", "recents", "desks", "desks_seeded", "roles"}
     assert slots(Desk) == {"name", "entries"}
-    assert slots(WebPlane) == {"editable", "width", "layout"}
+    assert slots(View) == {"editable", "width", "layout"}
     assert slots(Tab) == {"order", "panes", "expanded"}
-    assert slots(Pane) == {"params", "plane_run", "restart", "opened"}
+    assert slots(Pane) == {"plane", "params", "run", "restart", "opened"}
 
 
 def test_every_collection_gets_the_view_that_fits_how_it_is_read():
@@ -155,7 +155,7 @@ def test_every_collection_gets_the_view_that_fits_how_it_is_read():
         "node state": (State.nodes, kv.DictRef),
         "entities by kind": (State.entities_by_kind["k"].nodes, kv.DictRef),
         "a node's items": (State.entities_by_kind["k"].nodes["c"].entries, kv.DictRef),
-        "web planes": (Web.planes, kv.DictRef),
+        "web views": (Web.views, kv.DictRef),
         "roles": (Web.roles, kv.DictRef),
         "panes": (Conn.connections["s"].panes, kv.DictRef),
         # uncapped user-ordered lists
@@ -174,7 +174,7 @@ def test_every_collection_gets_the_view_that_fits_how_it_is_read():
         "a run's failed execs": (Space.execs["r"].failed, kv.DictRef),
         "expanded": (Conn.connections["s"].expanded, kv.DictRef),
         # small user lists
-        "recents": (Web.recents, kv.ListRef),
+        "recents": (Web.recents, kv.PrimitiveListRef),  # cell chains, each a list
         "order": (Conn.connections["s"].order, kv.ListRef),
         # a capped log
         "a run's out": (Space.runs["r"].out, kv.RingRef),
@@ -216,7 +216,7 @@ async def test_a_fresh_space_gets_its_format_and_every_fixed_container(store):
         nu.Not(LIVE_BY_NODE),
         nu.Not(State.nodes),
         nu.Not(State.entities_by_kind),
-        nu.Not(Web.planes),
+        nu.Not(Web.views),
         nu.Not(Web.recents),
         nu.Not(Web.desks),
         nu.Not(Conn.connections),
@@ -272,9 +272,7 @@ async def test_a_store_of_another_format_is_refused(store):
 
 async def test_live_cleared_at_open_is_made_again_empty(store):
     await store.run(
-        nustd.kv.atomic(
-            LIVE.set_item("r1", True) >> LIVE_BY_NODE["p1"].ids.set_item("r1", True)
-        )
+        nustd.kv.atomic(LIVE.set_item("r1", True) >> LIVE_BY_NODE["p1"].ids.set_item("r1", True))
     )
     await store.run(nustd.kv.atomic(LIVE.erase() >> LIVE_BY_NODE.erase()))
     assert await store.read(LIVE.exists()) is False
@@ -415,8 +413,10 @@ async def test_a_tab_keeps_its_pane_order_apart_from_each_panes_data(store):
     await store.run(
         nustd.kv.atomic(
             tab.order.set(["p1", "p2"])
+            >> tab.panes["p1"].plane.set("pl1")
+            >> tab.panes["p2"].plane.set("pl1")
             >> tab.panes["p1"].params.set({"row": "r1"})
-            >> tab.panes["p1"].plane_run.set("run1")
+            >> tab.panes["p1"].run.set("run1")
             >> tab.panes["p2"].restart.set("t1")
             >> tab.expanded.set_item("p1", True)
         )
@@ -424,5 +424,6 @@ async def test_a_tab_keeps_its_pane_order_apart_from_each_panes_data(store):
     await store.run(nustd.kv.atomic(tab.order.set(["p2", "p1"])))
     assert await store.read(tab.order.iter().to_list()) == ["p2", "p1"]
     assert await store.read(tab.panes["p1"].params) == {"row": "r1"}
-    assert is_null(await store.read(tab.panes["p2"].plane_run))
+    assert await store.read(tab.panes["p2"].plane) == "pl1"
+    assert is_null(await store.read(tab.panes["p2"].run))
     assert await store.read(tab.expanded.contains("p1")) is True
