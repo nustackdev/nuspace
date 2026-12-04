@@ -294,6 +294,11 @@ export function sidebarTwisty(swap: boolean): string {
 }
 
 /** The fold chevron as a glyph, for a row that is one button (a spec group): the controls' 12px. */
+/** The Specs title's reload chip glyph: it turns while a rescan is out. */
+export function sidebarReloadIcon(busy: boolean): string {
+	return cn(busy && "animate-spin motion-reduce:animate-none");
+}
+
 export function sidebarLaneChevron(open: boolean): string {
 	return cn(
 		"size-3 text-text-muted opacity-0 transition-[opacity,transform] duration-fast ease-out",

@@ -35,6 +35,7 @@ import {
 	type AnchorRule,
 	AppBar,
 	AppBarAction,
+	IconButton,
 	pathKey,
 	Sheet,
 	SheetContent,
@@ -42,7 +43,7 @@ import {
 	useAnchorCatcher,
 	useLongPress,
 } from "@nustackdev/ui-kit";
-import { Package, Plus } from "lucide-react";
+import { Package, Plus, RotateCw } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useDeskOrder, useDesks, useRoles } from "../../core/desks";
 import { lookOf, type PlaneLook, usePlaneLooks } from "../../core/looks";
@@ -58,13 +59,19 @@ import {
 	useRoute,
 } from "../../core/router";
 import { notifyOp } from "../../core/wire";
-import { mobileSidebarBody, mobileSidebarList, mobileSidebarScreen } from "../../design";
+import {
+	mobileSidebarBody,
+	mobileSidebarList,
+	mobileSidebarScreen,
+	sidebarReloadIcon,
+} from "../../design";
 import { PlaneIcon } from "../../icon/PlaneIcon";
 import { planeIcon } from "../../icon/parse";
 import { createPlane, openAddPlane } from "../../sidebar/add";
 import { deskLabel, folderKey, setFolded, useFolds } from "../../sidebar/folders";
 import { rolePlanes } from "../../sidebar/nav";
 import type { Notify, Ops } from "../../sidebar/ops";
+import { useSpecsReload } from "../../sidebar/reload";
 import { patchSidebar, useExpanded, useShownTree, useSidebarValue } from "../../sidebar/state";
 import { showsNoPlanes, visibleRows } from "../../sidebar/tree";
 import { childrenOf, type Registered, ROOT_ID, rootId } from "../../sidebar/types";
@@ -374,13 +381,28 @@ function Specs({
 	notify: Notify;
 }) {
 	const groups = useMemo(() => addGroups(registered).filter((g) => g.pkg), [registered]);
+	const { busy, reload } = useSpecsReload(registered, notify);
 	if (!groups.length) return null;
 	const make = (entry: Registered) => {
 		const planeId = createPlane(notify, entry);
 		leaveThen(() => openPlane(planeId));
 	};
 	return (
-		<MobileSection label="Specs" title="Specs">
+		<MobileSection
+			label="Specs"
+			title="Specs"
+			trail={
+				<IconButton
+					variant="ghost"
+					size="lg"
+					ring="inset"
+					aria-label="Reload specs"
+					onClick={reload}
+				>
+					<RotateCw data-busy={busy || undefined} className={sidebarReloadIcon(busy)} />
+				</IconButton>
+			}
+		>
 			{groups.map(({ pkg, entries }) => {
 				const key = groupKey(pkg);
 				const open = expanded.has(key);

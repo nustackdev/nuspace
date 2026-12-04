@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A reload chip on Specs rescans installed packages without restarting the web
 - Add plane makes the empty plane from nuverse and hides dot-named service specs
 - Desk drop labels say place and add to column instead of stack
 - The pane rerun test allows more time for its commits on a loaded machine

@@ -77,7 +77,7 @@ import { PlanesTree } from "./PlanesTree";
 import { SidebarFooter } from "./SidebarFooter";
 import { SidebarHeader } from "./SidebarHeader";
 import { SectionAction, SidebarSection, useSectionFold } from "./SidebarSection";
-import { Specs, specGroups, specLines } from "./Specs";
+import { ReloadSpecs, Specs, specGroups, specLines } from "./Specs";
 import { patchSidebar, useExpanded, useShownTree, useSidebarValue } from "./state";
 import { visibleRows } from "./tree";
 import { childrenOf, ROOT_ID, rootId } from "./types";
@@ -242,6 +242,7 @@ export function Sidebar({ path }: NodeProps) {
 										title="Specs"
 										folded={specsFolded}
 										onFoldedChange={foldSpecs}
+										actions={<ReloadSpecs registered={registered} notify={notify} />}
 									>
 										<Specs
 											groups={groups}

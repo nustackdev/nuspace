@@ -16,17 +16,35 @@
 // Space folds and unfolds it, and so do the arrows. An entry row makes its
 // plane with a click anywhere on it, Enter or Space, and its description
 // shows in a tooltip off the sidebar's right edge.
+//
+// The section's title has a reload chip (`ReloadSpecs`): the server scans the
+// installed packages again and ships the new list, so a package installed or
+// removed since the web started shows without a restart. Changed code of a
+// package already imported still needs one. Dot-named specs (service planes)
+// never show here or in the Add plane popup (./types.ts `coerceRegistered`).
 
 import { IconMark, Tooltip, TooltipContent, TooltipTrigger } from "@nustackdev/ui-kit";
-import { ChevronRight, Package } from "lucide-react";
+import { ChevronRight, Package, RotateCw } from "lucide-react";
 import { openPlane } from "../core/router";
-import { sidebarIcon, sidebarLaneChevron, sidebarTooltipWide } from "../design";
+import { sidebarIcon, sidebarLaneChevron, sidebarReloadIcon, sidebarTooltipWide } from "../design";
 import { planeIcon } from "../icon/parse";
 import { createPlane } from "./add";
 import { useSidebarNav } from "./focus";
 import type { Notify } from "./ops";
+import { useSpecsReload } from "./reload";
 import { SidebarRow } from "./SidebarRow";
+import { SectionAction } from "./SidebarSection";
 import type { Registered } from "./types";
+
+/** The reload chip on the Specs title: turns while the rescan is out. */
+export function ReloadSpecs({ registered, notify }: { registered: unknown; notify: Notify }) {
+	const { busy, reload } = useSpecsReload(registered, notify);
+	return (
+		<SectionAction label="Reload specs" tip="Reload specs" onClick={reload}>
+			<RotateCw data-busy={busy || undefined} className={sidebarReloadIcon(busy)} />
+		</SectionAction>
+	);
+}
 
 /** One package's group: its name, and the Planes it registers, in order. */
 export type SpecGroup = { pkg: string; entries: Registered[] };

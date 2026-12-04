@@ -2,6 +2,7 @@
 // through the roles, the section's options, the action row, the Specs, and
 // the whole column top to bottom.
 
+import { getNode } from "@nustackdev/ui-core";
 import { tree as store, TooltipProvider } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -563,5 +564,50 @@ describe("the registered planes", () => {
 			entry("pkg.a.b"),
 		]).map((r) => r.name);
 		expect(names).toEqual(["nuverse.empty", "nudemos.memes", "pkg.a.b"]);
+	});
+
+	it("reload on the Specs chip: one specs.reload, the chip turning until the list lands", () => {
+		const path = ["sidebar"];
+		const sent: unknown[] = [];
+		const spy = vi.spyOn(store.getState(), "send").mockImplementation((m: unknown) => {
+			sent.push(m);
+		});
+		act(() => {
+			store.getState().write(path.map((seg) => [seg, null]));
+			store.getState().setProps(path, {
+				loaded: true,
+				registered: [
+					{ name: "nuverse.notes", label: "Notes", group: "", icon: "", description: "" },
+				],
+				tree: coerceTree([
+					{ id: ROOT_ID, kind: "space", title: "", parent: ROOT_ID, children: [] },
+				]),
+			});
+		});
+		draw(<Sidebar path={path} />);
+		const chip = () =>
+			host.querySelector<HTMLButtonElement>(
+				'section[aria-label="Specs"] button[aria-label="Reload specs"]',
+			);
+		expect(chip()).not.toBeNull();
+		act(() => chip()?.click());
+		expect(sent).toEqual([
+			expect.objectContaining({ ref: ["sidebar", "ops", "specs.reload"], payload: {} }),
+		]);
+		expect(chip()?.querySelector("[data-busy]")).not.toBeNull();
+		act(() => {
+			const props = { ...getNode(store.getState().root, path)?.props } as Record<string, unknown>;
+			applySidebarWrite(props, {
+				op: "set_registered",
+				registered: [
+					{ name: "nuverse.notes", label: "Notes", group: "", icon: "", description: "" },
+					{ name: "nudemos.memes", label: "Memes", group: "", icon: "", description: "" },
+				],
+			});
+			store.getState().setProps(path, props);
+		});
+		expect(chip()?.querySelector("[data-busy]")).toBeNull();
+		expect(host.querySelector('[data-key="ext:nudemos"]')).not.toBeNull();
+		spy.mockRestore();
 	});
 });
