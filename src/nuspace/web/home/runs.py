@@ -1,8 +1,8 @@
 """Home's Recent, under Execution: the last planes that ran, their runs on a timeline.
 
-No run index of its own, read straight from ``Space.exec``, with caps:
+No run index of its own, read straight from ``Space.runs``, with caps:
 
-- **Lanes.** ``Space.exec.plane_runs`` walked newest first, a page of
+- **Lanes.** ``Space.runs`` walked newest first, a page of
   :data:`PAGE` at a time, one read of each run's plane, until
   :data:`LANES` distinct planes are found. Which planes may become a lane
   is the walk's own predicate, set by the viewer's "System runs" switch:
@@ -40,7 +40,7 @@ from nuspace.ops.brackets import atomic
 from nuspace.shapes import Space
 
 from ..ops import plane_link
-from .common import HISTORY, LIVE, Compact, Head
+from .common import HISTORY, LIVE, Compact, Head, plane_of
 
 
 __all__ = [
@@ -123,12 +123,12 @@ def collect(
     :data:`PER_LANE` x 3 reads a lane.
     """
     found, before, read_, more = _Walk.planes, _Walk.before, _Walk.read, _Walk.more
-    runs = Space.exec.plane_runs
+    runs = Space.runs
 
     def visit(at: nu.Nu) -> nu.Nu:
-        plane = nu.Str(runs[nu.Str(at)].plane.fallback(""))
+        plane = plane_of(nu.Str(at))
         new = (found.len() < lanes_).and_(plane != "").and_(found.contains(plane).not_())
-        lane = nu.If(system, True, Space.planes[plane].system.fallback(False).not_())
+        lane = nu.If(system, True, Space.nodes[plane].system.fallback(False).not_())
         return nu.IfDo(new, nu.IfDo(lane, found.append(plane)))
 
     def step(held: nu.ObjectRef) -> nu.Nu:
@@ -164,7 +164,7 @@ def lanes(planes: nu.ListArg) -> nu.List:
     One reverse seek on the plane's history log and 3 reads a run. A run
     not started yet starts at its creation; one not ended has ``end`` 0.
     """
-    runs = Space.exec.plane_runs
+    runs = Space.runs
 
     def run(at: nu.Nu) -> nu.List:
         row = runs[nu.Str(at)]
@@ -173,7 +173,7 @@ def lanes(planes: nu.ListArg) -> nu.List:
 
     def lane(at: nu.Nu) -> nu.Dict:
         plane = nu.Str(at)
-        log = HISTORY.plane_to_plane_runs[plane].runs
+        log = HISTORY[plane].ids
         ids = nu.List(nu.If(log.exists(), log.reversed_keys(limit=PER_LANE), []))
         return nu.Dict.of(page=plane_link(plane), runs=ids.iter().map(run).to_list())
 
@@ -303,8 +303,8 @@ def draw(part: Recent, system: nu.BoolArg = False) -> nu.Nu:
 def changes() -> nu.Nu:
     """What Recent draws again on: a run added, or a live one ending."""
     return nu.OnAny(
-        Space.exec.plane_runs.on_children_change(),
-        LIVE.plane_runs.on_children_change(),
+        Space.runs.on_children_change(),
+        LIVE.on_children_change(),
     )
 
 

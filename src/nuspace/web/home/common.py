@@ -15,6 +15,7 @@ import nu
 import nustd.ui
 from nuspace.shapes import Space
 from nuspace.shapes.node import UNTITLED
+from nuspace.utils.tree import entry, parent_of
 
 
 __all__ = [
@@ -27,6 +28,7 @@ __all__ = [
     "SpaceWhere",
     "compact",
     "ids",
+    "plane_of",
     "title",
     "version",
 ]
@@ -45,9 +47,15 @@ def ids(held: nu.Nu) -> nu.List:
 
 
 def title(plane: nu.StrArg) -> nu.Str:
-    """A plane's title: its name, else ``Untitled``. 1 read."""
-    name = Space.planes[plane].name.fallback("")
+    """A plane's title: its name (its canonical entry's), else ``Untitled``. O(depth)."""
+    name = entry(parent_of(plane), plane).name.fallback("")
     return nu.Str(nu.If(name == "", UNTITLED, name))
+
+
+def plane_of(run: nu.StrArg) -> nu.Str:
+    """The node a run runs: the last id of its chain, ``""`` for no run. 1 read."""
+    chain = nu.List(Space.runs[run].cell.fallback([]))
+    return nu.Str(nu.If(chain.len() > 0, chain[-1], ""))
 
 
 def compact(n: object) -> str:
