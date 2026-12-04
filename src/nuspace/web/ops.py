@@ -43,9 +43,10 @@ from nuspace.shapes.node import ROOT, UNTITLED
 from nuspace.shapes.space import Space
 from nuspace.utils import MintId
 from nuspace.utils.checks import a_plane, node_known, node_live, not_root, refuse
-from nuspace.utils.tree import chain_of, entry, parent_of
+from nuspace.utils.tree import alive, chain_of, entry, parent_of, path_of
+from nustd.functools import reduce
 
-from .interactions import Href, IconName
+from .interactions import Href, IconName, UrlParts
 from .shapes import RECENTS_CAP, ROLES, WIDTH, WIDTHS, Conn, Web
 
 
@@ -62,7 +63,9 @@ __all__ = [
     "on_params",
     "open_tab",
     "params",
+    "path",
     "plane_link",
+    "resolve",
     "restart_cell",
     "restart_pane",
     "reveal",
@@ -479,6 +482,38 @@ def href(plane: nu.StrArg, params: nu.DictArg[str, object] | None = None) -> nu.
     nothing: no store is touched.
     """
     return nu.Str(Href(plane, {} if params is None else params))
+
+
+def path(cell: nu.StrArg) -> nu.Str:
+    """A cell's path, its canonical one (a plane's one, a linked cell's oldest live entry): what the address bar shows.
+
+    ``/`` for root. Turn it into a URL with ``web.interactions.path_url``.
+    Cost: O(depth).
+
+    Raises:
+        Missing: No cell with that id, or one in no plane.
+    """
+    return path_of(chain_of(cell))
+
+
+def resolve(url: nu.StrArg) -> nu.Str:
+    """The id a ``/c/`` URL names, ``""`` when it names nothing. A read, never raises.
+
+    ``/c/<path>`` walks names down from root, ``/c/~<id>/<path>`` from
+    that id; a query is ignored. A name missing on the way, or a removed
+    entry, gives ``""``. Cost: O(depth), one point read a name.
+    """
+    parts = nu.List(UrlParts(url))
+
+    def step(at: nu.Nu, name: nu.Nu) -> nu.Str:
+        here = nu.Str(at)
+        names = Space.indexes.by_name[here].ids
+        return nu.Str(nu.If(here == "", "", names.get_item(nu.Str(name), "")))
+
+    start = nu.Str(nu.If(parts.len() > 0, parts[0], ""))
+    known = nu.Str(nu.If(Space.nodes.contains(start), start, ""))
+    found = nu.Str(reduce(step, parts[1:], known))
+    return nu.Str(nu.If(found == "", "", nu.If(alive(found), found, "")))
 
 
 def plane_link(plane: nu.StrArg, params: nu.DictArg[str, object] | None = None) -> nu.Dict:

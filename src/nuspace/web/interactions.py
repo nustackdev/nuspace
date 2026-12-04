@@ -36,6 +36,7 @@ __all__ = [
     "Href",
     "IconName",
     "Session",
+    "UrlParts",
     "path_url",
     "url",
 ]
@@ -106,6 +107,27 @@ def path_url(path: str, params: Mapping | None = None) -> str:
     names = [quote(n, safe="!*'()") for n in str(path).strip("/").split("/") if n]
     where = CELL_URL + "/".join(names)
     return f"{where}?{search}" if search else where
+
+
+def _url_parts(path: object) -> list:
+    """A ``/c/`` URL's path, without the prefix and query, as ``[start, *names]``. Pure.
+
+    ``start`` is the id after ``~`` for a permalink, else ``root``. Names
+    are percent-decoded. ``[]`` when it spells no cell path.
+    """
+    from urllib.parse import unquote
+
+    text = str(path or "").partition("?")[0]
+    text = text.removeprefix(CELL_URL.rstrip("/")).strip("/")
+    parts = [unquote(p) for p in text.split("/") if p]
+    if parts and parts[0].startswith("~"):
+        head = parts[0][1:]
+        return [head, *parts[1:]] if head else []
+    return ["root", *parts]
+
+
+#: ``UrlParts(path)``: :func:`_url_parts` as a term.
+UrlParts = nu.host(_url_parts, name="UrlParts")
 
 
 #: ``Href(plane, params)``: :func:`url` as a term. ``/c/~<id>``, or ``/c/~<id>?<params>``;

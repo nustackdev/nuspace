@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Links drawn by cells use permalinks; cell URLs resolve from paths or ids
 - The web lists installed specs live and rescans them from the sidebar's reload chip
 - Hand-made planes and cells can record their spec; the web's + runs the spec's install
 - Every plane shows on the web; views replace web rows, and recents keep cell chains
