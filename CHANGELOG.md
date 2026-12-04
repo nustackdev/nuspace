@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- The supervisor leaves for nuverse; init leaves planes another system plane holds
 - Web tests cover views, recents, every-plane sidebar, installs and the services' new homes
 - A run whose plane moves restarts there, so its paths follow the plane
 - Rules by class wrap a cell's prog as it loads; runs carry an env their children inherit

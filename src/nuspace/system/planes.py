@@ -3,9 +3,10 @@
 The kernel seeds ``/`` (core's init) and ``/.init`` only, and at boot runs
 ``/.init`` and nothing else (:func:`ensure`, :func:`start`, in its driver).
 Every other system plane comes from an install tree that adds it under
-root and puts it on ``/.init``'s boot list (:func:`install`): the
-supervisor's and the reactions' (:func:`nuspace.system.supervisor.install`,
-:func:`nuspace.system.reactions.install`) until they move to nuverse.
+root and puts it on ``/.init``'s boot list (:func:`install`): nuverse's
+(the supervisor's, ``nuverse.system.planes.supervisor``) and the reactions'
+(:func:`nuspace.system.reactions.install`, until it moves to nuverse with
+web's indexer and pruner).
 
 A system plane is ``system`` (remove and transfer refuse it), dot-named
 (the sidebar hides it) and holds cells whose progs are short shims: the
@@ -57,14 +58,14 @@ def _made(name: str, cells: Sequence[tuple[str, str]]) -> nu.Nu:
 
 
 def ensure() -> nu.Nu:
-    """``/.init`` and its cell, then its boot list, made where missing. What the kernel seeds.
+    """``/.init`` and its cell, then its boot and held lists, made where missing. What the kernel seeds.
 
     Idempotent: made only when root has no ``.init``, and what is there is
     left exactly as it is, the boot list included (it is data somebody may
     have edited). One commit, then one State commit.
     """
     made = _made(init.NAME, ((init.MAIN, init.CELL),))
-    return made >> atomic(init.boot_list().init({}))
+    return made >> atomic(init.boot_list().init({}) >> init.held_list().init({}))
 
 
 def install(name: str, cells: Sequence[tuple[str, str]], *, boot: bool = True) -> nu.Nu:

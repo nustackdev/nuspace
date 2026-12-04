@@ -15,7 +15,7 @@ from nu.prog import ConstructionError
 from nuspace import system
 from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.shapes import ROOT, Space, State
-from nuspace.system import init, reactions, supervisor
+from nuspace.system import init, reactions
 from nuspace.utils.tree import parent_of, stamped
 
 
@@ -39,8 +39,8 @@ async def cells_of(store, name: str) -> list[str]:
 
 
 async def installed(store) -> None:
-    """``/.init`` seeded, then the supervisor and the reactions installed."""
-    await store.run(system.ensure() >> supervisor.install() >> reactions.install())
+    """``/.init`` seeded, then the reactions installed (the supervisor is nuverse's)."""
+    await store.run(system.ensure() >> reactions.install())
 
 
 async def park(store) -> str:
@@ -63,7 +63,7 @@ async def test_ensure_seeds_init_once_and_nothing_else(store):
     # The kernel seeds nothing else: no supervisor, no reactions, no reload.
     names = Space.indexes.by_name[ROOT].ids
     assert init_id in await store.read(nuspace.plane.children(ROOT))
-    for name in (supervisor.NAME, reactions.NAME, "reload", "supervisor", "reactions"):
+    for name in (".supervisor", reactions.NAME, "reload", "supervisor", "reactions"):
         assert await store.read(names.contains(name)) is False
     node = await store.read(Space.nodes[init_id].extract())
     assert (node["system"], node["kind"], node["prog"]) == (True, "plane", init.PROG)
@@ -73,6 +73,7 @@ async def test_ensure_seeds_init_once_and_nothing_else(store):
     assert await store.read(Space.nodes[main].prog) == init.CELL
     assert await store.read(nuspace.at(init.PATH).id) == init_id
     assert await store.read(nu.list(init.boot_list().keys())) == []
+    assert await store.read(nu.list(init.held_list().keys())) == []
     # Idempotent, and an edited boot list is left as it is.
     p = await made_plane(store)
     await store.run(nuspace.atomic(init.boot(p)))
@@ -84,21 +85,18 @@ async def test_ensure_seeds_init_once_and_nothing_else(store):
 
 async def test_install_trees_add_their_plane_once_and_boot_it(store):
     await installed(store)
-    ids = {name: await named(store, name) for name in (supervisor.NAME, reactions.NAME)}
+    ids = {name: await named(store, name) for name in (reactions.NAME,)}
     assert all(pid.startswith("p_") for pid in ids.values())
     for pid in ids.values():
         node = await store.read(Space.nodes[pid].extract())
         assert (node["system"], node["prog"]) == (True, init.PROG)
-    (main,) = await cells_of(store, supervisor.NAME)
-    assert await store.read(Space.nodes[main].prog) == supervisor.CELL
     assert await store.read(Space.nodes[await park(store)].prog) == reactions.PARK_PROG
     assert set(await store.read(nu.list(init.boot_list().keys()))) == set(ids.values())
-    assert await store.read(supervisor.supervised().extract()) == {}
     assert await store.read(reactions.registry().by_plane.extract()) == {}
     # Safe to run again.
     await installed(store)
     assert {name: await named(store, name) for name in ids} == ids
-    assert await cells_of(store, supervisor.NAME) == [main]
+    assert await cells_of(store, reactions.NAME) == [await park(store)]
 
 
 async def test_start_asks_for_one_init_run(store):
@@ -113,7 +111,7 @@ async def test_start_asks_for_one_init_run(store):
 
 async def test_a_system_plane_cannot_be_removed(store):
     await installed(store)
-    for name in (init.NAME, supervisor.NAME):
+    for name in (init.NAME, reactions.NAME):
         with pytest.raises(Refused):
             await store.run(nuspace.atomic(nuspace.cell.remove(await named(store, name))))
 
@@ -146,67 +144,15 @@ async def test_boot_refuses_a_missing_or_removed_plane(store):
         await store.run(nuspace.atomic(init.boot(p)))
 
 
-# --- supervisor -----------------------------------------------------------------------
-
-
-async def test_supervise_and_unsupervise(store):
+async def test_hold_and_release(store):
     await installed(store)
     p = await made_plane(store)
-    row = supervisor.supervised()[p]
-    await store.run(nuspace.atomic(supervisor.supervise(p, policy=supervisor.ON_FAILURE)))
-    assert await store.read(row.extract()) == {"policy": supervisor.ON_FAILURE}
-    with pytest.raises(Exists):
-        await store.run(nuspace.atomic(supervisor.supervise(p, policy=supervisor.ALWAYS)))
-    await store.run(
-        nuspace.atomic(supervisor.supervise(p, policy=supervisor.ALWAYS, delay=2.5, exists_ok=True))
-    )
-    assert await store.read(row.extract()) == {"policy": supervisor.ALWAYS, "delay": 2.5}
-    # Back to the backoff: the delay goes.
-    await store.run(
-        nuspace.atomic(supervisor.supervise(p, policy=supervisor.ON_FAILURE, exists_ok=True))
-    )
-    assert await store.read(row.extract()) == {"policy": supervisor.ON_FAILURE}
-    await store.run(nuspace.atomic(supervisor.unsupervise(p)))
-    assert await store.read(row.exists()) is False
-    with pytest.raises(Missing):
-        await store.run(nuspace.atomic(supervisor.unsupervise(p)))
-    await store.run(nuspace.atomic(supervisor.unsupervise(p, missing_ok=True)))
-
-
-async def test_supervise_forgets_a_run_that_is_over(store):
-    """A plane its policy left down comes up again: supervising it asks for it to run."""
-    await installed(store)
-    p = await made_plane(store)
-    run = await store.made(nuspace.atomic(nuspace.run.add(p, into=MADE)))
-    row = supervisor.supervised()[p]
-    await store.run(
-        nuspace.atomic(supervisor.supervise(p, policy=supervisor.ON_FAILURE) >> row.run.set(run))
-    )
-    await store.run(
-        nuspace.atomic(supervisor.supervise(p, policy=supervisor.ON_FAILURE, exists_ok=True))
-    )
-    assert await store.read(row.run) == run
-    await store.run(nuspace.atomic(nuspace.run.end(run, "ok")))
-    await store.run(
-        nuspace.atomic(supervisor.supervise(p, policy=supervisor.ON_FAILURE, exists_ok=True))
-    )
-    assert await store.read(row.run.exists()) is False
-
-
-async def test_supervise_refuses(store):
-    await installed(store)
-    with pytest.raises(Missing):
-        await store.run(nuspace.atomic(supervisor.supervise("nope", policy=supervisor.ON_FAILURE)))
-    p = await made_plane(store)
-    with pytest.raises(Refused):
-        supervisor.supervise(p, policy="sometimes")
-    with pytest.raises(Refused):
-        supervisor.supervise(p, policy=supervisor.ON_FAILURE, delay=-1.0)
-    with pytest.raises(Refused):
-        await store.run(nuspace.atomic(supervisor.supervise(p, policy=nu.Str("sometimes"))))
-    await store.run(nuspace.atomic(nuspace.cell.remove(p)))
-    with pytest.raises(Removed):
-        await store.run(nuspace.atomic(supervisor.supervise(p, policy=supervisor.ON_FAILURE)))
+    await store.run(nuspace.atomic(init.hold(p) >> init.hold(p)))
+    assert await store.read(init.held_list().extract()) == {p: True}
+    # Held is apart from booted: the boot list is left as it is.
+    assert await store.read(init.boot_list()[p].exists()) is False
+    await store.run(nuspace.atomic(init.release(p) >> init.release(p)))
+    assert await store.read(init.held_list().extract()) == {}
 
 
 # --- reactions ------------------------------------------------------------------------

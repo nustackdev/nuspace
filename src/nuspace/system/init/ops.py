@@ -11,17 +11,17 @@ import nu
 from nuspace.errors import Exists, Missing
 from nuspace.utils.checks import node_live, refuse
 
-from .shapes import boot_list
+from .shapes import boot_list, held_list
 
 
-__all__ = ["boot", "unboot"]
+__all__ = ["boot", "hold", "release", "unboot"]
 
 
 def boot(plane: nu.StrArg, *, exists_ok: bool = False) -> nu.Nu:
     """Put a plane on the boot list: from then on init runs it once in every open.
 
     Now too, unless it already ran in this open (by anyone) or is live. A
-    supervised plane is left to the supervisor (see :mod:`.plane`). Cost:
+    held plane is left to whoever holds it (see :mod:`.plane`). Cost:
     O(depth), a few reads and 1 key.
 
     Args:
@@ -57,3 +57,21 @@ def unboot(plane: nu.StrArg, *, missing_ok: bool = False) -> nu.Nu:
         return planes.del_item(plane, missing_ok=True)
     unlisted = planes[plane].exists().not_()
     return refuse(unlisted, Missing, "plane ", plane, " is not booted") >> planes.del_item(plane)
+
+
+def hold(plane: nu.StrArg) -> nu.Nu:
+    """Hold a plane: init leaves its runs to the caller, boot list or not. Cost: O(1), 1 key.
+
+    What a system plane that keeps planes up itself writes (the supervisor,
+    when it supervises one), so init never adds a second run of it in an
+    open. Holding a held plane is fine.
+    """
+    return held_list().set_item(plane, True)
+
+
+def release(plane: nu.StrArg) -> nu.Nu:
+    """Release a held plane: init boots it again when it is on the boot list. Cost: O(1), 1 key.
+
+    Releasing a plane not held is fine.
+    """
+    return held_list().del_item(plane, missing_ok=True)

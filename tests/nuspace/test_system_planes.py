@@ -1,8 +1,9 @@
-"""The system planes' drivers with real carriers, headless: init, supervisor, reactions; and reloads.
+"""The system planes' drivers with real carriers, headless: init, reactions; and reloads.
 
 One space for the module, opened the way a host opens one: the kernel up,
-``/.init`` seeded, the supervisor and the reactions installed, ``opened_at`` stamped, a user plane booted, then
-init's run asked for. init brings up the rest. Every test makes its own
+``/.init`` seeded, the reactions installed, ``opened_at`` stamped, a user plane booted, then
+init's run asked for. The supervisor is nuverse's now: its driver's tests
+live there (``tests/nuverse/test_supervisor.py``). init brings up the rest. Every test makes its own
 planes and polls the store until the drivers have acted.
 """
 
@@ -15,15 +16,15 @@ import time
 
 import pytest
 import pytest_asyncio
-from _support.kernel import RAISES, SET_42, Kernel, cell_of, ended, live, opened, prog
+from _support.kernel import SET_42, Kernel, cell_of, ended, live, opened, prog
 from _support.made import MADE
 
 import nu
 import nuspace
 from nu.lang import is_null
 from nuspace import system
-from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_KILLED, EXIT_OK, Space, State
-from nuspace.system import init, reactions, supervisor
+from nuspace.shapes import EXIT_OK, Space, State
+from nuspace.system import init, reactions
 
 
 module_loop = pytest.mark.asyncio(loop_scope="module")
@@ -33,12 +34,8 @@ NAME = "nuspace-system"
 #: A deadline for waits a loaded machine stretches. Met early, it costs nothing.
 SLOW = 20.0
 
-#: Fails, but only after long enough for the supervisor to have seen it live.
-FAILS_LATE = prog('return nu.Delay(0.6) >> nu.Raise(nu.Str("boom"))')
-
-
-#: What a host's assembly runs at init until the supervisor and reactions move to nuverse.
-INSTALLED = system.ensure() >> supervisor.install() >> reactions.install()
+#: What a host's assembly runs at init of nuspace's own: the reactions until they move to nuverse.
+INSTALLED = system.ensure() >> reactions.install()
 
 
 def version(v: str) -> str:
@@ -89,11 +86,6 @@ def first_cell(row: dict) -> dict:
     return row["cells"][0] if row.get("cells") else {}
 
 
-def gaps(rows: list[dict]) -> list[float]:
-    """The waits between one run ending and the next being asked for."""
-    return [rows[i + 1]["created_at"] - rows[i]["ended_at"] for i in range(len(rows) - 1)]
-
-
 # --- init ---------------------------------------------------------------------------
 
 
@@ -101,9 +93,8 @@ def gaps(rows: list[dict]) -> list[float]:
 async def test_init_runs_its_boot_list_once_per_open(space):
     (own,) = await until_runs(space, of(init.NAME), lambda rs: rs and live(first_cell(rs[0])))
     assert own["by"] == system.BY
-    for plane in (of(supervisor.NAME), of(reactions.NAME)):
-        (row,) = await until_runs(space, plane, lambda rs: rs and live(first_cell(rs[0])))
-        assert row["by"] == init.BY
+    (row,) = await until_runs(space, of(reactions.NAME), lambda rs: rs and live(first_cell(rs[0])))
+    assert row["by"] == init.BY
     # The reactions plane stays up with no reaction: its park cell never ends.
     (park,) = await space.read(nuspace.plane.children(of(reactions.NAME)))
     assert [c["node"] for c in row["cells"]] == [park]
@@ -117,7 +108,7 @@ async def test_init_runs_its_boot_list_once_per_open(space):
 
 @module_loop
 async def test_system_planes_have_minted_ids_and_dot_names(space):
-    for name in (init.NAME, supervisor.NAME, reactions.NAME):
+    for name in (init.NAME, reactions.NAME):
         pid = await space.read(of(name))
         assert pid.startswith("p_")
         assert await space.read(nuspace.cell.title(pid)) == name
@@ -138,104 +129,17 @@ async def test_init_runs_a_plane_booted_mid_open_once(space):
 
 
 @module_loop
-async def test_a_plane_booted_and_supervised_gets_one_run(space):
-    """init leaves a supervised plane to the supervisor: one run in the open, not two."""
-    p, _ = await space.plane(version("x"))
-    await space.do(supervisor.supervise(p, policy=supervisor.ALWAYS) >> init.boot(p))
-    (row,) = await until_runs(space, p, lambda rs: len(rs) == 1 and live(first_cell(rs[0])))
-    assert row["by"] == supervisor.BY
-    await asyncio.sleep(0.8)
-    assert len(await runs_of(space, p)) == 1
-    await space.do(supervisor.unsupervise(p) >> init.unboot(p))
-    await space.do(nuspace.run.kill(row["id"]))
-
-
-# --- supervisor -------------------------------------------------------------------------
-
-
-@module_loop
-async def test_supervisor_restarts_a_failed_plane_with_backoff(space):
-    p, _ = await space.plane(FAILS_LATE)
-    await space.do(supervisor.supervise(p, policy=supervisor.ON_FAILURE))
-    rows = await until_runs(space, p, lambda rs: len(rs) >= 3 and all(ended(r) for r in rs[:3]))
-    await space.do(supervisor.unsupervise(p))
-    assert all((r["by"], r["exit"]) == (supervisor.BY, EXIT_FAILED) for r in rows[:3])
-    # Lower bounds only: load stretches a wait but never shortens one.
-    first, second = gaps(rows[:3])
-    assert first >= supervisor.BACKOFF_START
-    assert second >= 2 * supervisor.BACKOFF_START
-    # Unsupervised: a run going is left alone, nothing starts after it.
-    rows = await until_runs(space, p, lambda rs: all(ended(r) for r in rs))
-    await asyncio.sleep(1.0)
-    assert len(await runs_of(space, p)) == len(rows)
-
-
-@module_loop
-async def test_supervisor_on_failure_leaves_an_ok_plane_down(space):
+async def test_a_held_plane_is_left_to_whoever_holds_it(space):
+    """init leaves a held plane alone, booted or not: the supervisor's runs are the supervisor's."""
     p, _ = await space.plane(SET_42)
-    await space.do(supervisor.supervise(p, policy=supervisor.ON_FAILURE))
-    (row,) = await until_runs(space, p, lambda rs: len(rs) == 1 and ended(rs[0]))
-    assert row["exit"] == EXIT_OK
+    await space.do(init.hold(p) >> init.boot(p))
     await asyncio.sleep(0.8)
-    assert len(await runs_of(space, p)) == 1
-    # Always restarts after ok, with the fixed delay.
-    await space.do(supervisor.supervise(p, policy=supervisor.ALWAYS, delay=0.4, exists_ok=True))
-    rows = await until_runs(space, p, lambda rs: len(rs) >= 3 and all(ended(r) for r in rs[:3]))
-    await space.do(supervisor.unsupervise(p))
-    assert all(r["exit"] == EXIT_OK for r in rows[:3])
-    assert gaps(rows[1:3])[0] >= 0.4
-
-
-@module_loop
-async def test_supervisor_leaves_runs_of_others_and_asked_ends_alone(space):
-    p, _ = await space.plane(version("x"))
-    await space.do(supervisor.supervise(p, policy=supervisor.ALWAYS))
-    (mine,) = await until_runs(space, p, lambda rs: len(rs) == 1 and live(first_cell(rs[0])))
-    theirs = await space.made(nuspace.run.add(p, by="test", into=MADE))
-    await space.do(nuspace.run.kill(theirs))
-    await space.run_row(theirs, ended, SLOW)
-    await space.do(nuspace.run.interrupt(mine["id"]))
-    assert (await space.run_row(mine["id"], ended, SLOW))["exit"] == EXIT_INTERRUPTED
-    await asyncio.sleep(0.8)
-    assert [r["id"] for r in await runs_of(space, p)] == [mine["id"], theirs]
-    await space.do(supervisor.unsupervise(p))
-
-
-@module_loop
-async def test_supervisor_runs_a_plane_again_after_a_new_open(space):
-    """A remembered run from an earlier open, ended killed by reap, is no reason to stay down."""
-    p, _ = await space.plane(version("x"))
-    old = await space.made(nuspace.run.add(p, by=supervisor.BY, into=MADE))
-    await space.run_row(old, lambda x: live(first_cell(x)), SLOW)
-    await space.do(nuspace.run.kill(old))
-    assert (await space.run_row(old, ended, SLOW))["exit"] == EXIT_KILLED
-    await space.do(Space.info.opened_at.set(time.time()))
-    row = supervisor.supervised()[p]
-    await space.do(supervisor.supervise(p, policy=supervisor.ON_FAILURE) >> row.run.set(old))
-    rows = await until_runs(space, p, lambda rs: len(rs) == 2 and live(first_cell(rs[1])))
-    assert rows[1]["by"] == supervisor.BY
-    assert await space.read(row.run) == rows[1]["id"]
-    await space.do(supervisor.unsupervise(p))
-    await space.do(nuspace.run.kill(rows[1]["id"]))
-
-
-@module_loop
-async def test_supervisor_leaves_a_failed_cell_in_a_live_run(space):
-    """Plane level: a cell failing while its plane run goes on is not restarted."""
-    p, (_, bad) = await space.plane(version("x"), RAISES)
-    await space.do(supervisor.supervise(p, policy=supervisor.ON_FAILURE))
-
-    def failed(rs: list[dict]) -> bool:
-        return len(rs) == 1 and cell_of(rs[0], bad).get("exit") == EXIT_FAILED
-
-    (row,) = await until_runs(space, p, failed)
-    await asyncio.sleep(0.8)
-    row = await space.row(row["id"])
-    assert not ended(row)
-    assert cell_of(row, bad)["exit"] == EXIT_FAILED
-    assert len(await runs_of(space, p)) == 1
-    await space.do(supervisor.unsupervise(p))
-    await space.do(nuspace.run.kill(row["id"]))
+    assert await runs_of(space, p) == []
+    # Released: on the boot list, so init runs it once.
+    await space.do(init.release(p) >> init.unboot(p))
+    await space.do(init.boot(p))
+    (row,) = await until_runs(space, p, lambda rs: rs and ended(rs[0]))
+    assert row["by"] == init.BY
 
 
 # --- reloads: the prog's reconcile, keyed by prog version ----------------------------------
@@ -248,7 +152,9 @@ async def test_an_edit_reruns_a_rewritten_cell_and_a_new_cell_runs(space):
     r = await space.made(nuspace.run.add(p, by="test", into=MADE))
     old = first_cell(await space.run_row(r, lambda x: live(first_cell(x)), SLOW))
     await space.do(nuspace.cell.set_prog(c, version("v2"), fabrics=[]))
-    row = await space.run_row(r, lambda x: first_cell(x).get("version") == 2 and live(first_cell(x)), SLOW)
+    row = await space.run_row(
+        r, lambda x: first_cell(x).get("version") == 2 and live(first_cell(x)), SLOW
+    )
     new = first_cell(row)
     assert (new["key"], new["attempt"] != old["attempt"]) == (old["key"], True)
     state = State.nodes[c].extract()
@@ -265,7 +171,9 @@ async def test_an_edit_runs_again_a_cell_whose_attempt_ended(space):
     """A cell that drew and returned, in a run kept live by another, runs again on an edit."""
     p, (keeps, once) = await space.plane(version("v1"), SET_42)
     r = await space.made(nuspace.run.add(p, by="test", into=MADE))
-    row = await space.run_row(r, lambda x: ended(cell_of(x, once)) and live(cell_of(x, keeps)), SLOW)
+    row = await space.run_row(
+        r, lambda x: ended(cell_of(x, once)) and live(cell_of(x, keeps)), SLOW
+    )
     kept = cell_of(row, keeps)["attempt"]
     seven = prog("return nuspace.atomic(nuspace.at('.').state(Tick).n.set(7))")
     await space.do(nuspace.cell.set_prog(once, seven, fabrics=[]))

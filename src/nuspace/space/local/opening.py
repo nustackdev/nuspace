@@ -101,8 +101,8 @@ def initialized(root: str | nu.Nu) -> nu.Nu:
     inits = (
         stores.init()
         >> kernel.init()
-        # Until they move to nuverse as autoseed specs (V2): what a space had at init.
-        >> nuspace.system.supervisor.install()
+        # Until it moves to nuverse with web's indexer and pruner (V3). The supervisor is
+        # nuverse's autoseed spec now: installed by autoseed below.
         >> nuspace.system.reactions.install()
         >> nuspace.web.init()
         # Until they move to nuverse (V3): web's planes, home, settings, search and its services.

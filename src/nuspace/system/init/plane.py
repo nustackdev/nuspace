@@ -7,12 +7,12 @@ run at boot (``nuspace.system.start``) and runs nothing else; init asks
 for the rest. A plane on the boot list (:class:`~.shapes.Boot`) gets one
 run ``by`` init in every open, unless it already ran in this open:
 
-    on the list, there, not supervised, not live, no run since the open   run.add(by="init")
+    on the list, there, not held, not live, no run since the open         run.add(by="init")
     anything else                                                         left alone
 
-A supervised plane is the supervisor's: it runs one at every open itself,
-so init leaves it alone and a plane booted and supervised gets one run, not
-two.
+A held plane is another system plane's (the supervisor holds what it
+supervises, :func:`~.ops.hold`): it runs one at every open itself, so init
+leaves it alone and a plane booted and supervised gets one run, not two.
 
 "Since the open" is a run created at or after ``Space.info.opened_at``,
 which the kernel stamps before it runs anything. So a pass is idempotent:
@@ -37,8 +37,7 @@ from nuspace.utils import keys_of
 from nuspace.utils.policies import report, restarting
 from nuspace.utils.tree import alive
 
-from .. import supervisor
-from .shapes import NAME, boot_list
+from .shapes import NAME, boot_list, held_list
 
 
 __all__ = ["BY", "CELL", "MAIN", "PROG", "driver"]
@@ -71,19 +70,16 @@ def out():
 """
 
 
-def _supervised(plane: nu.Str) -> nu.Bool:
-    """Whether the supervisor keeps the plane up, so its runs are the supervisor's.
-
-    The supervisor plane itself is never skipped: init is what brings it up.
-    """
-    policy = supervisor.supervised_of(plane)
-    return policy.and_(plane != supervisor.plane_id())
+def _held(plane: nu.Str) -> nu.Bool:
+    """Whether another system plane keeps the plane up, so its runs are that plane's. One point read."""
+    held = held_list(here=True)
+    return nu.Bool(nu.If(held.exists(), held.contains(plane), False))
 
 
 def _due(plane: nu.Str) -> nu.Bool:
     """Whether a listed plane is to be run now. A read: a few point reads, O(depth) for liveness.
 
-    It is there, not removed, not supervised, has no live run, and its
+    It is there, not removed, not held, has no live run, and its
     newest run (if any) is older than this open.
     """
     runs = Space.run_indexes.history[plane].ids
@@ -91,11 +87,7 @@ def _due(plane: nu.Str) -> nu.Bool:
     newest = Space.runs[runs.last()].created_at
     ran = nu.Bool(nu.If(runs.exists(), newest >= opened, False))
     there = nu.Bool(nu.If(Space.nodes.contains(plane), alive(plane), False))
-    return (
-        there.and_(_supervised(plane).not_())
-        .and_(ops.run.any_live(plane).not_())
-        .and_(ran.not_())
-    )
+    return there.and_(_held(plane).not_()).and_(ops.run.any_live(plane).not_()).and_(ran.not_())
 
 
 def _up(plane: nu.Str) -> nu.Nu:
