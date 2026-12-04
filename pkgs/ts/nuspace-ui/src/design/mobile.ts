@@ -11,7 +11,7 @@ import { cn, controlSize } from "@nustackdev/ui-kit";
  * The window, the kit AppFrame (visible height, safe areas, the dock under
  * the screen) on the page's ground.
  */
-export const mobileRoot = "bg-nuspace-page";
+export const mobileRoot = "bg-nuspace-pane";
 
 /** The plane on the screen: full width, its own scroller. */
 export const mobileScreen = "relative flex min-h-0 min-w-0 flex-1";
@@ -39,7 +39,7 @@ export const mobileBanner = cn(
  */
 
 /** The dock on the page's ground. */
-export const mobileDock = "bg-nuspace-page";
+export const mobileDock = "bg-nuspace-pane";
 
 /**
  * The room a scrolled list leaves at its end, so the last row does not sit

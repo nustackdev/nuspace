@@ -19,26 +19,27 @@ import { cn, commandSurfaceClasses } from "@nustackdev/ui-kit";
 /* ============================== Plane + column ============================ */
 
 /**
- * Outer scroll surface, on the page: the plane IS the background.
+ * Outer scroll surface, on the pane: the plane IS the background.
  * The scrollbar's lane is always reserved, so the column doesn't jump sideways
  * when the plane grows past the window and the bar appears.
  */
 const docPlane = cn(
 	"relative h-full w-full overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]",
-	"bg-nuspace-page text-text-primary font-display",
+	"bg-nuspace-pane text-text-primary font-display",
 );
 
 /**
  * A plane's width setting: how wide its grid runs in its pane, at most. It
- * is a cap, never more than the pane: `page` is the reading measure,
+ * is a cap, never more than the pane: `doc` is the reading measure,
  * `board` a dashboard's, `full` the whole pane. The server keeps the same
- * three (`nuspace.web.shapes.WIDTHS`).
+ * three (`nuspace.web.shapes.WIDTHS`), and still spells `doc` as `page` on
+ * the wire (../plane/types.ts `widthFromWire`, `widthToWire`).
  */
-export const PLANE_WIDTHS = ["page", "board", "full"] as const;
+export const PLANE_WIDTHS = ["doc", "board", "full"] as const;
 export type PlaneWidth = (typeof PLANE_WIDTHS)[number];
 
 const PLANE_MAX: Record<PlaneWidth, string> = {
-	page: "max-w-doc-plane",
+	doc: "max-w-doc-plane",
 	board: "max-w-doc-board",
 	full: "max-w-none",
 };
@@ -76,7 +77,7 @@ export const docContentTrack = "col-[content] row-start-1 min-w-0";
  * (`--spacing-doc-lead`). Under the last cell the tail is the air, so there
  * is no bottom pad of its own.
  */
-export function docColumn(width: PlaneWidth = "page"): string {
+export function docColumn(width: PlaneWidth = "doc"): string {
 	return cn("relative", docPlaneWidth(width), "pt-doc-lead", "flex flex-col gap-doc-cell-gap");
 }
 
@@ -95,7 +96,7 @@ export const docPlaneSurface = cn(docPlane, "flex min-w-0 flex-1 flex-col px-2")
  * a view. The kit's `EmptyState` in the document grid's content track,
  * centred in the pane's height, with its one way out under it.
  */
-export const docPlaneAbsent = cn(docRow, docPlaneWidth("page"), "flex-1 content-center");
+export const docPlaneAbsent = cn(docRow, docPlaneWidth("doc"), "flex-1 content-center");
 
 /**
  * A ghost input: the line where a cell will be, before there is one.
@@ -156,7 +157,7 @@ export const docTail = "h-doc-tail w-full shrink-0 cursor-text";
  * (`paneBody`), the same on every side. The air between the title and the
  * first cell is the column's top pad, not anything here.
  */
-export function docTitleHead(width: PlaneWidth = "page"): string {
+export function docTitleHead(width: PlaneWidth = "doc"): string {
 	return cn(docPlaneWidth(width), "group/title");
 }
 

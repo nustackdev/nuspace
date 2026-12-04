@@ -1,12 +1,12 @@
 // The sidebar screen's logic: open as a history entry, a desk's rows on the
-// phone and the pages they open, a strip row's composite icon and +N, what a plane's long-press offers, the add
+// phone and the panes they open, a strip row's composite icon and +N, what a plane's long-press offers, the add
 // sheet's groups.
 
 import { History } from "@nustackdev/ui-kit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Desk, Item } from "../../desk/model";
 import type { PlaneTree, TreeRow } from "../../sidebar/types";
-import { pageOf, pagesOf } from "../desk/model";
+import { paneIndexOf, panesOf } from "../desk/model";
 import { addGroups } from "./AddPlaneSheet";
 import { compositeOf, deskPlanes, deskRows, hiddenTitles, ICON_BOX, planeActions } from "./model";
 import { leaveThen, openSidebar, sidebarOpen } from "./open";
@@ -47,14 +47,14 @@ describe("deskRows", () => {
 		const [plane, row] = deskRows(desk);
 		expect(plane.planes).toEqual(["deploys"]);
 		expect(row.planes).toEqual(["logs", "errors", "alerts"]);
-		expect(row.planes).toEqual(pagesOf(strip).map((p) => p.plane));
+		expect(row.planes).toEqual(panesOf(strip).map((p) => p.plane));
 	});
 
-	it("opens a strip on the pager's first page, a plane item as itself", () => {
+	it("opens a strip on the pager's first pane, a plane item as itself", () => {
 		const [plane, row] = deskRows(desk);
 		expect(plane.pane).toBe("");
 		expect(row.pane).toBe("logs");
-		expect(pageOf(pagesOf(strip), row.pane)).toBe(0);
+		expect(paneIndexOf(panesOf(strip), row.pane)).toBe(0);
 	});
 
 	it("names every plane the rows can show, for their looks", () => {

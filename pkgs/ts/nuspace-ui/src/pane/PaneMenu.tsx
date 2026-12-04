@@ -304,7 +304,7 @@ function SettingRow({
 
 /** Where the content's lines start and how long they run, in a 32 wide pane. */
 const WIDTH_LINES: Record<PlaneWidth, [number, number]> = {
-	page: [11, 10],
+	doc: [11, 10],
 	board: [7, 18],
 	full: [3, 26],
 };

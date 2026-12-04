@@ -146,13 +146,13 @@ export const chromeButton = "size-7 [&_svg]:size-4";
  * radius: panes meet on hairlines, and a pane cut by the window edge reads
  * like any app window, not a card sliced in half.
  */
-export const stageArea = "relative flex min-h-0 min-w-0 flex-1 bg-nuspace-page";
+export const stageArea = "relative flex min-h-0 min-w-0 flex-1 bg-nuspace-pane";
 
 /**
  * A desk on the stage: its header across the top, the stage under it.
  * Only a desk route has one; a solo plane is the stage alone.
  */
-export const deskFrame = "flex min-h-0 min-w-0 flex-1 flex-col bg-nuspace-page";
+export const deskFrame = "flex min-h-0 min-w-0 flex-1 flex-col bg-nuspace-pane";
 
 /**
  * The desk header: the desk's name, close right beside it. As
@@ -298,7 +298,7 @@ export const deskEmptyAim = cn(deskDropRegion, "inset-0");
  */
 export const shellPane = cn(
 	"group/pane [container-type:size] relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
-	"bg-nuspace-page outline-none",
+	"bg-nuspace-pane outline-none",
 );
 
 /**

@@ -94,7 +94,7 @@ const HEAD = {
 	key: "",
 	system: false,
 	editable: false,
-	width: "page",
+	width: "doc",
 };
 
 function draw() {

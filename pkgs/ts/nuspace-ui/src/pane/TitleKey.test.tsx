@@ -34,7 +34,7 @@ function render(key: string, editable = true) {
 	act(() => {
 		tree.getState().write(
 			PANE.map((s) => [s, null]),
-			{ head: coerceHead({ title: "Notes", editable, width: "page", key }), cells: [] },
+			{ head: coerceHead({ title: "Notes", editable, width: "doc", key }), cells: [] },
 		);
 		root.render(
 			<TooltipProvider>

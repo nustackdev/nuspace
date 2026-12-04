@@ -54,11 +54,19 @@ import { Button, pathKey, ScrollArea } from "@nustackdev/ui-kit";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
 import { closeItem, closePane, focusPane, leavePlanes } from "../core/router";
 import { notifyOp } from "../core/wire";
+import type { PlaneWidth } from "../design";
 import { paneBody, paneBodyInset, paneBodyScroll, paneBodyViewport, shellPane } from "../design";
 import type { PaneAt } from "../desk/drag";
 import type { PlaneHandle } from "../plane/api";
 import type { Notify, Ops } from "../plane/ops";
-import type { AbsentReason, ActivePlane, CellSpec, LayoutRow, PaneHead } from "../plane/types";
+import {
+	type AbsentReason,
+	type ActivePlane,
+	type CellSpec,
+	type LayoutRow,
+	type PaneHead,
+	widthToWire,
+} from "../plane/types";
 import { deletedPlane } from "../refs/toast";
 import { closeTrayPlane } from "../tray/store";
 import { Viewer } from "../viewer/Viewer";
@@ -173,6 +181,7 @@ export function Pane({
 		const flags = Object.fromEntries(
 			Object.entries(patch).filter(([, v]) => typeof v === "boolean" || typeof v === "string"),
 		) as Record<string, boolean | string>;
+		if (flags.width) flags.width = widthToWire(flags.width as PlaneWidth);
 		notify("plane.web", { flags });
 	};
 	// A pane that had its plane and turns missing leaves: the plane went. A

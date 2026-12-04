@@ -18,7 +18,7 @@
 // any other id). A desk the desks do not hold is a desk not found, a known
 // desk with an unknown item an item not found. A plane url the server finds
 // no plane for is the pane's own not found. Any other path (no prefix, a
-// segment of no id's shape): a page not found. A plane url shows at once;
+// segment of no id's shape): a url not found. A plane url shows at once;
 // "/" waits for the roles and a desk url for the desks (`pending`). Not found
 // is never sent elsewhere: it stays on its url and says so
 // (../pane/NotFound.tsx).
@@ -93,7 +93,7 @@ const ROUTER = "nuspace.router";
 // -- Shapes and urls (pure) ---------------------------------------------------
 
 /** What a not found is of: a plane, a desk, a desk's item, or a url that is none of them. */
-export type Missing = "plane" | "desk" | "item" | "page";
+export type Missing = "plane" | "desk" | "item" | "url";
 
 /** A plane id's shape in a url: key chars, as the core spells keys. */
 const PLANE_ID = /^[A-Za-z0-9_-]{1,128}$/;
@@ -179,7 +179,7 @@ export function resolve(
 			if (!roles) return { kind: "pending" };
 			return roles.home
 				? { kind: "solo", plane: roles.home, params: {} }
-				: { kind: "missing", what: "page", id: "/" };
+				: { kind: "missing", what: "url", id: "/" };
 		case "desk": {
 			if (!desks) return { kind: "pending" };
 			const d = desks[shape.desk];
@@ -199,7 +199,7 @@ export function resolve(
 				: { kind: "missing", what: "item", id: `${d.name} / ${shape.item}` };
 		}
 		default:
-			return { kind: "missing", what: "page", id: entry.path };
+			return { kind: "missing", what: "url", id: entry.path };
 	}
 }
 

@@ -85,7 +85,7 @@ export function render(
 	const plane: ActivePlane = {
 		plane_id: "p1",
 		title: "",
-		meta: { editable, width: "page", key: "" },
+		meta: { editable, width: "doc", key: "" },
 		cells,
 		layout,
 	};
@@ -98,7 +98,7 @@ export function render(
 					plane={plane}
 					cellSpecs={specs}
 					editable={editable}
-					width="page"
+					width="doc"
 					notify={notify}
 					handleRef={handle}
 					onTitle={title ? onTitle : undefined}

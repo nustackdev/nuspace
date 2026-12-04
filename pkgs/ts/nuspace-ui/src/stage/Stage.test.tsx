@@ -447,9 +447,9 @@ describe("solo, the empty desk, pending and not found", () => {
 	it("draws a not found pane for a path that is no plane, desk or item url", () => {
 		feed(DESKS);
 		draw("/a/b/c");
-		const pane = host.querySelector('section[data-not-found="page"]');
+		const pane = host.querySelector('section[data-not-found="url"]');
 		expect(pane?.querySelector("header")).toBeNull();
-		expect(pane?.textContent).toContain(NOT_FOUND_TEXT.page);
+		expect(pane?.textContent).toContain(NOT_FOUND_TEXT.url);
 		expect(pane?.querySelector("a")?.textContent).toBe("Go home");
 	});
 

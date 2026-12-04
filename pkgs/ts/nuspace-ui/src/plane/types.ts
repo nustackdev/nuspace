@@ -57,7 +57,7 @@ export type PlaneMeta = Record<string, unknown> & {
 	/** Whether the Plane's own Cells can be authored from in here. The
 	 *  Plane's call, never the Viewer's. */
 	editable: boolean;
-	/** How wide the plane runs in its pane, at most: page, board or full. */
+	/** How wide the plane runs in its pane, at most: doc, board or full. */
 	width: PlaneWidth;
 	/** Its handle, what code and agents reach it by. "" when it has none. */
 	key: string;
@@ -157,7 +157,21 @@ export function isLive(s: CellState): boolean {
 const STATES: CellState[] = ["invalid", "idle", "starting", "running", "stopped", "failed"];
 
 /**
- * The named flags default to false, the width to page and the key to "" when
+ * A width as the server spells it, read: its `page` is the UI's `doc`. Gone
+ * once the server says `doc` itself; anything unknown is `doc`.
+ */
+export function widthFromWire(raw: unknown): PlaneWidth {
+	if (raw === "page") return "doc";
+	return PLANE_WIDTHS.includes(raw as PlaneWidth) ? (raw as PlaneWidth) : "doc";
+}
+
+/** A width as the server takes it: the UI's `doc` is its `page`. */
+export function widthToWire(width: PlaneWidth): string {
+	return width === "doc" ? "page" : width;
+}
+
+/**
+ * The named flags default to false, the width to doc and the key to "" when
  * absent or unknown, whatever else is there.
  */
 export function coerceMeta(raw: unknown): PlaneMeta {
@@ -166,7 +180,7 @@ export function coerceMeta(raw: unknown): PlaneMeta {
 	return {
 		...r,
 		editable: r.editable === true,
-		width: PLANE_WIDTHS.includes(r.width as PlaneWidth) ? (r.width as PlaneWidth) : "page",
+		width: widthFromWire(r.width),
 		key: typeof r.key === "string" ? r.key : "",
 	};
 }

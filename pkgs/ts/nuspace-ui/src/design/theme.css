@@ -23,13 +23,13 @@
  *
  * Layers:
  *   :root            frame roles, both themes
- *   @theme inline    exposed as Tailwind utility names (bg-nuspace-page, ...)
+ *   @theme inline    exposed as Tailwind utility names (bg-nuspace-pane, ...)
  * ==========================================================================*/
 
 /* ============================== light ====================================*/
 :root {
 	/* --- Grounds --------------------------------------------------------- */
-	--nuspace-page: var(--ground-raised); /* ground-raised: a pane              */
+	--nuspace-pane: var(--ground-raised); /* ground-raised: a pane              */
 
 	/* --- Hairlines ------------------------------------------------------- */
 	--nuspace-edge: var(--border-subtle); /* line-subtle: sidebar edge, pane
@@ -38,6 +38,6 @@
 
 /* ============================== Tailwind v4 ==============================*/
 @theme inline {
-	--color-nuspace-page: var(--nuspace-page);
+	--color-nuspace-pane: var(--nuspace-pane);
 	--color-nuspace-edge: var(--nuspace-edge);
 }

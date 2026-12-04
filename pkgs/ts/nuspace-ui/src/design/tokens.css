@@ -3,7 +3,7 @@
  *
  * This file adds NO colors. Every value below either points at a kit L2
  * semantic role (which already flips per theme) or is a geometry value picked
- * off the 4px grid in space-radius.md. The frame's own colors (page, sidebar,
+ * off the 4px grid in space-radius.md. The frame's own colors (pane, sidebar,
  * panes, the sidebar's fills) live in ./theme.css.
  *
  * Why this file exists at all: the kit is a compact, IDE-like kit for

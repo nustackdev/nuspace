@@ -165,7 +165,7 @@ describe("url shapes", () => {
 		expect(resolve(e(`/d/${DESK}/${P}`), null, { home: "h" })).toEqual({ kind: "pending" });
 		const roles = { home: "h" };
 		expect(resolve(e("/"), null, roles)).toEqual({ kind: "solo", plane: "h", params: {} });
-		expect(resolve(e("/"), desks, {})).toEqual({ kind: "missing", what: "page", id: "/" });
+		expect(resolve(e("/"), desks, {})).toEqual({ kind: "missing", what: "url", id: "/" });
 		expect(resolve(e("/p/m", { id: "1" }), desks, roles)).toEqual({
 			kind: "solo",
 			plane: "m",
@@ -204,16 +204,16 @@ describe("url shapes", () => {
 		});
 		expect(resolve(e("/a/b/c"), desks, roles)).toEqual({
 			kind: "missing",
-			what: "page",
+			what: "url",
 			id: "/a/b/c",
 		});
 	});
 
-	it("takes only segments of an id's shape, a page not found for anything else", () => {
+	it("takes only segments of an id's shape, a url not found for anything else", () => {
 		const desks = { [DESK]: usual() };
 		const roles = { home: "h" };
 		const e = (path: string) => ({ path, query: {} });
-		const page = (path: string) => ({ kind: "missing", what: "page", id: path });
+		const page = (path: string) => ({ kind: "missing", what: "url", id: path });
 		// Plane ids: key chars, minted, a system plane's name, an id given in code.
 		for (const ok of ["/p/p_01a1cb96cbab_0006_3f2d", "/p/home_indexer", "/p/My-plane_2"]) {
 			expect(resolve(e(ok), desks, roles).kind).toBe("solo");
@@ -231,7 +231,7 @@ describe("url shapes", () => {
 		]) {
 			expect(resolve(e(bad), desks, roles)).toEqual(page(bad));
 		}
-		// Old urls, no prefix: a page not found, no redirect.
+		// Old urls, no prefix: a url not found, no redirect.
 		for (const bad of [`/${DESK}`, `/${DESK}/${P}`, "/home_indexer", "/zzzzzzzz"]) {
 			expect(resolve(e(bad), desks, roles)).toEqual(page(bad));
 		}

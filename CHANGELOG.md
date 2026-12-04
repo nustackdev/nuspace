@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- The web UI stops saying page: the reading width is doc, panes on the phone
 - Home, search, settings and web's service planes come from install trees at space init
 - The web UI splits into shell, stage, solo, desk and tray, with a viewer per pane
 - Floating windows become the tray, shared live across the browser tabs of a device

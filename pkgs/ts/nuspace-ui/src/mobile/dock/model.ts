@@ -10,7 +10,7 @@ export type Tab = "sidebar" | Role;
 /**
  * The button lit: the sidebar's while the sidebar screen is open, else the
  * role whose plane the screen shows solo, else none (another plane, a desk,
- * a page not found, the roles not landed yet).
+ * a url not found, the roles not landed yet).
  */
 export function activeTab(route: Route, roles: Roles | null, sidebar: boolean): Tab | null {
 	if (sidebar) return "sidebar";

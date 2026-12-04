@@ -5,28 +5,28 @@
 // A desk section on the phone is one level: a row per desk item, in the
 // desk's order. A plane item opens as itself. A strip is one row naming its
 // panes' planes in reading order, the pager's own (../desk/model.ts
-// `pagesOf`), and opens the pager on the first of them. Desktop's Strip,
+// `panesOf`), and opens the pager on the first of them. Desktop's Strip,
 // Column and pane rows (../../sidebar/folders.ts) stay desktop's.
 
 import type { Desk, Item } from "../../desk/model";
 import { shownLinks } from "../../desk/model";
 import { canDelete } from "../../sidebar/remove";
 import type { PlaneTree } from "../../sidebar/types";
-import { pagesOf } from "../desk/model";
+import { panesOf } from "../desk/model";
 
 /** One row of a desk section as the phone draws it: one desk item. */
 export type DeskRow = {
 	item: Item;
 	/** The planes the item shows, in the pager's order: one for a plane item. */
 	planes: string[];
-	/** The plane a tap focuses in a strip, the pager's first page; "" for a plane item. */
+	/** The plane a tap focuses in a strip, the pager's first pane; "" for a plane item. */
 	pane: string;
 };
 
 /** The rows desk `desk` draws on the phone, one per item. */
 export function deskRows(desk: Desk): DeskRow[] {
 	return desk.items.map((item) => {
-		const planes = pagesOf(item).map((p) => p.plane);
+		const planes = panesOf(item).map((p) => p.plane);
 		return { item, planes, pane: item.kind === "strip" ? (planes[0] ?? "") : "" };
 	});
 }
