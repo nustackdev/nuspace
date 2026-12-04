@@ -49,7 +49,7 @@ import {
 	docTail,
 	type PlaneWidth,
 } from "../design";
-import { clearPaneCellInfo, clearPaneTargets, usePaneTargets } from "../pane/state";
+import { clearPaneCellInfo, clearPaneTargets, paneIdAt, usePaneTargets } from "../pane/state";
 import { deletedCells } from "../refs/toast";
 import type { FocusRequest, PlaneApi, PlaneHandle, PlaneModel } from "./api";
 import { cellUiPath } from "./cell/address";
@@ -128,6 +128,8 @@ export function Plane({
 	const editor = useEditorState(panePath);
 	const stageKey = pathKey(stagePath);
 	const paneKey = pathKey(panePath);
+	// The pane's own cell ui: each pane draws its cells apart (./cell/address.ts).
+	const paneId = paneIdAt(panePath);
 
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const elRefs = useRef(new Map<string, HTMLElement>());
@@ -142,8 +144,8 @@ export function Plane({
 	const read = useCallback(() => readEditor(panePath), [paneKey]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	const editorOf = useCallback(
-		(id: string) => markdownAt(cellUiPath(stagePath, id))?.handle ?? null,
-		[stageKey],
+		(id: string) => markdownAt(cellUiPath(stagePath, paneId, id))?.handle ?? null,
+		[stageKey, paneId],
 	);
 
 	const model: PlaneModel = {
@@ -277,7 +279,7 @@ export function Plane({
 		setTransferring(id);
 	};
 
-	useEditors(stagePath, cells, {
+	useEditors(stagePath, paneId, cells, {
 		intent: (cell, i) => routing.current?.editor(cell, i) ?? false,
 		registered,
 		vanished: abandon,
@@ -360,7 +362,7 @@ export function Plane({
 			<>
 				<Cell
 					cell={cell}
-					uiPath={cellUiPath(stagePath, cell.id)}
+					uiPath={cellUiPath(stagePath, paneId, cell.id)}
 					panePath={panePath}
 					editable={editable}
 					hidden={fed || editor.ghost?.replace === cell.id || editor.leaving.includes(cell.id)}
@@ -405,7 +407,7 @@ export function Plane({
 					// commit, before this hears it: none, open for editing or
 					// not, means none is coming. One mounted read-only waits.
 					onDrawn={() => {
-						if (markdownAt(cellUiPath(stagePath, cell.id)) === null) {
+						if (markdownAt(cellUiPath(stagePath, paneId, cell.id)) === null) {
 							abandon(cell.id);
 						}
 					}}

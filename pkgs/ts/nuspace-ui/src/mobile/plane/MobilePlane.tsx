@@ -203,7 +203,7 @@ export function MobilePlane({
 								<MobileCell
 									key={cell.id}
 									cell={cell}
-									uiPath={cellUiPath(stagePath, cell.id)}
+									uiPath={cellUiPath(stagePath, paneIdOf(planeId), cell.id)}
 									pressed={pressed?.id === cell.id}
 									editing={editing}
 									onOptions={() => {

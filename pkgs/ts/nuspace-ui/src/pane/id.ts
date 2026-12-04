@@ -1,12 +1,14 @@
-// A pane's own id: what names a pane on the client, apart from the plane it
-// shows. The DOM (`data-pane`), the scroll into view and the React keys read
-// it; its node lives at `<stage>/panes/<pane id>` (./state.ts).
+// A pane's own id: what names a pane, apart from the plane it shows. The
+// DOM (`data-pane`), the scroll into view and the React keys read it; its
+// node lives at `<stage>/panes/<pane id>` (./state.ts) and its cells' ui at
+// `<stage>/cells/<pane id>/<cell id>` (../plane/cell/address.ts).
 //
-// Today the server keys panes by the plane they show (`Conn.Tab.panes`,
-// `planes.open`, the desks' items), so a pane's id is its plane's id and a
-// plane shows at most once per tab. This is the one seam to change when the
-// server gives panes their own ids: every client caller already goes
-// through it.
+// The wire is by pane id: `planes.open` lists pane ids with the plane each
+// shows (../core/shown.ts), and the server keeps one run per pane, so it
+// can show one plane in two panes of a tab. The client does not yet: the
+// stage, the desks and the tray never show one plane twice in a tab, so a
+// pane's id is still its plane's id. This is the one seam to change when
+// that lifts: every client caller already goes through it.
 
 /** A pane's id. */
 export type PaneId = string;

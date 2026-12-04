@@ -313,7 +313,7 @@ describe("a strip", () => {
 		// Back in the strip, nothing of the closed open left: it waits for the server.
 		expect(all("[data-pane]").map((p) => p.dataset.pane)).toContain("a");
 		expect(nodeAt(panePath(VIEWER, "a"))).toBeNull();
-		expect(opened().at(-1)?.plane_ids).toContain("a");
+		expect(opened().at(-1)?.pane_ids).toContain("a");
 		landPane("a", { head: coerceHead({ title: "A again" }) });
 		expect(one('[data-pane-header="a"]').textContent).toContain("A again");
 	});
@@ -521,20 +521,25 @@ describe("planes.open", () => {
 		feed(DESKS);
 		draw(STRIP_URL);
 		expect(opened().at(-1)).toEqual({
-			plane_ids: ["a", "b", "c", "d"],
+			pane_ids: ["a", "b", "c", "d"],
+			planes: { a: "a", b: "b", c: "c", d: "d" },
 			params: { a: { q: "1" }, b: {}, c: {}, d: {} },
 		});
 		// Another tab's write, through the feed: this tab follows it.
 		const moved: Item = { ...STRIP, columns: [STRIP.columns[2], ...STRIP.columns.slice(0, 2)] };
 		feed({ ...DESKS, [ID]: { ...WORK, items: [moved, LONE] } });
 		expect(all("[data-pane]").map((p) => p.dataset.pane)).toEqual(["d", "a", "b", "c"]);
-		expect(opened().at(-1)?.plane_ids).toEqual(["d", "a", "b", "c"]);
+		expect(opened().at(-1)?.pane_ids).toEqual(["d", "a", "b", "c"]);
 	});
 
 	it("gets a plane item's shown plane and its params", () => {
 		feed(DESKS);
 		draw(LONE_URL);
-		expect(opened().at(-1)).toEqual({ plane_ids: ["f"], params: { f: { run: "43" } } });
+		expect(opened().at(-1)).toEqual({
+			pane_ids: ["f"],
+			planes: { f: "f" },
+			params: { f: { run: "43" } },
+		});
 	});
 
 	it("sends nothing on a focus move", () => {

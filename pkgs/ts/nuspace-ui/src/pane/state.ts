@@ -1,4 +1,4 @@
-// The PaneRef node: one open plane, at `<viewer>/panes/<plane>`. Mirrors
+// The PaneRef node: one open pane, at `<viewer>/panes/<pane id>`. Mirrors
 // `nuspace/web/viewer/ref.py` `PaneRef`.
 //
 // Everything one pane shows lives on its own node, and the pane reads that
@@ -64,6 +64,11 @@ export const PANES = "panes";
 /** Where the pane `pane` lives, under the stage (the ViewerRef node). */
 export function panePath(stagePath: Path, pane: PaneId): Path {
 	return [...stagePath, PANES, pane];
+}
+
+/** The id of the pane whose node is at `path` (`panePath`'s last segment). */
+export function paneIdAt(path: Path): PaneId {
+	return path[path.length - 1] ?? "";
 }
 
 // -- The write handler's body ------------------------------------------------

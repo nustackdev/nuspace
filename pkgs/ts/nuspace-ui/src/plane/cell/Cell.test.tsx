@@ -39,7 +39,7 @@ function render(
 						classes: [],
 						status: { cell_id: "c1", state, error },
 					}}
-					uiPath={["viewer", "cells", "c1"]}
+					uiPath={["viewer", "cells", "p1", "c1"]}
 					panePath={["viewer", "panes", "p1"]}
 					editable={editable}
 					selected={selection.selected ?? false}
@@ -168,7 +168,7 @@ describe("a cell whose view is on the way", () => {
 	});
 
 	it("shows the chip, not the skeleton, once a drawn view is cleared", () => {
-		const out = ["viewer", "cells", "c1", "out"];
+		const out = ["viewer", "cells", "p1", "c1", "out"];
 		render(true, "running", "", true);
 		act(() => tree.getState().dispatch({ op: OPS.write, ref: out, payload: { value: "hi" } }));
 		expect(body()).not.toContain("No view");

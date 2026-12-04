@@ -2,14 +2,16 @@
 //
 // A plane is shown when the stage shows it (the router's routes, in
 // order) or when its tray pane is open over it: a shut tray, a chip
-// in the bar, shows nothing. `planes.open` ships them all in one list, the stage
-// first, then the open trays the stage does not show, each with the params it is
-// shown with. The server ships exactly those panes.
+// in the bar, shows nothing. `planes.open` ships them all in one list of pane
+// ids, the stage first, then the open trays the stage does not show, each with
+// the plane it shows and the params it is shown with. The server ships exactly
+// those panes. A pane's id comes from its plane through the one seam
+// (../pane/id.ts), so a plane still shows once here.
 //
 // `useShownPlanes` runs the report: every time the list or a params changes,
 // and once on load, an empty list included, so the server stops shipping a
 // Plane nobody has open. Panes that closed go first, node and cell ui, and a
-// reopened plane's cell ui is cleared, so nothing it draws predates the ask
+// reopened pane's cell ui is cleared, so nothing it draws predates the ask
 // (./stage.ts `settlePanes`). One way: the server writes the params, and a
 // cell that follows them reads them again (`nuspace.ui.on_params`); nothing
 // runs again. A focus move changes neither, so it sends nothing.
@@ -21,6 +23,7 @@
 import type { Path } from "@nustackdev/ui-core";
 import { pathKey } from "@nustackdev/ui-kit";
 import { useCallback, useEffect } from "react";
+import { paneIdOf } from "../pane/id";
 import type { ViewerOps } from "../plane/ops";
 import { useOpenTrays } from "../tray/store";
 import { type Params, paramsOf, useRoutes } from "./router";
@@ -34,27 +37,28 @@ export type TrayPlane = { plane: string; params: Params };
 export type ShownPlanes = ViewerOps["planes.open"];
 
 /**
- * Every plane shown: the stage's in order, then each open tray the stage does not
- * show, in the order given. Params per plane: the stage's for a plane the stage shows.
+ * Every plane shown, as panes: the stage's in order, then each open tray the
+ * stage does not show, in the order given. Params per pane: the stage's for a
+ * plane the stage shows.
  */
 export function shownPlanes(
 	stage: readonly string[],
 	stageParams: Readonly<Record<string, Params>>,
 	trays: readonly TrayPlane[],
 ): ShownPlanes {
-	const plane_ids: string[] = [];
+	const pane_ids: string[] = [];
+	const planes: Record<string, string> = {};
 	const params: Record<string, Params> = {};
-	for (const id of stage) {
-		if (id in params) continue;
-		plane_ids.push(id);
-		params[id] = stageParams[id] ?? {};
-	}
-	for (const f of trays) {
-		if (f.plane in params) continue;
-		plane_ids.push(f.plane);
-		params[f.plane] = f.params;
-	}
-	return { plane_ids, params };
+	const add = (plane: string, shownWith: Params) => {
+		const pane = paneIdOf(plane);
+		if (pane in planes) return;
+		pane_ids.push(pane);
+		planes[pane] = plane;
+		params[pane] = shownWith;
+	};
+	for (const id of stage) add(id, stageParams[id] ?? {});
+	for (const f of trays) add(f.plane, f.params);
+	return { pane_ids, planes, params };
 }
 
 /** Report the shown planes to the viewer at `stagePath` whenever they change. */
@@ -67,7 +71,9 @@ export function useShownPlanes(stagePath: Path): void {
 		trays,
 	);
 	// The list with its params, as a key: the effect runs when it changes.
-	const shownKey = JSON.stringify(shown.plane_ids.map((id) => [id, shown.params[id]]));
+	const shownKey = JSON.stringify(
+		shown.pane_ids.map((id) => [id, shown.planes[id], shown.params[id]]),
+	);
 	const key = pathKey(stagePath);
 
 	// The viewer's one op. The op name is the tail of the wire path, not a key
@@ -80,7 +86,7 @@ export function useShownPlanes(stagePath: Path): void {
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the shown planes are compared by their key.
 	useEffect(() => {
-		settlePanes(stagePath, shown.plane_ids);
+		settlePanes(stagePath, shown.pane_ids);
 		open(shown);
 	}, [shownKey, open]);
 }

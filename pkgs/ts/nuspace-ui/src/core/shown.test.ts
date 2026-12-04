@@ -1,6 +1,7 @@
-// What `planes.open` reports: the stage's planes in order with their params, then
-// the planes in the tray the stage does not show, with theirs. Without trays it is
-// the stage's list exactly, an empty one included.
+// What `planes.open` reports: the stage's planes in order as panes with their
+// params, then the planes in the tray the stage does not show, with theirs. Without
+// trays it is the stage's list exactly, an empty one included. A pane's id is its
+// plane's (../pane/id.ts).
 
 import { describe, expect, it } from "vitest";
 import { shownPlanes, type TrayPlane } from "./shown";
@@ -8,13 +9,14 @@ import { shownPlanes, type TrayPlane } from "./shown";
 describe("shownPlanes", () => {
 	it("is the stage's planes in order with their params when nothing moves", () => {
 		expect(shownPlanes(["a", "b"], { a: { q: "1" }, b: {} }, [])).toEqual({
-			plane_ids: ["a", "b"],
+			pane_ids: ["a", "b"],
+			planes: { a: "a", b: "b" },
 			params: { a: { q: "1" }, b: {} },
 		});
 	});
 
 	it("is empty when nothing is shown", () => {
-		expect(shownPlanes([], {}, [])).toEqual({ plane_ids: [], params: {} });
+		expect(shownPlanes([], {}, [])).toEqual({ pane_ids: [], planes: {}, params: {} });
 	});
 
 	it("gives a stage plane without params empty ones", () => {
@@ -27,7 +29,8 @@ describe("shownPlanes", () => {
 			{ plane: "x", params: {} },
 		];
 		expect(shownPlanes(["a"], { a: {} }, trays)).toEqual({
-			plane_ids: ["a", "y", "x"],
+			pane_ids: ["a", "y", "x"],
+			planes: { a: "a", y: "y", x: "x" },
 			params: { a: {}, y: { tab: "2" }, x: {} },
 		});
 	});
@@ -35,14 +38,16 @@ describe("shownPlanes", () => {
 	it("reports a plane the stage also shows once, where the stage has it, with the stage's params", () => {
 		const trays = [{ plane: "a", params: { tab: "tray" } }];
 		expect(shownPlanes(["a", "b"], { a: { tab: "main" }, b: {} }, trays)).toEqual({
-			plane_ids: ["a", "b"],
+			pane_ids: ["a", "b"],
+			planes: { a: "a", b: "b" },
 			params: { a: { tab: "main" }, b: {} },
 		});
 	});
 
 	it("shows trays alone when the stage shows nothing", () => {
 		expect(shownPlanes([], {}, [{ plane: "x", params: {} }])).toEqual({
-			plane_ids: ["x"],
+			pane_ids: ["x"],
+			planes: { x: "x" },
 			params: { x: {} },
 		});
 	});

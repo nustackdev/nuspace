@@ -204,7 +204,7 @@ export function registerEditable(path: Path, handle: MarkdownHandle): () => void
 export function mountDoc<D extends ReturnType<typeof fakeDoc>>(id: string, given?: D): D {
 	const d = given ?? (fakeDoc() as D);
 	act(() => {
-		leaves.push(registerEditable([...VIEWER, "cells", id, "text"], d.doc));
+		leaves.push(registerEditable([...VIEWER, "cells", "p1", id, "text"], d.doc));
 	});
 	return d;
 }
@@ -231,14 +231,14 @@ export const drawReadOnly = (id: string) => draw(id, "TestPresent");
 /** What cell `id` draws goes away, editor and all. */
 export function undraw(id: string) {
 	act(() => {
-		tree.getState().remove([...VIEWER, "cells", id, "view"]);
+		tree.getState().remove([...VIEWER, "cells", "p1", id, "view"]);
 	});
 }
 
 /** The program's first write: a view node of `type` under the cell. */
 export async function draw(id: string, type: string) {
 	await act(async () => {
-		tree.getState().write([["viewer"], ["cells"], [id], ["view", type]], {});
+		tree.getState().write([["viewer"], ["cells"], ["p1"], [id], ["view", type]], {});
 	});
 }
 

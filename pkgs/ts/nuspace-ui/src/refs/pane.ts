@@ -1,4 +1,4 @@
-// PaneRef: one open plane, at `<viewer>/panes/<plane>`. Mirrors
+// PaneRef: one open pane, at `<viewer>/panes/<pane id>`. Mirrors
 // `nuspace/web/viewer/ref.py` `PaneRef`. The write body is ../pane/state.ts.
 //
 // Draws nothing through the tree: the stage (../stage/Stage.tsx) puts each pane

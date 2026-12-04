@@ -1,5 +1,5 @@
 // A closed pane, settled on the route change: its node goes at once, its
-// plane's cell ui is taken down, a late frame from its run refused, and
+// cell ui is taken down, a late frame from its run refused, and
 // nothing of it is there when the pane opens again. The pane node's own
 // writes are ../pane/state.test.ts.
 
@@ -13,7 +13,7 @@ import { admits, settlePanes } from "./stage";
 describe("a closed pane", () => {
 	const stage = ["closed-ui", "viewer"];
 	const cell = { id: "c1", key: "", source: "", draws: true, classes: [] };
-	const ui = [...cellUiPath(stage, "c1"), "out"];
+	const ui = [...cellUiPath(stage, "a", "c1"), "out"];
 	const draw = (value: string) => ({ op: OPS.write, ref: ui, payload: { value } });
 	const pane = (id: string) => [...panePath(stage, id)].map((s) => [s, null] as [string, null]);
 
@@ -28,9 +28,8 @@ describe("a closed pane", () => {
 		expect(nodeAt(panePath(stage, "b"))).not.toBeNull();
 		expect(nodeAt(ui)).toBeNull();
 		expect(admits(draw("late"))).toBe(false);
-		expect(admits({ op: OPS.write, ref: [...cellUiPath(stage, "c2"), "out"], payload: null })).toBe(
-			true,
-		);
+		const other = [...cellUiPath(stage, "b", "c1"), "out"];
+		expect(admits({ op: OPS.write, ref: other, payload: null })).toBe(true);
 
 		settlePanes(stage, ["a"]);
 		expect(nodeAt(ui)).toBeNull();

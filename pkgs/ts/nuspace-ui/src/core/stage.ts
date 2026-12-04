@@ -1,10 +1,11 @@
 // The ViewerRef node: what every pane shares, and what goes when a pane closes.
 //
-// Each open plane is its own PaneRef node under `<viewer>/panes/<plane>`
+// Each open pane is its own PaneRef node under `<viewer>/panes/<pane id>`
 // (../pane/state.ts): its head, cells, statuses, trail and editor state. The
 // viewer keeps only what all panes share: the `/` menu's entries
-// (`cell_specs`, seeded at boot) and the cell ui root, `<viewer>/cells/<cell>`,
-// where every cell's refs autovivify (../plane/cell/address.ts).
+// (`cell_specs`, seeded at boot) and the cell ui root,
+// `<viewer>/cells/<pane id>/<cell id>`, where every cell's refs autovivify
+// (../plane/cell/address.ts).
 //
 // ## A closed pane goes at once
 //
@@ -13,32 +14,32 @@
 // later. Both are safe; a write for it in between brings an empty node back
 // for the erase to take.
 //
-// ## A closed plane leaves nothing drawn behind
+// ## A closed pane leaves nothing drawn behind
 //
-// What a cell's run drew stays in the tree under the cell's address after its
-// pane closes: nav stops the run, and nothing on the wire takes the drawing
-// down. Reopened, the plane would draw it again the moment its cells land,
+// What a pane's run drew stays in the tree under the pane's cell ui after
+// it closes: nav stops the run, and nothing on the wire takes the drawing
+// down. Reopened, the pane would draw it again the moment its cells land,
 // until the new run erases it and draws afresh. So the browser takes it
-// down itself: a plane's cell ui goes when its pane closes, and a frame from
-// the run that drew it is refused until the pane opens again (`admits`, on the
+// down itself: a pane's cell ui goes when it closes, and a frame from the
+// run that drew it is refused until the pane opens again (`admits`, on the
 // socket). Reopening clears it once more before the plane is asked for, so a
-// reopened plane always starts from nothing drawn.
+// reopened pane always starts from nothing drawn.
 
 import type { Frame, Path } from "@nustackdev/ui-core";
 import { nodeAt, pathKey, tree, useProps } from "@nustackdev/ui-kit";
 import { useMemo } from "react";
 import { PANES } from "../pane/state";
-import { cellUiPath } from "../plane/cell/address";
-import type { Cell, CellSpec } from "../plane/types";
+import { paneUiPath } from "../plane/cell/address";
+import type { CellSpec } from "../plane/types";
 
 // -- Closed panes --------------------------------------------------------------
 
-/** The cell ui of each closed plane, by plane id: taken down, and refused until it reopens. */
-const closed = new Map<string, Path[]>();
+/** The cell ui of each closed pane, by pane id: taken down, and refused until it reopens. */
+const closed = new Map<string, Path>();
 /** Every path in `closed`, keyed, for the one lookup a frame costs. */
 const refused = new Set<string>();
-/** How deep a cell's ui address is. Every one is the same depth: one viewer. */
-let cellDepth = 0;
+/** How deep a pane's cell ui is. Every one is the same depth: one viewer. */
+let paneDepth = 0;
 
 function takeDown(ui: Path): void {
 	if (nodeAt(ui)) tree.getState().remove(ui);
@@ -46,43 +47,38 @@ function takeDown(ui: Path): void {
 
 /**
  * Whether an inbound frame may land. False for one under the cell ui of a
- * closed plane: a late frame from the run its pane stopped, which would draw
- * it back into the tree for the next open to show.
+ * closed pane: a late frame from the run it stopped, which would draw it
+ * back into the tree for the next open to show.
  */
 export function admits(frame: Frame): boolean {
-	if (refused.size === 0 || frame.ref.length < cellDepth) return true;
-	return !refused.has(pathKey(frame.ref.slice(0, cellDepth)));
+	if (refused.size === 0 || frame.ref.length < paneDepth) return true;
+	return !refused.has(pathKey(frame.ref.slice(0, paneDepth)));
 }
 
 /**
- * Settle the panes against `open`, the planes the route shows now. Run when
- * the route changes, before the open planes are asked for.
+ * Settle the panes against `open`, the pane ids the route shows now. Run
+ * when the route changes, before the open panes are asked for.
  *
- * A pane no longer open has its node dropped, and its plane's cell ui taken
- * down and refused. A plane open again has its refusal lifted and what is
- * left of its cell ui cleared, so nothing a reopened plane shows predates it.
+ * A pane no longer open has its node dropped, and its cell ui taken down and
+ * refused. A pane open again has its refusal lifted and what is left of its
+ * cell ui cleared, so nothing a reopened pane shows predates it.
  */
 export function settlePanes(stagePath: Path, open: string[]): void {
 	for (const id of open) {
-		const uis = closed.get(id);
-		if (!uis) continue;
+		const ui = closed.get(id);
+		if (!ui) continue;
 		closed.delete(id);
-		for (const ui of uis) {
-			refused.delete(pathKey(ui));
-			takeDown(ui);
-		}
+		refused.delete(pathKey(ui));
+		takeDown(ui);
 	}
 	const panes = [...stagePath, PANES];
-	for (const [id, node] of nodeAt(panes)?.children ?? []) {
+	for (const [id] of nodeAt(panes)?.children ?? []) {
 		if (open.includes(id)) continue;
-		const cells = (node.props.cells as Cell[] | undefined) ?? [];
-		const uis = cells.map((c) => cellUiPath(stagePath, c.id));
-		closed.set(id, uis);
-		for (const ui of uis) {
-			cellDepth = ui.length;
-			refused.add(pathKey(ui));
-			takeDown(ui);
-		}
+		const ui = paneUiPath(stagePath, id);
+		closed.set(id, ui);
+		paneDepth = ui.length;
+		refused.add(pathKey(ui));
+		takeDown(ui);
 		tree.getState().remove([...panes, id]);
 	}
 }

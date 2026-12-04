@@ -6,7 +6,7 @@
 // the path already answered that question, and the server binds one arm per
 // path rather than branching on a string.
 //
-// A pane's ops ride its own PaneRef node (`<viewer>/panes/<plane>`), so none
+// A pane's ops ride its own PaneRef node (`<viewer>/panes/<pane id>`), so none
 // names its plane: the path says it. Every Cell write is here, and every
 // Plane write a pane makes (rename, icon, delete, key, flags, restart). The
 // sidebar has its own rename, icon and delete for its own rows
@@ -34,15 +34,20 @@
 
 import type { LayoutRow } from "./types";
 
-/** The viewer's one op. */
+/** The viewer's ops. */
 export type ViewerOps = {
 	/**
-	 * The full ordered list of open panes, left to right, and each one's
-	 * params by Plane, sent whenever either changes and on load. One way: the
-	 * server writes it as the tab's pane order and each pane's params (data:
-	 * nothing runs again), and answers on each pane's own node.
+	 * The full ordered list of open panes, left to right, the plane each
+	 * shows and each one's params, all by pane id (../pane/id.ts), sent
+	 * whenever any changes and on load. One way: the server writes it as the
+	 * tab's pane order and each pane's params (data: nothing runs again),
+	 * and answers on each pane's own node.
 	 */
-	"planes.open": { plane_ids: string[]; params: Record<string, Record<string, string>> };
+	"planes.open": {
+		pane_ids: string[];
+		planes: Record<string, string>;
+		params: Record<string, Record<string, string>>;
+	};
 };
 
 /** Every op a pane sends, on its own node, with its argument shape. */
