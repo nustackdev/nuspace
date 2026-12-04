@@ -203,7 +203,7 @@ async def _served(root: Path, port: int):
     hold = nu.With(MADE_STORE, body=nu.let(lambda _: nu.Noop(), _=_Hold(ready, done)))
     web = local.web(root, port=port, open_browser=False, static=None, extensions=(), body=hold)
     # Web runs only beside a kernel, the kernel on infra: all here, meeting through the files.
-    term = local.infra(root, body=nu.Race(local.kernel(root, spares=0, extensions=()), web))
+    term = local.infra(root, body=nu.Race(local.kernel(root, spares=0), web))
     task = asyncio.create_task(nu.arun(term))
     waiting = asyncio.ensure_future(asyncio.shield(ready))
     finished, _ = await asyncio.wait({waiting, task}, timeout=30, return_when="FIRST_COMPLETED")

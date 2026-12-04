@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Assembly tests cover runs, reap as lost, rules and the live specs listing
 - The address bar shows each plane's path; links copy as paths or permalinks
 - Shape and packaging tests follow plane views, pane rows and the live listing
 - Pane and nav tests cover two panes on one plane and inspector panes
