@@ -5,7 +5,7 @@
 // takes a caret or a click: no hover ink, no text cursor.
 
 import { cn } from "@nustackdev/ui-kit";
-import { docColumn, docContentTrack, docRow, type PlaneWidth } from "./document";
+import { docContentTrack, docPlaneWidth, docRow, type PlaneWidth } from "./document";
 
 /** The plane's icon beside its title: the web viewer's square, not a button. */
 export const inspectorIcon =
@@ -21,9 +21,12 @@ export const inspectorTitle = `${cn(
 	"font-bold text-text-primary whitespace-pre-wrap break-words",
 )} text-display`;
 
-/** The column of sections under the title, at the plane's width. */
+/**
+ * The column of sections under the title, at the plane's width: the cells'
+ * column's lead above, a section's air between them.
+ */
 export function inspectorColumn(width: PlaneWidth = "doc"): string {
-	return cn(docColumn(width), "pb-doc-lead");
+	return cn(docPlaneWidth(width), "flex flex-col gap-6 pt-doc-lead pb-doc-lead");
 }
 
 /** One section: a row of the plane's grid, its content on the cells' text edge. */

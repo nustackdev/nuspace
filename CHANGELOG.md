@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- The inspector leaves room between its sections so its info, prog and cells read apart
 - Stage drop tests expect the place labels the desk drops now show
 - Planes without UI open in a read-only inspector showing their info, prog and cells
 - A reload chip on Specs rescans installed packages without restarting the web

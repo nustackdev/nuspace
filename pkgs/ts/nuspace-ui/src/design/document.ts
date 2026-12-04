@@ -49,7 +49,7 @@ const PLANE_MAX: Record<PlaneWidth, string> = {
  * line up track for track. The gutters keep their width at every one; the
  * content track takes the rest.
  */
-function docPlaneWidth(width: PlaneWidth): string {
+export function docPlaneWidth(width: PlaneWidth): string {
 	return cn("mx-auto w-full", PLANE_MAX[width]);
 }
 
