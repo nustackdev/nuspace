@@ -1,29 +1,37 @@
-"""The body of one cell run: built in the kernel's process, handed to a backend, run on a worker.
+"""``cell_body`` and ``load``: what every run and every exec is wrapped in, wherever it runs.
 
-Everything a cell run is on its worker, as one Nu term with its ids baked
-in as plain strs::
+``cell_body`` is the built-in wrap, on every run, unconditional::
 
-    let(Here: plane, cell, plane_run, cell_run)
-      With(Captured)                       out, told apart per cell run
-        TryCatch(                          raised: exit failed, error, traceback
-          envs' wraps, space-wide outermost
-            Race(program, interrupt watch, out flusher)
-            exit ok, or interrupted when an interrupt was asked
-        the end: the last out, cell_run.end, one commit
+    let(Here: cell, run, env)
+      [an exec: its attempt begun, execs.begin]
+      With(Captured)                          its output, told apart per body
+        TryCatch(
+          Race(program, interrupt watch, out flusher)
+          the end: ok, or interrupted when an interrupt was asked
+        catch: failed, with the error and its traceback in the output
+        finally (an exec): cancelled where it stood, ended interrupted)
 
-The kernel wrote ``cell_run.start`` before handing the body over; the body
-writes its own end, so its output never travels back to the kernel. An end
-already written (the run was killed, its worker torn down) is kept.
+The program is ``load(cell, env)``: the node's prog fetched from the store
+as it is now, the rules matching its classes applied (a pass-through hook
+until rules land), constructed where the body runs. The dispatcher runs a
+run's own body on the carrier it hosts the run on; a prog's ``supervise``
+runs a child's wherever its placement puts it. Its ids ride in as values,
+so the body works in any process holding the stores.
 
-The program is loaded on the worker from the store, so a cell run always
-runs the prog as it is now, through each env's rewrite. Nothing brackets
-it: a program brackets its own store access (``nuspace.atomic``,
-``nuspace.bracketed``). The body's own reads and writes are short brackets
-of their own, never held while the program runs.
+Two kinds of body, one wrap:
 
-Interrupt is cooperative and backend agnostic: the body watches its own
-``CellRun.interrupt_at`` and leaves once it is set, so every backend gets
-it for free. Kill is the kernel's, through the backend.
+- **a run's own** (``key`` None): the dispatcher wrote ``run.start``; the
+  body writes the run's end (and ends whatever exec is still live in it),
+  watches ``Run.interrupt_at``, flushes into ``Run.out``.
+- **an exec** (``key`` given): the body begins an attempt (``execs.begin``,
+  nothing runs when the run is over), writes its end, watches its own
+  ``interrupt_at`` and ``stopped_at``, the run's ``interrupt_at`` asked
+  since it started, and the run's end; flushes into ``Exec.out``.
+
+Interrupt is cooperative: the body watches the store and leaves, so it
+reaches a cell however many processes down. Kill is the dispatcher's.
+Nothing brackets the program: it brackets its own store access. The
+body's own reads and writes are short brackets, never held while it runs.
 """
 
 from __future__ import annotations
@@ -36,127 +44,225 @@ from nuspace import ops
 from nuspace.ops.brackets import atomic
 from nuspace.places import Here
 from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_OK, Space
+from nuspace.utils.tree import entry, stamped
+from nustd.functools import reduce
 
 from .interactions import Captured, ErrorText, HasOut, TakeOut
+from .records import end_run
 
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from nu.tree import Transform
-
-    from .envs import Env
+    from collections.abc import Mapping
 
 
-__all__ = ["FLUSH_SECONDS", "Rewrites", "build_body"]
+__all__ = ["FLUSH_SECONDS", "cell_body", "load"]
 
 
-#: How often a cell run's waiting output is written to its record, in seconds.
+#: How often a body's waiting output is written to its record, in seconds.
 FLUSH_SECONDS = 1.0
+
+_RECHECK = {"after": nu.RECHECK_AFTER, "every": nu.RECHECK_EVERY}
 
 
 class _Ending(nu.Shape):
-    """What a cell run's last write works out before its commit: the output left, why it failed."""
+    """What a body's last write works out before its commit: the output left, why it failed."""
 
     out = nu.ObjectRef.slot()
     why = nu.StrRef.slot()
 
 
-class Rewrites:
-    """Transforms applied in order, as one ``Nu -> Nu``. Picklable if its steps are."""
+class _Attempt(nu.Shape):
+    """An exec body's attempt id, ``""`` when the run was over and nothing began."""
 
-    __slots__ = ("steps",)
-
-    def __init__(self, *steps: Transform) -> None:
-        self.steps = steps
-
-    def __call__(self, term: nu.Nu) -> nu.Nu:
-        """``term`` through every step, first to last."""
-        for step in self.steps:
-            term = step(term)
-        return term
+    id = nu.StrRef.slot()
 
 
-def _flush(cell_run: str) -> nu.Nu:
-    """Append waiting output to the record, if there is any. One commit."""
-    out = Space.exec.cell_runs[cell_run].out
+def load(cell: nu.ListArg, env: Mapping[str, object] | nu.Nu | None = None) -> nu.Nu:
+    """The prog of the node ``cell`` names, as a term yielding the program to run.
+
+    Fetches the prog as it is now (in a snapshot of its own, closed before
+    the program runs), offers ``plane`` (the plane it was reached through,
+    ``""`` for root) and ``cell`` (its node id) to its entry point, and
+    applies the rules matching the node's classes. Used by the dispatcher
+    and by ``cell_body`` for every child, in any process: nothing runs
+    unrewritten.
+
+    Rules are a pass-through hook for now: ``env`` is taken and handed on,
+    nothing rewrites the term yet.
+
+    Args:
+        cell: The chain from root, a list of ids or a term yielding one.
+        env: The run's env, what rules read.
+    """
+    del env  # read by rules, once they apply
+    ids = nu.List(cell)
+    node = nu.Str(ids[-1])
+    plane = nu.Str(nu.If(nu.Int(nu.Len(ids)) > 1, ids[-2], ""))
+    source = Space.nodes[node].prog
+    return atomic(source.load(scope={"plane": plane, "cell": node}))
+
+
+def _flush(out: nu.Nu) -> nu.Nu:
+    """Append waiting output to ``out``, if there is any. One commit."""
     return nu.IfDo(HasOut(), nu.let(lambda taken: atomic(out.extend(taken)), taken=TakeOut()))
 
 
 def _finish(
-    cell_run: str,
-    exit: nu.StrArg,
-    *,
-    error: nu.Nu | None = None,
-    extra: nu.Nu | str = "",
+    end: nu.Nu, out: nu.Nu, *, error: nu.Nu | None = None, extra: nu.Nu | str = ""
 ) -> nu.Nu:
-    """The last write: the output left, then ``cell_run.end``. One commit, skipped once ended.
+    """The last write: the output left, then ``end``. One commit, its own guard inside.
 
     The output and the error text are worked out before the commit, so a
     retry on conflict takes nothing twice.
     """
-    row = Space.exec.cell_runs[cell_run]
-    why = "" if error is None else _Ending.why
-    end = row.out.extend(_Ending.out) >> ops.cell_run.end(cell_run, exit, why)
-    commit = atomic(nu.IfDo(row.ended_at.exists().not_(), end))
+    commit = atomic(out.extend(_Ending.out) >> end)
     fields: dict[str, object] = {"out": TakeOut(extra, final=True)}
     if error is not None:
         fields["why"] = error
     return nu.let(_Ending, commit, **fields)
 
 
-def build_body(
-    plane_run: str,
-    cell_run: str,
-    plane: str,
-    cell: str,
-    envs: Sequence[Env] = (),
-) -> nu.Nu:
-    """One cell run's whole life on its worker, as a term to run there.
-
-    Args:
-        plane_run: The plane run's id.
-        cell_run: The cell run's id.
-        plane: The plane id.
-        cell: The cell id.
-        envs: Resolved envs, outermost first. Their wraps are applied here,
-            in the kernel's process; their rewrites ride along onto the worker.
-
-    Returns:
-        A picklable term. Holds :class:`~nuspace.places.Here` in a frame
-        for the program and its envs.
-    """
-    steps = [env.rewrite for env in envs if env.rewrite is not None]
-    rewrite = Rewrites(*steps) if steps else None
-    source = Space.cells[cell].prog
-    # The prog is read in a snapshot of its own, closed before the program runs.
-    load = atomic(source.load(scope={"plane": plane, "cell": cell}, rewrite=rewrite))
-    # On the loop: a program that subscribes is async only.
-    program = nu.ParallelAsync(nu.prog.Eval(load))
-    row = Space.exec.cell_runs[cell_run]
+def _run_body(run: nu.Str, cell: nu.Nu, env: nu.Nu) -> nu.Nu:
+    """A run's own body: its prog to its end, the run's end written."""
+    row = Space.runs[run]
     asked = row.interrupt_at.exists()
-    # Level: a missed notification would leave the cell running, so re-check.
-    interrupted = nu.WaitUntil(
-        atomic(row.interrupt_at.on_change()),
-        atomic(asked),
-        after=nu.RECHECK_AFTER,
-        every=nu.RECHECK_EVERY,
-    )
-    flusher = nu.ForeverDo(nu.Delay(FLUSH_SECONDS) >> _flush(cell_run))
-    # The record says why the race ended: an asked interrupt, or the program
-    # finishing. The flusher never wins.
-    run = nu.Race(program, interrupted, flusher) >> _finish(
-        cell_run, nu.If(atomic(asked), EXIT_INTERRUPTED, EXIT_OK)
-    )
-    for env in reversed(envs):
-        if env.wrap is not None:
-            run = env.wrap(run)
-    # Outside the wraps, so an env failing to open is this cell run failing.
-    caught = nu.TryCatch(
-        run,
+    open_ = row.ended_at.exists().not_()
+    # Level: a missed notification would leave it running, so re-check.
+    interrupted = nu.WaitUntil(atomic(row.interrupt_at.on_change()), atomic(asked), **_RECHECK)
+
+    def ending(exit: nu.StrArg, why: nu.StrArg = "") -> nu.Nu:
+        return nu.IfDo(open_, end_run(run, exit, why))
+
+    program = nu.ParallelAsync(nu.prog.Eval(load(cell, env)))
+    exit = nu.If(atomic(asked), EXIT_INTERRUPTED, EXIT_OK)
+    done = nu.Race(program, interrupted, nu.ForeverDo(nu.Delay(FLUSH_SECONDS) >> _flush(row.out)))
+    finished = done >> _finish(ending(exit), row.out)
+    return nu.TryCatch(
+        finished,
         catch=lambda err: _finish(
-            cell_run, EXIT_FAILED, error=ErrorText(err), extra=ErrorText(err, full=True)
+            ending(EXIT_FAILED, _Ending.why),
+            row.out,
+            error=ErrorText(err),
+            extra=ErrorText(err, full=True),
         ),
     )
-    body = nu.With(Captured(), body=caught)
-    return nu.let(Here, body, plane=plane, cell=cell, plane_run=plane_run, cell_run=cell_run)
+
+
+def _broken(chain: nu.Nu) -> nu.Bool:
+    """Whether an entry along ``chain`` is stamped or gone: the cell was removed or moved. O(depth)."""
+    ids = nu.List(chain)
+    hit = reduce(
+        lambda found, pair: nu.Bool(found).or_(
+            nu.Bool(
+                nu.If(
+                    entry(nu.Tuple(pair)[0], nu.Tuple(pair)[1]).name.exists(),
+                    stamped(nu.Tuple(pair)[0], nu.Tuple(pair)[1]),
+                    True,
+                )
+            )
+        ),
+        nu.Zip(ids[:-1], ids[1:]),
+        False,
+    )
+    return nu.Bool(hit)
+
+
+def _unwanted(run: nu.Str, key: nu.Str) -> nu.Bool:
+    """Whether the exec's attempt is no longer wanted where it runs: what a reconcile death means.
+
+    Stopped, restarted (token moved), edited (prog version moved),
+    interrupted (its own ask, or its run's since it started), its run
+    over, or its chain broken (removed, moved). A read: O(depth).
+    """
+    row = Space.execs[run].cells[key]
+    rows = Space.runs[run]
+    node = nu.Str(row.node.fallback(""))
+    since = rows.interrupt_at.exists().and_(rows.interrupt_at >= row.started_at.fallback(0.0))
+    edited = Space.nodes[node].prog_version.fallback(0) != row.version.fallback(0)
+    return (
+        row.stopped_at.exists()
+        .or_(row.token.fallback("") != row.ran.fallback(""))
+        .or_(edited)
+        .or_(row.interrupt_at.exists())
+        .or_(nu.Bool(since))
+        .or_(rows.ended_at.exists())
+        .or_(_broken(row.cell))
+    )
+
+
+def _exec_body(
+    run: nu.Str, cell: nu.Nu, env: nu.Nu, key: nu.Str, version: nu.Nu, ran: nu.Nu
+) -> nu.Nu:
+    """An exec's body: an attempt begun, the prog to its end, the attempt's end written."""
+    rows = Space.runs[run]
+    row = Space.execs[run].cells[key]
+    attempt = nu.Str(_Attempt.id)
+    mine = (row.attempt.fallback("") == attempt).and_(ops.execs.live(run, key))
+    since = rows.interrupt_at.exists().and_(rows.interrupt_at >= row.started_at.fallback(0.0))
+    asked = (
+        row.interrupt_at.exists()
+        .or_(row.stopped_at.exists())
+        .or_(nu.Bool(since))
+        .or_(rows.ended_at.exists())
+    )
+    change = nu.OnAny(atomic(row.on_change()), atomic(rows.on_change()))
+    interrupted = nu.WaitUntil(change, atomic(asked), **_RECHECK)
+
+    def ending(exit: nu.StrArg, why: nu.StrArg = "") -> nu.Nu:
+        return ops.execs.end(run, key, attempt, exit, why)
+
+    program = nu.ParallelAsync(nu.prog.Eval(load(cell, env)))
+    exit = nu.If(atomic(asked), EXIT_INTERRUPTED, EXIT_OK)
+    flusher = nu.ForeverDo(nu.Delay(FLUSH_SECONDS) >> _flush(row.out))
+    finished = nu.Race(program, interrupted, flusher) >> _finish(ending(exit), row.out)
+    caught = nu.TryCatch(
+        finished,
+        catch=lambda err: _finish(
+            ending(EXIT_FAILED, _Ending.why),
+            row.out,
+            error=ErrorText(err),
+            extra=ErrorText(err, full=True),
+        ),
+        # Cancelled where it stood: by its plane's reconcile (a restart, an
+        # edit, a stop, a removal, a move), it ends interrupted. Torn down
+        # with its process or its run (a kill, a close, a crash), it is
+        # left to whoever ends the run: killed, closed, lost.
+        finally_=atomic(nu.IfDo(mine.and_(_unwanted(run, key)), ending(EXIT_INTERRUPTED))),
+    )
+    begin = atomic(ops.execs.begin(run, key, cell, version=version, ran=ran, into=_Attempt.id))
+    held = begin >> nu.IfDo(attempt != "", nu.With(Captured(), body=caught))
+    return nu.let(_Attempt, held, id="")
+
+
+def cell_body(
+    cell: nu.ListArg,
+    *,
+    run: nu.StrArg,
+    env: Mapping[str, object] | nu.Nu | None = None,
+    key: nu.StrArg | None = None,
+    version: nu.IntArg = 0,
+    ran: nu.StrArg = "",
+) -> nu.Nu:
+    """A run's or an exec's whole life where it runs, as one term: ``Here`` bound, start, end.
+
+    Args:
+        cell: The chain from root to the node it runs: a list or a term.
+        run: The kernel run it executes under.
+        env: The env it runs with; children inherit it.
+        key: None for the run's own body (the dispatcher's); the exec's key
+            (the chain below the run's cell) for a cell inside the run.
+        version: An exec's ``prog_version``, from its reconcile key.
+        ran: An exec's restart token, from its reconcile key.
+
+    Returns:
+        A term to run in any process holding the stores: every id is a
+        value or a term read where it runs.
+    """
+    chain = nu.List(cell)
+    held = env if isinstance(env, nu.Nu) else nu.Literal(dict(env or {}))
+    r = nu.Str(run)
+    if key is None:
+        body = nu.With(Captured(), body=_run_body(r, Here.cell, Here.env))
+    else:
+        body = _exec_body(r, Here.cell, Here.env, nu.Str(key), version, ran)
+    return nu.let(Here, body, cell=chain, run=r, env=held)

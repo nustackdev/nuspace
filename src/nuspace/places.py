@@ -44,8 +44,8 @@ go where the path points; nothing searches.
   NULL always did. State by id (``at.id(c)``) reads the node's state
   whether or not the node is there, a removed one included.
 - State not written yet reads NULL: ``.value.fallback(0)``.
-- Relative paths read :class:`Here`, which the kernel holds around every
-  cell run. Outside one (a service, the CLI, a plain script) there is no
+- Relative paths read :class:`Here`, which ``cell_body`` holds around
+  every run and exec. Outside one (a service, the CLI, a plain script) there is no
   Here and they raise ``LookupError``. :func:`inside` binds one, for tests.
 - A path read from Space under a State write works inside
   ``nuspace.atomic``: it reads Space from a snapshot.
@@ -56,6 +56,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, TypeVar, cast
 
 import nu
+import nustd.kv
 from nu.lang import ScalarQuery
 from nuspace.errors import Missing
 from nuspace.shapes.content import entries
@@ -76,46 +77,66 @@ if TYPE_CHECKING:
     from nuspace.utils import TypedItems
 
 
-__all__ = ["Cell", "CellPath", "Here", "at", "inside"]
+__all__ = ["Cell", "CellPath", "Here", "at", "here_container", "here_id", "inside"]
 
 
 S = TypeVar("S", bound=nu.Shape)
 
 
 class Here(nu.Shape):
-    """Where a cell run's body runs: the ids the kernel holds for it in a mem frame.
+    """Where a body runs: the position ``cell_body`` binds with ``let`` around every run and exec.
 
-    The kernel opens a frame over this Shape around every cell run's body,
-    so a program and its envs read ``Here.cell``, ``Here.plane``,
-    ``Here.plane_run``, ``Here.cell_run``, and never set them. Read outside
-    a cell run, it raises ``LookupError``: no frame is bound.
+    ``cell`` is the chain of node ids from root to the cell running (the
+    last is its node), so relative paths and ``..`` follow the way it was
+    reached. ``run`` is the kernel run it executes under: with the chain
+    and the exec's restart token, the agent engine's ownership nonce.
+    ``env`` is the env it runs with, what its children inherit (a parent
+    may override part). No parent slot: the chain gives the place. Read
+    outside a run, it raises ``LookupError``: no frame is bound.
     """
 
-    plane = nu.StrRef.slot()
-    cell = nu.StrRef.slot()
-    plane_run = nu.StrRef.slot()
-    cell_run = nu.StrRef.slot()
+    cell = nu.ListRef.slot(str)
+    run = nu.StrRef.slot()
+    env = nu.DictRef.slot(object)
+
+
+def here_id() -> nu.Str:
+    """The running cell's node id: the last of :attr:`Here.cell`. A read of the frame."""
+    return nu.Str(nu.List(Here.cell)[-1])
+
+
+def here_container() -> nu.Str:
+    """The plane the running cell was reached through, ``""`` for root. A read of the frame."""
+    ids = nu.List(Here.cell)
+    return nu.Str(nu.If(nu.Int(nu.Len(ids)) > 1, ids[-2], ""))
 
 
 def inside(
     term: nu.Nu,
     *,
-    plane: nu.StrArg,
-    cell: nu.StrArg = "",
-    plane_run: nu.StrArg = "",
-    cell_run: nu.StrArg = "",
+    cell: Cell | tuple[str, ...] | list[str] | nu.StrArg,
+    run: nu.StrArg = "",
+    env: dict[str, object] | nu.Nu | None = None,
 ) -> nu.Nu:
-    """``term`` run as if inside a cell run: :class:`Here` bound to these ids around it.
+    """``term`` run as if inside a run of ``cell``: :class:`Here` bound around it.
 
-    What the kernel does around every cell run's body, and what a test does
+    What ``cell_body`` does around every run and exec, and what a test does
     to run a cell's program, so the bare places resolve::
 
-        nuspace.places.inside(nuspace.atomic(step), plane="p1", cell="c1")
+        nuspace.places.inside(nuspace.atomic(step), cell=("root", p, c))
+        nuspace.places.inside(step, cell=c)        # an id: its canonical chain
 
-    In a cell's run ``.`` is the cell and ``..`` its plane; in a plane's own
-    run (no ``cell``) ``.`` is the plane.
+    ``.`` is the cell, ``..`` the plane it was reached through.
     """
-    return nu.let(Here, term, plane=plane, cell=cell, plane_run=plane_run, cell_run=cell_run)
+    if isinstance(cell, Cell):
+        chain: object = cell.chain_term
+    elif isinstance(cell, (tuple, list)):
+        chain = nu.Literal(list(cell))
+    else:
+        # Read in a snapshot of its own: the term inside brackets its own access.
+        chain = nustd.kv.atomic(chain_of(cell))
+    held = env if isinstance(env, nu.Nu) else nu.Literal(dict(env or {}))
+    return nu.let(Here, term, cell=chain, run=run, env=held)
 
 
 # --- Paths ---------------------------------------------------------------------------------
@@ -323,9 +344,8 @@ class CellPath:
 
 
 def _current() -> nu.List:
-    """The current cell's chain, read from :class:`Here` when it runs: its plane's chain, then the cell."""
-    plane = chain_of(Here.plane)
-    return nu.List(nu.If(Here.cell == "", plane, plane + nu.List.of(Here.cell)))
+    """The current cell's chain, read from :class:`Here` when it runs."""
+    return nu.List(Here.cell)
 
 
 def _step(chain: nu.Nu, part: nu.Nu) -> nu.List:
@@ -368,8 +388,8 @@ def _resolved(anchor: nu.StrArg, parts: list[str] | nu.Nu, base: Cell | None) ->
 
 
 def _current_id() -> nu.Str:
-    """The current cell's id, read from :class:`Here` when it runs: the cell, or the plane in a plane's own run."""
-    return nu.Str(nu.If(Here.cell == "", Here.plane, Here.cell))
+    """The current cell's id, read from :class:`Here` when it runs."""
+    return here_id()
 
 
 def _named(node: nu.StrArg, part: str) -> nu.Str:
@@ -393,7 +413,7 @@ def _node_of(anchor: nu.StrArg, parts: tuple[str, ...] | nu.Nu, base: Cell | Non
     The state read through it then raises ``NullAddressError``, as a key
     that read NULL always did, where the strict chain raises ``Missing``. A
     name is one point read of the name index. Leading ``..`` climb the
-    strict chain, except one from a cell's run: its plane, read off Here.
+    strict chain, except one from the current cell: read off Here's chain.
     """
     if not isinstance(parts, tuple) or not isinstance(anchor, str):
         start = _start(anchor, base)
@@ -410,8 +430,8 @@ def _node_of(anchor: nu.StrArg, parts: tuple[str, ...] | nu.Nu, base: Cell | Non
         else:
             node = anchor[1:]
     elif ups == 1 and anchor == CURRENT and base is None:
-        above = nu.List(_resolved(CURRENT, [UP], None))[-1]
-        node = nu.Str(nu.If(Here.cell == "", above, Here.plane))
+        node = nu.Str(Require(nu.Int(nu.Len(nu.List(Here.cell))) > 1, here_container(),
+                              "nothing above / in a cell path", exc_cls=Missing))
     else:
         node = nu.Str(nu.List(_resolved(anchor, list(parts[:ups]), base))[-1])
     for part in parts[ups:]:

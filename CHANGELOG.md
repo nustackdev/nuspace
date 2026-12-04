@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A plane's prog places and supervises its cells itself, with nuspace's composition blocks
 - The kernel hosts each run on a pool carrier; backends are gone
 - Runs record kernel-dispatched work; execs record each cell running inside a run
 - State and content merge into one scope per cell, reached through its path
