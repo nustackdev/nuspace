@@ -84,6 +84,14 @@ class ViewerRef(SpaceRef):
         """``{pane_ids, planes, params}``, the full ordered list."""
         return interactions.on_open(self)
 
+    def on_resolve(self) -> Changed:
+        """``{url}``: a ``/c/`` URL to resolve."""
+        return interactions.on_resolve(self)
+
+    def set_resolved(self, url: StrArg, id: StrArg) -> Nu:
+        """Answer a ``url.resolve``: the id the URL names, ``""`` for nothing."""
+        return interactions.set_resolved(self, url, id)
+
 
 class PanesRef(SpaceRef):
     """The level every open pane hangs under. Holds nothing, draws nothing."""

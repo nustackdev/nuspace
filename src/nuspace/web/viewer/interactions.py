@@ -20,6 +20,8 @@
 - **Cell info**, the same: ``cell.info`` asks for what one cell is and how
   it last ran in the pane's run, ``set_cell_info`` answers once with it.
   ``plane.info`` and ``set_plane_info`` do it for the pane's own plane.
+- **URLs**, one ask and one answer on the viewer's path: ``url.resolve``
+  asks which cell a ``/c/<path>`` URL names, ``set_resolved`` answers.
 - **Scroll**, host or cell to browser, on the same path: ``set_follow`` is
   state the node keeps (pin the body to its end as it grows), ``scroll`` a
   one shot command, applied once per new ``seq``. Whether the user is at
@@ -63,6 +65,7 @@ __all__ = [
     "on_open",
     "on_plane_info",
     "on_rename_plane",
+    "on_resolve",
     "on_restart_cell",
     "on_restart_plane",
     "on_set_icon",
@@ -79,6 +82,7 @@ __all__ = [
     "set_follow",
     "set_head",
     "set_plane_info",
+    "set_resolved",
     "set_status",
     "set_targets",
     "set_trail",
@@ -247,6 +251,25 @@ def on_open(viewer: Ref) -> Changed:
     pane.
     """
     return event(viewer, "planes.open")
+
+
+def on_resolve(viewer: Ref) -> Changed:
+    """``{url}``: a ``/c/`` URL the browser landed on, to be told the cell it names.
+
+    Answered once with :func:`set_resolved` on the viewer. A permalink
+    (``/c/~<id>``) needs no ask: the browser opens it by id.
+    """
+    return event(viewer, "url.resolve")
+
+
+def set_resolved(viewer: Ref, url: StrArg, id: StrArg) -> Nu:
+    """Answer a ``url.resolve``: the id ``url`` names, ``""`` for nothing (a name missing, a removed cell).
+
+    On the viewer's own path, ``url`` echoed so the browser matches it to
+    its ask. Sent once per ask; a rename later is the pane's to follow
+    (its head and trail carry the names).
+    """
+    return write(viewer, "set_resolved", url=url, id=id)
 
 
 # --- Events: browser -> pane --------------------------------------------------------

@@ -880,4 +880,18 @@ def viewer_feed(
     )
     changed = nu.OnAny(tab.order.on_change(), tab.panes.on_descendants_change("*", "opened"))
     panes = nu.ReconcileLatestEach(atomic(listed), atomic(changed), arm)
-    return Arms("viewer", toasts).guard(panes, "panes")
+    viewing = Arms("viewer", toasts)
+    return nu.ParallelAsync(viewing.guard(panes, "panes"), _resolving(viewing, viewer))
+
+
+def _resolving(arms: Arms, viewer: Ref) -> nu.Nu:
+    """Browser asks: a ``/c/`` URL to the id it names, answered on the viewer (:func:`nuspace.web.resolve`)."""
+
+    def answer(ev: nu.Nu) -> nu.Nu:
+        url = field_str(ev, "url")
+        return nu.let(
+            lambda held: interactions.set_resolved(viewer, url, nu.Str(held)),
+            held=atomic(web.resolve(url)),
+        )
+
+    return arms.event("resolve", interactions.on_resolve(viewer), answer)
