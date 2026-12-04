@@ -11,52 +11,53 @@ separately here.
 
 ## Unreleased
 
+- Changelog entries trimmed to the fourteen word limit
 - Open and close tests allow booted planes that run once and end each open
 - Home, search, settings, indexer, pruner and reactions leave nuspace for nuverse's system planes
-- A plane already shown opens again in the tray as a second pane with its own run
-- The inspector leaves room between its sections so its info, prog and cells read apart
+- A shown plane can open again in the tray, with a run of its own
+- The inspector spaces its sections so info, prog and cells read apart
 - Stage drop tests expect the place labels the desk drops now show
 - Planes without UI open in a read-only inspector showing their info, prog and cells
 - A reload chip on Specs rescans installed packages without restarting the web
 - Add plane makes the empty plane from nuverse and hides dot-named service specs
 - Desk drop labels say place and add to column instead of stack
 - The pane rerun test allows more time for its commits on a loaded machine
-- Home, scroll, layout and desk tests follow pane ids, runs, execs and the live listing
+- Home, scroll, layout and desk tests follow pane ids, runs, execs and live listing
 - Home history tiles and desk titles redraw again when a plane is renamed
 - Web device tests cover pane ids, the inspector, exec statuses and URL resolving
-- Cells made in a pane work again, and sidebar, heads and trails follow entry changes
+- Cells made in a pane work again; sidebar, heads and trails follow entry changes
 - Sidebar hides flagged planes, lets the server name new ones, refreshes the add list
 - Plane and cell keys leave the web UI; panes say which viewer draws them
 - Assembly tests cover runs, reap as lost, rules and the live specs listing
 - The address bar shows each plane's path; links copy as paths or permalinks
 - Shape and packaging tests follow plane views, pane rows and the live listing
 - Pane and nav tests cover two panes on one plane and inspector panes
-- The web UI opens panes by their own ids and draws each pane's cells apart
+- The web UI opens panes by their own ids, drawing each pane's cells apart
 - Restarting a cell from a pane refuses a cell that pane does not show
 - Pane heads and the inspector follow every change to their plane, new cells included
 - The browser can ask which cell a path URL names, so path links load
 - The registry read at open is gone; the live listing still refuses unknown packages
 - Home's Now and Recent read runs and execs; the backend column is gone
-- Panes get their own ids, so one plane can run in two panes of a tab
+- Panes get their own ids, so one plane runs in two panes of a tab
 - The supervisor leaves for nuverse; init leaves planes another system plane holds
 - Web tests cover views, recents, every-plane sidebar, installs and the services' new homes
 - A run whose plane moves restarts there, so its paths follow the plane
-- Rules by class wrap a cell's prog as it loads; runs carry an env their children inherit
+- Rules by class wrap a cell's prog at load; runs carry an env children inherit
 - Links drawn by cells use permalinks; cell URLs resolve from paths or ids
 - The web lists installed specs live and rescans them from the sidebar's reload chip
-- Hand-made planes and cells can record their spec; the web's + runs the spec's install
-- Every plane shows on the web; views replace web rows, and recents keep cell chains
+- Hand-made planes and cells record their spec; the web's + runs the spec's install
+- Every plane shows on the web; views replace web rows; recents keep cell chains
 - Web UI code speaks of the stage instead of the canvas and main area
 - The sidebar hides dot-named planes, with a footer switch to show them per device
-- The web UI stops saying page: the reading width is doc, panes on the phone
+- The web UI drops page from its copy: the reading width is now doc
 - Home, search, settings and web's service planes come from install trees at space init
-- The web UI splits into shell, stage, solo, desk and tray, with a viewer per pane
+- The web UI splits into shell, stage, solo, desk, tray and per-pane viewers
 - Floating windows become the tray, shared live across the browser tabs of a device
 - Shape tests check the run and exec sheets and their indexes
 - System plane tests run on paths and runs; reload tests become prog reconcile tests
 - Local spaces still get the supervisor and reactions at init until nuverse ships them
 - Kernel tests cover nested planes, cell reloads, restarts and crash sweeps on runs
-- Panes start runs with their tab in the env and restart one cell in place
+- Panes start runs with their tab in the env, restarting one cell in place
 - A new space holds only root and .init; supervisor and reactions install themselves
 - A plane's prog places and supervises its cells itself, with nuspace's composition blocks
 - The kernel hosts each run on a pool carrier; backends are gone
