@@ -16,7 +16,6 @@ import nu
 import nuspace
 import nuspace.web as web
 import nustd.ui
-from nu.lang import is_null
 from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.places import inside
 from nuspace.shapes import ROOT, Space
@@ -28,58 +27,69 @@ STORES = ("memory", "sqlite")
 
 tabs = web.Conn.connections
 
+#: A plane's prog: it runs no cell.
+PROG = "def out():\n    return nu.Noop()\n"
+
 
 async def do(store, term):
     return await store.run(nuspace.atomic(term))
 
 
-async def plane(store, pid, *, on_web=True, **kw):
-    await do(store, nuspace.plane.add(pid, backend="async", **kw))
-    if on_web:
-        await do(store, web.add(pid))
+async def plane(store, pid, *, parent=ROOT, **kw):
+    """A plane ``pid`` under ``parent``, named after its id unless told otherwise."""
+    kw.setdefault("name", pid)
+    await do(store, nuspace.plane.add(parent, PROG, id=pid, **kw))
     return pid
 
 
-# --- Web planes --------------------------------------------------------------------------
+# --- Views -------------------------------------------------------------------------------
 
 
-async def test_add_writes_the_web_row_with_its_flags(store):
-    await plane(store, "p1", on_web=False)
-    await do(store, web.add("p1", editable=True, width="board"))
-    row = await store.read(web.Web.planes["p1"].extract())
+async def test_set_view_writes_the_view_row_with_its_flags(store):
+    await plane(store, "p1")
+    await do(store, web.set_view("p1", editable=True, width="board"))
+    row = await store.read(web.Web.views["p1"].extract())
     assert row == {"editable": True, "width": "board"}
 
 
-async def test_add_raises_for_a_missing_removed_or_web_plane(store):
+async def test_set_view_raises_for_a_missing_removed_or_cell(store):
     with pytest.raises(Missing):
-        await do(store, web.add("nope"))
-    await plane(store, "p1")
-    with pytest.raises(Exists):
-        await do(store, web.add("p1"))
-    await plane(store, "p2", on_web=False)
-    await do(store, nuspace.plane.remove("p2"))
+        await do(store, web.set_view("nope", width="board"))
+    await plane(store, "p2")
+    await do(store, nuspace.cell.remove("p2"))
     with pytest.raises(Removed):
-        await do(store, web.add("p2"))
+        await do(store, web.set_view("p2", width="board"))
+    await plane(store, "p3")
+    await do(store, nuspace.cell.add("p3", "x = 1", id="c1", fabrics=[]))
+    with pytest.raises(Refused):
+        await do(store, web.set_view("c1", width="board"))
 
 
-async def test_set_changes_only_the_flags_given(store):
+async def test_set_view_changes_only_the_flags_given(store):
     await plane(store, "p1")
-    await do(store, web.set("p1", width="full"))
-    row = await store.read(web.Web.planes["p1"].extract())
+    await do(store, web.set_view("p1", editable=False))
+    await do(store, web.set_view("p1", width="full"))
+    row = await store.read(web.Web.views["p1"].extract())
     assert row == {"editable": False, "width": "full"}
     with pytest.raises(Missing):
-        await do(store, web.set("p9", editable=True))
+        await do(store, web.set_view("p9", editable=True))
 
 
-async def test_a_width_is_page_board_or_full(store):
-    await plane(store, "p1", on_web=False)
+async def test_a_width_is_doc_board_or_full(store):
+    await plane(store, "p1")
     with pytest.raises(Refused):
-        await do(store, web.add("p1", width="wide"))
-    await do(store, web.add("p1"))
-    assert await store.read(web.Web.planes["p1"].width) == "page"
+        await do(store, web.set_view("p1", width="wide"))
+    assert await store.read(web.view("p1")) == {"editable": True, "width": "doc"}
+    await do(store, web.set_view("p1", width="board"))
     with pytest.raises(Refused):
-        await do(store, web.set("p1", width="wide"))
-    assert await store.read(web.Web.planes["p1"].width) == "page"
+        await do(store, web.set_view("p1", width="wide"))
+    assert await store.read(web.Web.views["p1"].width) == "board"
+
+
+async def test_view_defaults_editable_off_for_a_system_plane(store):
+    await plane(store, "sys", system=True)
+    assert await store.read(web.view("sys")) == {"editable": False, "width": "doc"}
+    assert await store.read(web.view("ghost")) == {"editable": True, "width": "doc"}
 
 
 # --- Recents ------------------------------------------------------------------------------
@@ -87,23 +97,47 @@ async def test_a_width_is_page_board_or_full(store):
 
 async def test_visit_moves_to_the_front_and_caps(store):
     for i in range(web.RECENTS_CAP + 2):
-        await plane(store, f"p{i}", on_web=False)
+        await plane(store, f"p{i}")
         await do(store, web.visit(f"p{i}"))
     await do(store, web.visit("p5"))
     recents = await store.read(nu.list(web.Web.recents))
     assert len(recents) == web.RECENTS_CAP
-    assert recents[:2] == ["p5", f"p{web.RECENTS_CAP + 1}"]
-    assert "p0" not in recents
-    assert recents.count("p5") == 1
+    assert recents[:2] == [[ROOT, "p5"], [ROOT, f"p{web.RECENTS_CAP + 1}"]]
+    last = [chain[-1] for chain in recents]
+    assert "p0" not in last
+    assert last.count("p5") == 1
 
 
-async def test_visit_raises_for_missing_or_removed(store):
+async def test_visit_keeps_the_chain_and_dedupes_by_its_last_id(store):
+    await plane(store, "a")
+    await plane(store, "b", parent="a")
+    await do(store, web.visit("b"))
+    await do(store, web.visit("a"))
+    await do(store, web.visit(nuspace.at("/a/b")))
+    assert await store.read(nu.list(web.Web.recents)) == [[ROOT, "a", "b"], [ROOT, "a"]]
+
+
+async def test_visit_skips_system_and_dot_named_planes(store):
+    await plane(store, "sys", system=True)
+    await plane(store, "dot", name=".hidden")
+    await do(store, web.visit("sys"))
+    await do(store, web.visit("dot"))
+    assert await store.read(nu.list(web.Web.recents.fallback([]))) == []
+
+
+async def test_visit_raises_for_missing_removed_a_cell_or_root(store):
     with pytest.raises(Missing):
         await do(store, web.visit("nope"))
     await plane(store, "gone")
-    await do(store, nuspace.plane.remove("gone"))
+    await do(store, nuspace.cell.remove("gone"))
     with pytest.raises(Removed):
         await do(store, web.visit("gone"))
+    await plane(store, "a")
+    await do(store, nuspace.cell.add("a", "x = 1", id="c1", fabrics=[]))
+    with pytest.raises(Refused):
+        await do(store, web.visit("c1"))
+    with pytest.raises((Refused, Missing)):
+        await do(store, web.visit(ROOT))
 
 
 # --- Tabs and panes -----------------------------------------------------------------------
@@ -149,13 +183,13 @@ async def test_set_panes_keeps_a_pane_whose_plane_was_removed_since(store):
     await plane(store, "b")
     await do(store, web.open_tab("t"))
     await do(store, web.set_panes("t", ["a"]))
-    await do(store, nuspace.plane.remove("a"))
+    await do(store, nuspace.cell.remove("a"))
     await do(store, web.set_panes("t", ["a", "b"]))
     assert await store.read(nu.list(tabs["t"].order)) == ["a", "b"]
 
 
 async def test_set_panes_opens_a_plane_missing_or_with_no_view(store):
-    await plane(store, "off", on_web=False)
+    await plane(store, "off")
     await do(store, web.open_tab("t"))
     await do(store, web.set_panes("t", ["ghost", "off"]))
     tab = await store.read(tabs["t"].extract())
@@ -379,13 +413,20 @@ def _made():
 
 async def test_href_encodes_like_the_browser():
     got, _ = await nu.arun(web.href("p 1", {"q": "a b", "gone": None}))
-    assert got == "/p/p%201?q=a+b" or got == "/p/p%201?q=a%20b"
+    assert got == "/c/~p%201?q=a+b" or got == "/c/~p%201?q=a%20b"
 
 
 def test_url_is_href_in_plain_python():
-    assert web.url("p 1") == "/p/p%201"
-    assert web.url("p", {"id": 3, "gone": None}) == "/p/p?id=3"
-    assert web.url("p", None) == "/p/p"
+    assert web.url("p 1") == "/c/~p%201"
+    assert web.url("p", {"id": 3, "gone": None}) == "/c/~p?id=3"
+    assert web.url("p", None) == "/c/~p"
+
+
+def test_path_url_spells_a_cell_by_its_names():
+    path_url = web.interactions.path_url
+    assert path_url("/a b/c") == "/c/a%20b/c"
+    assert path_url("/a", {"id": 3, "gone": None}) == "/c/a?id=3"
+    assert path_url("/") == "/c/"
 
 
 async def test_href_and_url_spell_one_url():
@@ -406,7 +447,7 @@ def _encode_cases() -> list[dict]:
 @pytest.mark.parametrize("case", _encode_cases())
 async def test_href_query_is_nus_encoding(case):
     got, _ = await nu.arun(web.href("p", case["query"]))
-    assert got == ("/p/p?" + case["string"] if case["string"] else "/p/p")
+    assert got == ("/c/~p?" + case["string"] if case["string"] else "/c/~p")
 
 
 class _Recording:
@@ -429,33 +470,33 @@ async def test_link_draws_title_and_icon(store):
     await plane(store, "a", name="Movies", icon="emoji:🎬")
     await plane(store, "b")
     got = await _drawn(store, web.link(nustd.ui.PageLinkRef("l"), "a", params={"id": "1"}))
-    assert got[("l",)]["href"] == "/p/a?id=1" and got[("l",)]["title"] == "Movies"
+    assert got[("l",)]["href"] == "/c/~a?id=1" and got[("l",)]["title"] == "Movies"
     got = await _drawn(store, web.link(nustd.ui.LinkRef("k"), "b"))
-    assert got[("k",)] == {"href": "/p/b", "label": "Untitled"}
+    assert got[("k",)] == {"href": "/c/~b", "label": "b"}
     page = web.link(nustd.ui.PageLinkRef("n"), "a", description="Daily")
     got = await _drawn(store, page)
-    assert got[("n",)] == {"href": "/p/a", "title": "Movies", "icon": "🎬", "description": "Daily"}
+    assert got[("n",)] == {"href": "/c/~a", "title": "Movies", "icon": "🎬", "description": "Daily"}
     with pytest.raises(TypeError):
         web.link(nustd.ui.TextRef("t"), "a")
 
 
 async def test_link_to_a_plane_not_there_still_draws(store):
     got = await _drawn(store, web.link(nustd.ui.LinkRef("k"), "nowhere", label="Gone"))
-    assert got[("k",)] == {"href": "/p/nowhere", "label": "Gone"}
+    assert got[("k",)] == {"href": "/c/~nowhere", "label": "Gone"}
     got = await _drawn(store, web.link(nustd.ui.PageLinkRef("l"), "nowhere"))
     assert got[("l",)]["title"] == "Untitled"
 
 
-async def test_page_is_a_link_cell_value(store):
+async def test_plane_link_is_a_link_cell_value(store):
     await plane(store, "a", name="Movies", icon="emoji:🎬")
-    got = await store.read(web.page("a", {"id": 1}))
-    assert got == {"id": "a", "title": "Movies", "icon": "🎬", "href": "/p/a?id=1"}
-    got = await store.read(web.page("nowhere"))
-    assert got == {"id": "nowhere", "title": "Untitled", "icon": "", "href": "/p/nowhere"}
+    got = await store.read(web.plane_link("a", {"id": 1}))
+    assert got == {"id": "a", "title": "Movies", "icon": "🎬", "href": "/c/~a?id=1"}
+    got = await store.read(web.plane_link("nowhere"))
+    assert got == {"id": "nowhere", "title": "Untitled", "icon": "", "href": "/c/~nowhere"}
 
 
 async def test_root_is_never_a_pane(store):
     await do(store, web.open_tab("t"))
     with pytest.raises(Missing):
         await do(store, web.set_panes("t", [ROOT]))
-    assert is_null(await store.read(Space.planes[ROOT].removed_at))
+    assert await store.read(Space.nodes.contains(ROOT))

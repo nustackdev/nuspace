@@ -1,8 +1,8 @@
-"""``nuspace.web.layout``: the rows' shape and the reconcile, ``get`` / ``set`` / ``transfer``, and the pane.
+"""``nuspace.web.layout``: the rows' shape and the reconcile, ``get`` / ``set``, the viewer's drop, and the pane.
 
 The ops are bare terms, run here inside ``nuspace.atomic`` as a caller
-would (``transfer`` brackets itself). The pane runs in one tab over a fake
-session, as ``test_web.py``.
+would (the drop, ``cell.transfer`` then ``web.set_view(layout=)``, brackets
+itself). The pane runs in one tab over a fake session, as ``test_web.py``.
 """
 
 from __future__ import annotations
@@ -17,10 +17,12 @@ import nu
 import nuspace
 import nuspace.web as web
 from nuspace.errors import Missing, Refused, Removed
-from nuspace.shapes import Space
+from nuspace.shapes import ROOT, Space
 from nuspace.specs import space_registry
+from nuspace.utils.tree import parent_of
 from nuspace.web.layout.model import reconcile, rows_problem
 from nuspace.web.shapes import Web
+from nuspace.web.viewer.feed import _transfer
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 
@@ -53,10 +55,13 @@ async def do(store, term):
     return await store.run(nuspace.atomic(term))
 
 
-async def plane(store, pid: str, *cells: str) -> None:
-    """A web plane with ``cells``."""
-    await do(store, nuspace.plane.add(pid, backend="async"))
-    await do(store, web.add(pid, editable=True))
+#: A plane's prog: it runs no cell.
+PROG = "def out():\n    return nu.Noop()\n"
+
+
+async def plane(store, pid: str, *cells: str, **kw) -> None:
+    """A plane under root named after its id, with ``cells``."""
+    await do(store, nuspace.plane.add(ROOT, PROG, id=pid, name=pid, **kw))
     for c in cells:
         await do(store, nuspace.cell.add(pid, "x = 1", id=c, fabrics=[]))
 
@@ -68,7 +73,7 @@ async def get(store, pid: str = "p1") -> list[dict]:
 
 async def stored(store, pid: str = "p1") -> list | None:
     """The raw slot, None when never written. Only a test reads it."""
-    slot = Web.planes[pid].layout
+    slot = Web.views[pid].layout
     return await store.read(nu.If(slot.exists(), slot, None))
 
 
@@ -185,7 +190,7 @@ async def test_get_reconciles_and_writes_only_when_it_changed(store):
     # In step: no write. The slot holds the same rows with their keys the other way
     # round, equal as values; a write would put the reconcile's key order back.
     turned = [{"cell": "c1", "kind": "cell"}, {"cell": "c2", "kind": "cell"}]
-    await do(store, Web.planes["p1"].layout.set(turned))
+    await do(store, Web.views["p1"].layout.set(turned))
     assert await get(store) == [cell("c1"), cell("c2")]
     assert [list(r) for r in await stored(store)] == [["cell", "kind"], ["cell", "kind"]]
     # A cell made with the core op lands last on the next get, one removed goes.
@@ -195,12 +200,13 @@ async def test_get_reconciles_and_writes_only_when_it_changed(store):
     assert await stored(store) == [cell("c2"), cell("c3")]
 
 
-async def test_get_on_a_plane_not_on_the_web_writes_nothing(store):
-    await do(store, nuspace.plane.add("bare", backend="async"))
-    await do(store, nuspace.cell.add("bare", "x = 1", id="b1", fabrics=[]))
+async def test_get_heals_a_plane_with_no_view_and_writes_nothing_for_none(store):
+    await plane(store, "bare", "b1")
+    assert not await store.read(Web.views.contains("bare"))
     assert await get(store, "bare") == [cell("b1")]
-    assert not await store.read(Web.planes.contains("bare"))
+    assert await stored(store, "bare") == [cell("b1")]
     assert await get(store, "nope") == []
+    assert not await store.read(Web.views.contains("nope"))
 
 
 async def test_set_writes_the_rows_reconciled(store):
@@ -217,10 +223,9 @@ async def test_set_writes_the_rows_reconciled(store):
 
 async def test_set_refuses_what_it_cannot_do(store):
     await plane(store, "p1", "c1")
-    await do(store, nuspace.plane.add("bare", backend="async"))
     refusals = [
-        (L.set("nope", []), Missing, "no plane nope"),
-        (L.set("bare", []), Missing, "plane bare is not on the web"),
+        (L.set("nope", []), Missing, "nope"),
+        (L.set("c1", []), Refused, "is not a plane"),
         (L.set("p1", [{"kind": "x"}]), Refused, "row 0 kind"),
         (L.set("p1", [strip(["c1"], ["c2"], shares=[0.9, 0.9])]), Refused, "shares"),
     ]
@@ -228,13 +233,22 @@ async def test_set_refuses_what_it_cannot_do(store):
         with pytest.raises(exc, match=said):
             await do(store, term)
     assert await stored(store) is None
-    assert not await store.read(Web.planes.contains("bare"))
-    await do(store, nuspace.plane.remove("p1"))
+    assert not await store.read(Web.views.contains("c1"))
+    await do(store, nuspace.cell.remove("p1"))
     with pytest.raises(Removed):
         await do(store, L.set("p1", []))
 
 
-# --- transfer ----------------------------------------------------------------------------
+async def test_set_view_with_a_layout_writes_it_as_set_does(store):
+    await plane(store, "p1", "c1", "c2")
+    await do(store, web.set_view("p1", layout=[strip(["c2"], ["c1"]), cell("c9")]))
+    assert await stored(store) == [strip(["c2"], ["c1"])]
+    with pytest.raises(Refused, match="row 0"):
+        await do(store, web.set_view("p1", layout=[{"kind": "x"}]))
+    assert await stored(store) == [strip(["c2"], ["c1"])]
+
+
+# --- The drop: cell.transfer, then the target's rows -------------------------------------
 
 
 async def test_transfer_brings_the_cell_then_sets_the_targets_rows(store):
@@ -242,14 +256,14 @@ async def test_transfer_brings_the_cell_then_sets_the_targets_rows(store):
     await plane(store, "p2", "d1", "d2")
     # Beside a cell on the target: a strip made there in the same drop.
     rows = [strip(["d1"], ["c1"]), cell("d2")]
-    await store.run(L.transfer("c1", "p2", rows))
-    assert await store.read(Space.cells["c1"].plane) == "p2"
+    await store.run(_transfer("c1", "p2", rows))
+    assert await store.read(parent_of("c1")) == "p2"
     assert await stored(store, "p2") == rows
     # The old plane heals on its next get.
     assert await get(store, "p1") == [cell("c2")]
     # Into a column, under a cell.
     rows = [strip(["d1", "c2"], ["c1"]), cell("d2")]
-    await store.run(L.transfer("c2", "p2", rows))
+    await store.run(_transfer("c2", "p2", rows))
     assert shown(await get(store, "p2")) == [[["d1", "c2"], ["c1"]], "d2"]
     assert await get(store, "p1") == []
 
@@ -257,14 +271,13 @@ async def test_transfer_brings_the_cell_then_sets_the_targets_rows(store):
 async def test_a_failed_transfer_writes_nothing_and_a_failed_set_keeps_the_transfer(store):
     await plane(store, "p1", "c1", "c2")
     await plane(store, "p2", "d1")
-    await do(store, nuspace.plane.add("sys", backend="async", system=True))
-    await do(store, web.add("sys", editable=True))
+    await plane(store, "sys", system=True)
     with pytest.raises(Refused):
-        await store.run(L.transfer("c1", "sys", [cell("c1")]))
-    assert await store.read(Space.cells["c1"].plane) == "p1"
+        await store.run(_transfer("c1", "sys", [cell("c1")]))
+    assert await store.read(parent_of("c1")) == "p1"
     with pytest.raises(Refused, match="row 0"):
-        await store.run(L.transfer("c1", "p2", [{"kind": "x"}]))
-    assert await store.read(Space.cells["c1"].plane) == "p2"
+        await store.run(_transfer("c1", "p2", [{"kind": "x"}]))
+    assert await store.read(parent_of("c1")) == "p2"
     assert await get(store, "p2") == [cell("d1"), cell("c1")]
 
 
@@ -315,11 +328,13 @@ async def _until(check, timeout: float = 3.0) -> None:
 
 def _tab(store, sid):
     from nuspace.web.device import connection
+    from nuspace.web.specs import Specs
 
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
-    registry = space_registry(extensions=["testing"])
-    task = asyncio.create_task(nu.arun(connection(nu.Str(sid), registry=registry), ctx))
+    specs = Specs()
+    specs.held = space_registry(extensions=["testing"])
+    task = asyncio.create_task(nu.arun(connection(nu.Str(sid), specs=specs), ctx))
     return session, task
 
 
@@ -359,7 +374,7 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
         session.notify((*P1, "layout.set"), {"rows": [cell("c3"), strip(["c1"], ["c2"])]})
         await _until(lambda: view() == ["c3", [["c1"], ["c2"]]])
         assert await settled() == shipped + 1
-        assert await store.read(nu.list(Space.planes["p1"].cells.keys())) == ["c1", "c2", "c3"]
+        assert await store.read(nuspace.plane.children("p1")) == ["c1", "c2", "c3"]
         # Stale rows are reconciled: c9 is no cell, c3 left out goes last.
         session.notify((*P1, "layout.set"), {"rows": [strip(["c1"], ["c2", "c9"])]})
         await _until(lambda: view() == [[["c1"], ["c2"]], "c3"])
@@ -408,8 +423,8 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
             await _until(lambda n=n: len(session.toasts()) == n)
             assert session.toasts()[-1]["type"] == kind, (op, session.toasts()[-1])
         # The malformed create and transfer wrote nothing.
-        assert not await store.read(Space.cells.contains("c6"))
-        assert await store.read(Space.cells["c1"].plane) == "p1"
+        assert not await store.read(Space.nodes.contains("c6"))
+        assert await store.read(parent_of("c1")) == "p1"
         session.notify((*P1, "layout.set"), {"rows": [cell("c3")]})
         await _until(lambda: view() == ["c3", "c1", "c5"])
     finally:

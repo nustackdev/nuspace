@@ -17,15 +17,23 @@ import nu
 import nuspace
 import nuspace.web as web
 from nuspace.places import inside
-from nuspace.shapes import Space
+from nuspace.shapes import ROOT, Space
 from nuspace.web import home
 from nuspace.web.home import history, indexer, now, runs, space
-from nuspace.web.planes import ensure_indexer
+from nuspace.web.planes import install_indexer
 from nustd.ui import Session
 
 
 STATE = indexer.index()
-LIVE = Space.exec.indexes.live
+
+
+def _live_indexes():
+    """The old live indexes, for the Now tests S4b ports: read lazily so the module imports."""
+    return Space.exec.indexes.live
+
+
+#: A plane's prog: it runs no cell.
+PROG = "def out():\n    return nu.Noop()\n"
 
 
 async def do(store, term):
@@ -142,9 +150,8 @@ async def _quiet(session: _Recording, seconds: float = 1.0) -> int:
     return len(session.frames)
 
 
-async def plane(store, **kwargs) -> str:
-    kwargs.setdefault("backend", "async")
-    return await store.made(nuspace.atomic(nuspace.plane.add(into=MADE, **kwargs)))
+async def plane(store, parent: str = ROOT, **kwargs) -> str:
+    return await store.made(nuspace.atomic(nuspace.plane.add(parent, PROG, into=MADE, **kwargs)))
 
 
 async def cell(store, p: str) -> str:
@@ -185,7 +192,7 @@ FROM_SPECS = ("space", "board", "0,0", "footer", "0")
 
 
 async def test_space_on_a_space_never_indexed_reads_counting(store):
-    await store.run(ensure_indexer())
+    await store.run(install_indexer())
     await do(store, Space.info.path.set("/tmp/garden") >> Space.info.opened_at.set(1000.0))
     got = await store.read(space.read())
     assert got["counting"] is True
@@ -214,14 +221,14 @@ async def test_space_reads_the_indexer_totals_and_calendar(store):
 
 
 async def test_space_counts_go_compact_past_ten_thousand(store):
-    await store.run(ensure_indexer())
+    await store.run(install_indexer())
     await do(store, STATE.totals.cells.set(1_184_220) >> STATE.cursor.cell.set("c_x"))
     drawn = (await _draw(store, space.draw())).drawn()
     assert drawn[(*STATS, "cells")]["value"] == "1.2M"
 
 
 async def test_space_calendar_reads_only_the_window(store):
-    await store.run(ensure_indexer())
+    await store.run(install_indexer())
     old, new = "2001-01-01", nu.run(space.Since())[0]
     for day in (old, new, "2999-01-01"):
         await do(store, STATE.calendar[day].planes.set(1))
@@ -230,7 +237,7 @@ async def test_space_calendar_reads_only_the_window(store):
 
 
 async def test_space_draws_again_on_totals_and_not_while_idle(store):
-    await store.run(ensure_indexer())
+    await store.run(install_indexer())
     session, task = await _live(store, space.out())
     try:
         planes = (*STATS, "planes")
@@ -242,7 +249,7 @@ async def test_space_draws_again_on_totals_and_not_while_idle(store):
         seen = await _quiet(session, 0.5)
         # Runs and other writes wake nothing here.
         p = await plane(store)
-        await run(store, p)
+        await do(store, nuspace.run.add(p))
         assert await _quiet(session, 0.5) == seen
     finally:
         await _stop(task)
@@ -268,7 +275,7 @@ async def test_history_on_an_empty_space(store):
 
 async def test_history_shows_recents(store):
     p = await plane(store, name="Seen")
-    await do(store, web.add(p) >> web.visit(p))
+    await do(store, web.visit(p))
     drawn = (await _draw(store, history.draw())).drawn()
     assert [t["title"] for t in _tiles(drawn)] == ["Seen"]
     assert ("history", "empty") not in drawn
@@ -278,7 +285,7 @@ async def test_history_recent_shows_the_newest_eight_still_there_icon_and_title_
     ids = [await plane(store, name=f"R{i}", icon="lucide:rocket") for i in range(12)]
     for p in ids:
         await do(store, web.visit(p))
-    await do(store, nuspace.plane.remove(ids[-1]))
+    await do(store, nuspace.cell.remove(ids[-1]))
     tiles = _tiles((await _draw(store, history.draw())).drawn())
     assert [t["title"] for t in tiles] == [f"R{i}" for i in range(10, 2, -1)]
     assert set(tiles[0]) == {"href", "title", "icon"}
@@ -298,16 +305,16 @@ async def test_history_redraws_on_a_visit_and_a_shown_rename_only(store):
         idle = await _quiet(session, 0.5)
         assert await _quiet(session, 0.5) == idle
         # A plane it does not show, renamed: nothing drawn.
-        await do(store, nuspace.plane.rename(c, "Gee"))
+        await do(store, nuspace.cell.rename(c, "Gee"))
         assert await _quiet(session, 0.5) == idle
         # A shown one, renamed: its own tile again, keyed by the plane.
-        await do(store, nuspace.plane.rename(a, "Ay"))
+        await do(store, nuspace.cell.rename(a, "Ay"))
         await _until(lambda: (session.last(_tile(a)) or {}).get("title") == "Ay")
         # A visit: the tiles again, newest first.
         await do(store, web.visit(b))
         await _until(lambda: titles() == ["Beta", "Ay"])
         # A shown plane removed: its tile goes.
-        await do(store, nuspace.plane.remove(b))
+        await do(store, nuspace.cell.remove(b))
         await _until(lambda: titles() == ["Ay"])
         assert _tile(b) not in session.drawn()
     finally:
@@ -319,7 +326,7 @@ async def test_history_redraws_on_a_visit_and_a_shown_rename_only(store):
 
 async def test_headings_nest_under_the_page_title(store):
     """The page title is the h1: Space, History and Execution are section titles (h2), Now and Recent h3 under Execution."""
-    await store.run(ensure_indexer())
+    await store.run(install_indexer())
     sections = {}
     for cell_ in (space.draw(), history.draw(), now.draw()):
         session = await _draw(store, cell_)
@@ -389,7 +396,7 @@ async def test_now_squares_count_every_cell_and_put_failures_first(store):
     for c in cells[:5]:
         await do(store, nuspace.cell_run.add(r, c))
     # A failure past the first cells still draws first: it is counted, not sampled.
-    await do(store, LIVE.plane_run_to_failed_cells[r].ids[cells[-1]].set(True))
+    await do(store, _live_indexes().plane_run_to_failed_cells[r].ids[cells[-1]].set(True))
     (row,) = _table(await _draw(store, now.draw()))
     counts = row["cells"]["counts"]
     assert counts == {"danger": 1, "info": 5, "ok": 0, "empty": 24}

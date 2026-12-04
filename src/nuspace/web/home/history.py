@@ -133,7 +133,6 @@ def _lists() -> nu.Nu:
     """What moves the list: a visit, or a plane removed anywhere."""
     return nu.OnAny(
         Web.recents.on_change(),
-        Web.recents.on_children_change(),
         Space.removed.on_children_change(),
     )
 

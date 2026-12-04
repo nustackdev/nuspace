@@ -39,7 +39,6 @@ from .stores import init_conn, init_web, reset_conn
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from nuspace.specs import Registry
     from nustd.blob import BlobBackend
 
 
@@ -63,7 +62,6 @@ def _cleared() -> nu.Nu:
 
 def driver(
     *,
-    registry: Registry | None = None,
     extensions: Sequence[str] | None = None,
     host: str,
     port: int,
@@ -81,9 +79,6 @@ def driver(
     never calls it.
 
     Args:
-        registry: Ignored, kept for the assembly's call until it passes
-            ``extensions`` instead: the web scans the specs itself
-            (:mod:`.specs`), live, through ``nustd.sys``.
         extensions: The packages whose specs the space takes, by entry
             point name. None takes every installed one.
         host: The interface the server binds.
@@ -103,18 +98,21 @@ def driver(
     # Here, not at the top: importing nuspace.web must not load the server.
     from .device import server
 
-    del registry
     specs = Specs(extensions)
-    served = server(
-        specs=specs,
-        host=host,
-        port=port,
-        static=static,
-        open_browser=open_browser,
-        log_level=log_level,
-        session_address=session_address,
-        upload_root=upload_root,
-        blobs=blobs,
+    # Built when it runs, after the scan: each tab is built from the listing.
+    served = nu.Eval(
+        nu.Literal(
+            factory=server,
+            specs=specs,
+            host=host,
+            port=port,
+            static=static,
+            open_browser=open_browser,
+            log_level=log_level,
+            session_address=session_address,
+            upload_root=upload_root,
+            blobs=blobs,
+        )
     )
     return (
         _cleared()

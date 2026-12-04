@@ -20,8 +20,10 @@ import nustd.kv
 from nuspace.places import inside
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.content import address
+from nuspace.utils.tree import entry, parent_of
 from nuspace.web import home
-from nuspace.web.planes import ensure, search, settings
+from nuspace.web.planes import install_favorites, install_roles, install_searches, search, settings
+from nuspace.web.planes.progs import MP
 from nustd.ui import Session
 
 
@@ -31,6 +33,21 @@ PLAIN = "testing.Plain"
 
 async def do(store, term):
     return await store.run(nuspace.atomic(term))
+
+
+#: A plane's prog: it runs no cell.
+PROG = "def out():\n    return nu.Noop()\n"
+
+
+def plane(pid: str, parent: str = ROOT, **kw):
+    """``nuspace.plane.add`` of plane ``pid`` under ``parent``, named after its id unless told otherwise."""
+    kw.setdefault("name", pid)
+    return nuspace.plane.add(parent, PROG, id=pid, **kw)
+
+
+def ensure() -> nu.Nu:
+    """The install trees these planes need: the role planes, the searches folder, Favorites."""
+    return install_roles() >> install_searches() >> install_favorites()
 
 
 class _Notify:
@@ -151,17 +168,18 @@ async def test_settings_leaves_out_a_role_not_set(store):
     assert any(p is None for _, p in frames)  # the search row erased
 
 
-async def test_ensure_then_home_is_a_system_web_plane(store):
+async def test_install_then_home_is_a_system_editable_plane(store):
     await store.run(ensure())
     home_plane = await store.read(web.Web.roles["home"])
-    assert await store.read(web.Web.planes[home_plane].editable) is True
+    assert await store.read(web.view(home_plane)) == {"editable": True, "width": "doc"}
     with pytest.raises(nuspace.errors.Refused):
-        await do(store, nuspace.plane.remove(home_plane))
-    with pytest.raises(nuspace.errors.Refused):
-        await do(store, nuspace.plane.add(key=search.SEARCHES, backend="async"))
+        await do(store, nuspace.cell.remove(home_plane))
+    # The searches folder holds its name under root.
+    with pytest.raises(nuspace.errors.Exists):
+        await do(store, nuspace.plane.add(ROOT, PROG, name=search.SEARCHES))
     # No name is a reserved id: a user plane may take one.
-    await do(store, nuspace.plane.add("home", backend="async"))
-    await do(store, nuspace.plane.add("searches", backend="async"))
+    await do(store, plane("home"))
+    await do(store, plane("searches"))
 
 
 # --- Search ---------------------------------------------------------------------------
@@ -169,7 +187,7 @@ async def test_ensure_then_home_is_a_system_web_plane(store):
 
 async def _garden(store) -> None:
     """Notes in two cells, on a plane and at root (the space's), and plain items beside them."""
-    await do(store, nuspace.plane.add("p1", backend="async"))
+    await do(store, plane("p1"))
     for c in ("c1", "c2"):
         await do(store, nuspace.cell.add("p1", "x = 1", id=c, fabrics=[]))
     await store.run(
@@ -196,8 +214,8 @@ async def _hits(store, pid: str) -> list[tuple]:
 
 async def _run(store, pid: str) -> None:
     """The search's own cell, run to its end on this store, as its run would."""
-    (cell,) = await store.read(nu.list(Space.planes[pid].cells.keys()))
-    source = await store.read(Space.cells[cell].prog)
+    (cell,) = await store.read(nuspace.plane.children(pid))
+    source = await store.read(Space.nodes[cell].prog)
     out = _built(source)["out"]
     await store.run(inside(out(), cell=cell))
 
@@ -213,16 +231,16 @@ def test_describe_says_what_was_asked():
 async def test_search_makes_a_plane_under_searches_its_state_and_its_run(store):
     request = {NOTE: {"text": "tomato"}}
     pid = await _searched(store, request)
-    row = await store.read(Space.planes[pid].extract())
-    folder = await store.read(nuspace.plane.keyed(search.SEARCHES))
-    assert row["parent"] == folder and row["name"] == "Note: tomato"
-    assert row["backend"] == search.SEARCHES_BACKEND
-    assert await store.read(web.Web.planes.contains(pid)) is False
-    (cell,) = await store.read(nu.list(Space.planes[pid].cells.keys()))
-    assert await store.read(Space.cells[cell].prog) == search.source(request)
+    folder = await store.read(search.folder())
+    assert await store.read(parent_of(pid)) == folder
+    assert await store.read(entry(folder, pid).name) == "Note: tomato"
+    assert await store.read(Space.nodes[pid].prog) == MP
+    assert await store.read(web.Web.views.contains(pid)) is False
+    (cell,) = await store.read(nuspace.plane.children(pid))
+    assert await store.read(Space.nodes[cell].prog) == search.source(request)
     state = nuspace.at.id(pid).state(search.Search)
     assert await store.read(state.request) == request
-    assert await store.read(nuspace.plane_run.any_live(pid)) is True
+    assert await store.read(nuspace.run.any_live(pid)) is True
 
 
 async def test_the_cell_walks_cells_then_planes_then_the_space(store):
@@ -308,7 +326,7 @@ RESULTS_HITS = ("results", "3")
 def _viewer(source: str, call: str, *args: object) -> nu.Nu:
     """A viewer cell's ``call``, built from its source and run in the viewer plane."""
     term = _built(source)[call](*args)
-    return inside(term, cell=f"{VIEWER}_x")
+    return inside(term, cell=(ROOT, VIEWER, f"{VIEWER}_x"))
 
 
 @pytest.fixture
@@ -356,18 +374,18 @@ async def test_the_forms_button_makes_a_search_of_what_was_filled_in(store):
         (*FORM_MORE, "0", "done", "control"): True,
     }
     await _framed(store, _viewer(search.FORM, "go"), values)
-    kids = Space.planes[nuspace.plane.keyed(search.SEARCHES)].children
-    (pid,) = await store.read(nu.list(kids.keys()))
+    kids = nuspace.plane.children(search.folder())
+    (pid,) = await store.read(kids)
     state = nuspace.at.id(pid).state(search.Search)
     assert await store.read(state.request) == {NOTE: {"text": "tomato", "done": True}}
-    assert await store.read(nuspace.plane.title(pid)) == "Note: tomato, done"
+    assert await store.read(nuspace.cell.title(pid)) == "Note: tomato, done"
     stars = {
         **values,
         (*FORM_MAIN, "0"): "",
         (*FORM_MORE, "0", "min_stars", "control"): "3",
     }
     await _framed(store, _viewer(search.FORM, "go"), stars)
-    newest = (await store.read(nu.list(kids.keys())))[-1]
+    newest = (await store.read(kids))[-1]
     newest_state = nuspace.at.id(newest).state(search.Search)
     assert await store.read(newest_state.request) == {NOTE: {"min_stars": 3.0, "done": True}}
 
@@ -428,9 +446,9 @@ async def test_results_follow_hits_as_they_land_and_end_once_done(store):
         # Row 0 of the hits table: what the kind draws, its kind, where it lives.
         assert session.last((*RESULTS_HITS, "0", "0", "0", "body")) == {"value": "Tomato needs sun"}
         assert session.last((*RESULTS_HITS, "0", "1")) == {"label": "Note"}
-        # The hit links to its cell's plane, untitled: p1 has no name.
+        # The hit links to its cell's plane by permalink, titled with its name.
         link = session.last((*RESULTS_HITS, "0", "2", "0"))
-        assert link["href"] == "/p/p1" and link["title"] == "Untitled"
+        assert link["href"] == "/c/~p1" and link["title"] == "p1"
         assert session.last((*RESULTS_HITS, "0", "2", "1")) == {"value": "cell \u00b7 a"}
     finally:
         await _stop(task)

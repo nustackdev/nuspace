@@ -84,7 +84,6 @@ import nustd.fs
 from nuspace import kernel as _kernel
 from nuspace._telemetry.usage import opened
 from nuspace.kernel import rule_list
-from nuspace.specs import space_registry
 from nustd.webbrowser import tab_opened
 
 from ..blocks.logs import logged_to
@@ -355,13 +354,12 @@ def web(
     if blobs is not None and blob_backend is None:
         msg = "local.web serves its blob routes over a backend: give blob_backend with blobs"
         raise TypeError(msg)
-    reg = space_registry(extensions=extensions)
     blobs = binding.blobs() if blobs is None else blobs
     blob_backend = binding.blob_backend() if blob_backend is None else blob_backend
     address = free_address()
     driver = functools.partial(
         nuspace.web.driver,
-        registry=reg,
+        extensions=extensions,
         host=host,
         port=port,
         static=static,

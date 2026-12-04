@@ -13,20 +13,22 @@ import time
 from typing import TYPE_CHECKING
 
 import pytest
-from _support.system import keyed
+from _support.system import named
 
 import nu
 import nuspace
 import nuspace.web as web
 from nu.lang import ScalarQuery
 from nuspace import system
-from nuspace.errors import Refused
-from nuspace.shapes import Space
+from nuspace.errors import Exists, Refused
+from nuspace.shapes import ROOT, Space
 from nuspace.space import local
-from nuspace.system import reactions
+from nuspace.system import plane_named, reactions
+from nuspace.utils.tree import parent_of
 from nuspace.web.desks import pruner
 from nuspace.web.desks.model import item_problem, items_of
-from nuspace.web.planes import ensure, ensure_pruner
+from nuspace.web.planes import install, install_pruner, install_roles
+from nuspace.web.planes.progs import ASYNC
 
 
 if TYPE_CHECKING:
@@ -41,6 +43,10 @@ SLOW = 60.0
 
 async def do(store, term):
     return await store.run(nuspace.atomic(term))
+
+
+#: A plane's prog: it runs no cell.
+PROG = "def out():\n    return nu.Noop()\n"
 
 
 def link(plane: str, **params: str) -> dict:
@@ -84,10 +90,10 @@ def shown(held: dict) -> list:
     return out
 
 
-async def planes(store, *ids: str, parent: str | None = None) -> None:
+async def planes(store, *ids: str, parent: str = ROOT) -> None:
+    """Planes under ``parent``, each named after its id."""
     for p in ids:
-        kwargs = {"parent": parent} if parent else {}
-        await do(store, nuspace.plane.add(p, backend="async", **kwargs))
+        await do(store, nuspace.plane.add(parent, PROG, id=p, name=p))
 
 
 def made(desk_id: str, held: dict) -> nu.Nu:
@@ -144,7 +150,7 @@ async def test_a_removed_plane_comes_off_both_desks_it_sits_on_and_both_desks_st
     untouched = desk(item("c", "iiiiii"), strip("jjjjjj", [pane("c")], [pane("d")]))
     await do(store, made("deskc003", untouched))
 
-    await do(store, nuspace.plane.remove("x"))  # y is below x: removed with it
+    await do(store, nuspace.cell.remove("x"))  # y is below x: removed with it
     assert await store.read(pruner.pending()) is True
     await prune(store)
 
@@ -174,7 +180,7 @@ async def test_a_bulk_removal_is_one_pass(store):
     bulk = desk(strip("cccccc", [pane("p2", 0.5), pane("p5", 0.5)], [pane("p3")], [pane("p4")]))
     await do(store, made("deskb002", bulk))
     for p in ("p1", "p2", "p3"):
-        await do(store, nuspace.plane.remove(p))
+        await do(store, nuspace.cell.remove(p))
     await do(store, pruner.step())
     held = await desks(store)
     assert shown(held["deska001"]) == ["p4"]
@@ -184,13 +190,13 @@ async def test_a_bulk_removal_is_one_pass(store):
 
 
 async def test_a_system_plane_is_never_pruned(store):
-    await store.run(ensure())
+    await store.run(install_roles())
     home = await store.read(web.Web.roles["home"])
     await planes(store, "b")
     kept = desk(item(home, "aaaaaa"), strip("bbbbbb", [pane("b")], [pane("ghost")]))
     await do(store, made("deska001", kept))
     with pytest.raises(Refused, match="system plane"):
-        await do(store, nuspace.plane.remove(home))
+        await do(store, nuspace.cell.remove(home))
     assert await store.read(pruner.pending()) is False
     await prune(store)
     # A plane id with no row is left too: only a removed plane is pruned.
@@ -202,7 +208,7 @@ async def test_an_item_off_the_shape_is_left_as_it_is(store):
     await do(store, made("deska001", desk(item("b", "aaaaaa"))))
     old = {"kind": "plane", "plane": "a"}
     await do(store, web.Web.desks["deska001"].entries.set_item("bbbbbb", old))
-    await do(store, nuspace.plane.remove("a"))
+    await do(store, nuspace.cell.remove("a"))
     assert await store.read(pruner.pending()) is False
     await prune(store)
     assert await store.read(web.Web.desks["deska001"].entries["bbbbbb"].extract()) == old
@@ -249,32 +255,33 @@ def test_the_plan_is_plain_python():
 # --- Made at open ---------------------------------------------------------------------------
 
 
-async def test_ensure_makes_the_pruner_off_the_web_with_one_reaction_once(store):
-    await store.run(system.ensure() >> ensure())
-    pid = await keyed(store, pruner.KEY)
-    row = await store.read(Space.planes[pid].extract())
-    assert row["system"] is True and row["backend"] == pruner.BACKEND
-    assert (row["key"], row["name"]) == (pruner.KEY, pruner.NAME)
-    assert await store.read(web.Web.planes.contains(pid)) is False
+async def test_install_makes_the_pruner_with_no_view_and_one_reaction_once(store):
+    await store.run(system.ensure() >> reactions.install() >> install())
+    pid = await named(store, pruner.NAME)
+    row = await store.read(Space.nodes[pid].extract())
+    assert row["system"] is True and row["prog"] == ASYNC
+    assert await store.read(parent_of(pid)) == ROOT
+    assert await store.read(web.Web.views.contains(pid)) is False
     with pytest.raises(Refused):
-        await do(store, nuspace.plane.remove(pid))
+        await do(store, nuspace.cell.remove(pid))
     kept = await store.read(pruner.pruner().reaction)
     listed = reactions.registry().by_plane[pid].ids
     assert await store.read(nu.list(listed.keys())) == [kept]
-    await store.run(ensure_pruner())
+    await store.run(install_pruner())
     assert await store.read(pruner.pruner().reaction) == kept
     assert len(await store.read(nu.list(listed.keys()))) == 1
 
 
-async def test_ensure_without_a_reactions_plane_adds_no_reaction(store):
-    await store.run(ensure())
-    assert await keyed(store, pruner.KEY) != ""
+async def test_install_without_a_reactions_plane_adds_no_reaction(store):
+    await store.run(install())
+    assert await named(store, pruner.NAME) != ""
     assert await store.read(pruner.pruner().reaction.exists()) is False
 
 
-def test_a_user_plane_cannot_take_the_pruner_key():
-    with pytest.raises(Refused, match="reserved"):
-        nuspace.plane.add(key=pruner.KEY)
+async def test_a_user_plane_cannot_take_the_pruners_name(store):
+    await store.run(install_pruner())
+    with pytest.raises(Exists):
+        await do(store, nuspace.plane.add(ROOT, PROG, name=pruner.NAME))
 
 
 def test_the_cell_builds_and_validates():
@@ -340,13 +347,13 @@ class Served:
             await asyncio.sleep(0.05)
 
     async def runs(self) -> list:
-        """The pruner's plane runs, in start order."""
-        ids = Space.exec.indexes.history.plane_to_plane_runs[nuspace.plane.keyed(pruner.KEY)].runs
-        return await self.read(_listed(ids))
+        """The pruner's runs, in start order."""
+        pid = await self.read(plane_named(pruner.NAME))
+        return await self.read(_listed(Space.run_indexes.history[pid].ids))
 
     async def live_runs(self) -> list:
-        ids = Space.exec.indexes.live.plane_to_plane_runs[nuspace.plane.keyed(pruner.KEY)].ids
-        return await self.read(_listed(ids))
+        pid = await self.read(plane_named(pruner.NAME))
+        return await self.read(_listed(Space.run_indexes.live_by_node[pid].ids))
 
     async def desks(self) -> dict:
         return await self.read(_read_desks()) or {}
@@ -361,7 +368,7 @@ async def test_a_removal_prunes_with_no_browser_and_a_bulk_removal_is_one_run(tm
     web = local.web(
         root, open_browser=False, static=None, port=_free_port(), extensions=(), body=hold
     )
-    term = local.infra(root, body=nu.Race(local.kernel(root, spares=0, extensions=()), web))
+    term = local.infra(root, body=nu.Race(local.kernel(root, spares=0), web))
     task = asyncio.create_task(nu.arun(term))
     try:
         waiting = asyncio.ensure_future(asyncio.shield(ready))
@@ -372,7 +379,7 @@ async def test_a_removal_prunes_with_no_browser_and_a_bulk_removal_is_one_run(tm
             task.result()
         s = Served(await waiting)
         for p in ("p1", "p2", "p3", "p4", "p5"):
-            await s.do(nuspace.plane.add(p, backend="async"))
+            await s.do(nuspace.plane.add(ROOT, PROG, id=p, name=p))
 
         # The run the open asks for (wake) ends first, so a prune past here is the reaction's.
         await s.until(s.runs, lambda r: len(r) >= 1)
@@ -381,9 +388,9 @@ async def test_a_removal_prunes_with_no_browser_and_a_bulk_removal_is_one_run(tm
         deadline = time.monotonic() + SLOW
         for i in range(1000):
             probe, mine = f"probe{i}", f"probe{i:03d}"
-            await s.do(nuspace.plane.add(probe, backend="async"))
+            await s.do(nuspace.plane.add(ROOT, PROG, id=probe, name=probe))
             await s.do(made(mine, desk(item(probe, "aaaaaa"), item("p5", "bbbbbb"))))
-            await s.do(nuspace.plane.remove(probe))
+            await s.do(nuspace.cell.remove(probe))
             with contextlib.suppress(AssertionError):
                 await s.until(s.desks, lambda d, m=mine: shown(d[m]) == ["p5"], 3.0)
                 break
@@ -395,7 +402,7 @@ async def test_a_removal_prunes_with_no_browser_and_a_bulk_removal_is_one_run(tm
         bulk = desk(strip("cccccc", [pane("p2", 0.5), pane("p5", 0.5)], [pane("p3")], [pane("p4")]))
         await s.do(made("deskb002", bulk))
         for p in ("p1", "p2", "p3"):
-            await s.do(nuspace.plane.remove(p))
+            await s.do(nuspace.cell.remove(p))
         held = await s.until(s.desks, lambda d: shown(d["deska001"]) == ["p4"])
         assert shown(held["deskb002"]) == [[["p5"], ["p4"]]]
         await asyncio.sleep(pruner.SETTLE + 1.0)
