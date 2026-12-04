@@ -39,9 +39,10 @@ import nu
 import nuspace
 from nuspace.errors import Missing
 from nuspace.ops.brackets import atomic
-from nuspace.shapes.plane import ROOT
+from nuspace.shapes.node import ROOT
 from nuspace.shapes.space import Space
-from nuspace.specs import EMPTY_PLANE, add_plane, registered_name
+from nuspace.specs import registered_name
+from nuspace.specs.ops import add_plane
 from nuspace.utils import keys_of
 from nuspace.web import ops as web
 from nuspace.web.shapes import Conn, Web
@@ -171,21 +172,19 @@ def rows(sid: nu.StrArg, *, into: nu.Ref) -> nu.Nu:
 def create(
     planes: Sequence[PlaneSpec], spec: nu.Nu, plane_id: nu.Nu, parent_id: nu.Nu, title: nu.Nu
 ) -> nu.Nu:
-    """Make ``plane_id`` from the registered PlaneSpec ``spec`` names, ``""`` for the empty plane.
+    """Make ``plane_id`` from the registered PlaneSpec ``spec`` names.
 
-    :func:`nuspace.specs.add_plane`, a wrapper that brackets itself: the
-    plane, then its state and its web row. An empty ``title`` takes the
-    spec's label, but the empty plane's stays ``""``: it shows as ``Untitled``.
+    :func:`nuspace.specs.ops.add_plane`, a wrapper that brackets itself:
+    the plane, then its web row. An empty ``title`` takes the spec's label.
+    The empty plane is a spec of nuverse's now (nuspace ships no prog).
 
     Raises:
         Missing: No registered PlaneSpec of that name.
     """
-    specs = {"": EMPTY_PLANE, **{registered_name(p): p for p in planes}}
+    specs = {registered_name(p): p for p in planes}
     name = nu.Str(spec)
 
     def made(found: PlaneSpec) -> nu.Nu:
-        if found is EMPTY_PLANE:
-            return add_plane(found, id=plane_id, parent=node(parent_id), name=title)
         called = nu.If(nu.Str(title) == "", found.label, title)
         return add_plane(found, id=plane_id, parent=node(parent_id), name=called)
 

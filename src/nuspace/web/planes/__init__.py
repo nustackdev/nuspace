@@ -11,7 +11,7 @@ web. The home indexer (:mod:`..home.indexer`) is not on the web either: a
 system plane two reactions run, counting what Home shows. Nor is the desk
 pruner (:mod:`..desks.pruner`): a system plane one reaction runs, taking
 removed planes off the desks. Those three have minted ids like any plane
-and reserved keys (:data:`~nuspace.shapes.plane.RESERVED`): code finds
+and reserved keys (once a reserved list, gone with keys): code finds
 them by key.
 
 :func:`ensure` makes each one where missing, with its cells and its web

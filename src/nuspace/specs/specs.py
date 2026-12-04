@@ -4,11 +4,12 @@
   it shows on the web.
 - :class:`CellSpec`: a cell ``/`` inserts.
 - :class:`ContentSpec`: a content kind cells keep items of and search finds.
-- :class:`SpecCells`: where a plane made from a spec keeps its cells' ids,
-  in its own state, so its cells find each other.
 
-The ops that make planes and cells from them, :func:`~nuspace.specs.add_plane`
-and :func:`~nuspace.specs.add_cell`, are in :mod:`.ops`. A content kind's
+PlaneSpec and CellSpec are two front doors over one mechanism:
+``nuspace.plane.add(parent, spec=...)`` and ``nuspace.cell.add(plane,
+spec=...)`` make nodes from them (:mod:`.ops`). A plane spec nests its cells
+and child planes, placed and named, so cells find each other by path
+(``nuspace.at("../form")``). A content kind's
 behaviors live on its class (:class:`~nuspace.shapes.content.Content`); its
 spec says how a space presents it.
 """
@@ -18,15 +19,15 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
-import nu
-import nustd.kv
-
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    import nu
     from nuspace.shapes.content import Content
 
 
-__all__ = ["EMPTY_PLANE", "CellSpec", "ContentSpec", "PlaneSpec", "SpecCells", "WebOptions"]
+__all__ = ["CellSpec", "ContentSpec", "PlaneSpec", "WebOptions"]
 
 
 @dataclass(frozen=True)
@@ -47,54 +48,45 @@ class WebOptions:
     width: Literal["page", "board", "full"] = "page"
 
 
-class SpecCells(nu.Shape):
-    """A spec plane's cells by name, in its own plane state: ``State.planes[p]``.
-
-    Written by :func:`~nuspace.specs.add_plane` when it makes the plane, so
-    a cell finds a sibling by the name the spec gave it, not by a key or a
-    scan::
-
-        nuspace.at.plane.state(SpecCells).ids["composer"]
-
-    Two cells of one spec under one name keep the last one's id.
-    """
-
-    ids = nustd.kv.DictRef.slot(str)
-
-
 @dataclass(frozen=True)
 class PlaneSpec:
     """A plane ``+`` can create: data, seeded as is. No build hook.
 
-    Everything it does lives in its cells: args, forms, lists, background
-    work. Creating one only seeds it. Each cell made gets its id written in
-    the plane's state, under its name (:class:`SpecCells`).
+    Its prog runs over its children; everything else it does lives in its
+    cells: args, forms, lists, background work. Creating one seeds it: the
+    plane, its cells and its child planes, one tree.
 
     Args:
         name: Installed by a package, it registers as ``<package>.<name>``,
             the registry key and what the planes created from it record as
             ``spec``.
-        label: What the picker shows, and a new plane's default name.
+        label: What the picker shows, and a new plane's name when it is free.
         icon: A lucide icon name, ``""`` for none. ``"lucide:<name>"`` and
             ``"emoji:<char>"`` work too.
         description: One line for the picker.
         meta: What a new plane's meta starts as.
-        cells: ``(name, source)`` per cell, in order.
-        children: Planes seeded under it, the same shape, in order.
+        cells: Its cells, in order, each named by its spec's short name.
+        planes: Child planes seeded under it, the same shape, in order, each
+            named by its label.
+        classes: What a new plane is, the tags rules match on.
         group: The picker heading it sits under, ``""`` for none. Groups show
             in the order their first PlaneSpec registers; the ungrouped come
             last.
-        key: A key the plane is made with, for a plane meant once per
-            space. Explicit and prefixed with the package
-            (``quickstart_meter``). ``""`` for none. A second plane of the
-            spec then raises ``Exists``.
+        layout: The web layout of its cells, None for the default.
         web: How it shows on the web, None for a plane the web never shows.
-        backend: Keyword, required. The backend a plane created from it
-            runs on, by registered name. Picked by the kind of work its cells
-            do: many awaiting tasks run well on ``async``, sync code on ``mp``.
+        autoseed: Installed at the assembly's init (a space's creation),
+            never at open.
+        install: The nu tree that installs it, given the spec: it adds the
+            plane and whatever else it needs, places and dedups it, and is
+            safe to run again. None: the plane under root named by its
+            label, unless one is there (:func:`~nuspace.specs.install`).
+        prog: Keyword, required: the plane's program over its children
+            (eg nuverse's ``core.inproc-async``). No default.
 
     Raises:
-        ValueError: ``backend`` is empty.
+        ValueError: ``prog`` is empty.
+        TypeError: ``cells`` holds something other than CellSpecs, or
+            ``classes`` is a bare string.
     """
 
     name: str
@@ -102,30 +94,27 @@ class PlaneSpec:
     icon: str = ""
     description: str = ""
     meta: dict[str, Any] = field(default_factory=dict)
-    cells: tuple[tuple[str, str], ...] = ()
-    children: tuple[PlaneSpec, ...] = ()
+    cells: tuple[CellSpec, ...] = ()
+    planes: tuple[PlaneSpec, ...] = ()
+    classes: tuple[str, ...] = ()
     group: str = ""
-    key: str = ""
+    layout: dict[str, Any] | None = None
     web: WebOptions | None = None
-    backend: str = field(kw_only=True)
+    autoseed: bool = False
+    install: Callable[[PlaneSpec], nu.Nu] | None = None
+    prog: str = field(kw_only=True)
 
     def __post_init__(self) -> None:
-        if not self.backend:
-            msg = f"PlaneSpec {self.name!r}: backend is required, eg mp or async"
+        if not self.prog:
+            msg = f"PlaneSpec {self.name!r}: prog is required, a plane's program over its children"
             raise ValueError(msg)
-
-
-#: The empty plane: no cells, no children. Inherent to a space like the empty
-#: cell is, so it needs no registry entry: ``""`` is no registered plane's
-#: name, and the planes made from it record ``spec`` as none. With nothing
-#: under it, it works as a folder too: grouping in the sidebar is nesting.
-EMPTY_PLANE = PlaneSpec(
-    "",
-    "Empty",
-    description="An empty plane. Add cells with /, or nest planes under it.",
-    web=WebOptions(editable=True),
-    backend="async",
-)
+        if isinstance(self.classes, str):
+            msg = f"PlaneSpec {self.name!r}: classes is a tuple, eg ('web',)"
+            raise TypeError(msg)
+        stray = [c for c in self.cells if not isinstance(c, CellSpec)]
+        if stray:
+            msg = f"PlaneSpec {self.name!r}: cells are CellSpecs, got {stray!r}"
+            raise TypeError(msg)
 
 
 @dataclass(frozen=True)

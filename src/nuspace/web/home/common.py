@@ -14,7 +14,7 @@ from pathlib import Path
 import nu
 import nustd.ui
 from nuspace.shapes import Space
-from nuspace.shapes.plane import UNTITLED
+from nuspace.shapes.node import UNTITLED
 
 
 __all__ = [

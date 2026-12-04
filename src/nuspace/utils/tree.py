@@ -1,9 +1,24 @@
-"""The walks plane ops make over the tree: down one subtree, up from a plane to root.
+"""The reads ops and places make over the tree: up from a node to root, along a chain.
 
-Both read only the rows they pass. Down follows ``children`` and ``cells``,
-which list live rows only (a removal takes the row out of its parent's
-list), so a walk from a live plane meets no removed row. Up follows
-``parent`` and stops at root, whose parent is ``""``.
+Every walk is bounded by a local K, never by the space's size: path depth
+going up, a node's link count across its parents. Each is a query (an
+:class:`~nuspace.utils.interactions.Iterate` or a reduce over a short
+list), so it yields a value and sits wherever a value goes, a kv key
+included.
+
+- :func:`entry`, :func:`stamped`, :func:`parents`: one entry, its stamp, a
+  node's parents.
+- :func:`parent_of`: the canonical parent: a plane's one, a linked cell's
+  oldest live entry (its oldest entry when every one is stamped).
+- :func:`chain_of`: the canonical chain of ids from root to a node.
+- :func:`stamped_above`: the nearest node above a plane (itself included)
+  whose entry is stamped, ``""`` when its chain is live.
+- :func:`alive`: whether a node is in the space: root, or reachable through
+  at least one live entry under a live plane.
+- :func:`no_cycle`: refuse hanging a plane under itself or below.
+- :func:`path_of`: the path a chain spells, by entry names.
+
+None brackets; the caller does.
 """
 
 from __future__ import annotations
@@ -11,68 +26,153 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-from nuspace.errors import Refused
+from nuspace.errors import Missing, Refused
+from nuspace.shapes.node import ROOT
 from nuspace.shapes.space import Space
+from nustd.functools import reduce
 
-from .checks import refuse
+from .checks import refuse, text
+from .interactions import Iterate, Require
+from .reads import keys_of
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    import nustd.kv
+    from nuspace.shapes.node import Entry
 
 
-__all__ = ["no_cycle", "subtree"]
+__all__ = [
+    "alive",
+    "chain_of",
+    "entry",
+    "no_cycle",
+    "parent_of",
+    "parents",
+    "path_of",
+    "stamped",
+    "stamped_above",
+]
 
 
-class _Down(nu.Shape):
-    """A walk down: the planes still to visit."""
-
-    stack = nu.ListRef.slot(str)
-
-
-class _Up(nu.Shape):
-    """A walk up: the plane it stands on."""
-
-    at = nu.StrRef.slot()
+def entry(container: nu.StrArg, node: nu.StrArg) -> Entry:
+    """The entry placing ``node`` in ``container``: ``Space.entries[container].children[node]``."""
+    return Space.entries[container].children[node]
 
 
-def subtree(
-    top: nu.StrArg,
-    plane: Callable[[nu.Str], nu.Nu],
-    cell: Callable[[nu.Str], nu.Nu],
-) -> nu.Nu:
-    """``plane(p)`` for ``top`` and every plane below it, ``cell(c)`` for each of their cells.
+def stamped(container: nu.StrArg, node: nu.StrArg) -> nu.Bool:
+    """Whether the entry ``(container, node)`` carries a removal stamp. One point read."""
+    return entry(container, node).removed_at.exists()
 
-    Depth first, a stack in a mem frame: each plane is visited once, then its
-    cells, then its children are pushed. O(subtree): one read of each
-    plane's ``cells`` and ``children``, nothing else. No bracket.
+
+def parents(node: nu.StrArg) -> nustd.kv.LogDictRef:
+    """The containers ``node`` has an entry in, live and stamped, oldest first."""
+    return Space.indexes.by_node[node].ids
+
+
+def parent_of(node: nu.StrArg) -> nu.Str:
+    """The canonical parent of ``node``, ``""`` for root or a node in no plane.
+
+    A plane has one parent. A cell in several planes takes its oldest live
+    entry's, else its oldest entry's. Cost: O(links), one read per parent.
     """
-    stack = _Down.stack
-    rows = Space.planes
+    held = keys_of(parents(node))
+    first_live = reduce(
+        lambda found, c: nu.If(nu.Str(found) != "", found, nu.If(stamped(c, node), "", c)),
+        held,
+        "",
+    )
+    oldest = reduce(lambda found, c: nu.If(nu.Str(found) != "", found, c), held, "")
+    return nu.Str(nu.If(nu.Str(first_live) != "", first_live, oldest))
 
-    def visit(p: nu.ObjectRef) -> nu.Nu:
-        at = nu.Str(p)
-        cells = nu.list(rows[at].cells.keys())
-        return (
-            plane(at)
-            >> nu.ForEachDo(cells, lambda c: cell(nu.Str(c)))
-            >> stack.extend(nu.list(rows[at].children.keys()))
+
+def chain_of(node: nu.StrArg) -> nu.List:
+    """The canonical chain of ids from root to ``node``: ``["root", ..., node]``.
+
+    Climbs through :func:`parent_of`: O(depth) reads (times the link count
+    at the leaf). Root's chain is ``["root"]``.
+
+    Raises:
+        Missing: No node with that id, or one with no way up to root.
+    """
+    climbed = Iterate(
+        nu.List.of(node),
+        lambda chain: nu.List.of(parent_of(nu.List(chain)[0])) + nu.List(chain),
+        lambda chain: (nu.List(chain)[0] == ROOT).or_(nu.List(chain)[0] == ""),
+    )
+    known = Space.nodes.contains(node)
+    return nu.List(
+        Require(
+            known,
+            Require(
+                nu.List(climbed)[0] == ROOT,
+                climbed,
+                text("cell ", node, " is in no plane"),
+                exc_cls=Missing,
+            ),
+            text("no cell ", node),
+            exc_cls=Missing,
         )
+    )
 
-    walk = nu.WhileDo(stack.len() > 0, nu.let(visit, p=stack.pop()))
-    return nu.let(_Down, walk, stack=nu.List.of(top))
+
+def stamped_above(plane: nu.StrArg) -> nu.Str:
+    """The nearest node from ``plane`` up whose entry is stamped, ``""`` when its chain is live.
+
+    ``plane`` itself is checked first: ``plane`` when its own entry is
+    stamped, else the plane above it whose removal took it along. Climbs a
+    plane's one parent a step: O(depth) reads. Root is never stamped.
+    """
+    walk = Iterate(
+        nu.List.of(plane, ""),
+        lambda at: nu.List.of(
+            parent_of(nu.List(at)[0]),
+            nu.If(stamped(parent_of(nu.List(at)[0]), nu.List(at)[0]), nu.List(at)[0], ""),
+        ),
+        lambda at: (nu.List(at)[0] == ROOT).or_(nu.List(at)[0] == "").or_(nu.List(at)[1] != ""),
+    )
+    return nu.Str(nu.List(walk)[1])
+
+
+def alive(node: nu.StrArg) -> nu.Bool:
+    """Whether ``node`` is in the space: root, or one live entry of it sits in a live plane.
+
+    A removal stamps one entry, so a node is gone when every way down to it
+    passes a stamp. Cost: O(links * depth). NULL never: an unknown id is
+    not alive.
+    """
+    reachable = reduce(
+        lambda ok, c: nu.Bool(ok).or_(
+            nu.Bool(stamped(c, node)).not_().and_(stamped_above(c) == "")
+        ),
+        keys_of(parents(node)),
+        False,
+    )
+    return nu.Bool(nu.If(nu.Str(node) == ROOT, True, nu.Bool(reachable)))
 
 
 def no_cycle(id: nu.StrArg, parent: nu.StrArg) -> nu.Nu:
-    """Refuse hanging ``id`` under ``parent`` when ``parent`` is ``id`` or sits below it.
+    """Refuse hanging plane ``id`` under ``parent`` when ``parent`` is ``id`` or sits below it.
 
-    Climbs from ``parent`` through ``parent`` slots to root: O(depth),
-    whatever hangs below ``id``. No bracket.
+    Reads ``parent``'s chain up to root: O(depth), whatever hangs below ``id``.
 
     Raises:
         Refused: The move would make a cycle.
     """
-    at = _Up.at
-    climb = nu.WhileDo((at != "").and_(at != id), at.set(Space.planes[at].parent.fallback("")))
-    cycle = refuse(at == id, Refused, "plane ", id, " cannot move under itself or a plane below it")
-    return nu.let(_Up, climb >> cycle, at=parent)
+    cycle = nu.Contains(chain_of(parent), id)
+    return refuse(cycle, Refused, "plane ", id, " cannot move under itself or a plane below it")
+
+
+def path_of(chain: nu.ListArg) -> nu.Str:
+    """The path ``chain`` spells: ``/`` then each entry's name, ``"/"`` for root's chain.
+
+    One read per entry along it: O(depth).
+    """
+    ids = nu.List(chain)
+    spelled = reduce(
+        lambda path, pair: (
+            nu.Str(path) + "/" + entry(nu.Tuple(pair)[0], nu.Tuple(pair)[1]).name.fallback("")
+        ),
+        nu.Zip(ids[:-1], ids[1:]),
+        "",
+    )
+    return nu.Str(nu.If(nu.Int(nu.Len(ids)) <= 1, "/", spelled))

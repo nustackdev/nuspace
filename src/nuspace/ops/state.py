@@ -14,10 +14,9 @@ snapshot. A removed cell or plane keeps its state, so clearing one works.
 from __future__ import annotations
 
 import nu
-from nuspace.shapes.space import Space
 from nuspace.shapes.state import State
 from nuspace.specs.registry import content_specs
-from nuspace.utils.checks import row_known
+from nuspace.utils.checks import node_known
 
 
 __all__ = ["clear_cell", "clear_plane", "clear_space"]
@@ -39,11 +38,7 @@ def clear_cell(cell: nu.StrArg) -> nu.Nu:
         Missing: No cell with that id.
     """
     items = [State.content_cells[kind].cells[cell].erase() for kind in _kinds()]
-    return (
-        row_known(Space.cells, cell, "cell")
-        >> State.cells[cell].erase()
-        >> nu.Sequential(nu.Noop(), *items)
-    )
+    return node_known(cell) >> State.cells[cell].erase() >> nu.Sequential(nu.Noop(), *items)
 
 
 def clear_plane(plane: nu.StrArg) -> nu.Nu:
@@ -58,7 +53,7 @@ def clear_plane(plane: nu.StrArg) -> nu.Nu:
     """
     items = [State.content_planes[kind].planes[plane].erase() for kind in _kinds()]
     return (
-        row_known(Space.planes, plane, "plane")
+        node_known(plane, "plane")
         >> State.planes[plane].erase()
         >> nu.Sequential(nu.Noop(), *items)
     )

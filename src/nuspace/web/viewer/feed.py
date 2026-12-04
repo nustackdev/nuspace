@@ -96,7 +96,7 @@ from nuspace import specs as spec_ops
 from nuspace.ops.brackets import atomic
 from nuspace.ops.interactions import Fabrics
 from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_KILLED, Space
-from nuspace.shapes.plane import ROOT
+from nuspace.shapes.node import ROOT
 from nuspace.specs import registered_name
 from nuspace.utils import keys_of
 from nuspace.web import layout

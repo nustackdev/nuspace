@@ -1,7 +1,9 @@
 """The core ops: nus over the stores, one module per shape, re-exported at the top.
 
-``ops/plane.py`` is ``nuspace.plane``, ``ops/cell.py`` is ``nuspace.cell``,
-and so on, mirroring :mod:`nuspace.shapes` file for file. Programs write the
+``ops/plane.py`` is ``nuspace.plane`` (container ops), ``ops/cell.py`` is
+``nuspace.cell`` (generic node ops, planes included), both facades over the
+one node implementation in ``ops/node.py``; the run ops mirror
+:mod:`nuspace.shapes` file for file. Programs write the
 module in front, ``nuspace.plane.add(...)``, never ``from ... import add``.
 
 - **Bare terms.** An op carries no bracket. The caller brackets it:
@@ -28,7 +30,7 @@ module in front, ``nuspace.plane.add(...)``, never ``from ... import add``.
   and set ``into=`` in the same commit.
 """
 
-from . import cell, cell_run, plane, plane_run, state, worker
+from . import cell, cell_run, node, plane, plane_run, state, worker
 
 
-__all__ = ["cell", "cell_run", "plane", "plane_run", "state", "worker"]
+__all__ = ["cell", "cell_run", "node", "plane", "plane_run", "state", "worker"]

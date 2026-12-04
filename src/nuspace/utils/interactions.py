@@ -4,6 +4,9 @@
 - :class:`InKeyChars`: whether a key is spelled in key chars.
 - :class:`Require`: a value, or a raise when a condition does not hold. The
   query form of ``IfDo(check, Raise)``, for a read that must yield.
+- :class:`Iterate`: a value stepped until a condition holds, as a query:
+  a walk of unknown length (up a tree, along a chain) that yields its end.
+- :class:`MintName`: a fresh generated name, ``happy-pink-zebra``.
 
 Each is hand written rather than ``nu.host``, so a term holding it pickles.
 """
@@ -11,12 +14,14 @@ Each is hand written rather than ``nu.host``, so a term holding it pickles.
 from __future__ import annotations
 
 import itertools
+import random
 import re
 import time
 import uuid
 from typing import TYPE_CHECKING
 
 from nu.lang import ScalarQuery, is_null
+from nu.lang.binding import Binding
 
 
 if TYPE_CHECKING:
@@ -26,7 +31,17 @@ if TYPE_CHECKING:
     from nu.lang.runtime import Runtime
 
 
-__all__ = ["KEY_CHARS", "InKeyChars", "MintId", "Require", "in_key_chars", "mint_ordered_id"]
+__all__ = [
+    "KEY_CHARS",
+    "InKeyChars",
+    "Iterate",
+    "MintId",
+    "MintName",
+    "Require",
+    "in_key_chars",
+    "mint_name",
+    "mint_ordered_id",
+]
 
 
 _ORDER_COUNTER = itertools.count()
@@ -158,5 +173,234 @@ class Require(ScalarQuery):
             if await cond(rt):
                 return await value(rt)
             raise (await exc_cls(rt))(await msg(rt))
+
+        return athunk
+
+
+class Iterate(ScalarQuery):
+    """``initial`` stepped by ``step`` until ``until`` holds; yields the value it stops at.
+
+    ``step`` and ``until`` are lambdas over the current value, called once
+    at construction with a ref to it (as ``nustd.functools.reduce``'s
+    function is): each builds a query, run per step. ``until`` is checked
+    first, so a value that holds already is yielded as is, with no step.
+    The steps may read stores: a walk up a tree is one read per step.
+
+    Args:
+        initial: The starting value, any term.
+        step: ``lambda value: next_value``.
+        until: ``lambda value: Bool``. NULL counts as not holding.
+        limit: The most steps taken; past it, a raise. A guard against a
+            walk that never ends, which a sound store never takes.
+
+    Raises:
+        RuntimeError: ``until`` did not hold within ``limit`` steps.
+    """
+
+    def __init__(
+        self, initial: object, step: object, until: object, *, limit: int = 10_000
+    ) -> None:
+        body, self._step = Binding.of_lambda("Iterate", step, 1)
+        done, self._until = Binding.of_lambda("Iterate", until, 1)
+        self._limit = limit
+        super().__init__(initial, body, done)
+
+    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        initial, step, until = children
+        sb, ub, limit = self._step, self._until, self._limit
+
+        def thunk(rt: Runtime) -> object:
+            value = initial(rt)
+            for _ in range(limit):
+                if until(rt.on(ub.push(rt.ctx, value))) is True:
+                    return value
+                value = step(rt.on(sb.push(rt.ctx, value)))
+            raise RuntimeError(f"Iterate: no end within {limit} steps")
+
+        return thunk
+
+    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        initial, step, until = children
+        sb, ub, limit = self._step, self._until, self._limit
+
+        async def athunk(rt: Runtime) -> object:
+            value = await initial(rt)
+            for _ in range(limit):
+                if await until(rt.on(ub.push(rt.ctx, value))) is True:
+                    return value
+                value = await step(rt.on(sb.push(rt.ctx, value)))
+            raise RuntimeError(f"Iterate: no end within {limit} steps")
+
+        return athunk
+
+
+_MOODS = (
+    "able",
+    "bold",
+    "brave",
+    "bright",
+    "busy",
+    "calm",
+    "clever",
+    "cosy",
+    "crisp",
+    "curious",
+    "daring",
+    "eager",
+    "fair",
+    "fancy",
+    "fond",
+    "gentle",
+    "glad",
+    "grand",
+    "happy",
+    "humble",
+    "jolly",
+    "keen",
+    "kind",
+    "lively",
+    "lucky",
+    "merry",
+    "mighty",
+    "neat",
+    "nimble",
+    "noble",
+    "plucky",
+    "polite",
+    "proud",
+    "quick",
+    "quiet",
+    "rapid",
+    "sharp",
+    "shy",
+    "sleek",
+    "smart",
+    "snug",
+    "steady",
+    "sunny",
+    "swift",
+    "tidy",
+    "witty",
+    "wise",
+    "zesty",
+)
+_COLORS = (
+    "amber",
+    "azure",
+    "beige",
+    "black",
+    "blue",
+    "bronze",
+    "coral",
+    "cream",
+    "cyan",
+    "gold",
+    "green",
+    "grey",
+    "indigo",
+    "ivory",
+    "jade",
+    "lilac",
+    "lime",
+    "mint",
+    "navy",
+    "ochre",
+    "olive",
+    "orange",
+    "pink",
+    "plum",
+    "red",
+    "rose",
+    "ruby",
+    "sand",
+    "silver",
+    "teal",
+    "violet",
+    "white",
+)
+_ANIMALS = (
+    "badger",
+    "bat",
+    "bear",
+    "beaver",
+    "bison",
+    "camel",
+    "cat",
+    "crane",
+    "crow",
+    "deer",
+    "dingo",
+    "dog",
+    "dove",
+    "eagle",
+    "eel",
+    "elk",
+    "falcon",
+    "ferret",
+    "finch",
+    "fox",
+    "gecko",
+    "goat",
+    "goose",
+    "hare",
+    "hawk",
+    "heron",
+    "ibis",
+    "koala",
+    "lemur",
+    "lion",
+    "llama",
+    "lynx",
+    "marten",
+    "mole",
+    "moose",
+    "newt",
+    "otter",
+    "owl",
+    "panda",
+    "puffin",
+    "quail",
+    "raven",
+    "robin",
+    "seal",
+    "shrew",
+    "sloth",
+    "swan",
+    "tapir",
+    "tiger",
+    "toad",
+    "trout",
+    "viper",
+    "walrus",
+    "wolf",
+    "wombat",
+    "yak",
+    "zebra",
+)
+
+_RANDOM = random.SystemRandom()
+
+
+def mint_name() -> str:
+    """A generated name like ``happy-pink-zebra``: lowercase words and dashes, never a ``.`` or ``~`` first."""
+    return "-".join(_RANDOM.choice(words) for words in (_MOODS, _COLORS, _ANIMALS))
+
+
+class MintName(ScalarQuery):
+    """A fresh :func:`mint_name`, minted each time it is evaluated. Not checked for clashes.
+
+    Yields:
+        The name, a str.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+
+    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        return lambda rt: mint_name()
+
+    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        async def athunk(rt: Runtime) -> object:
+            return mint_name()
 
         return athunk

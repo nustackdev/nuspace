@@ -39,10 +39,10 @@ from nuspace.errors import Exists, Missing, Refused
 from nuspace.ops import cell_run
 from nuspace.ops.brackets import atomic
 from nuspace.places import Here
-from nuspace.shapes.plane import ROOT, UNTITLED
+from nuspace.shapes.node import ROOT, UNTITLED
 from nuspace.shapes.space import Space
 from nuspace.utils import MintId
-from nuspace.utils.checks import live, refuse, row_known
+from nuspace.utils.checks import a_plane, live, node_known, refuse
 
 from .interactions import Href, IconName, Session
 from .shapes import RECENTS_CAP, ROLES, WIDTHS, Conn, Web
@@ -81,13 +81,14 @@ _BY = "web"
 
 
 def _plane_live(plane: nu.StrArg) -> nu.Nu:
-    """The plane is in the space: a row, not removed. Reads Space.
+    """The plane is in the space: a node, a container, not removed. Reads Space.
 
     Raises:
         Missing: No plane with that id.
         Removed: It is removed.
+        Refused: It is a cell.
     """
-    return live(Space.planes, plane, "plane")
+    return a_plane(plane)
 
 
 def _on_web(plane: nu.StrArg) -> nu.Nu:
@@ -224,7 +225,7 @@ def set_role(role: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
     known = nu.List.of(*ROLES).contains(role)
     return (
         refuse(known.not_(), Refused, "no role ", role, ", the roles are ", ", ".join(ROLES))
-        >> row_known(Space.planes, plane, "plane")
+        >> node_known(plane, "plane")
         >> Web.roles.set_item(role, plane)
     )
 

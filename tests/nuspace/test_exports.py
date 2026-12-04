@@ -12,6 +12,8 @@ def test_the_top_level_is_the_everyday_list():
     assert sorted(nuspace.__all__) == sorted(
         [
             "Blobs",
+            "Cell",
+            "CellPath",
             "Space",
             "State",
             "at",
@@ -32,27 +34,46 @@ def test_the_top_level_is_the_everyday_list():
     assert nuspace.plane is ops.plane
     assert nuspace.state is ops.state
     assert nuspace.at is places.at
-    assert nuspace.specs.add_plane is nuspace.specs.ops.add_plane
+    assert nuspace.Cell is places.Cell
+    assert nuspace.CellPath is places.CellPath
+    assert nuspace.specs.install is nuspace.specs.ops.install
 
 
 def test_op_terms_go_over_the_wire_to_a_worker():
     """Built in one process, a term runs in another: every interaction an op uses travels."""
+    spec = nuspace.specs.PlaneSpec("x", "X", prog="src")
     terms = [
-        nuspace.plane.add(key="k"),
-        nuspace.plane.remove("p"),
-        nuspace.plane.move("p", before="q"),
-        nuspace.plane.transfer("p", "q"),
+        nuspace.plane.add("root", "src", name="k"),
+        nuspace.plane.add("root", "src"),
+        nuspace.plane.children("p"),
+        nuspace.cell.remove("p"),
+        nuspace.cell.restore(nuspace.Cell.of("c", via="p")),
+        nuspace.cell.move("p", before="q"),
+        nuspace.cell.transfer("p", "q"),
         nuspace.cell.add("p", "src"),
         nuspace.cell.set_prog("c", "src"),
         nuspace.cell.move("c", after="d"),
-        nuspace.cell.transfer("c", "p"),
-        nuspace.plane.title("p"),
+        nuspace.cell.transfer(nuspace.at("/a/c"), "p", name="n"),
+        nuspace.cell.rename("c", "n"),
+        nuspace.cell.link("c", "p"),
+        nuspace.cell.set_classes("c", ["web"]),
+        nuspace.cell.exists("c"),
+        nuspace.cell.title("p"),
+        nuspace.at("../x").path,
+        nuspace.state.clear_cell("c"),
+        nuspace.plane.add("root", spec=spec),
+    ]
+    for term in terms:
+        assert isinstance(wire.loads(wire.dumps(term)), nu.Nu)
+
+
+def test_run_op_terms_go_over_the_wire_to_a_worker():
+    """The run ops' terms travel too. Red from the node model (S1) until the run ops land (S3)."""
+    terms = [
         nuspace.plane_run.add("p"),
         nuspace.plane_run.wait("r"),
         nuspace.cell_run.end("cr", "ok"),
         nuspace.worker.add("r", "mp"),
-        nuspace.state.clear_cell("c"),
-        nuspace.specs.add_plane(nuspace.specs.EMPTY_PLANE),
     ]
     for term in terms:
         assert isinstance(wire.loads(wire.dumps(term)), nu.Nu)

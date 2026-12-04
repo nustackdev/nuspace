@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Planes and cells become nodes in planes: names, paths, links, a removal log
 - Run kernel, web and cell workers on nustd's pool protocol, same behavior
 - Planes open in floating windows at the bottom, as a side overlay or anywhere
 

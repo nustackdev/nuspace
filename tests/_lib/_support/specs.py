@@ -72,10 +72,18 @@ def out():
     return nu.ReactEvery(Snap.drop.on_change(), lambda _: picked())
 """
 
+#: The prog a test plane runs: nothing. The core progs are nuverse's.
+PLANE_SRC = "def out():\n    return nu.Noop()\n"
+
 PLANES = (
-    PlaneSpec("plain", "Plain", web=WebOptions(), backend="async"),
+    PlaneSpec("plain", "Plain", web=WebOptions(), prog=PLANE_SRC),
     PlaneSpec(
-        "jobs", "Jobs", icon="list", cells=(("list", TEXT_SRC),), web=WebOptions(), backend="mp"
+        "jobs",
+        "Jobs",
+        icon="list",
+        cells=(CellSpec("list", "List", TEXT_SRC),),
+        web=WebOptions(),
+        prog=PLANE_SRC,
     ),
 )
 

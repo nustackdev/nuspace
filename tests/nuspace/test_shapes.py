@@ -1,7 +1,7 @@
 """The store layout: roots, records, named slots, views, and a fresh space's stores made at open.
 
 Build-only checks first (slots and views), then the stores on both backends:
-init makes every fixed container and the root plane once, refuses another
+init makes every fixed container and the root plane ``/`` once, refuses another
 format, and the named slots at dynamic levels read and write by plain
 navigation.
 """
@@ -23,14 +23,18 @@ from nuspace.errors import Refused
 from nuspace.kernel import init_live
 from nuspace.shapes import (
     FORMAT,
+    NOOP,
     OUT_CAP,
     ROOT,
-    Cell,
     CellRun,
+    Children,
+    Entry,
+    Indexes,
     Info,
     Live,
-    Plane,
+    Node,
     PlaneRun,
+    Removal,
     Space,
     State,
     Worker,
@@ -87,19 +91,27 @@ def test_a_devices_stores_load_without_the_host():
 
 
 def test_the_roots_and_records_carry_the_slots_of_the_data_model():
-    lifecycle = {"created_at", "modified_at", "removed_at", "removed_by"}
-    common = {"name", "key", "version", "spec", "meta", *lifecycle}
-    assert slots(Space) == {"info", "planes", "cells", "indexes", "exec"}
+    assert slots(Space) == {"info", "nodes", "entries", "indexes", "removed", "exec"}
     assert slots(Info) == {"format", "path", "created_at", "opened_at"}
-    assert slots(Plane) == common | {
-        "icon",
-        "parent",
-        "cells",
-        "children",
+    # Everything a cell is but its name; no key, no backend, no parent.
+    assert slots(Node) == {
+        "kind",
+        "prog",
+        "fabrics",
+        "classes",
         "system",
-        "backend",
+        "icon",
+        "meta",
+        "prog_version",
+        "version",
+        "spec",
+        "created_at",
+        "modified_at",
     }
-    assert slots(Cell) == common | {"prog", "fabrics", "plane"}
+    assert slots(Children) == {"children"}
+    assert slots(Entry) == {"name", "removed_at"}
+    assert slots(Indexes) == {"by_node", "by_name", "by_spec"}
+    assert slots(Removal) == {"container", "node"}
     ran = {"exit", "error", "created_at", "started_at", "ended_at"}
     assert slots(PlaneRun) == ran | {
         "plane",
@@ -139,21 +151,21 @@ def test_every_collection_gets_the_view_that_fits_how_it_is_read():
     run = HISTORY["p"].runs["r"]
     picked = {
         # point-read records and indexes: plain dicts
-        "planes": (Space.planes, kv.DictRef),
-        "plane_keys": (Space.indexes.plane_keys, kv.DictRef),
+        "nodes": (Space.nodes, kv.DictRef),
+        "entries": (Space.entries, kv.DictRef),
+        "by_name": (Space.indexes.by_name["p"].ids, kv.DictRef),
         "cell_runs": (Space.exec.cell_runs, kv.DictRef),
         "web planes": (Web.planes, kv.DictRef),
         "roles": (Web.roles, kv.DictRef),
         "panes": (Conn.connections["s"].panes, kv.DictRef),
         # uncapped user-ordered lists
-        "plane cells": (Space.planes["p"].cells, kv.OrderedDictRef),
-        "children": (Space.planes["p"].children, kv.OrderedDictRef),
+        "a plane's entries": (Space.entries["p"].children, kv.OrderedDictRef),
         "desks": (Web.desks, kv.OrderedDictRef),
         "desk items": (Web.desks["d"].entries, kv.OrderedDictRef),
         # append-only paged lists
-        "spec_planes": (Space.indexes.spec_planes["s"].ids, kv.LogDictRef),
-        "spec_cells": (Space.indexes.spec_cells["s"].ids, kv.LogDictRef),
-        "removed": (Space.indexes.removed, kv.LogDictRef),
+        "by_node": (Space.indexes.by_node["c"].ids, kv.LogDictRef),
+        "by_spec": (Space.indexes.by_spec["s"].ids, kv.LogDictRef),
+        "removed": (Space.removed, kv.LogDictRef),
         "runs": (HISTORY["p"].runs, kv.LogDictRef),
         "cell runs in a run": (run.cell_to_cell_runs["c"].ids, kv.LogDictRef),
         "workers in a run": (run.workers, kv.LogDictRef),
@@ -197,13 +209,13 @@ async def test_a_fresh_space_gets_its_format_and_every_fixed_container(store):
     assert info["format"] == FORMAT
     assert isinstance(info["created_at"], float)
     empty = [
-        Space.planes["nothing"].exists(),
-        Space.cells.contains("nothing"),
-        nu.Not(Space.indexes.spec_planes),
-        nu.Not(Space.indexes.spec_cells),
-        nu.Not(Space.indexes.plane_keys),
-        nu.Not(Space.indexes.cell_keys),
-        nu.Not(Space.indexes.removed),
+        Space.nodes["nothing"].exists(),
+        Space.nodes.contains("nothing"),
+        nu.Not(Space.entries[ROOT].children),
+        nu.Not(Space.indexes.by_node),
+        nu.Not(Space.indexes.by_spec),
+        nu.Not(Space.indexes.by_name[ROOT].ids),
+        nu.Not(Space.removed),
         nu.Not(Space.exec.plane_runs),
         nu.Not(Space.exec.cell_runs),
         nu.Not(Space.exec.workers),
@@ -223,40 +235,42 @@ async def test_a_fresh_space_gets_its_format_and_every_fixed_container(store):
     assert await store.read(State.space.exists()) is True
 
 
-async def test_the_root_plane_is_made_once_system_with_no_parent_and_no_backend(store):
-    root = await store.read(Space.planes[ROOT].extract())
+async def test_the_root_plane_is_made_once_system_with_a_noop_prog_and_no_entry(store):
+    root = await store.read(Space.nodes[ROOT].extract())
     assert root.pop("created_at") == root.pop("modified_at")
     assert root == {
-        "name": "",
-        "key": "",
-        "icon": "",
-        "parent": "",
-        "version": 0,
-        "cells": {},
-        "children": {},
+        "kind": "plane",
+        "prog": NOOP,
+        "fabrics": [],
+        "classes": [],
         "system": True,
-        "backend": "",
-        "spec": "",
+        "icon": "",
         "meta": {},
+        "prog_version": 1,
+        "version": 0,
+        "spec": "",
     }
-    assert await store.read(nu.list(Space.planes.keys())) == [ROOT]
+    assert await store.read(nu.list(Space.nodes.keys())) == [ROOT]
+    # Nothing contains it: no entry, no parent.
+    assert await store.read(Space.indexes.by_node.contains(ROOT)) is False
+    assert await store.read(Space.entries.contains(ROOT)) is True
 
 
 async def test_init_again_keeps_what_is_there(store):
     created = await store.read(Space.info.created_at)
     await store.run(
         nustd.kv.atomic(
-            Space.planes[ROOT].children.set_item("p1", True)
-            >> Space.planes[ROOT].name.set("top")
-            >> Space.indexes.plane_keys.set_item("notes", "p1")
+            Space.entries[ROOT].children.set_item("p1", {"name": "notes"})
+            >> Space.nodes[ROOT].icon.set("lucide:home")
+            >> Space.indexes.by_name[ROOT].ids.set_item("notes", "p1")
         )
         >> nustd.kv.atomic(Web.recents.append("p1"))
     )
     await store.run(nustd.kv.atomic(SPACE_STORE.init()) >> nustd.kv.atomic(WEB_STORE.init()))
     assert await store.read(Space.info.created_at) == created
-    assert await store.read(nu.list(Space.planes[ROOT].children.keys())) == ["p1"]
-    assert await store.read(Space.planes[ROOT].name) == "top"
-    assert await store.read(Space.indexes.plane_keys["notes"]) == "p1"
+    assert await store.read(nu.list(Space.entries[ROOT].children.keys())) == ["p1"]
+    assert await store.read(Space.nodes[ROOT].icon) == "lucide:home"
+    assert await store.read(Space.indexes.by_name[ROOT].ids["notes"]) == "p1"
     assert await store.read(Web.recents.iter().to_list()) == ["p1"]
 
 
@@ -329,11 +343,27 @@ async def test_live_sets_add_drop_and_read_empty_in_one_seek(store):
         await store.run(nustd.kv.atomic(runs.del_item("cr2")))
 
 
-async def test_the_newest_plane_of_a_spec_is_one_seek(store):
-    made = Space.indexes.spec_planes["nulog.board"].ids
+async def test_the_newest_node_of_a_spec_is_one_seek(store):
+    made = Space.indexes.by_spec["nulog.board"].ids
     await store.run(nustd.kv.atomic(made.set_item("p1", True) >> made.set_item("p2", True)))
     assert await store.read(made.last()) == "p2"
-    assert await store.read(Space.indexes.spec_planes["never"].ids.last(default="")) == ""
+    assert await store.read(Space.indexes.by_spec["never"].ids.last(default="")) == ""
+
+
+async def test_a_plane_lists_its_entries_in_order_and_a_removal_logs_one_line(store):
+    listed = Space.entries["p1"].children
+    await store.run(
+        nustd.kv.atomic(
+            listed.set_item("c1", {"name": "one"})
+            >> listed.set_item("c3", {"name": "three"})
+            >> listed.insert_before("c3", "c2", {"name": "two"})
+            >> listed["c1"].removed_at.set(1.0)
+            >> Space.removed.set_item("p1/c1", {"container": "p1", "node": "c1"})
+        )
+    )
+    assert await store.read(nu.list(listed.keys())) == ["c1", "c2", "c3"]
+    assert await store.read(listed["c2"].extract()) == {"name": "two"}
+    assert await store.read(Space.removed.reversed_keys(limit=1)) == ["p1/c1"]
 
 
 async def test_a_programs_shape_sits_on_a_scope_through_with_parent(store):
@@ -346,12 +376,13 @@ async def test_a_programs_shape_sits_on_a_scope_through_with_parent(store):
     assert await store.read(State.cells.extract()) == {"c1": {"value": 1}, "c2": {"value": 2}}
 
 
-async def test_a_key_read_from_space_places_a_state_chain(store):
-    by_key = Counter.value.with_parent(State.cells[Space.indexes.cell_keys["summary"]])
-    await store.run(nustd.kv.atomic(Space.indexes.cell_keys.set_item("summary", "c7")))
-    await store.run(nustd.kv.atomic(by_key.set(5)))
+async def test_a_name_read_from_space_places_a_state_chain(store):
+    names = Space.indexes.by_name["p1"].ids
+    by_name = Counter.value.with_parent(State.cells[names["summary"]])
+    await store.run(nustd.kv.atomic(names.set_item("summary", "c7")))
+    await store.run(nustd.kv.atomic(by_name.set(5)))
     assert await store.read(Counter.value.with_parent(State.cells["c7"])) == 5
-    gone = Counter.value.with_parent(State.cells[Space.indexes.cell_keys["gone"]])
+    gone = Counter.value.with_parent(State.cells[names["gone"]])
     with pytest.raises(nustd.kv.NullAddressError):
         await store.read(gone)
     with pytest.raises(nustd.kv.NullAddressError):

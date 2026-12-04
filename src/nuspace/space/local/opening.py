@@ -95,7 +95,14 @@ def path_set() -> nu.Nu:
 def initialized(root: str | nu.Nu) -> nu.Nu:
     """``init`` on ``root``, a path or a term yielding one: see the module for its steps. Yields nothing."""
     locks = [(INFRA_LOCK, "infra"), (KERNEL_LOCK, "kernel"), (WEB_LOCK, "web")]
-    inits = stores.init() >> kernel.init() >> nuspace.web.init() >> path_set()
+    # Autoseed after every component's own seeding: an install tree may use any store.
+    inits = (
+        stores.init()
+        >> kernel.init()
+        >> nuspace.web.init()
+        >> nuspace.specs.autoseed()
+        >> path_set()
+    )
     held = nu.With(
         *(nustd.fs.Lock(DATA / f, w) for f, w in locks),
         binding.quiet(ROOTS),
@@ -109,7 +116,8 @@ def init(path: str | os.PathLike[str] | nu.Nu) -> nu.Nu:
 
     The root, the data dir, ``meta.json``, every store and its containers, the
     kernel's live indexes and system planes, web's planes, made where
-    missing; ``Space.info.path`` written; then ``"init": true`` in
+    missing; every installed autoseed spec's install tree (safe to run
+    again); ``Space.info.path`` written; then ``"init": true`` in
     ``meta.json``. No reap, no workers, no driver, no notification server.
     A space already there keeps what it holds: a second init changes
     nothing. Every component's lock is held while it works.
