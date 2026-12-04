@@ -560,6 +560,9 @@ OPEN = ("viewer", "ops", "planes.open")
 # can take seconds on a loaded machine. Reactions after boot keep the short timeout.
 BOOT_TIMEOUT = 30.0
 
+#: For waits on several commits in a row, which a loaded machine stretches. Met early, it costs nothing.
+SLOW = 10.0
+
 
 async def _until(check, timeout: float = 3.0) -> None:
     deadline = asyncio.get_running_loop().time() + timeout
@@ -996,14 +999,14 @@ async def test_a_cell_made_or_edited_in_a_finished_pane_restarts_that_pane_only(
         async def read():
             return (await store.read(plane_cells("p1")))[0]["source"]
 
-        deadline = asyncio.get_running_loop().time() + 3.0
+        deadline = asyncio.get_running_loop().time() + SLOW
         while await read() != source:
             assert asyncio.get_running_loop().time() < deadline, "timed out"
             await asyncio.sleep(0.02)
 
     try:
         session.notify(OPEN, opened("p1", other="p1"))
-        await _until_store(store, panes.contains("xp1").and_(panes.contains("other")))
+        await _until_store(store, panes.contains("xp1").and_(panes.contains("other")), SLOW)
 
         # No run recorded yet: nav is starting one, nothing asked.
         session.notify((*PANE, "cell.update"), {"cell_id": "c1", "source": "x = 2"})
@@ -1022,10 +1025,10 @@ async def test_a_cell_made_or_edited_in_a_finished_pane_restarts_that_pane_only(
         # This pane's run is over: an edit restarts this pane, and so does a new cell.
         await do(store, nuspace.run.end(await store.read(pane.run), EXIT_OK))
         session.notify((*PANE, "cell.update"), {"cell_id": "c1", "source": "x = 4"})
-        await _until_store(store, pane.restart != "")
+        await _until_store(store, pane.restart != "", SLOW)
         first = await store.read(pane.restart)
         session.notify((*PANE, "cell.create"), {"cell_id": "c2", "name": "", "rows": []})
-        await _until_store(store, pane.restart != first)
+        await _until_store(store, pane.restart != first, SLOW)
         # The other pane's run is live: never asked.
         assert await store.read(other.restart) == ""
         assert session.toasts() == []
