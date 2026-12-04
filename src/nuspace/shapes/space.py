@@ -1,12 +1,12 @@
-"""Space: the root of ``space.db``, what the space is. Info, nodes, entries, indexes, removals, execution."""
+"""Space: the root of ``space.db``, what the space is. Info, nodes, entries, indexes, removals, runs."""
 
 from __future__ import annotations
 
 import nu
 import nustd.kv
 
-from .exec import Exec
 from .node import Children, Node
+from .run import Run, RunExecs, RunIndexes
 
 
 __all__ = ["FORMAT", "Ids", "Indexes", "Info", "LogIds", "Removal", "Space"]
@@ -80,7 +80,9 @@ class Space(nu.Shape):
     a cell's links). :data:`~nuspace.shapes.node.ROOT` is the root plane
     ``/``. Nothing is deleted: a removal stamps the entry it went through
     and logs it in ``removed``, keyed ``<container>/<node>``, oldest first,
-    in the same commit (a restore takes the log entry back).
+    in the same commit (a restore takes the log entry back). ``runs`` holds
+    every kernel-dispatched run, ``execs[run]`` the cells executing inside
+    one, ``run_indexes`` what relates them to nodes (:mod:`.run`).
 
     kv refs find their navigator by root shape class, so this class is the
     tag ``space.db`` is bound under. What programs keep is in the other
@@ -92,4 +94,6 @@ class Space(nu.Shape):
     entries = nustd.kv.DictRef.slot(Children)
     indexes = nustd.kv.ShapeRef.slot(Indexes)
     removed = nustd.kv.LogDictRef.slot(Removal)
-    exec = nustd.kv.ShapeRef.slot(Exec)
+    runs = nustd.kv.DictRef.slot(Run)
+    execs = nustd.kv.DictRef.slot(RunExecs)
+    run_indexes = nustd.kv.ShapeRef.slot(RunIndexes)

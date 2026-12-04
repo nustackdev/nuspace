@@ -97,14 +97,13 @@ def init_space() -> nu.Nu:
 
     One term, one commit: the format, ``created_at``, the containers and the
     root plane ``/`` land together. ``info.path`` is the assembly's, ``info.opened_at``
-    the kernel's, written at every kernel start. ``exec.indexes.live`` is the
+    the kernel's, written at every kernel start. ``run_indexes.live`` is the
     kernel's too: ``nuspace.kernel.init``, run after this.
 
     Raises:
         Refused: The store holds another format.
     """
     indexes = Space.indexes
-    exec_ = Space.exec
     return (
         _format()
         >> Space.nodes.init(nu.Dict.create())
@@ -113,10 +112,9 @@ def init_space() -> nu.Nu:
         >> indexes.by_name.init(nu.Dict.create())
         >> indexes.by_spec.init(nu.Dict.create())
         >> Space.removed.init(nu.Dict.create())
-        >> exec_.plane_runs.init(nu.Dict.create())
-        >> exec_.cell_runs.init(nu.Dict.create())
-        >> exec_.workers.init(nu.Dict.create())
-        >> exec_.indexes.history.plane_to_plane_runs.init(nu.Dict.create())
+        >> Space.runs.init(nu.Dict.create())
+        >> Space.execs.init(nu.Dict.create())
+        >> Space.run_indexes.history.init(nu.Dict.create())
         >> _root()
     )
 

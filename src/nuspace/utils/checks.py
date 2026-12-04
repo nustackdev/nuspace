@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 import nu
 from nuspace.errors import Ended, Exists, Missing, Refused, Removed
-from nuspace.shapes.exec import EXITS
+from nuspace.shapes.run import EXITS
 from nuspace.shapes.node import CELL, PLANE, ROOT
 from nuspace.shapes.space import Space
 
@@ -123,7 +123,7 @@ def not_ended(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
 
 
 def exit_known(exit: nu.StrArg) -> nu.Nu:
-    """``exit`` is one of :data:`~nuspace.shapes.exec.EXITS`. A literal is checked at build.
+    """``exit`` is one of :data:`~nuspace.shapes.run.EXITS`. A literal is checked at build.
 
     Raises:
         Refused: Any other exit.

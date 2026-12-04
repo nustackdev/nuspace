@@ -12,7 +12,7 @@ library's own thread pool), and output of C extensions writing to fd 1
 directly. Those still reach the worker's real stdout, but not ``out``.
 
 ``CellRun.out`` is a ring in the store that keeps the last
-:data:`~nuspace.shapes.cell_run.OUT_CAP` entries, one writer: the cell
+:data:`~nuspace.shapes.run.OUT_CAP` entries, one writer: the cell
 run's own body. So a :class:`RunOut` only holds the lines not written yet,
 and each flush appends those to the ring.
 """
@@ -26,7 +26,7 @@ import time
 from collections import deque
 
 from nu.context import Fabric
-from nuspace.shapes.cell_run import OUT_CAP
+from nuspace.shapes.run import OUT_CAP
 
 
 __all__ = ["STDERR", "STDOUT", "RunOut", "current", "install"]
@@ -49,7 +49,7 @@ class RunOut(Fabric):
     Entries are ``[ts, stream, text]``, one per line, the shape of a
     ``CellRun.out`` entry. A write without a newline waits for the rest of
     its line, or for the final take. Holds at most
-    :data:`~nuspace.shapes.cell_run.OUT_CAP` entries, as the ring does: past
+    :data:`~nuspace.shapes.run.OUT_CAP` entries, as the ring does: past
     it the oldest drop before they are ever written.
     """
 

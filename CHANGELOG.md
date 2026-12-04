@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Runs record kernel-dispatched work; execs record each cell running inside a run
 - State and content merge into one scope per cell, reached through its path
 - CLI tests make their plane specs with a prog instead of a backend
 - Planes and cells become nodes in planes: names, paths, links, a removal log
