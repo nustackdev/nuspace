@@ -7,11 +7,11 @@ all planes and cells:
   :func:`search`. Not on the web. What it asks is plain data, per kind name
   the ``match`` keywords given, kept in its plane state (:class:`Search`),
   and its one cell, named :data:`CELL`, looks: per kind it walks the
-  cells, then the planes, then the space holding items of it
-  (:func:`walk`), skipping removed ones, checks each item with the kind's
-  ``match`` and appends the hits, a commit per place, so a reader sees them
-  land. A hit is the item's address, ``{kind, scope, key}``
-  (:class:`Hit`). It stamps ``finished_at`` once it is through, then ends,
+  nodes holding items of it, cells, planes and the root plane (the
+  space's own) (:func:`walk`), skipping removed ones, checks each item
+  with the kind's ``match`` and appends the hits, a commit per node, so a
+  reader sees them land. A hit is the item's address, ``{kind, node,
+  key}`` (:class:`Hit`). It stamps ``finished_at`` once it is through, then ends,
   and its run with it. The plane stays: it is the record.
 - **what is searched**: every item of the kinds asked, wherever it lives.
   A keyword left out stays ``UNSET``, so ``match`` checks only what was
@@ -106,10 +106,10 @@ BY = "search"
 
 
 class Hit(nu.Shape):
-    """One hit: the item's address. ``scope`` is ``[level, id]``, ``key`` the item's content key."""
+    """One hit: the item's address. ``node`` holds it, ``key`` is the item's content key."""
 
     kind = nustd.kv.StrRef.slot()
-    scope = nustd.kv.PrimitiveListRef.slot()
+    node = nustd.kv.StrRef.slot()
     key = nustd.kv.StrRef.slot()
 
 
@@ -119,7 +119,7 @@ class Search(nu.Shape):
     Written by :func:`search` when it is made (``request``, ``started_at``)
     and by its cell as it runs (``hits``, one commit per place, then
     ``finished_at``). Read from anywhere through
-    ``nuspace.at.plane(id=p).state(Search)``.
+    ``nuspace.at.id(p).state(Search)``.
     """
 
     request = nustd.kv.PrimitiveDictRef.slot()
@@ -142,38 +142,32 @@ def _asked(kind: type[Content[Any]], keywords: Mapping[str, Any]) -> dict[str, A
 def walk(
     kind: type[Content[Any]],
     keywords: Mapping[str, Any],
-    found: Callable[[tuple[str, nu.StrArg], nu.ObjectRef], nu.Nu],
+    found: Callable[[nu.StrArg, nu.ObjectRef], nu.Nu],
 ) -> nu.Nu:
-    """Every item of one kind searched: its cells, then its planes, then the space's.
+    """Every item of one kind searched: node by node, each node holding items of it.
 
-    A removed cell or plane is skipped: one read per place. Per place its
-    matches are read in a snapshot of their own
-    (:func:`~nuspace.shapes.content.matched`), then handed to ``found`` with
-    the place, so nothing is held open across the walk. The keywords are
-    filtered to what ``match`` takes (:func:`_asked`).
+    Only the kind's holders are read (:func:`~nuspace.shapes.content.holders`),
+    in id order: cells, then planes, then root (the space's own). A removed
+    node is skipped. Per node its matches are read in a snapshot of their
+    own (:func:`~nuspace.shapes.content.matched`), then handed to ``found``
+    with the node, so nothing is held open across the walk. The keywords
+    are filtered to what ``match`` takes (:func:`_asked`).
 
     Args:
         kind: The kind.
         keywords: ``match``'s keywords; one left out stays ``UNSET``.
-        found: ``(scope, keys)`` to what is done with one place's hits, its
+        found: ``(node, keys)`` to what is done with one node's hits, its
             keys a list, possibly empty. Its writes are its own to bracket.
     """
     question = _asked(kind, keywords)
 
-    def one(level: str, scope_id: nu.StrArg) -> nu.Nu:
-        scope = (level, scope_id)
-        hits = atomic(content.matched(kind, scope, question).to_list())
-        return nu.let(lambda keys: found(scope, keys), keys=hits)
+    def one(node: nu.StrArg) -> nu.Nu:
+        hits = atomic(content.matched(kind, node, question).to_list())
+        return nu.let(lambda keys: found(node, keys), keys=hits)
 
-    def each(level: str, there: Callable[[nu.Str], nu.Bool]) -> nu.Nu:
-        held = atomic(
-            content.scopes(kind, level).iter().filter(lambda at: there(nu.Str(at))).to_list()
-        )
-        return nu.ForEachDo(held, lambda at: one(level, nu.Str(at)))
-
-    cells = each(content.CELL, nuspace.cell.exists)
-    planes = each(content.PLANE, nuspace.plane.exists)
-    return cells >> planes >> one(content.SPACE, "")
+    there = lambda at: nuspace.cell.exists(nu.Str(at))  # noqa: E731
+    held = atomic(content.holders(kind).iter().filter(there).to_list())
+    return nu.ForEachDo(held, lambda at: one(nu.Str(at)))
 
 
 # --- The search's own cell --------------------------------------------------------------
@@ -181,14 +175,14 @@ def walk(
 
 def _found() -> Search:
     """The running search's own state: its plane's, read through :class:`Search`."""
-    return nuspace.at.plane.state(Search)
+    return nuspace.at("..").state(Search)
 
 
-def _hits(kind: type[Content[Any]], scope: tuple[str, nu.StrArg], keys: nu.ObjectRef) -> nu.Nu:
-    """One place's hits appended, in one commit, when there are any."""
+def _hits(kind: type[Content[Any]], node: nu.StrArg, keys: nu.ObjectRef) -> nu.Nu:
+    """One node's hits appended, in one commit, when there are any."""
 
     def one(item: nu.Nu) -> nu.Nu:
-        return _found().hits.append(address(kind, scope, nu.Str(item)))
+        return _found().hits.append(address(kind, node, nu.Str(item)))
 
     hits = atomic(nu.ForEachDo(nu.List(keys), one))
     return nu.IfDo(nu.List(keys).len() > 0, hits)
@@ -197,9 +191,9 @@ def _hits(kind: type[Content[Any]], scope: tuple[str, nu.StrArg], keys: nu.Objec
 def run(request: Mapping[str, Mapping[str, Any]]) -> nu.Nu:
     """A search's cell: each kind asked, its hits appended as they turn up, then ``finished_at``.
 
-    Each place's read is a snapshot of its own and its hits one commit, so
+    Each node's read is a snapshot of its own and its hits one commit, so
     nothing is held open across the walk and a reader sees hits land one
-    place at a time. ``finished_at`` is stamped however the walk ends, a
+    node at a time. ``finished_at`` is stamped however the walk ends, a
     failure or an interrupt included.
 
     Args:
@@ -213,7 +207,7 @@ def run(request: Mapping[str, Mapping[str, Any]]) -> nu.Nu:
             kind = content_spec(name).kind
         except LookupError:
             continue
-        kinds.append(walk(kind, keywords, lambda scope, ids, kind=kind: _hits(kind, scope, ids)))
+        kinds.append(walk(kind, keywords, lambda node, ids, kind=kind: _hits(kind, node, ids)))
     walked = nu.Sequential(*kinds) if kinds else nu.Noop()
     return nu.TryCatch(walked, finally_=atomic(_found().finished_at.set(nustd.time.time())))
 
@@ -321,7 +315,7 @@ def search(
         folder = nuspace.plane.keyed(SEARCHES)
         plane = nuspace.plane.add(pid, parent=folder, name=called, backend=SEARCHES_BACKEND)
         made_cell = nuspace.cell.add(pid, nu.Str(text), id=cid, name=CELL, fabrics=[])
-        state = nuspace.at.plane(id=pid).state(Search)
+        state = nuspace.at.id(pid).state(Search)
         steps = (
             atomic(plane >> made_cell)
             >> atomic(state.request.set(asked) >> state.started_at.set(nustd.time.time()))
@@ -356,7 +350,7 @@ class Asked(nu.Shape):
     kind = nustd.kv.StrRef.slot()
 
 
-ASKED = nuspace.here(Asked)
+ASKED = nuspace.at(".").state(Asked)
 
 
 class View(nu.Shape):
@@ -521,7 +515,7 @@ class Chosen(nu.Shape):
     shown = nustd.kv.StrRef.slot()
 
 
-CHOSEN = nuspace.at.plane.state(Chosen)
+CHOSEN = nuspace.at("..").state(Chosen)
 
 
 class View(nu.Shape):
@@ -591,8 +585,10 @@ import nustd.kv
 import nustd.ui as ui
 import nuspace
 import nuspace.web as web
-from nuspace.shapes.content import LEVELS, entries
+from nuspace.shapes import ROOT
+from nuspace.shapes.content import entries
 from nuspace.specs import content_specs
+from nuspace.utils.tree import parent_of
 from nuspace.web.planes import search
 from nuspace.web.utils import rooted
 
@@ -610,7 +606,7 @@ class Chosen(nu.Shape):
     shown = nustd.kv.StrRef.slot()
 
 
-CHOSEN = nuspace.at.plane.state(Chosen)
+CHOSEN = nuspace.at("..").state(Chosen)
 
 
 class View(nu.Shape):
@@ -633,44 +629,42 @@ HITS = View.results[3].to(
 
 def of(sel):
     # The shown search's own state, read from here.
-    return nuspace.at.plane(id=sel).state(search.Search)
+    return nuspace.at.id(sel).state(search.Search)
 
 
-def drawing(kind, level, at, key):
-    # A hit's render_hit, one branch per installed kind and level, picked by
-    # the hit's own. An unknown one raises, and the hit says so.
-    def at_level(found):
-        drawn = {lvl: found.render_hit(entries(found, lvl, at)[key]) for lvl in LEVELS}
-        bad = nu.Raise(nu.Str("No scope level ") + level, exc_cls=ValueError)
-        return nu.SwitchDo(level, drawn, default=bad)
-
-    kinds = {name: at_level(found) for name, found in KINDS.items()}
+def drawing(kind, at, key):
+    # A hit's render_hit, one branch per installed kind, picked by the hit's
+    # own. An unknown one raises, and the hit says so.
+    kinds = {name: found.render_hit(entries(found, at)[key]) for name, found in KINDS.items()}
     unknown = nu.Raise(nu.Str("No content kind ") + kind + " installed", exc_cls=LookupError)
     return nu.SwitchDo(kind, kinds, default=unknown)
 
 
 def hit(i, h):
     got = nu.Dict(h)
-    scope = nu.List(got.get_item("scope", ["", ""]))
-    level, at, kind = nu.str(scope[0]), nu.str(scope[1]), nu.str(got.get_item("kind", ""))
+    at, kind = nu.str(got.get_item("node", "")), nu.str(got.get_item("kind", ""))
     key = nu.str(got.get_item("key", ""))
     body = HITS[i, 0].to(ui.ColumnRef.slot(gap=1))
     item = body[0].to(ui.ColumnRef.slot(gap=0))
     where = HITS[i, 2].to(ui.ColumnRef.slot(gap=0))
-    # The plane a hit opens: its cell's, its own, none for the space's.
+    # The plane a hit opens: its cell's, its own, none for root's (the space's).
+    # What it is kept at: its node's kind, "space" for root.
+    shape = nu.Str(nuspace.Space.nodes[at].kind.fallback("cell"))
     place = nuspace.atomic(
         nu.Dict.of(
             plane=nu.If(
-                level == "cell",
-                nuspace.Space.cells[at].plane.fallback(""),
-                nu.If(level == "plane", at, ""),
+                at == ROOT,
+                "",
+                nu.If(shape == "cell", parent_of(at), at),
             ),
+            level=nu.If(at == ROOT, "space", shape),
             label=LABELS.get_item(kind, kind),
         )
     )
 
     def head(found):
         plane, label = nu.str(found["plane"]), nu.str(found["label"])
+        level = nu.str(found["level"])
         page = where[0].to(ui.PageLinkRef.slot(variant="inline"))
         linked = nuspace.atomic(web.link(page, plane))
         space = where[0].to(ui.TextRef.slot(size="sm", weight="medium")).set("Space")
@@ -685,7 +679,7 @@ def hit(i, h):
     # One draw of what the item holds now, in one snapshot. The kind draws
     # bare ui: placed under the hit's item here, it lands with the rest of
     # the cell's ui.
-    drawn = nuspace.atomic(nu.shape.reroot(drawing(kind, level, at, key), item, rooted=rooted))
+    drawn = nuspace.atomic(nu.shape.reroot(drawing(kind, at, key), item, rooted=rooted))
     note = body[1].to(ui.TextRef.slot(size="sm", tone="danger"))
     failed = lambda err: note.set(nu.Str("Cannot draw this hit: ") + nu.str(err))
     return nu.let(head, found=place) >> nu.TryCatch(drawn, catch=failed)

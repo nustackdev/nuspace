@@ -50,4 +50,4 @@ def supervised(*, here: bool = False) -> nu.Nu:
 
     ``here`` is for the supervisor's own cell; every other caller finds the plane by key.
     """
-    return (at.plane if here else at.plane(KEY)).state(Policy).planes
+    return (at("..") if here else at(KEY)).state(Policy).planes

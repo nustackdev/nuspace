@@ -1,4 +1,4 @@
-"""Places: where a cell is, and where a program's state is. ``nuspace.at``, ``Cell``, ``CellPath``.
+"""Places: where a cell is, and so where its state is. ``nuspace.at``, ``Cell``, ``CellPath``.
 
 One anchored-path grammar addresses every cell::
 
@@ -21,25 +21,32 @@ links that survive renames and moves.
 - ``nuspace.at(path)`` is ``CellPath(path).resolve(base=<current>)``;
   ``nuspace.at.id(x)`` is ``Cell.of(x)``.
 
-State is still reached by scope (the state merge comes next): ``at.cell``,
-``at.plane``, ``at.space`` and ``nuspace.here``::
+State lives on the node, one scope for planes and cells alike; the root
+plane's is the space's. Navigation is only the path; data access is a step
+on the cell it resolves to::
 
-    nuspace.at.cell                    the running cell
-    nuspace.at.cell("/team/summary")   a cell by path
-    nuspace.at.cell(id=c)              a cell by id
-    nuspace.at.plane, at.plane("/team"), at.plane(id=p)
-    nuspace.at.space                   the space, works everywhere
+    nuspace.at(".").state(Counter)              the running cell's own
+    nuspace.at("..").state(Prefs)               its plane's, shared by its cells
+    nuspace.at("/").state(Prefs)                the space's, works everywhere
+    nuspace.at("/team/summary").state(Counter)  a cell by path
+    nuspace.at.id(c).state(Counter)             a node by id
+    nuspace.at("..").entity(TextContent)        its plane's items of a kind
 
-Ask a place for ``.state(Counter)`` (its plain state, typed as ``Counter``)
-or ``.content(TextContent)`` (its items of a kind, a dict by content key).
+``.state(Counter)`` is the node's plain state, typed as ``Counter``;
+``.entity(TextContent)`` its items of a kind, a dict by content key. Writes
+go where the path points; nothing searches.
 
-- A path that finds nothing raises :class:`~nuspace.errors.Missing` when
-  it is read: resolving is strict.
+- Resolving a cell is strict: an op or a read of its chain, id, name or
+  path raises :class:`~nuspace.errors.Missing` for a path that finds
+  nothing.
+- State through a path that finds nothing addresses nothing: a read,
+  write or watch raises ``nustd.kv.NullAddressError``, as a key that read
+  NULL always did. State by id (``at.id(c)``) reads the node's state
+  whether or not the node is there, a removed one included.
 - State not written yet reads NULL: ``.value.fallback(0)``.
-- The bare forms and relative paths read :class:`Here`, which the kernel
-  holds around every cell run. Outside one (a service, the CLI, a plain
-  script) there is no Here and they raise ``LookupError``. :func:`inside`
-  binds one, for tests.
+- Relative paths read :class:`Here`, which the kernel holds around every
+  cell run. Outside one (a service, the CLI, a plain script) there is no
+  Here and they raise ``LookupError``. :func:`inside` binds one, for tests.
 - A path read from Space under a State write works inside
   ``nuspace.atomic``: it reads Space from a snapshot.
 """
@@ -51,7 +58,7 @@ from typing import TYPE_CHECKING, Any, TypeVar, cast
 import nu
 from nu.lang import ScalarQuery
 from nuspace.errors import Missing
-from nuspace.shapes.content import CELL, PLANE, SPACE, entries
+from nuspace.shapes.content import entries
 from nuspace.shapes.node import ROOT
 from nuspace.shapes.space import Space
 from nuspace.shapes.state import State
@@ -69,7 +76,7 @@ if TYPE_CHECKING:
     from nuspace.utils import TypedItems
 
 
-__all__ = ["Cell", "CellPath", "Here", "Place", "at", "here", "inside"]
+__all__ = ["Cell", "CellPath", "Here", "at", "inside"]
 
 
 S = TypeVar("S", bound=nu.Shape)
@@ -104,6 +111,9 @@ def inside(
     to run a cell's program, so the bare places resolve::
 
         nuspace.places.inside(nuspace.atomic(step), plane="p1", cell="c1")
+
+    In a cell's run ``.`` is the cell and ``..`` its plane; in a plane's own
+    run (no ``cell``) ``.`` is the plane.
     """
     return nu.let(Here, term, plane=plane, cell=cell, plane_run=plane_run, cell_run=cell_run)
 
@@ -285,7 +295,10 @@ class CellPath:
             base: Where a relative path starts. None: the current cell,
                 read from :class:`Here` when it runs.
         """
-        return Cell(_resolved(self.anchor, list(self.parts), base))
+        return Cell(
+            _resolved(self.anchor, list(self.parts), base),
+            node=_node_of(self.anchor, self.parts, base),
+        )
 
     def __str__(self) -> str:
         if self.anchor == ABSOLUTE:
@@ -354,10 +367,56 @@ def _resolved(anchor: nu.StrArg, parts: list[str] | nu.Nu, base: Cell | None) ->
     )
 
 
-def _resolved_term(path: nu.Nu, base: Cell | None) -> nu.List:
-    """The chain a path term names, parsed when it evaluates."""
-    parsed = nu.List(_Parsed(path))
-    return _resolved(nu.Str(parsed[0]), nu.List(parsed[1]), base)
+def _current_id() -> nu.Str:
+    """The current cell's id, read from :class:`Here` when it runs: the cell, or the plane in a plane's own run."""
+    return nu.Str(nu.If(Here.cell == "", Here.plane, Here.cell))
+
+
+def _named(node: nu.StrArg, part: str) -> nu.Str:
+    """The child of ``node`` named ``part``, a ref into the name index: NULL when there is none."""
+    return Space.indexes.by_name[node].ids[part]  # type: ignore[return-value]
+
+
+def _named_step(chain: nu.Nu, part: nu.Nu) -> nu.List:
+    """:func:`_step` for state: a name with no child adds NULL, so the path addresses nothing."""
+    ids = nu.List(chain)
+    up = Require(
+        nu.Int(nu.Len(ids)) > 1, ids[:-1], "nothing above / in a cell path", exc_cls=Missing
+    )
+    down = ids + nu.List.of(Space.indexes.by_name[ids[-1]].ids[part])
+    return nu.List(nu.If(nu.Str(part) == UP, up, down))
+
+
+def _node_of(anchor: nu.StrArg, parts: tuple[str, ...] | nu.Nu, base: Cell | None) -> nu.StrArg:
+    """The node id a path names, for its state: a NULL segment where a name finds nothing.
+
+    The state read through it then raises ``NullAddressError``, as a key
+    that read NULL always did, where the strict chain raises ``Missing``. A
+    name is one point read of the name index. Leading ``..`` climb the
+    strict chain, except one from a cell's run: its plane, read off Here.
+    """
+    if not isinstance(parts, tuple) or not isinstance(anchor, str):
+        start = _start(anchor, base)
+        listed = parts if isinstance(parts, nu.Nu) else nu.Literal(list(parts))
+        return nu.Str(nu.List(reduce(_named_step, listed, start))[-1])
+    ups = 0
+    while ups < len(parts) and parts[ups] == UP:
+        ups += 1
+    if ups == 0:
+        if anchor == ABSOLUTE:
+            node: nu.StrArg = ROOT
+        elif anchor == CURRENT:
+            node = _current_id() if base is None else base.state_id
+        else:
+            node = anchor[1:]
+    elif ups == 1 and anchor == CURRENT and base is None:
+        above = nu.List(_resolved(CURRENT, [UP], None))[-1]
+        node = nu.Str(nu.If(Here.cell == "", above, Here.plane))
+    else:
+        node = nu.Str(nu.List(_resolved(anchor, list(parts[:ups]), base))[-1])
+    for part in parts[ups:]:
+        node = _named(node, part)
+    return node
 
 
 # --- Cells ---------------------------------------------------------------------------------
@@ -376,16 +435,20 @@ class Cell:
     :mod:`nuspace.ops` take it and do the work.
     """
 
-    __slots__ = ("chain",)
+    __slots__ = ("_node", "chain")
 
     chain: tuple[str, ...] | nu.Nu
+    _node: nu.StrArg | None
 
-    def __init__(self, chain: tuple[str, ...] | list[str] | nu.Nu) -> None:
+    def __init__(
+        self, chain: tuple[str, ...] | list[str] | nu.Nu, *, node: nu.StrArg | None = None
+    ) -> None:
         held = tuple(chain) if isinstance(chain, (tuple, list)) else chain
         if isinstance(held, tuple) and (not held or held[0] != ROOT):
             msg = f"a cell's chain starts at root: {held!r}"
             raise ValueError(msg)
         object.__setattr__(self, "chain", held)
+        object.__setattr__(self, "_node", node)
 
     def __setattr__(self, name: str, value: object) -> None:
         msg = "a Cell is immutable"
@@ -399,7 +462,9 @@ class Cell:
         when it runs.
         """
         if isinstance(path, nu.Nu):
-            return cls(_resolved_term(path, base))
+            parsed = nu.List(_Parsed(path))
+            anchor, parts = nu.Str(parsed[0]), nu.List(parsed[1])
+            return cls(_resolved(anchor, parts, base), node=_node_of(anchor, parts, base))
         return CellPath(path).resolve(base=base)
 
     @classmethod
@@ -407,7 +472,8 @@ class Cell:
         """The cell with id ``id``: through its canonical parents, or through plane ``via``.
 
         Canonical: a plane's one path, a linked cell's oldest live entry.
-        Cost: O(depth) reads when it runs.
+        Cost: O(depth) reads when it runs. Its state needs none:
+        ``Cell.of(id).state(S)`` is the node's, read by id.
 
         Raises:
             Missing: When it runs: no such node, or ``via`` does not hold it.
@@ -415,7 +481,7 @@ class Cell:
         if isinstance(id, str) and id == ROOT and via is None:
             return cls((ROOT,))
         if via is None:
-            return cls(chain_of(id))
+            return cls(chain_of(id), node=id)
         held = Space.entries[via].children.contains(id)
         placed = chain_of(via) + nu.List.of(id)
         return cls(
@@ -492,15 +558,44 @@ class Cell:
             return CellPath(f"{BY_ID}{self.chain[-1]}")
         return nu.Str(BY_ID) + nu.Str(self.id)
 
-    def state(self, shape: type[S]) -> S:
-        """The cell's state, typed as ``shape``: lands with the state merge, next."""
-        msg = "Cell.state comes with the state merge; use nuspace.at.cell / at.plane for now"
-        raise NotImplementedError(msg)
+    @property
+    def state_id(self) -> nu.StrArg:
+        """The node's id as its state reads it: NULL, not ``Missing``, for a path that finds nothing.
 
-    def entity(self, kind: object) -> object:
-        """The cell's entities of a kind: lands with the entity protocol."""
-        msg = "Cell.entity comes with the entity protocol; use .content for now"
-        raise NotImplementedError(msg)
+        A literal chain's last id; a cell by id, that id, unchecked; a path,
+        a point read of the name index per name.
+        """
+        if self._node is not None:
+            return self._node
+        return self.id
+
+    def state(self, shape: type[S]) -> S:
+        """The node's state, typed as ``shape``: the Shape rooted at this cell. A ref.
+
+        ``nuspace.at("..").state(Counter).value`` is
+        ``Counter.value.with_parent(State.nodes[<the plane>])``: it reads and
+        writes ``State.nodes[id].value`` as ``Counter.value`` declares it,
+        ``.value.set(1)``, ``.value.fallback(0)``. Planes and cells alike;
+        root's is the space's. Cost: O(1) to build; reading resolves the
+        path, one point read per name.
+
+        A path that finds nothing addresses nothing: a read, write or watch
+        raises ``nustd.kv.NullAddressError``.
+        """
+        return cast("S", Typed(State.nodes[self.state_id], shape))
+
+    def entity(self, kind: str | type[Content[Any]]) -> TypedItems:
+        """The node's items of a kind, a dict ref by content key, each typed as the kind's Shape.
+
+        ``["title"].value.set("hey")`` writes (adds if new), ``.keys()`` lists
+        the node's items, ``["title"].erase()`` removes one. Today's content
+        behavior, bound to this cell; the entity protocol comes next. Cost:
+        O(1) to build, as :meth:`state` to read.
+
+        Raises:
+            LookupError: ``kind`` is not an installed kind, at build.
+        """
+        return entries(kind, self.state_id)
 
     def __eq__(self, other: object) -> bool:
         if not isinstance(other, Cell):
@@ -513,90 +608,22 @@ class Cell:
         return hash(self.chain) if isinstance(self.chain, tuple) else id(self.chain)
 
     def __reduce__(self) -> tuple[object, ...]:
-        return (Cell, (self.chain,))
+        return (_cell, (self.chain, self._node))
 
     def __repr__(self) -> str:
         shown = "/".join(self.chain) if isinstance(self.chain, tuple) else "<resolved when run>"
         return f"<cell {shown}>"
 
 
-# --- State by scope (the state merge comes next) -------------------------------------------
-
-
-class Place:
-    """A scope plus whose: one cell, one plane, or the space. Builds refs, never reads.
-
-    Made by :data:`at`, never by hand. Two verbs, then it is plain nu.
-    """
-
-    __slots__ = ("_id", "_scope")
-
-    def __init__(self, scope: str, id: nu.StrArg | None) -> None:
-        self._scope = scope
-        self._id = id
-
-    def state(self, shape: type[S]) -> S:
-        """The place's plain state, typed as ``shape``. A ref: ``.value.set(1)``, ``.value.fallback(0)``.
-
-        ``nuspace.at.cell(id=c).state(Counter).value`` is
-        ``Counter.value.with_parent(State.cells[c])``: it reads and writes
-        ``State.cells[c].value`` as ``Counter.value`` declares it. Cost:
-        O(1) to build, nothing read. Never raises.
-        """
-        if self._scope == CELL:
-            level = State.cells[self._id]
-        elif self._scope == PLANE:
-            level = State.planes[self._id]
-        else:
-            level = State.space
-        return cast("S", Typed(level, shape))
-
-    def content(self, kind: str | type[Content[Any]]) -> TypedItems:
-        """The place's items of a kind, a dict ref by content key, each typed as the kind's Shape.
-
-        ``["title"].value.set("hey")`` writes (adds if new), ``.keys()`` lists
-        the place, ``["title"].erase()`` removes one. Cost: O(1) to build,
-        nothing read.
-
-        Raises:
-            LookupError: ``kind`` is not an installed kind, at build.
-        """
-        return entries(kind, self._scope, "" if self._id is None else self._id)
-
-    def __repr__(self) -> str:
-        whose = "" if self._id is None else f"({self._id!r})"
-        return f"<place {self._scope}{whose}>"
-
-
-class _This(Place):
-    """A bare scope: the running cell or plane. Called with a path or an id, it names another."""
-
-    __slots__ = ()
-
-    def __call__(self, path: str | nu.Nu | None = None, *, id: nu.StrArg | None = None) -> Place:
-        """Another cell or plane: by path (resolved when it runs, K reads), or by id.
-
-        Raises:
-            TypeError: Neither or both of ``path`` and ``id``, at build.
-        """
-        if (path is None) == (id is None):
-            msg = f"at.{self._scope}(...) takes a path or id=, exactly one"
-            raise TypeError(msg)
-        return Place(self._scope, Cell.at(path).id if id is None else id)
-
-    def __repr__(self) -> str:
-        return f"<place this {self._scope}>"
+def _cell(chain: tuple[str, ...] | nu.Nu, node: nu.StrArg | None) -> Cell:
+    """A :class:`Cell` back from a pickle."""
+    return Cell(chain, node=node)
 
 
 class _At:
-    """``nuspace.at``: ``at(path)`` and ``at.id(x)`` give a :class:`Cell`; ``at.cell``, ``.plane``, ``.space`` a state place."""
+    """``nuspace.at``: ``at(path)`` and ``at.id(x)`` give a :class:`Cell`."""
 
-    __slots__ = ("cell", "plane", "space")
-
-    def __init__(self) -> None:
-        self.cell = _This(CELL, Here.cell)
-        self.plane = _This(PLANE, Here.plane)
-        self.space = Place(SPACE, None)
+    __slots__ = ()
 
     def __call__(self, path: str | CellPath | nu.Nu) -> Cell:
         """The cell ``path`` names, relative paths from the current cell: ``CellPath(path).resolve()``."""
@@ -610,14 +637,5 @@ class _At:
         return "nuspace.at"
 
 
-#: ``at(path)`` and ``at.id(x)`` give a cell; ``at.cell``, ``at.plane``, ``at.space`` a state place.
+#: ``at(path)`` and ``at.id(x)`` give a cell; ``.state(Shape)`` and ``.entity(Kind)`` its data.
 at = _At()
-
-
-def here(shape: type[S]) -> S:
-    """The running cell's own state, typed as ``shape``: ``nuspace.at.cell.state(shape)``.
-
-    Raises:
-        LookupError: Read outside a cell run, where no Here is bound.
-    """
-    return at.cell.state(shape)

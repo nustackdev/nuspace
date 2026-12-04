@@ -12,7 +12,7 @@ its cells (the one key to watch for a plane's children).
 - generic: :func:`move` (reorder in the plane), :func:`transfer` (to
   another plane), :func:`rename`, :func:`remove`, :func:`restore`,
   :func:`set_prog`, :func:`set_meta`, :func:`set_icon`,
-  :func:`set_classes`, :func:`exists`, :func:`title`.
+  :func:`set_classes`, :func:`exists`, :func:`title`, :func:`clear_state`.
 - leaf: :func:`add` (a cell in a plane), :func:`link` (one more plane,
   cells only).
 
@@ -43,6 +43,7 @@ from .node import (
     title,
     transfer,
 )
+from .state import clear_state
 
 
 if TYPE_CHECKING:
@@ -52,6 +53,7 @@ if TYPE_CHECKING:
 
 __all__ = [
     "add",
+    "clear_state",
     "exists",
     "link",
     "move",

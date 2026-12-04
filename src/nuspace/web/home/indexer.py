@@ -162,7 +162,7 @@ def index(*, here: bool = False) -> Index:
 
     ``here`` is for the indexer's own pass; every other caller finds the plane by key.
     """
-    return (at.plane if here else at.plane(KEY)).state(Index)
+    return (at("..") if here else at(KEY)).state(Index)
 
 
 def specs_installed() -> int:

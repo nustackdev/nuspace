@@ -19,7 +19,7 @@ class Boot(nu.Shape):
 
     ``planes`` is the boot list: the ids of the planes init runs at every
     open, a set (dict of bool, point add and delete). Reach it through the
-    plane's place: ``nuspace.at.plane(init.KEY).state(Boot).planes``.
+    plane's place: ``nuspace.at(init.KEY).state(Boot).planes``.
     """
 
     planes = nustd.kv.DictRef.slot(bool)
@@ -30,4 +30,4 @@ def boot_list(*, here: bool = False) -> nu.Nu:
 
     ``here`` is for init's own cell; every other caller finds the plane by key.
     """
-    return (at.plane if here else at.plane(KEY)).state(Boot).planes
+    return (at("..") if here else at(KEY)).state(Boot).planes

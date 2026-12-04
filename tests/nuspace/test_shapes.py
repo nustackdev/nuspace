@@ -131,14 +131,7 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
         "interrupt_at",
     }
     assert slots(Worker) == ran | {"backend", "plane_run", "handle"}
-    assert slots(State) == {
-        "cells",
-        "planes",
-        "space",
-        "content_cells",
-        "content_planes",
-        "content_space",
-    }
+    assert slots(State) == {"nodes", "entities_by_kind"}
     assert slots(Web) == {"planes", "recents", "desks", "desks_seeded", "roles"}
     assert slots(Desk) == {"name", "entries"}
     assert slots(WebPlane) == {"editable", "width", "layout"}
@@ -155,6 +148,9 @@ def test_every_collection_gets_the_view_that_fits_how_it_is_read():
         "entries": (Space.entries, kv.DictRef),
         "by_name": (Space.indexes.by_name["p"].ids, kv.DictRef),
         "cell_runs": (Space.exec.cell_runs, kv.DictRef),
+        "node state": (State.nodes, kv.DictRef),
+        "entities by kind": (State.entities_by_kind["k"].nodes, kv.DictRef),
+        "a node's items": (State.entities_by_kind["k"].nodes["c"].entries, kv.DictRef),
         "web planes": (Web.planes, kv.DictRef),
         "roles": (Web.roles, kv.DictRef),
         "panes": (Conn.connections["s"].panes, kv.DictRef),
@@ -195,7 +191,7 @@ def test_every_collection_gets_the_view_that_fits_how_it_is_read():
 
 
 def test_a_placed_state_chain_routes_to_the_state_store_and_survives_a_pickle():
-    placed = Counter.value.with_parent(State.cells["c1"])
+    placed = Counter.value.with_parent(State.nodes["c1"])
     assert nu.shape.root_shape(placed) is State
     back = pickle.loads(pickle.dumps(placed))  # noqa: S301 -- our own term, as a worker gets it
     assert nu.shape.root_shape(back) is State
@@ -221,18 +217,14 @@ async def test_a_fresh_space_gets_its_format_and_every_fixed_container(store):
         nu.Not(Space.exec.workers),
         nu.Not(HISTORY),
         *(nu.Not(getattr(LIVE, name)) for name in Live._slots),
-        nu.Not(State.cells),
-        nu.Not(State.planes),
-        nu.Not(State.content_cells),
-        nu.Not(State.content_planes),
-        nu.Not(State.content_space),
+        nu.Not(State.nodes),
+        nu.Not(State.entities_by_kind),
         nu.Not(Web.planes),
         nu.Not(Web.recents),
         nu.Not(Web.desks),
         nu.Not(Conn.connections),
     ]
     assert await store.read(nu.List.of(*empty)) == [False, False, *([True] * (len(empty) - 2))]
-    assert await store.read(State.space.exists()) is True
 
 
 async def test_the_root_plane_is_made_once_system_with_a_noop_prog_and_no_entry(store):
@@ -366,34 +358,39 @@ async def test_a_plane_lists_its_entries_in_order_and_a_removal_logs_one_line(st
     assert await store.read(Space.removed.reversed_keys(limit=1)) == ["p1/c1"]
 
 
-async def test_a_programs_shape_sits_on_a_scope_through_with_parent(store):
-    mine = Counter.value.with_parent(State.cells["c1"])
-    theirs = Counter.value.with_parent(State.cells["c2"])
-    shared = Counter.value.with_parent(State.planes["p1"])
-    space = Counter.value.with_parent(State.space)
+async def test_a_programs_shape_sits_on_a_nodes_state_through_with_parent(store):
+    mine = Counter.value.with_parent(State.nodes["c1"])
+    theirs = Counter.value.with_parent(State.nodes["c2"])
+    shared = Counter.value.with_parent(State.nodes["p1"])
+    space = Counter.value.with_parent(State.nodes[ROOT])
     await store.run(nustd.kv.atomic(mine.set(1) >> theirs.set(2) >> shared.set(3) >> space.set(4)))
     assert await store.read(nu.List.of(mine, theirs, shared, space)) == [1, 2, 3, 4]
-    assert await store.read(State.cells.extract()) == {"c1": {"value": 1}, "c2": {"value": 2}}
+    assert await store.read(State.nodes.extract()) == {
+        "c1": {"value": 1},
+        "c2": {"value": 2},
+        "p1": {"value": 3},
+        ROOT: {"value": 4},
+    }
 
 
 async def test_a_name_read_from_space_places_a_state_chain(store):
     names = Space.indexes.by_name["p1"].ids
-    by_name = Counter.value.with_parent(State.cells[names["summary"]])
+    by_name = Counter.value.with_parent(State.nodes[names["summary"]])
     await store.run(nustd.kv.atomic(names.set_item("summary", "c7")))
     await store.run(nustd.kv.atomic(by_name.set(5)))
-    assert await store.read(Counter.value.with_parent(State.cells["c7"])) == 5
-    gone = Counter.value.with_parent(State.cells[names["gone"]])
+    assert await store.read(Counter.value.with_parent(State.nodes["c7"])) == 5
+    gone = Counter.value.with_parent(State.nodes[names["gone"]])
     with pytest.raises(nustd.kv.NullAddressError):
         await store.read(gone)
     with pytest.raises(nustd.kv.NullAddressError):
         await store.run(nustd.kv.atomic(gone.set(1)))
 
 
-async def test_content_sits_kind_first_then_place_then_content_key(store):
+async def test_content_sits_kind_first_then_node_then_content_key(store):
     kind = "testing.Note"
-    at_cell = State.content_cells[kind].cells["c1"].entries
-    at_plane = State.content_planes[kind].planes["p1"].entries
-    at_space = State.content_space[kind].entries
+    at_cell = State.entities_by_kind[kind].nodes["c1"].entries
+    at_plane = State.entities_by_kind[kind].nodes["p1"].entries
+    at_space = State.entities_by_kind[kind].nodes[ROOT].entries
     await store.run(
         nustd.kv.atomic(
             Note.body.with_parent(at_cell["title"]).set("cell")
@@ -401,11 +398,17 @@ async def test_content_sits_kind_first_then_place_then_content_key(store):
             >> Note.body.with_parent(at_space["readme"]).set("space")
         )
     )
-    assert await store.read(State.content_cells.extract()) == {
-        kind: {"cells": {"c1": {"entries": {"title": {"body": "cell"}}}}}
+    assert await store.read(State.entities_by_kind[kind].nodes["c1"].extract()) == {
+        "entries": {"title": {"body": "cell"}}
     }
     assert await store.read(nu.list(at_plane.keys())) == ["title"]
     assert await store.read(Note.body.with_parent(at_space["readme"])) == "space"
+    # Only this kind's holders under it: one read lists them.
+    assert await store.read(nu.list(State.entities_by_kind[kind].nodes.keys())) == [
+        "c1",
+        "p1",
+        ROOT,
+    ]
 
 
 async def test_a_cell_runs_output_keeps_the_last_entries(store):

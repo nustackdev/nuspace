@@ -67,7 +67,7 @@ def source(
 
     Args:
         change: Source of an expression yielding a subscription, eg
-            ``'nuspace.at.plane(id="chat").state(Inbox).messages.on_change()'``.
+            ``'nuspace.at.id("chat").state(Inbox).messages.on_change()'``.
         plane: The plane it runs.
         reaction: The reaction's id, what its runs are recorded ``by``.
         imports: Import lines put after the standard ones.
@@ -124,7 +124,7 @@ def add(
         src = source(change, plane, reaction, imports=imports)
         kept = (
             live(Space.planes, plane, "plane")
-            >> at.cell(id=reaction).state(Reaction).plane.set(plane)
+            >> at.id(reaction).state(Reaction).plane.set(plane)
             >> registry().by_plane[plane].ids.set_item(reaction, True)
         )
         cell = ops.cell.add(ops.plane.keyed(KEY), src, id=reaction, name=plane, fabrics=[])
@@ -142,7 +142,7 @@ def _known(reaction: nu.StrArg) -> nu.Bool:
     """Whether ``reaction`` is a live reaction: a cell on the reactions plane, not removed, with its plane kept."""
     row = Space.cells[reaction]
     on = row.plane.fallback("") == ops.plane.keyed(KEY)
-    kept = at.cell(id=reaction).state(Reaction).plane.exists()
+    kept = at.id(reaction).state(Reaction).plane.exists()
     return on.and_(row.removed_at.exists().not_()).and_(kept)
 
 
@@ -158,7 +158,7 @@ def remove(reaction: nu.StrArg) -> nu.Nu:
         Missing: No such reaction: no cell, one removed already, or one that
             is not a reaction (the park cell).
     """
-    mine = at.cell(id=reaction).state(Reaction).plane
+    mine = at.id(reaction).state(Reaction).plane
     checked = refuse(_known(reaction).not_(), Missing, "no reaction ", reaction)
     dropped = nu.IfDo(
         mine.exists(), registry().by_plane[mine].ids.del_item(reaction, missing_ok=True)

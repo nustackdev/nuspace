@@ -64,17 +64,17 @@ def prog(*lines: str) -> str:
     return _HEAD + "".join(f"    {line}\n" for line in lines)
 
 
-SET_42 = prog("return nuspace.atomic(nuspace.here(Tick).n.set(42))")
+SET_42 = prog("return nuspace.atomic(nuspace.at('.').state(Tick).n.set(42))")
 RAISES = prog('raise ValueError("boom")')
 FOREVER = prog('print("built")', 'return nu.print("tick") >> nu.ForeverDo(nu.Delay(0.05))')
 READS_TAG = prog(
     "from _support.kernel_envs import Tag",
-    "return nuspace.atomic(nuspace.here(Tick).s.set(Tag.value))",
+    "return nuspace.atomic(nuspace.at('.').state(Tick).s.set(Tag.value))",
 )
 #: Holds its worker's loop, so it never hears an interrupt.
 BLOCKS = prog(
     "from _support.actions import Block",
-    "set_n = nuspace.atomic(nuspace.here(Tick).n.set(1))",
+    "set_n = nuspace.atomic(nuspace.at('.').state(Tick).n.set(1))",
     "return set_n >> nu.let(lambda _: nu.Noop(), _=Block(60))",
 )
 #: Takes its own worker process down, a moment in.

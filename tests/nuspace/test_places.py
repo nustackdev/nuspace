@@ -1,8 +1,8 @@
-"""Places: the path grammar (``CellPath``), the cell handle (``Cell``), ``nuspace.at``, and state by scope.
+"""Places: the path grammar (``CellPath``), the cell handle (``Cell``), ``nuspace.at``, and state per node.
 
 A path is pure arithmetic until it is resolved; resolving reads one keyed
-get per segment. The state places still build State refs by scope (the
-state merge comes next); their bare forms need Here, bound here with
+get per segment. A cell's ``.state(Shape)`` and ``.entity(Kind)`` build
+State refs on its node; relative paths need Here, bound here with
 :func:`nuspace.places.inside` as the kernel binds it around a cell run.
 """
 
@@ -195,8 +195,7 @@ def test_a_literal_cell_is_its_chain():
         Cell(("p", "c1"))
     assert pickle.loads(pickle.dumps(c)) == c  # noqa: S301
     assert Cell.of(ROOT) == root
-    with pytest.raises(NotImplementedError):
-        c.state(Counter)
+    assert wire.loads(wire.dumps(Cell.of("c1"))).state_id == "c1"
 
 
 async def test_a_cell_reads_its_name_and_path_and_follows_renames(space):
@@ -267,6 +266,8 @@ async def test_no_op_reads_more_as_the_space_grows(store, monkeypatch):
             nuspace.cell.set_meta(mine, {"x": 1}),
             nuspace.cell.exists(mine),
             at(f"/{top}/mid/r").id,
+            at(f"/{top}/mid/r").state(Counter).value.fallback(0),
+            nuspace.cell.clear_state(mine),
         ):
             scanned.clear()
             await store.run(nuspace.atomic(term))
@@ -276,112 +277,129 @@ async def test_no_op_reads_more_as_the_space_grows(store, monkeypatch):
     assert await cost(3, "n") == await cost(40, "w")
 
 
-# --- State by scope ---------------------------------------------------------------------------
+# --- State per node ---------------------------------------------------------------------------
 
 
-async def test_this_cell_and_plane_resolve_through_here(space):
+async def test_this_cell_and_its_plane_resolve_through_here(space):
     store = space
-    mine = nuspace.here(Counter).value
-    shared = at.plane.state(Counter).value
+    mine = at(".").state(Counter).value
+    shared = at("..").state(Counter).value
     step = mine.set(mine.fallback(0) + 1) >> shared.set(7)
     await store.run(inside(nuspace.atomic(step), plane="p", cell="c1"))
     await store.run(inside(nuspace.atomic(step), plane="p", cell="c1"))
-    assert await store.read(State.cells.extract()) == {"c1": {"value": 2}}
-    assert await store.read(State.planes.extract()) == {"p": {"value": 7}}
-    # The same bound place, another cell.
+    assert await store.read(State.nodes.extract()) == {"c1": {"value": 2}, "p": {"value": 7}}
+    # The same bound cell, another run's cell.
     await store.run(inside(nuspace.atomic(step), plane="p", cell="c2"))
-    assert await store.read(Counter.value.with_parent(State.cells["c2"])) == 1
+    assert await store.read(Counter.value.with_parent(State.nodes["c2"])) == 1
+    # A plane's own run: . is the plane, .. the plane above it.
+    own = at(".").state(Counter).value.set(8) >> at("..").state(Prefs).theme.set("up")
+    await store.run(inside(nuspace.atomic(own), plane="q"))
+    assert await store.read(Counter.value.with_parent(State.nodes["q"])) == 8
+    assert await store.read(Prefs.theme.with_parent(State.nodes["p"])) == "up"
 
 
 async def test_by_id_and_by_path_land_where_with_parent_does(space):
     store = space
     await do(
         store,
-        at.cell(id="c2").state(Counter).value.set(3)
-        >> at.cell("/team/summary").state(Counter).value.set(4)
-        >> at.plane("/team").state(Prefs).theme.set("dark")
-        >> at.space.state(Prefs).theme.set("light"),
+        at.id("c2").state(Counter).value.set(3)
+        >> at("/team/summary").state(Counter).value.set(4)
+        >> at("/team").state(Prefs).theme.set("dark")
+        >> at("/").state(Prefs).theme.set("light"),
     )
-    assert await store.read(Counter.value.with_parent(State.cells["c2"])) == 3
-    assert await store.read(Counter.value.with_parent(State.cells["c1"])) == 4
-    assert await store.read(Prefs.theme.with_parent(State.planes["p"])) == "dark"
-    assert await store.read(Prefs.theme.with_parent(State.space)) == "light"
-    assert await store.read(at.plane(id="p").state(Prefs).theme) == "dark"
+    assert await store.read(Counter.value.with_parent(State.nodes["c2"])) == 3
+    assert await store.read(Counter.value.with_parent(State.nodes["c1"])) == 4
+    assert await store.read(Prefs.theme.with_parent(State.nodes["p"])) == "dark"
+    # Root's state is the space's.
+    assert await store.read(Prefs.theme.with_parent(State.nodes[ROOT])) == "light"
+    assert await store.read(at.id("p").state(Prefs).theme) == "dark"
+    assert await store.read(at("~q/..").state(Prefs).theme) == "dark"
+    assert await store.read(at(nu.Str("/te") + "am").state(Prefs).theme) == "dark"
     # A relative path from the running cell.
-    sibling = at.cell("../notes").state(Counter).value
+    sibling = at("../notes").state(Counter).value
     assert await store.run(inside(nuspace.atomic(sibling), plane="p", cell="c1")) == 3
+    # State follows the node: a rename or a move leaves it where it was.
+    await do(store, nuspace.cell.rename("c2", "jots") >> nuspace.cell.transfer("c2", "q"))
+    assert await store.read(at("/team/sub/jots").state(Counter).value) == 3
 
 
-async def test_a_path_that_finds_nothing_raises_on_read_and_write(space):
+async def test_a_path_that_finds_nothing_addresses_nothing(space):
+    """As a key that read NULL: a read, a write, a watch raise ``NullAddressError``."""
     store = space
-    gone = at.cell("/team/nobody").state(Counter).value
-    with pytest.raises(Missing, match="no cell nobody"):
+    gone = at("/team/nobody").state(Counter).value
+    with pytest.raises(nustd.kv.NullAddressError):
         await store.read(gone)
     # Where a name may be missing, the caller branches on the plane's name index first.
     held = nu.If(Space.indexes.by_name["p"].ids.get_item("nobody", "") == "", 0, gone)
     assert await store.read(held) == 0
-    with pytest.raises(Missing):
+    with pytest.raises(nustd.kv.NullAddressError):
         await do(store, gone.set(1))
-    with pytest.raises(Missing):
-        await do(store, at.plane("/nobody").content(NoteContent)["x"].body.set("x"))
+    with pytest.raises(nustd.kv.NullAddressError):
+        await do(store, at("/nobody/x").entity(NoteContent)["x"].body.set("x"))
+    with pytest.raises(nustd.kv.NullAddressError):
+        await store.read(at("/team/summary/x").state(Counter).value)
+    with pytest.raises(nustd.kv.NullAddressError):
+        await store.read(at(nu.Str("/team/") + "nobody").state(Counter).value)
+    # The cell itself stays strict.
+    with pytest.raises(Missing, match="no cell nobody"):
+        await store.read(at("/team/nobody").id)
+    # By id, unchecked as ever: a node's state reads whether or not it is there.
+    assert is_null(await store.read(at.id("nope").state(Counter).value))
     # A state slot never written reads NULL, as before.
-    assert is_null(await store.read(at.cell(id="c3").state(Counter).value))
+    assert is_null(await store.read(at.id("c3").state(Counter).value))
 
 
-async def test_bare_places_raise_outside_a_cell_run(space):
+async def test_relative_paths_raise_outside_a_cell_run(space):
     store = space
     for ref in (
-        at.cell.state(Counter).value,
-        at.plane.state(Counter).value,
-        nuspace.here(Counter).value,
-        at.cell("notes").state(Counter).value,
+        at(".").state(Counter).value,
+        at("..").state(Counter).value,
+        at("notes").state(Counter).value,
+        at("../notes").entity(NoteContent)["x"].body,
     ):
         with pytest.raises(LookupError):
             await store.read(ref)
-    # The space has no "this": it works anywhere.
-    assert is_null(await store.read(at.space.state(Prefs).theme))
+    # The space's is root's: it works anywhere.
+    assert is_null(await store.read(at("/").state(Prefs).theme))
 
 
-async def test_content_is_a_dict_by_content_key_at_each_scope(space):
+async def test_entities_are_a_dict_by_content_key_at_any_node(space):
     store = space
-    notes = at.cell("/team/summary").content(NoteContent)
+    notes = at("/team/summary").entity(NoteContent)
     await do(
         store,
         notes["title"].body.set("hey")
         >> notes["todo"].body.set("water the basil")
-        >> at.plane(id="p").content(NoteContent)["readme"].body.set("plane")
-        >> at.space.content(NoteContent)["readme"].body.set("space"),
+        >> at.id("p").entity(NoteContent)["readme"].body.set("plane")
+        >> at("/").entity(NoteContent)["readme"].body.set("space"),
     )
     assert sorted(await store.read(nu.list(notes.keys()))) == ["title", "todo"]
     await do(store, notes["todo"].erase())
     assert await store.read(nu.list(notes.keys())) == ["title"]
-    assert await store.read(State.content_cells.extract()) == {
-        "testing.Note": {"cells": {"c1": {"entries": {"title": {"body": "hey"}}}}}
+    assert await store.read(State.entities_by_kind["testing.Note"].nodes["c1"].extract()) == {
+        "entries": {"title": {"body": "hey"}}
     }
-    assert await store.read(at.space.content(NoteContent)["readme"].body) == "space"
-    # This cell's content, through Here.
-    own = at.cell.content(NoteContent)["title"].body
+    assert await store.read(at("/").entity(NoteContent)["readme"].body) == "space"
+    # This cell's entities, through Here.
+    own = at(".").entity(NoteContent)["title"].body
     assert await store.run(inside(nuspace.atomic(own), plane="p", cell="c1")) == "hey"
 
 
-def test_at_takes_a_path_or_an_id_and_only_the_bare_scope_is_callable():
-    with pytest.raises(TypeError, match="exactly one"):
-        at.cell()
-    with pytest.raises(TypeError, match="exactly one"):
-        at.plane("/k", id="p")
+def test_at_takes_a_path_or_an_id():
     with pytest.raises(TypeError):
-        at.cell("/a")("b")  # type: ignore[operator]
-    with pytest.raises(TypeError):
-        at.space("x")  # type: ignore[operator]
+        at()  # type: ignore[call-arg]
     with pytest.raises(ValueError, match="cell path"):
-        at.cell("a//b")
+        at("a//b")
+    for gone in ("cell", "plane", "space"):
+        assert not hasattr(at, gone)
+    assert not hasattr(nuspace, "here")
     assert isinstance(at("/team"), Cell)
     assert isinstance(at.id("p"), Cell)
 
 
-def test_a_place_is_built_once_and_travels_as_a_term():
-    """Bound at module level, a place goes to a worker with the program, over the wire."""
-    term = at.cell.state(Counter).value.set(1) >> at.cell("/team/summary").content(NoteContent)[
+def test_a_cells_state_is_built_once_and_travels_as_a_term():
+    """Bound at module level, a cell's state goes to a worker with the program, over the wire."""
+    term = at(".").state(Counter).value.set(1) >> at("/team/summary").entity(NoteContent)[
         "t"
     ].body.set("x")
     assert isinstance(wire.loads(wire.dumps(term)), nu.Nu)
@@ -394,11 +412,11 @@ def test_inside_binds_the_ids_here_holds():
     assert nu.run(held)[0] == ["p", "c", "r", "cr"]
 
 
-async def test_a_path_place_inside_atomic_reads_space_from_a_snapshot(space):
+async def test_a_path_state_inside_atomic_reads_space_from_a_snapshot(space):
     """One State commit: the path is read from Space, nothing is written there."""
     store = space
-    await do(store, at.cell("/team/summary").state(Counter).value.set(1))
-    term = nuspace.atomic(at.cell("/team/summary").state(Counter).value.set(2))
+    await do(store, at("/team/summary").state(Counter).value.set(1))
+    term = nuspace.atomic(at("/team/summary").state(Counter).value.set(2))
     assert isinstance(term, nustd.kv.RetryOnConflict)
     await store.run(term)
-    assert await store.read(Counter.value.with_parent(State.cells["c1"])) == 2
+    assert await store.read(Counter.value.with_parent(State.nodes["c1"])) == 2

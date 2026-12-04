@@ -1,7 +1,7 @@
 """The system planes as a set: made where missing, and init started. What the kernel runs as it starts.
 
 Each system plane has a minted id like any plane, a key code finds it by
-(``nuspace.at.plane(KEY)``, ``ops.plane.keyed(KEY)``), a title, is
+(``nuspace.at(KEY)``, ``ops.plane.keyed(KEY)``), a title, is
 ``system`` (remove refuses it, only it holds a reserved key) and holds
 cells whose progs are short shims: the code lives in
 ``nuspace.system.<plane>``, the store holds the shim. init's boot list

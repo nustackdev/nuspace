@@ -16,15 +16,13 @@ what programs keep (``store/state.db``). Only ids cross between them::
       exec                           plane_runs, cell_runs, workers, indexes.history, indexes.live
 
     State
-      cells[id], planes[id], space                    program slots, by scope
-      content_cells[kind].cells[id].entries[key]      content, kind first
-      content_planes[kind].planes[id].entries[key]
-      content_space[kind].entries[key]
+      nodes[id]                                       program slots, per node (root: the space's)
+      entities_by_kind[kind].nodes[id].entries[key]   content, kind first
 
 A dict's value is a Shape, so each dynamic level that holds a container has
-a named slot (``ids``, ``runs``, ``children``, ``cells``, ``planes``,
-``entries``). Places and ops hide them from programs. Each collection has
-the view that fits how it is read: dicts for point reads, FractionalIndexed
+a named slot (``ids``, ``runs``, ``children``, ``nodes``, ``entries``).
+Cells and ops hide them from programs. Each collection has the view that
+fits how it is read: dicts for point reads, FractionalIndexed
 for a plane's entries, logs for append only lists, dicts of bool for live
 sets, a ring for a cell run's output.
 
@@ -54,14 +52,7 @@ from .exec import (
 from .node import CELL, KINDS, NOOP, PLANE, ROOT, UNTITLED, Children, Entry, Node
 from .plane_run import PlaneRun
 from .space import FORMAT, Ids, Indexes, Info, LogIds, Removal, Space
-from .state import (
-    CellScope,
-    KindCells,
-    KindPlanes,
-    PlaneScope,
-    SpaceScope,
-    State,
-)
+from .state import KindNodes, NodeState, State
 from .store import Store
 from .worker import Worker
 
@@ -83,7 +74,6 @@ __all__ = [
     "Blobs",
     "CellRun",
     "CellRunIds",
-    "CellScope",
     "Children",
     "Content",
     "Entry",
@@ -93,19 +83,17 @@ __all__ = [
     "Ids",
     "Indexes",
     "Info",
-    "KindCells",
-    "KindPlanes",
+    "KindNodes",
     "Live",
     "LiveIds",
     "LogIds",
     "Node",
+    "NodeState",
     "PlaneRun",
     "PlaneRunNode",
     "PlaneRuns",
-    "PlaneScope",
     "Removal",
     "Space",
-    "SpaceScope",
     "State",
     "Store",
     "Worker",

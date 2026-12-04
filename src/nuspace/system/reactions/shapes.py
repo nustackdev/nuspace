@@ -15,7 +15,7 @@ KEY = "reactions"
 
 
 class Reaction(nu.Shape):
-    """One reaction's own cell state, at ``State.cells[reaction]``.
+    """One reaction's own cell state, at ``State.nodes[reaction]``.
 
     ``plane`` is the plane it runs, written at add, so remove finds the
     reaction's entry in :attr:`Registry.by_plane` with one read, no scan.
@@ -45,4 +45,4 @@ class Registry(nu.Shape):
 
 def registry() -> Registry:
     """The plane's state, found by key: one index read. Read through :class:`Registry`."""
-    return at.plane(KEY).state(Registry)
+    return at(KEY).state(Registry)

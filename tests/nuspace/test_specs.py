@@ -107,7 +107,7 @@ async def test_add_plane_makes_the_whole_tree_named_and_placed(store):
     assert await store.read(nodes[form].classes) == ["prose"]
     assert await store.read(nuspace.at("/Tracker/Leaf/note").path) == "/Tracker/Leaf/note"
     assert await store.read(Space.indexes.by_spec["tracker"].ids.last()) == top
-    assert await store.read(State.planes.extract()) == {}
+    assert await store.read(State.nodes.extract()) == {}
     # No web= here: no web row.
     assert await store.read(Web.planes.contains(top)) is False
 
@@ -135,7 +135,7 @@ class Kept(nu.Shape):
 
 async def test_add_plane_sets_a_kv_into_in_its_own_commit(store):
     spec = PlaneSpec("t", "T", cells=cells("a"), web=WebOptions(), prog=PLANE_SRC)
-    into = Kept.plane.with_parent(State.space)
+    into = Kept.plane.with_parent(State.nodes[ROOT])
     await store.run(nuspace.plane.add(ROOT, spec=spec, into=into))
     top = await store.read(into)
     assert await store.read(nodes[top].spec) == "t"

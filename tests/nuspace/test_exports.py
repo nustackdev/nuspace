@@ -23,16 +23,13 @@ def test_the_top_level_is_the_everyday_list():
             "cell_run",
             "errors",
             "blobs",
-            "here",
             "plane",
             "plane_run",
             "specs",
-            "state",
             "worker",
         ]
     )
     assert nuspace.plane is ops.plane
-    assert nuspace.state is ops.state
     assert nuspace.at is places.at
     assert nuspace.Cell is places.Cell
     assert nuspace.CellPath is places.CellPath
@@ -60,7 +57,9 @@ def test_op_terms_go_over_the_wire_to_a_worker():
         nuspace.cell.exists("c"),
         nuspace.cell.title("p"),
         nuspace.at("../x").path,
-        nuspace.state.clear_cell("c"),
+        nuspace.cell.clear_state("c"),
+        nuspace.at("../x").state(nu.Shape).extract(),
+        nuspace.at.id("c").entity("testing.Note")["k"].extract(),
         nuspace.plane.add("root", spec=spec),
     ]
     for term in terms:

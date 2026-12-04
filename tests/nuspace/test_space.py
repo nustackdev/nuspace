@@ -535,7 +535,7 @@ def test_init_seeds_a_fresh_space_and_keeps_an_existing_one(tmp_path):
     booted = {keyed[key] for key in init.BOOTED}
     assert set(_read(root, nu.list(init.boot_list().keys()))) == booted
     # A second make keeps what is there: a booted plane stays booted.
-    booting = nuspace.at.plane(id=keyed[init.KEY]).state(init.Boot).planes
+    booting = nuspace.at.id(keyed[init.KEY]).state(init.Boot).planes
     _write(root, stores.STATE_STORE, booting.set_item("mine", True))
     _make(root)
     assert "mine" in _read(root, nu.list(init.boot_list().keys()))

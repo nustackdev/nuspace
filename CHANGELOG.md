@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- State and content merge into one scope per cell, reached through its path
 - CLI tests make their plane specs with a prog instead of a backend
 - Planes and cells become nodes in planes: names, paths, links, a removal log
 - Run kernel, web and cell workers on nustd's pool protocol, same behavior

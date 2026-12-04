@@ -69,7 +69,7 @@ def up_plane(plane: nu.StrArg, reaction: nu.StrArg) -> nu.Nu:
         reaction: The reaction's id: what the run is recorded ``by``, and
             whose cell state keeps it.
     """
-    held = at.cell(id=reaction).state(Reaction).run
+    held = at.id(reaction).state(Reaction).run
     free = Space.exec.indexes.live.plane_runs.contains(held.fallback("")).not_()
 
     def write(new: nu.ObjectRef) -> nu.Nu:
@@ -91,7 +91,7 @@ def react(change: nu.Nu, plane: nu.StrArg, reaction: nu.StrArg) -> nu.Nu:
     reported on the cell run's output and the flow runs again.
 
     Args:
-        change: A subscription, eg ``nuspace.at.plane(id="chat").state(Inbox).messages.on_change()``.
+        change: A subscription, eg ``nuspace.at.id("chat").state(Inbox).messages.on_change()``.
         plane: The plane it runs.
         reaction: The reaction's id.
     """

@@ -38,7 +38,7 @@ class Stamp:
     """
 
     def __call__(self, term: nu.Nu) -> nu.Nu:
-        return nuspace.atomic(nuspace.at.plane.state(Stamped).stamped.set(True)) >> term
+        return nuspace.atomic(nuspace.at("..").state(Stamped).stamped.set(True)) >> term
 
 
 def tagged(value: str) -> Env:

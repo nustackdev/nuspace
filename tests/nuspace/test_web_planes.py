@@ -18,8 +18,8 @@ import nuspace
 import nuspace.web as web
 import nustd.kv
 from nuspace.places import inside
-from nuspace.shapes import Space
-from nuspace.shapes.content import CELL, PLANE, SPACE, address
+from nuspace.shapes import ROOT, Space
+from nuspace.shapes.content import address
 from nuspace.web import home
 from nuspace.web.planes import ensure, search, settings
 from nustd.ui import Session
@@ -168,17 +168,17 @@ async def test_ensure_then_home_is_a_system_web_plane(store):
 
 
 async def _garden(store) -> None:
-    """Notes in two cells, on a plane and in the space, and plain items beside them."""
+    """Notes in two cells, on a plane and at root (the space's), and plain items beside them."""
     await do(store, nuspace.plane.add("p1", backend="async"))
     for c in ("c1", "c2"):
         await do(store, nuspace.cell.add("p1", "x = 1", id=c, fabrics=[]))
     await store.run(
-        write(NoteContent, (CELL, "c1"), "a", body="Tomato needs sun", stars=4.0)
-        >> write(NoteContent, (CELL, "c1"), "b", body="Basil", stars=1.0, done=True)
-        >> write(NoteContent, (CELL, "c2"), "a", body="Buy TOMATO seeds", stars=2.0)
-        >> write(NoteContent, (PLANE, "p1"), "t", body="Tomato plan", stars=5.0, done=True)
-        >> write(NoteContent, (SPACE, ""), "r", body="Read me")
-        >> write(PlainContent, (CELL, "c1"), "z", body="tomato, plainly")
+        write(NoteContent, "c1", "a", body="Tomato needs sun", stars=4.0)
+        >> write(NoteContent, "c1", "b", body="Basil", stars=1.0, done=True)
+        >> write(NoteContent, "c2", "a", body="Buy TOMATO seeds", stars=2.0)
+        >> write(NoteContent, "p1", "t", body="Tomato plan", stars=5.0, done=True)
+        >> write(NoteContent, ROOT, "r", body="Read me")
+        >> write(PlainContent, "c1", "z", body="tomato, plainly")
     )
 
 
@@ -189,9 +189,9 @@ async def _searched(store, request, **kwargs: object) -> str:
 
 
 async def _hits(store, pid: str) -> list[tuple]:
-    hits = nuspace.at.plane(id=pid).state(search.Search).hits
+    hits = nuspace.at.id(pid).state(search.Search).hits
     got = await store.read(nu.If(hits.exists(), hits.extract(), nu.Literal([])))
-    return [(h["kind"], tuple(h["scope"]), h["key"]) for h in got]
+    return [(h["kind"], h["node"], h["key"]) for h in got]
 
 
 async def _run(store, pid: str) -> None:
@@ -220,7 +220,7 @@ async def test_search_makes_a_plane_under_searches_its_state_and_its_run(store):
     assert await store.read(web.Web.planes.contains(pid)) is False
     (cell,) = await store.read(nu.list(Space.planes[pid].cells.keys()))
     assert await store.read(Space.cells[cell].prog) == search.source(request)
-    state = nuspace.at.plane(id=pid).state(search.Search)
+    state = nuspace.at.id(pid).state(search.Search)
     assert await store.read(state.request) == request
     assert await store.read(nuspace.plane_run.any_live(pid)) is True
 
@@ -230,11 +230,11 @@ async def test_the_cell_walks_cells_then_planes_then_the_space(store):
     pid = await _searched(store, {NOTE: {"text": "tomato"}})
     await _run(store, pid)
     assert await _hits(store, pid) == [
-        (NOTE, (CELL, "c1"), "a"),
-        (NOTE, (CELL, "c2"), "a"),
-        (NOTE, (PLANE, "p1"), "t"),
+        (NOTE, "c1", "a"),
+        (NOTE, "c2", "a"),
+        (NOTE, "p1", "t"),
     ]
-    state = nuspace.at.plane(id=pid).state(search.Search)
+    state = nuspace.at.id(pid).state(search.Search)
     assert await store.read(state.finished_at.exists()) is True
 
 
@@ -243,14 +243,14 @@ async def test_items_of_a_removed_cell_are_not_found(store):
     await do(store, nuspace.cell.remove("c2"))
     pid = await _searched(store, {NOTE: {"text": "tomato"}})
     await _run(store, pid)
-    assert (NOTE, (CELL, "c2"), "a") not in await _hits(store, pid)
+    assert (NOTE, "c2", "a") not in await _hits(store, pid)
 
 
 async def test_an_unknown_kind_is_passed_by_and_the_search_finishes(store):
     pid = await _searched(store, {"nobody.Kind": {"x": 1}})
     await _run(store, pid)
     assert await _hits(store, pid) == []
-    state = nuspace.at.plane(id=pid).state(search.Search)
+    state = nuspace.at.id(pid).state(search.Search)
     assert await store.read(state.finished_at.exists()) is True
 
 
@@ -262,20 +262,20 @@ async def test_keywords_left_out_stay_unset(store):
     stars = await _searched(store, {NOTE: {"min_stars": 2.0}})
     await _run(store, stars)
     assert [h[1:] for h in await _hits(store, stars)] == [
-        ((CELL, "c1"), "a"),
-        ((CELL, "c2"), "a"),
-        ((PLANE, "p1"), "t"),
+        ("c1", "a"),
+        ("c2", "a"),
+        ("p1", "t"),
     ]
     both = await _searched(store, {NOTE: {"text": "tomato", "done": True}})
     await _run(store, both)
-    assert [h[1:] for h in await _hits(store, both)] == [((PLANE, "p1"), "t")]
+    assert [h[1:] for h in await _hits(store, both)] == [("p1", "t")]
 
 
 async def test_kinds_are_searched_each_on_their_own(store):
     await _garden(store)
     pid = await _searched(store, {PLAIN: {}, NOTE: {"text": "basil"}})
     await _run(store, pid)
-    assert await _hits(store, pid) == [(PLAIN, (CELL, "c1"), "z"), (NOTE, (CELL, "c1"), "b")]
+    assert await _hits(store, pid) == [(PLAIN, "c1", "z"), (NOTE, "c1", "b")]
 
 
 # --- The search viewer's cells ------------------------------------------------------------
@@ -292,7 +292,7 @@ class _Chosen(nu.Shape):
 #: The viewer plane these tests run its cells in: its id is minted in a space.
 VIEWER = "p_search"
 
-CHOSEN = nuspace.at.plane(id=VIEWER).state(_Chosen)
+CHOSEN = nuspace.at.id(VIEWER).state(_Chosen)
 
 # Where the viewer's cells draw, as the browser is sent it.
 FORM_KIND = ("ask", "0", "0")
@@ -358,7 +358,7 @@ async def test_the_forms_button_makes_a_search_of_what_was_filled_in(store):
     await _framed(store, _viewer(search.FORM, "go"), values)
     kids = Space.planes[nuspace.plane.keyed(search.SEARCHES)].children
     (pid,) = await store.read(nu.list(kids.keys()))
-    state = nuspace.at.plane(id=pid).state(search.Search)
+    state = nuspace.at.id(pid).state(search.Search)
     assert await store.read(state.request) == {NOTE: {"text": "tomato", "done": True}}
     assert await store.read(nuspace.plane.title(pid)) == "Note: tomato, done"
     stars = {
@@ -368,7 +368,7 @@ async def test_the_forms_button_makes_a_search_of_what_was_filled_in(store):
     }
     await _framed(store, _viewer(search.FORM, "go"), stars)
     newest = (await store.read(nu.list(kids.keys())))[-1]
-    newest_state = nuspace.at.plane(id=newest).state(search.Search)
+    newest_state = nuspace.at.id(newest).state(search.Search)
     assert await store.read(newest_state.request) == {NOTE: {"min_stars": 3.0, "done": True}}
 
 
@@ -414,12 +414,12 @@ async def test_results_follow_hits_as_they_land_and_end_once_done(store):
     await _garden(store)
     pid = await _searched(store, {NOTE: {"text": "tomato"}})
     session, task = await _live(store, _viewer(search.RESULTS, "shown", nu.Str(pid)))
-    state = nuspace.at.plane(id=pid).state(search.Search)
+    state = nuspace.at.id(pid).state(search.Search)
     try:
         await _until(lambda: session.last(RESULTS_COUNT) == {"value": "0 hits"})
         assert session.last(RESULTS_STATE) == {"label": "Searching", "tone": "info"}
         assert not task.done()
-        await do(store, state.hits.append(address(NoteContent, (CELL, "c1"), "a")))
+        await do(store, state.hits.append(address(NoteContent, "c1", "a")))
         await _until(lambda: session.last(RESULTS_COUNT) == {"value": "1 hit"})
         await do(store, state.finished_at.set(1.0))
         await asyncio.wait_for(task, 3.0)
@@ -437,17 +437,14 @@ async def test_results_follow_hits_as_they_land_and_end_once_done(store):
 
 
 @pytest.mark.parametrize(
-    ("kind", "scope", "said"),
-    [
-        ("testing.Gone", (CELL, "c1"), "No content kind testing.Gone installed"),
-        (NOTE, ("zone", "c1"), "No scope level zone"),
-    ],
+    ("kind", "node", "said"),
+    [("testing.Gone", "c1", "No content kind testing.Gone installed")],
 )
-async def test_results_say_so_when_a_hit_cannot_be_drawn(store, kind, scope, said):
+async def test_results_say_so_when_a_hit_cannot_be_drawn(store, kind, node, said):
     await _garden(store)
     pid = await _searched(store, {NOTE: {}})
-    state = nuspace.at.plane(id=pid).state(search.Search)
-    await do(store, state.hits.append(address(kind, scope, "a")) >> state.finished_at.set(1.0))
+    state = nuspace.at.id(pid).state(search.Search)
+    await do(store, state.hits.append(address(kind, node, "a")) >> state.finished_at.set(1.0))
     got = await _frames(store, _viewer(search.RESULTS, "shown", nu.Str(pid)))
     assert got[RESULTS_COUNT] == {"value": "1 hit"}
     assert got[(*RESULTS_HITS, "0", "0", "1")] == {"value": f"Cannot draw this hit: {said}"}

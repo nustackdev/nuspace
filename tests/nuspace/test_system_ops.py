@@ -202,7 +202,7 @@ async def test_supervise_refuses(store):
 # --- reactions ------------------------------------------------------------------------
 
 
-CHANGE = 'nuspace.at.plane(id="watched").state(Box).body.on_change()'
+CHANGE = 'nuspace.at.id("watched").state(Box).body.on_change()'
 IMPORTS = ("from _support.contents import Note as Box",)
 
 
@@ -222,7 +222,7 @@ async def test_add_writes_a_reaction_cell_and_where_it_is_kept(store):
     assert f"REACTION = {r!r}" in cell["prog"]
     assert IMPORTS[0] in cell["prog"]
     assert await cells_of(store, reactions.KEY) == [await park(store), r]
-    assert await store.read(State.cells[r].extract()) == {"plane": p}
+    assert await store.read(State.nodes[r].extract()) == {"plane": p}
     assert await store.read(reactions.registry().by_plane[p].ids.extract()) == {r: True}
     # Additive: the same pair twice is two reactions.
     again = await store.made(reactions.add(CHANGE, p, imports=IMPORTS, into=MADE))

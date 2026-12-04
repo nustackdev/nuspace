@@ -1,4 +1,4 @@
-"""``nuspace.state``: the clears, each scope wiped on its own."""
+"""``nuspace.cell.clear_state``: one node's state wiped, plane or cell, root (the space's) included."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import nu
 import nuspace
 import nustd.kv
 from nuspace.errors import Missing
-from nuspace.shapes import State
+from nuspace.shapes import ROOT, State
 
 
 STORES = ("memory", "sqlite")
@@ -27,64 +27,63 @@ async def do(store, term):
 
 @pytest.fixture
 async def kept(store):
-    """Plane ``p`` with cells ``c1``, ``c2``, each scope holding a slot and a note."""
+    """Plane ``/p`` with cells ``c1``, ``c2``; each node and root holding a slot and a note."""
     await do(
         store,
-        nuspace.plane.add("p", backend="async")
-        >> nuspace.cell.add("p", "s", id="c1")
-        >> nuspace.cell.add("p", "s", id="c2"),
+        nuspace.plane.add(ROOT, "s", id="p", name="p")
+        >> nuspace.cell.add("p", "s", id="c1", name="c1")
+        >> nuspace.cell.add("p", "s", id="c2", name="c2"),
     )
     writes = [
-        at.space.state(Counter).value.set(9),
-        at.space.content(NoteContent)["n"].body.set("s"),
+        at("/").state(Counter).value.set(9),
+        at("/").entity(NoteContent)["n"].body.set("s"),
     ]
-    for place in (at.cell(id="c1"), at.cell(id="c2"), at.plane(id="p")):
-        writes += [place.state(Counter).value.set(1), place.content(NoteContent)["n"].body.set("x")]
+    for cell in (at.id("c1"), at.id("c2"), at.id("p")):
+        writes += [cell.state(Counter).value.set(1), cell.entity(NoteContent)["n"].body.set("x")]
     await do(store, nu.Sequential(*writes))
     return store
 
 
-async def held(store, place):
+async def held(store, cell):
     return await store.read(
         nu.List.of(
-            place.state(Counter).value.fallback(0),
-            place.content(NoteContent)["n"].body.fallback(""),
+            cell.state(Counter).value.fallback(0),
+            cell.entity(NoteContent)["n"].body.fallback(""),
         )
     )
 
 
-async def test_clear_cell_wipes_its_slots_and_items_only(kept):
+async def test_clear_state_of_a_cell_wipes_its_slots_and_items_only(kept):
     store = kept
-    await do(store, nuspace.state.clear_cell("c1"))
-    assert await held(store, at.cell(id="c1")) == [0, ""]
-    assert await held(store, at.cell(id="c2")) == [1, "x"]
-    assert await held(store, at.plane(id="p")) == [1, "x"]
+    await do(store, nuspace.cell.clear_state("c1"))
+    assert await held(store, at.id("c1")) == [0, ""]
+    assert await held(store, at.id("c2")) == [1, "x"]
+    assert await held(store, at.id("p")) == [1, "x"]
     # A cleared cell starts over: it writes as on a first run.
-    await do(store, at.cell(id="c1").state(Counter).value.set(5))
-    assert await held(store, at.cell(id="c1")) == [5, ""]
+    await do(store, at.id("c1").state(Counter).value.set(5))
+    assert await held(store, at.id("c1")) == [5, ""]
 
 
-async def test_clear_plane_leaves_its_cells_state(kept):
+async def test_clear_state_of_a_plane_leaves_its_cells_state(kept):
     store = kept
-    await do(store, nuspace.state.clear_plane("p"))
-    assert await held(store, at.plane(id="p")) == [0, ""]
-    assert await held(store, at.cell(id="c1")) == [1, "x"]
+    await do(store, nuspace.cell.clear_state(at("/p")))
+    assert await held(store, at.id("p")) == [0, ""]
+    assert await held(store, at.id("c1")) == [1, "x"]
 
 
-async def test_clear_space_empties_the_space_scope(kept):
+async def test_clear_state_of_root_empties_the_spaces_state(kept):
     store = kept
-    await do(store, nuspace.state.clear_space())
-    assert await held(store, at.space) == [0, ""]
-    assert await store.read(State.space.extract()) == {}
-    assert await held(store, at.cell(id="c1")) == [1, "x"]
+    await do(store, nuspace.cell.clear_state(at("/")))
+    assert await held(store, at("/")) == [0, ""]
+    assert await store.read(State.nodes[ROOT].exists()) is False
+    assert await held(store, at.id("c1")) == [1, "x"]
+    assert await held(store, at.id("p")) == [1, "x"]
 
 
-async def test_clears_raise_on_a_missing_row_and_work_on_a_removed_one(kept):
+async def test_clear_state_raises_on_a_missing_node_and_works_on_a_removed_one(kept):
     store = kept
     with pytest.raises(Missing):
-        await do(store, nuspace.state.clear_cell("nope"))
-    with pytest.raises(Missing):
-        await do(store, nuspace.state.clear_plane("nope"))
+        await do(store, nuspace.cell.clear_state("nope"))
     await do(store, nuspace.cell.remove("c2"))
-    await do(store, nuspace.state.clear_cell("c2"))
-    assert await held(store, at.cell(id="c2")) == [0, ""]
+    await do(store, nuspace.cell.clear_state("c2"))
+    assert await held(store, at.id("c2")) == [0, ""]

@@ -39,7 +39,7 @@ FAILS_LATE = prog('return nu.Delay(0.6) >> nu.Raise(nu.Str("boom"))')
 
 def version(v: str) -> str:
     """Writes ``v`` to its state, then runs until stopped."""
-    set_v = f'nuspace.atomic(nuspace.here(Tick).s.set("{v}"))'
+    set_v = f'nuspace.atomic(nuspace.at(".").state(Tick).s.set("{v}"))'
     return prog(f"return {set_v} >> nu.ForeverDo(nu.Delay(0.05))")
 
 
@@ -105,7 +105,7 @@ async def test_init_runs_its_boot_list_once_per_open(space):
     assert [c["cell"] for c in row["cells"]] == [park]
     (row,) = await until_runs(space, space.booted, lambda rs: rs and ended(rs[0]))
     assert (row["by"], row["exit"]) == (init.BY, EXIT_OK)
-    assert await space.read(State.cells[first_cell(row)["cell"]].extract()) == {"n": 42}
+    assert await space.read(State.nodes[first_cell(row)["cell"]].extract()) == {"n": 42}
     # Ended in this open, so not run again.
     await asyncio.sleep(0.6)
     assert len(await runs_of(space, space.booted)) == 1
@@ -249,7 +249,7 @@ async def test_reload_reruns_a_rewritten_cell_and_runs_a_new_one(space):
     gone, new = row["cells"]
     assert (gone["id"], gone["exit"]) == (old["id"], EXIT_INTERRUPTED)
     assert (new["by"], new["version"]) == (reload.BY, 2)
-    state = State.cells[c].extract()
+    state = State.nodes[c].extract()
     await space.until(lambda: space.read(state), lambda s: not is_null(s) and s.get("s") == "v2")
     added = await space.made(nuspace.cell.add(p, SET_42, fabrics=[], into=MADE))
     row = await space.run_row(r, lambda x: ended(cell_of(x, added)), SLOW)
@@ -265,13 +265,13 @@ async def test_reload_runs_again_a_cell_whose_run_ended_when_its_prog_changes(sp
     p, (keeps, once) = await space.plane(version("v1"), SET_42)
     r = await space.made(nuspace.plane_run.add(p, by="test", into=MADE))
     await space.run_row(r, lambda x: ended(cell_of(x, once)) and live(cell_of(x, keeps)), SLOW)
-    seven = prog("return nuspace.atomic(nuspace.here(Tick).n.set(7))")
+    seven = prog("return nuspace.atomic(nuspace.at('.').state(Tick).n.set(7))")
     await space.do(nuspace.cell.set_prog(once, seven, fabrics=[]))
     row = await space.run_row(r, lambda x: len(x["cells"]) == 3 and ended(cell_of(x, once)), SLOW)
     again = cell_of(row, once)
     assert (again["by"], again["version"], again["exit"]) == (reload.BY, 2, EXIT_OK)
     assert [c["cell"] for c in row["cells"]].count(keeps) == 1
-    assert (await space.read(State.cells[once].extract()))["n"] == 7
+    assert (await space.read(State.nodes[once].extract()))["n"] == 7
     await space.do(nuspace.plane_run.kill(r))
     await space.run_row(r, ended, SLOW)
 
@@ -283,12 +283,12 @@ WATCHED = "watched"
 IMPORTS = ("from _support.contents import Note as Box",)
 
 #: Runs to completion, long enough to land changes while it runs.
-WORKS = prog("return nu.Delay(0.6) >> nuspace.atomic(nuspace.here(Tick).n.set(1))")
+WORKS = prog("return nu.Delay(0.6) >> nuspace.atomic(nuspace.at('.').state(Tick).n.set(1))")
 
 
 def change_of(watched: str = WATCHED) -> str:
     """The change a reaction waits on, as source: the body of a watched plane's state."""
-    return f'nuspace.at.plane(id="{watched}").state(Box).body.on_change()'
+    return f'nuspace.at.id("{watched}").state(Box).body.on_change()'
 
 
 CHANGE = change_of()
@@ -297,7 +297,7 @@ CHANGE = change_of()
 def box(watched: str = WATCHED):
     from _support.contents import Note
 
-    return nuspace.at.plane(id=watched).state(Note)
+    return nuspace.at.id(watched).state(Note)
 
 
 async def reacting(k: Kernel, watched: str, plane: str) -> str:
@@ -416,7 +416,7 @@ async def test_never_two_runs_of_one_reaction_at_once(space):
         mine = [x for x in rows if x["by"] == r]
         assert no_overlap(mine), mine
         # What it checks is the run it asked for last: one point read, no scan.
-        assert await space.read(State.cells[r].extract()) == {"plane": p, "run": mine[-1]["id"]}
+        assert await space.read(State.nodes[r].extract()) == {"plane": p, "run": mine[-1]["id"]}
 
 
 @module_loop

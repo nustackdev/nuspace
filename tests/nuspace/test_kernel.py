@@ -87,7 +87,7 @@ class Tick(nu.Shape):
 
 
 def tick(cell: str) -> nu.Nu:
-    return nuspace.at.cell(id=cell).state(Tick)
+    return nuspace.at.id(cell).state(Tick)
 
 
 @pytest_asyncio.fixture(loop_scope="module", scope="module")
@@ -201,7 +201,7 @@ async def test_envs_wrap_and_rewrite_the_program(space):
     assert await space.read(tick(a).s) == "inner"
     assert await space.read(tick(b).s) == "inner"
     assert await space.read(tick(c).s) == "outer"
-    stamped = nuspace.at.plane(id=p).state(kernel_envs.Stamped).stamped
+    stamped = nuspace.at.id(p).state(kernel_envs.Stamped).stamped
     assert await space.read(stamped) is True
 
 
@@ -389,7 +389,7 @@ async def test_plane_stop_interrupts_a_cell_that_listens(space):
 
 async def blocking(k: Kernel, cell: str) -> None:
     """Wait until a :data:`BLOCKS` cell wrote its state: from there its loop is held."""
-    state = State.cells[cell].extract()
+    state = State.nodes[cell].extract()
     await k.until(lambda: k.read(state), lambda s: not is_null(s) and s.get("n") == 1, SLOW)
 
 
@@ -501,7 +501,7 @@ class Shared(nu.Shape):
     ping = nustd.kv.IntRef.slot()
     pong = nustd.kv.IntRef.slot()
 
-shared = nuspace.at.plane.state(Shared)
+shared = nuspace.at("..").state(Shared)
 
 def out():
     return nuspace.bracketed({})
@@ -530,7 +530,7 @@ async def test_two_workers_share_the_store_and_hear_each_others_writes(space):
     heard = cell_of(row, listens)
     assert (heard["exit"], heard["error"]) == (EXIT_OK, "")
     assert heard["worker"] != cell_of(row, pings)["worker"]
-    shared = nuspace.at.plane(id=p).state(Shared)
+    shared = nuspace.at.id(p).state(Shared)
     pong = await space.read(shared.pong)
     assert pong >= 1
     assert await space.read(shared.ping) >= pong

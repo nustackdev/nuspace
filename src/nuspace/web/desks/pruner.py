@@ -105,7 +105,7 @@ class Pruner(nu.Shape):
 
 def pruner() -> Pruner:
     """The pruner's state, found by key: one index read. Read through :class:`Pruner`."""
-    return at.plane(KEY).state(Pruner)
+    return at(KEY).state(Pruner)
 
 
 # --- The plan, plain python -----------------------------------------------------------------
