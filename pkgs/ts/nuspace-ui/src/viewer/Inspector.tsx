@@ -21,12 +21,14 @@ import {
 	CardContent,
 	CardHeader,
 	Code,
-	Detail,
-	Details,
 	EmptyState,
 	Heading,
 	IconMark,
 	Skeleton,
+	Table,
+	TableBody,
+	TableCell,
+	TableRow,
 } from "@nustackdev/ui-kit";
 import { type ReactNode, useRef } from "react";
 import {
@@ -164,33 +166,44 @@ function Classes({ classes }: { classes: string[] }) {
 
 function Facts({ info }: { info: PlaneInfo }) {
 	return (
-		<Details>
-			<Detail label="Spec">
-				{info.spec ? (
-					<>
-						{info.label ? `${info.label} ` : null}
-						<span className="font-mono text-text-muted">{info.spec}</span>
-					</>
-				) : (
-					NO_SPEC
-				)}
-			</Detail>
-			<Detail label="Classes">
-				{info.classes.length ? <Classes classes={info.classes} /> : "None"}
-			</Detail>
-			<Detail label="Cells" mono>
-				{info.cells}
-			</Detail>
-			<Detail label="Planes" mono>
-				{info.children}
-			</Detail>
-			<Detail label="Edited">
-				<At ts={info.modifiedAt} />
-			</Detail>
-			<Detail label="Created">
-				<At ts={info.createdAt} />
-			</Detail>
-		</Details>
+		<Table density="compact">
+			<TableBody>
+				<Fact label="Spec">
+					{info.spec ? (
+						<>
+							{info.label ? `${info.label} ` : null}
+							<span className="font-mono text-text-muted">{info.spec}</span>
+						</>
+					) : (
+						NO_SPEC
+					)}
+				</Fact>
+				<Fact label="Classes">
+					{info.classes.length ? <Classes classes={info.classes} /> : "None"}
+				</Fact>
+				<Fact label="Cells" mono>
+					{info.cells}
+				</Fact>
+				<Fact label="Planes" mono>
+					{info.children}
+				</Fact>
+				<Fact label="Edited">
+					<At ts={info.modifiedAt} />
+				</Fact>
+				<Fact label="Created">
+					<At ts={info.createdAt} />
+				</Fact>
+			</TableBody>
+		</Table>
+	);
+}
+
+function Fact({ label, mono, children }: { label: string; mono?: boolean; children: ReactNode }) {
+	return (
+		<TableRow>
+			<TableCell className="text-text-muted">{label}</TableCell>
+			<TableCell className={mono ? "font-mono" : undefined}>{children}</TableCell>
+		</TableRow>
 	);
 }
 
