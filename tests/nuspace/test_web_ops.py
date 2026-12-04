@@ -341,14 +341,14 @@ async def test_params_read_the_running_cells_own_pane(store):
     run = await store.made(
         nuspace.atomic(nuspace.plane_run.add("a", envs=[["session", "t"]], into=_made()))
     )
-    got = await store.run(inside(nuspace.atomic(web.params()), plane="a", plane_run=run))
+    got = await store.run(inside(nuspace.atomic(web.params()), cell="a", run=run))
     assert got == {"id": "42"}
 
 
 async def test_params_are_empty_for_a_run_on_no_tab(store):
     await plane(store, "a")
     run = await store.made(nuspace.atomic(nuspace.plane_run.add("a", into=_made())))
-    got = await store.run(inside(nuspace.atomic(web.params()), plane="a", plane_run=run))
+    got = await store.run(inside(nuspace.atomic(web.params()), cell="a", run=run))
     assert got == {}
 
 
@@ -364,7 +364,7 @@ async def test_on_params_hears_params_move_without_a_rerun(store):
     seen = nu.WaitUntil(
         nuspace.atomic(web.on_params()), nuspace.atomic(web.params() == {"id": "43"})
     )
-    waiting = asyncio.create_task(store.run(inside(seen, plane="a", plane_run=run)))
+    waiting = asyncio.create_task(store.run(inside(seen, cell="a", run=run)))
     await asyncio.sleep(0.1)
     assert not waiting.done()
     await do(store, web.set_pane_params("t", "a", {"id": "43"}))

@@ -164,7 +164,7 @@ async def test_resolve_is_strict(space):
 async def test_relative_paths_start_at_the_running_cell(space):
     store = space
     read = nu.List.of(at(".").id, at("../notes").id, at("..").id, at("../sub/deep").id)
-    assert await store.run(inside(nuspace.atomic(read), plane="p", cell="c1")) == [
+    assert await store.run(inside(nuspace.atomic(read), cell="c1")) == [
         "c1",
         "c2",
         "p",
@@ -172,9 +172,9 @@ async def test_relative_paths_start_at_the_running_cell(space):
     ]
     # Under a leaf there is nothing: a sibling is ../notes.
     with pytest.raises(Missing, match="no cell notes under c1"):
-        await store.run(inside(nuspace.atomic(at("notes").id), plane="p", cell="c1"))
+        await store.run(inside(nuspace.atomic(at("notes").id), cell="c1"))
     # A plane's own run: Here names no cell, so . is the plane.
-    assert await store.run(inside(nuspace.atomic(at("sub").id), plane="p")) == "q"
+    assert await store.run(inside(nuspace.atomic(at("sub").id), cell="p")) == "q"
     with pytest.raises(LookupError):
         await store.read(at("notes").id)
 
@@ -285,15 +285,15 @@ async def test_this_cell_and_its_plane_resolve_through_here(space):
     mine = at(".").state(Counter).value
     shared = at("..").state(Counter).value
     step = mine.set(mine.fallback(0) + 1) >> shared.set(7)
-    await store.run(inside(nuspace.atomic(step), plane="p", cell="c1"))
-    await store.run(inside(nuspace.atomic(step), plane="p", cell="c1"))
+    await store.run(inside(nuspace.atomic(step), cell="c1"))
+    await store.run(inside(nuspace.atomic(step), cell="c1"))
     assert await store.read(State.nodes.extract()) == {"c1": {"value": 2}, "p": {"value": 7}}
     # The same bound cell, another run's cell.
-    await store.run(inside(nuspace.atomic(step), plane="p", cell="c2"))
+    await store.run(inside(nuspace.atomic(step), cell="c2"))
     assert await store.read(Counter.value.with_parent(State.nodes["c2"])) == 1
     # A plane's own run: . is the plane, .. the plane above it.
     own = at(".").state(Counter).value.set(8) >> at("..").state(Prefs).theme.set("up")
-    await store.run(inside(nuspace.atomic(own), plane="q"))
+    await store.run(inside(nuspace.atomic(own), cell="q"))
     assert await store.read(Counter.value.with_parent(State.nodes["q"])) == 8
     assert await store.read(Prefs.theme.with_parent(State.nodes["p"])) == "up"
 
@@ -317,7 +317,7 @@ async def test_by_id_and_by_path_land_where_with_parent_does(space):
     assert await store.read(at(nu.Str("/te") + "am").state(Prefs).theme) == "dark"
     # A relative path from the running cell.
     sibling = at("../notes").state(Counter).value
-    assert await store.run(inside(nuspace.atomic(sibling), plane="p", cell="c1")) == 3
+    assert await store.run(inside(nuspace.atomic(sibling), cell="c1")) == 3
     # State follows the node: a rename or a move leaves it where it was.
     await do(store, nuspace.cell.rename("c2", "jots") >> nuspace.cell.transfer("c2", "q"))
     assert await store.read(at("/team/sub/jots").state(Counter).value) == 3
@@ -382,7 +382,7 @@ async def test_entities_are_a_dict_by_content_key_at_any_node(space):
     assert await store.read(at("/").entity(NoteContent)["readme"].body) == "space"
     # This cell's entities, through Here.
     own = at(".").entity(NoteContent)["title"].body
-    assert await store.run(inside(nuspace.atomic(own), plane="p", cell="c1")) == "hey"
+    assert await store.run(inside(nuspace.atomic(own), cell="c1")) == "hey"
 
 
 def test_at_takes_a_path_or_an_id():
@@ -406,10 +406,10 @@ def test_a_cells_state_is_built_once_and_travels_as_a_term():
     assert isinstance(wire.loads(wire.dumps(at("../x"))), Cell)
 
 
-def test_inside_binds_the_ids_here_holds():
-    read = nu.List.of(Here.plane, Here.cell, Here.plane_run, Here.cell_run)
-    held = inside(read, plane="p", cell="c", plane_run="r", cell_run="cr")
-    assert nu.run(held)[0] == ["p", "c", "r", "cr"]
+def test_inside_binds_the_chain_run_and_env_here_holds():
+    read = nu.List.of(Here.cell, Here.run, Here.env)
+    held = inside(read, cell=("root", "p", "c"), run="r", env={"web": {"sid": "s"}})
+    assert nu.run(held)[0] == [["root", "p", "c"], "r", {"web": {"sid": "s"}}]
 
 
 async def test_a_path_state_inside_atomic_reads_space_from_a_snapshot(space):

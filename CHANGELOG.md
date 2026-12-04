@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Kernel tests cover nested planes, cell reloads, restarts and crash sweeps on runs
 - Panes start runs with their tab in the env and restart one cell in place
 - A new space holds only root and .init; supervisor and reactions install themselves
 - A plane's prog places and supervises its cells itself, with nuspace's composition blocks

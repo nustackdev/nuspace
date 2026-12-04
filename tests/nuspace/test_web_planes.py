@@ -125,7 +125,7 @@ ALL_CELLS = [*home.CELLS, *settings.CELLS, *search.CELLS]
 def test_each_cell_builds_and_validates(cell):
     _, source = cell
     out = _built(source)["out"]
-    term = inside(out(), plane="home", cell="home_x")
+    term = inside(out(), cell="home_x")
     nu.validate(nu.compile(term))
 
 
@@ -199,7 +199,7 @@ async def _run(store, pid: str) -> None:
     (cell,) = await store.read(nu.list(Space.planes[pid].cells.keys()))
     source = await store.read(Space.cells[cell].prog)
     out = _built(source)["out"]
-    await store.run(inside(out(), plane=pid, cell=cell))
+    await store.run(inside(out(), cell=cell))
 
 
 def test_describe_says_what_was_asked():
@@ -308,7 +308,7 @@ RESULTS_HITS = ("results", "3")
 def _viewer(source: str, call: str, *args: object) -> nu.Nu:
     """A viewer cell's ``call``, built from its source and run in the viewer plane."""
     term = _built(source)[call](*args)
-    return inside(term, plane=VIEWER, cell=f"{VIEWER}_x")
+    return inside(term, cell=f"{VIEWER}_x")
 
 
 @pytest.fixture

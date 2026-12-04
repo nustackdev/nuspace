@@ -27,7 +27,7 @@ async def keyed(store, key: str) -> str:
 async def as_indexer(store, term: nu.Nu) -> object:
     """``term`` run as the home indexer's cell runs it: its plane made where missing, Here bound."""
     await store.run(ensure_indexer())
-    return await store.run(inside(term, plane=await keyed(store, indexer.KEY)))
+    return await store.run(inside(term, cell=await keyed(store, indexer.KEY)))
 
 
 async def catch_up(store, **kwargs: int) -> None:

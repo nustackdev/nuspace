@@ -40,7 +40,7 @@ async def test_bracketed_brackets_each_step_on_its_store(store):
     mine = nuspace.at(".").state(Counter).value
     named = Space.entries["p"].children["c1"].name
     term = nuspace.cell.rename("c1", "Named") >> mine.set(nu.Len(named))
-    await store.run(inside(nuspace.bracketed(term), plane="p", cell="c1"))
+    await store.run(inside(nuspace.bracketed(term), cell="c1"))
     assert await store.read(at.id("c1").state(Counter).value) == 5
     assert await store.read(named) == "Named"
 

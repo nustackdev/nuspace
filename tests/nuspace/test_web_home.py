@@ -172,7 +172,7 @@ async def test_an_older_homes_runs_cell_draws_nothing(store):
 
 @pytest.mark.parametrize("module", [space, history, now, runs], ids=lambda m: m.__name__)
 def test_each_cell_builds_and_validates(module):
-    term = inside(module.out(), plane="home", cell="home_x")
+    term = inside(module.out(), cell="home_x")
     nu.validate(nu.compile(term))
 
 

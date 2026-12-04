@@ -1,15 +1,19 @@
 """The kernel harness and programs shared by the kernel, system plane and host tests.
 
-One kernel held open on the test's loop, headless, with real workers: the
+One kernel held open on the test's loop, headless, with real carriers: the
 Space and State stores on sqlite with a private notification server, then
-a worker pool whose workers open the same stores, the backends and the
-kernel. Run ops against it, read the store, wait until the kernel has made
-something true.
+the kernel's mp pool whose carriers open the same stores, and the
+dispatcher. Run ops against it, read the store, wait until the kernel has
+made something true.
 
-By default the kernel is reap and its loop only: no system planes, no
-stamp, and no close, so a test closing it leaves what was live as a crash
-would. ``driver=True`` runs ``nuspace.kernel.driver`` instead, the whole
-life an assembly runs.
+By default the kernel is reap and its loop only: no ``/.init``, no stamp,
+and no close, so a test closing it leaves what was live as a crash would.
+``driver=True`` runs ``nuspace.kernel.driver`` instead, the whole life an
+assembly runs.
+
+Planes take a test copy of the two core progs (:data:`ASYNC`, every cell a
+task in the run's one process; :data:`MP`, every cell in a process of its
+own), the way nuverse's ``core.inproc-async`` and ``core.mp`` are written.
 
 The stores are opened here, not through an assembly: the kernel needs only
 them, the pool and :func:`nuspace.kernel.bound` around it.
@@ -33,8 +37,8 @@ from _support.made import MADE, MADE_STORE
 from nu.lang import ScalarQuery
 from nuspace import kernel
 from nuspace.kernel.kernel import loop
-from nuspace.shapes import Space
-from nuspace.shapes.stores import CORE
+from nuspace.shapes import ROOT, Space
+from nuspace.shapes.stores import CORE as STORES_CORE
 from nuspace.space.blocks.workers import worker_context, worker_pool
 from nuspace.space.local import binding
 from nuspace.space.local.layout import DATA
@@ -45,6 +49,30 @@ if TYPE_CHECKING:
 
 
 # --- Programs ------------------------------------------------------------------
+
+#: A test copy of ``core.inproc-async``: the run's one process, every cell a task in it.
+ASYNC = """
+import nu
+import nuspace
+
+
+def out():
+    return nu.Race(nuspace.supervise(), nuspace.until_no_live_runs())
+"""
+
+#: A test copy of ``core.mp``: every cell on a carrier of its own, below the run's.
+MP = """
+import nu
+import nuspace
+from nuspace.kernel import own_process
+
+
+def out():
+    return nu.Race(nuspace.supervise(own_process), nuspace.until_no_live_runs())
+"""
+
+#: The core progs by the name the old backends had.
+CORE = {"async": ASYNC, "mp": MP}
 
 _HEAD = """
 import nu
@@ -57,6 +85,13 @@ class Tick(nu.Shape):
 
 def out():
 """
+
+
+class Tick(nu.Shape):
+    """The state the test programs keep, read back from the host."""
+
+    n = nustd.kv.IntRef.slot()
+    s = nustd.kv.StrRef.slot()
 
 
 def prog(*lines: str) -> str:
@@ -77,6 +112,12 @@ BLOCKS = prog(
     "set_n = nuspace.atomic(nuspace.at('.').state(Tick).n.set(1))",
     "return set_n >> nu.let(lambda _: nu.Noop(), _=Block(60))",
 )
+#: Writes its process id into ``Tick.n``, then ticks forever: the test finds the leaf's process.
+PID = prog(
+    "import os",
+    "pid = nuspace.atomic(nuspace.at('.').state(Tick).n.set(os.getpid()))",
+    "return pid >> nu.ForeverDo(nu.Delay(0.05))",
+)
 #: Takes its own worker process down, a moment in.
 CRASHES = prog(
     "from _support.actions import Crash",
@@ -87,7 +128,7 @@ CRASHES = prog(
 # --- The stores -----------------------------------------------------------------
 
 #: The core stores, as the kernel reads them.
-STORES = CORE
+STORES = STORES_CORE
 
 
 def navigators(data: str) -> nu.With:
@@ -119,10 +160,10 @@ def kernel_open(
     """The kernel open on the space whose data dir is ``data``, beside ``body``.
 
     The open's order: server and stores, the containers, reap;
-    then the pool (spare workers, each opening the stores itself), the
-    backends and config, and inside them the kernel racing ``body``. Reap
-    needs no backend, so nothing is spawned before it. ``blobs``, a blob
-    store spec, is bound in the kernel and in every worker, the workers through
+    then the pool (spare carriers, each opening the stores itself), the
+    config, and inside them the dispatcher racing ``body``. Reap needs no
+    carrier, so nothing is spawned before it. ``blobs``, a blob store spec,
+    is bound in the kernel and in every carrier, the carriers through
     :func:`~nuspace.space.blocks.workers.worker_context`. ``driver`` runs
     ``nuspace.kernel.driver`` in place of reap and the loop.
     """
@@ -199,42 +240,35 @@ class Kernel:
                 raise AssertionError(msg)
             await asyncio.sleep(0.05)
 
-    async def row(self, plane_run: str) -> dict:
-        """A plane run as a dict: its record, its cell runs oldest first, its workers.
+    async def row(self, run: str) -> dict:
+        """A run as a dict: its record and its execs, by key, as ``cells`` (key order).
 
-        ``cells`` lists the records of every cell run it ever had, each with
-        its ``id``; ``workers`` every worker it ever held, each a record with
-        its ``id``. Reads history, test only.
+        Each exec carries its ``key``. Test only.
         """
-        rec = await self.read(Space.exec.plane_runs[plane_run].extract())
-        node = Space.exec.indexes.history.plane_to_plane_runs[rec["plane"]].runs[plane_run]
-        by_cell = await self.read(node.cell_to_cell_runs.extract()) or {}
-        ids = sorted(cr for runs in by_cell.values() for cr in runs.get("ids", {}))
-        cells = [{"id": cr, **await self.read(Space.exec.cell_runs[cr].extract())} for cr in ids]
-        held = await self.read(node.workers.extract()) or {}
-        workers = [
-            {"id": w, **await self.read(Space.exec.workers[w].extract())} for w in sorted(held)
-        ]
-        return {"id": plane_run, **rec, "cells": cells, "workers": workers}
+        rec = await self.read(Space.runs[run].extract())
+        held = await self.read(Space.execs[run].cells.extract()) or {}
+        cells = [{"key": k, **held[k]} for k in sorted(held)]
+        return {"id": run, **rec, "cells": cells}
 
-    async def run_row(
-        self, plane_run: str, pred: Callable[[dict], bool], timeout: float = 4.0
-    ) -> dict:
-        """The plane run as :meth:`row` reads it, until ``pred`` holds on it."""
-        return await self.until(lambda: self.row(plane_run), pred, timeout)
+    async def run_row(self, run: str, pred: Callable[[dict], bool], timeout: float = 4.0) -> dict:
+        """The run as :meth:`row` reads it, until ``pred`` holds on it."""
+        return await self.until(lambda: self.row(run), pred, timeout)
 
     async def live(self) -> dict:
-        """``indexes.live``, whole. Test only."""
-        return await self.read(Space.exec.indexes.live.extract())
+        """``run_indexes``, whole. Test only."""
+        return await self.read(Space.run_indexes.extract())
 
-    async def plane(self, *progs: str, backend: str = "async") -> tuple[str, list[str]]:
-        """A plane on ``backend`` with a cell per prog: its id and its cells' ids."""
-        p = await self.made(nuspace.plane.add(backend=backend, into=MADE))
-        return p, [await self.made(nuspace.cell.add(p, src, into=MADE)) for src in progs]
+    async def plane(
+        self, *progs: str, backend: str = "async", prog: str | None = None, parent: str = ROOT
+    ) -> tuple[str, list[str]]:
+        """A plane with a core prog (``backend`` names it) and a cell per prog: its id and its cells' ids."""
+        src = CORE[backend] if prog is None else prog
+        p = await self.made(nuspace.plane.add(parent, src, into=MADE))
+        return p, [await self.made(nuspace.cell.add(p, c, into=MADE)) for c in progs]
 
-    async def start(self, plane: str, **kwargs: object) -> str:
-        """A plane run of ``plane`` asked for: its id."""
-        return await self.made(nuspace.plane_run.add(plane, into=MADE, **kwargs))
+    async def start(self, cell: str, **kwargs: object) -> str:
+        """A run of ``cell`` asked for: its id."""
+        return await self.made(nuspace.run.add(cell, into=MADE, **kwargs))
 
     async def close(self) -> None:
         if not self.task.done():
@@ -243,34 +277,34 @@ class Kernel:
 
 
 def ended(row: dict) -> bool:
-    """A plane run, cell run or worker row that has ended."""
+    """A run or exec row that has ended."""
     return row.get("ended_at") is not None
 
 
 def live(row: dict) -> bool:
-    """A plane run or cell run row that started and has not ended."""
+    """A run or exec row that started and has not ended."""
     return row.get("started_at") is not None and not ended(row)
 
 
 def cell_of(row: dict, cell: str) -> dict:
-    """The newest cell run of ``cell`` in a plane run row, ``{}`` when none."""
-    mine = [c for c in row.get("cells", []) if c["cell"] == cell]
+    """The exec of ``cell`` in a run row (by key or node), ``{}`` when none."""
+    mine = [c for c in row.get("cells", []) if c["key"] == cell or c.get("node") == cell]
     return mine[-1] if mine else {}
 
 
 def only_cell(row: dict) -> dict:
-    """The one cell run of a plane run row."""
+    """The one exec of a run row."""
     (cr,) = row["cells"]
     return cr
 
 
 def texts(row: dict, stream: str | None = None) -> list[str]:
-    """The text of each output entry of a cell run row, of ``stream`` only when given."""
+    """The text of each output entry of a run or exec row, of ``stream`` only when given."""
     return [text for _, s, text in row.get("out") or [] if stream is None or s == stream]
 
 
 def workers_named(prefix: str) -> list:
-    """Pool workers still up under ``prefix``: each one runs titled ``nu:{prefix}-{wid}``."""
+    """Pool carriers still up under ``prefix``, direct children: each runs titled ``nu:{prefix}-{id}``."""
     return [p for p in multiprocessing.active_children() if p.name.startswith(f"nu:{prefix}")]
 
 

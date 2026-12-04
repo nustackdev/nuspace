@@ -210,7 +210,7 @@ async def test_a_search_walks_only_the_live_holders_of_its_kind(store, monkeypat
     async def searched(finder: str) -> tuple[list, int]:
         await store.run(nuspace.atomic(nuspace.plane.add(ROOT, "s", id=finder, name=finder)))
         scanned.clear()
-        await store.run(inside(search.run({NOTE: {"text": "tomato"}}), plane=finder, cell="x"))
+        await store.run(inside(search.run({NOTE: {"text": "tomato"}}), cell=(ROOT, finder, "x")))
         reads = len(scanned)
         hits = nuspace.at.id(finder).state(search.Search).hits
         got = await store.read(hits.extract())

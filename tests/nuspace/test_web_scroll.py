@@ -37,7 +37,7 @@ class FakeSession(WsSession):
 async def _sent(term: nu.Nu, *, plane: str = "p1", cell: str = "c1") -> list[Frame]:
     """``term`` run as a cell run on a tab runs it: inside Here, rerooted, on a session."""
     session = FakeSession()
-    body = inside(CellRoot(Shell.viewer, Here.cell)(term), plane=plane, cell=cell)
+    body = inside(CellRoot(Shell.viewer, Here.cell)(term), cell=cell)
     await nu.arun(body, nu.Context().bind(Session, session))
     return session.frames
 
@@ -107,7 +107,7 @@ async def test_the_tail_example_follows_and_appends():
     program: dict = {}
     exec(TAIL_SRC, program)  # noqa: S102
     session = FakeSession()
-    body = inside(CellRoot(Shell.viewer, Here.cell)(program["out"]()), plane="p1", cell="c1")
+    body = inside(CellRoot(Shell.viewer, Here.cell)(program["out"]()), cell="c1")
     task = asyncio.create_task(nu.arun(body, nu.Context().bind(Session, session)))
     try:
         deadline = asyncio.get_running_loop().time() + 3.0
