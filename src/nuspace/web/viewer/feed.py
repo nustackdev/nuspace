@@ -471,8 +471,8 @@ def _head(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
 
     ship = nu.let(show, held=atomic(plane_head(plane)))
     changes = [
-        # Its node, ``version`` included: a cell added or edited may change the viewer.
-        atomic(Space.nodes.on_child_change(plane)),
+        # Every field of its node, ``version`` included: a cell added or edited may change the viewer.
+        atomic(Space.nodes.on_descendants_change(plane, "*")),
         # The entry it sits in: its name and its removal stamp.
         atomic(Space.entries.on_descendants_change("*", "children", plane)),
         atomic(Space.entries.on_descendants_change("*", "children", plane, "*")),
@@ -577,10 +577,8 @@ def _inspected(
         ship = nu.let(
             lambda held: interactions.set_plane_info(pane, nu.Dict(held)), held=atomic(info)
         )
-        changes = [
-            atomic(Space.nodes.on_child_change(plane)),
-            atomic(Space.entries[plane].on_descendants_change()),
-        ]
+        # Every field of its node: ``version`` moves on any write to its entries or cells.
+        changes = [atomic(Space.nodes.on_descendants_change(plane, "*"))]
         return nu.IfDo(inspected, arms.states("inspected", changes, ship))
 
     viewer = nu.If(nuspace.cell.exists(plane), web.viewer_of(plane), "")

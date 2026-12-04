@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Pane heads and the inspector follow every change to their plane, new cells included
 - The browser can ask which cell a path URL names, so path links load
 - The registry read at open is gone; the live listing still refuses unknown packages
 - Home's Now and Recent read runs and execs; the backend column is gone
