@@ -146,7 +146,7 @@ def entries(monkeypatch):
 
 
 def _plane(name: str, description: str = "") -> PlaneSpec:
-    return PlaneSpec(name, name.capitalize(), description=description, backend="async")
+    return PlaneSpec(name, name.capitalize(), description=description, prog="src")
 
 
 def _point(name: str, version: str, load):
