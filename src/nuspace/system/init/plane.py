@@ -1,11 +1,13 @@
-"""The init plane: starts the planes on its boot list when the space opens.
+"""``/.init``: the plane the kernel seeds and runs at boot; it starts the planes on its boot list.
 
-One cell, ``main``, runs :func:`driver`. The kernel asks for init's own
-plane run at open (``nuspace.system.start``); init asks for the rest. A
-plane on the boot list (:class:`~.shapes.Boot`) gets one plane run ``by``
-init in every open, unless it already ran in this open:
+Its prog is fixed (:data:`PROG`): one process, its cells run in it, each
+supervised (``nuspace.supervise`` in process, ``until_no_live_runs``). Its
+one cell, ``main``, runs :func:`driver`. The kernel asks for ``/.init``'s
+run at boot (``nuspace.system.start``) and runs nothing else; init asks
+for the rest. A plane on the boot list (:class:`~.shapes.Boot`) gets one
+run ``by`` init in every open, unless it already ran in this open:
 
-    on the list, there, not supervised, not live, no run since the open   plane_run.add(by="init")
+    on the list, there, not supervised, not live, no run since the open   run.add(by="init")
     anything else                                                         left alone
 
 A supervised plane is the supervisor's: it runs one at every open itself,
@@ -33,26 +35,34 @@ from nuspace.ops.brackets import atomic
 from nuspace.shapes import Space
 from nuspace.utils import keys_of
 from nuspace.utils.policies import report, restarting
+from nuspace.utils.tree import alive
 
 from .. import supervisor
-from .shapes import KEY, boot_list
+from .shapes import NAME, boot_list
 
 
-__all__ = ["BACKEND", "BOOTED", "BY", "PROG", "driver"]
+__all__ = ["BY", "CELL", "MAIN", "PROG", "driver"]
 
 
-#: What its runs execute on.
-BACKEND = "mp"
-
-#: What the plane runs init asks for are recorded as ``by``.
+#: What the runs init asks for are recorded as ``by``.
 BY = "init"
 
-#: What the boot list starts as, the first time the system planes are made: plane keys,
-#: written as the ids they find.
-BOOTED = ("supervisor", "reload", "reactions")
-
-#: The cell's prog: the driver lives here, the store holds this.
+#: The plane's prog: its cells in its one process, each supervised, over once none is live.
+#: Fixed: the kernel writes it when it seeds ``/.init``.
 PROG = """\
+import nu
+import nuspace
+
+
+def out():
+    return nu.Race(nuspace.supervise(), nuspace.until_no_live_runs())
+"""
+
+#: Its one cell's name.
+MAIN = "main"
+
+#: Its one cell's prog: the driver lives here, the store holds this.
+CELL = """\
 from nuspace.system.init import plane
 
 
@@ -62,36 +72,36 @@ def out():
 
 
 def _supervised(plane: nu.Str) -> nu.Bool:
-    """Whether the supervisor keeps the plane up, so its runs are the supervisor's. One point read.
+    """Whether the supervisor keeps the plane up, so its runs are the supervisor's.
 
     The supervisor plane itself is never skipped: init is what brings it up.
     """
-    policy = supervisor.supervised()[plane].policy
-    return policy.exists().and_(plane != ops.plane.keyed(supervisor.KEY))
+    policy = supervisor.supervised_of(plane)
+    return policy.and_(plane != supervisor.plane_id())
 
 
 def _due(plane: nu.Str) -> nu.Bool:
-    """Whether a listed plane is to be run now. A read: about 7 point reads.
+    """Whether a listed plane is to be run now. A read: a few point reads, O(depth) for liveness.
 
-    It is there, not removed, not supervised, has no live plane run, and its
-    newest plane run (if any) is older than this open.
+    It is there, not removed, not supervised, has no live run, and its
+    newest run (if any) is older than this open.
     """
-    runs = Space.exec.indexes.history.plane_to_plane_runs[plane].runs
+    runs = Space.run_indexes.history[plane].ids
     opened = Space.info.opened_at.fallback(0.0)
-    newest = Space.exec.plane_runs[runs.last()].created_at
+    newest = Space.runs[runs.last()].created_at
     ran = nu.Bool(nu.If(runs.exists(), newest >= opened, False))
+    there = nu.Bool(nu.If(Space.nodes.contains(plane), alive(plane), False))
     return (
-        ops.plane.exists(plane)
-        .and_(_supervised(plane).not_())
-        .and_(ops.plane_run.any_live(plane).not_())
+        there.and_(_supervised(plane).not_())
+        .and_(ops.run.any_live(plane).not_())
         .and_(ran.not_())
     )
 
 
 def _up(plane: nu.Str) -> nu.Nu:
     """One listed plane run if it is due, check and run in one commit. A raise is reported."""
-    up = atomic(nu.IfDo(_due(plane), ops.plane_run.add(plane, by=BY)))
-    return nu.TryCatch(up, catch=lambda err: report(KEY, plane, err))
+    up = atomic(nu.IfDo(_due(plane), ops.run.add(plane, by=BY)))
+    return nu.TryCatch(up, catch=lambda err: report(NAME, plane, err))
 
 
 def driver() -> nu.Nu:
@@ -110,4 +120,4 @@ def driver() -> nu.Nu:
         after=nu.RECHECK_AFTER,
         every=nu.RECHECK_EVERY,
     )
-    return restarting(flow, KEY)
+    return restarting(flow, NAME)

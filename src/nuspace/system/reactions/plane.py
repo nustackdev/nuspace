@@ -1,9 +1,10 @@
 """The reactions plane: runs a plane when something changes. No engine of its own.
 
-The plane runs its cells like any plane, on the ``async`` backend, and
-init boots it. Its first cell, ``park``, runs ``nu.Park()``: it never
-ends, so the plane run stays live with no reactions at all, and reload
-gives each new reaction cell its first run in it. Every other cell is a
+``/.reactions`` runs its cells in one process, each supervised (``/.init``'s
+prog), and its install tree boots it through ``/.init``. Its first cell,
+``park``, runs ``nu.Park()``: it never ends, so the plane's run stays live
+with no reactions at all, and its reconcile gives each new reaction cell
+its first run in it. Every other cell is a
 reaction (see :mod:`.ops`), whose program is :func:`react`::
 
     nu.ReactEvery(change, up_plane(plane, reaction))
@@ -29,15 +30,13 @@ from nuspace.ops.brackets import atomic
 from nuspace.places import at
 from nuspace.shapes import Space
 from nuspace.utils.policies import restarting
+from nuspace.utils.tree import alive
 
-from .shapes import KEY, Reaction
-
-
-__all__ = ["BACKEND", "PARK_PROG", "react", "up_plane"]
+from .shapes import NAME, Reaction, registry
 
 
-#: What its runs execute on.
-BACKEND = "async"
+__all__ = ["PARK_PROG", "install", "react", "up_plane"]
+
 
 #: The park cell's prog.
 PARK_PROG = """\
@@ -52,7 +51,7 @@ def out():
 def up_plane(plane: nu.StrArg, reaction: nu.StrArg) -> nu.Nu:
     """Run a plane once more for a reaction, unless the run it asked for last is still live.
 
-    The reaction keeps the plane run it last asked for in its own cell
+    The reaction keeps the run it last asked for in its own cell
     state (:attr:`~.shapes.Reaction.run`), so whether that run is still
     live is one point read, whatever else runs the plane. With it ended,
     one is added now. With it live, nothing is added: the change that asked
@@ -70,11 +69,12 @@ def up_plane(plane: nu.StrArg, reaction: nu.StrArg) -> nu.Nu:
             whose cell state keeps it.
     """
     held = at.id(reaction).state(Reaction).run
-    free = Space.exec.indexes.live.plane_runs.contains(held.fallback("")).not_()
+    free = Space.run_indexes.live.contains(held.fallback("")).not_()
+    there = nu.Bool(nu.If(Space.nodes.contains(plane), alive(plane), False))
 
     def write(new: nu.ObjectRef) -> nu.Nu:
-        asked = free.and_(ops.plane.exists(plane))
-        return atomic(nu.IfDo(asked, ops.plane_run.add(plane, by=reaction, into=new))) >> atomic(
+        asked = free.and_(there)
+        return atomic(nu.IfDo(asked, ops.run.add(plane, by=reaction, into=new))) >> atomic(
             nu.IfDo(nu.Str(new) != "", held.set(nu.Str(new)))
         )
 
@@ -88,7 +88,7 @@ def react(change: nu.Nu, plane: nu.StrArg, reaction: nu.StrArg) -> nu.Nu:
     stays short, and a newer change never cancels one between its commits.
     What a reaction cell's prog calls (see :func:`~.ops.source`), so the
     stored source names this one entry and nothing internal. A raise is
-    reported on the cell run's output and the flow runs again.
+    reported on the exec's output and the flow runs again.
 
     Args:
         change: A subscription, eg ``nuspace.at.id("chat").state(Inbox).messages.on_change()``.
@@ -96,4 +96,14 @@ def react(change: nu.Nu, plane: nu.StrArg, reaction: nu.StrArg) -> nu.Nu:
         reaction: The reaction's id.
     """
     flow = nu.ReactEvery(atomic(change), up_plane(plane, reaction))
-    return restarting(flow, KEY, reaction)
+    return restarting(flow, NAME, reaction)
+
+
+def install() -> nu.Nu:
+    """The reactions' install tree: ``/.reactions`` with its park cell made where missing, booted.
+
+    Then its ``by_plane`` dict made where missing. Safe to run again. Needs ``/.init``.
+    """
+    from nuspace.system.planes import install as installed  # planes reads init
+
+    return installed(NAME, (("park", PARK_PROG),)) >> atomic(registry().by_plane.init({}))

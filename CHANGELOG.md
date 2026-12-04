@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A new space holds only root and .init; supervisor and reactions install themselves
 - A plane's prog places and supervises its cells itself, with nuspace's composition blocks
 - The kernel hosts each run on a pool carrier; backends are gone
 - Runs record kernel-dispatched work; execs record each cell running inside a run

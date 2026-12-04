@@ -22,11 +22,12 @@ from nuspace import ops
 from nuspace.errors import Missing
 from nuspace.ops.brackets import atomic
 from nuspace.places import at
-from nuspace.shapes import Space
+from nuspace.shapes import ROOT, Space
 from nuspace.utils import MintId, keys_of
-from nuspace.utils.checks import live, refuse
+from nuspace.utils.checks import node_live, refuse
+from nuspace.utils.tree import stamped
 
-from .shapes import KEY, Reaction, registry
+from .shapes import NAME, PATH, Reaction, registry
 
 
 if TYPE_CHECKING:
@@ -102,7 +103,7 @@ def add(
     plane checked, the plane in the reaction's own cell state and the id in
     ``by_plane[plane]``; then Space, one commit: the cell, at the end of the
     reactions plane; then ``into``. The live run of the reactions plane
-    gives it a first run (reload). Cost: O(1), about 25 keys.
+    gives it a first run (its reconcile). Cost: O(1), about 25 keys.
 
     Args:
         change: Source of an expression yielding a subscription. See
@@ -123,11 +124,11 @@ def add(
         reaction = nu.Str(minted)
         src = source(change, plane, reaction, imports=imports)
         kept = (
-            live(Space.planes, plane, "plane")
+            node_live(plane, "plane")
             >> at.id(reaction).state(Reaction).plane.set(plane)
             >> registry().by_plane[plane].ids.set_item(reaction, True)
         )
-        cell = ops.cell.add(ops.plane.keyed(KEY), src, id=reaction, name=plane, fabrics=[])
+        cell = ops.cell.add(at(PATH), src, id=reaction, name=reaction, fabrics=[])
         steps = atomic(kept) >> atomic(cell)
         if into is not None:
             steps = steps >> atomic(into.set(reaction))
@@ -140,10 +141,12 @@ def add(
 
 def _known(reaction: nu.StrArg) -> nu.Bool:
     """Whether ``reaction`` is a live reaction: a cell on the reactions plane, not removed, with its plane kept."""
-    row = Space.cells[reaction]
-    on = row.plane.fallback("") == ops.plane.keyed(KEY)
+    names = Space.indexes.by_name[ROOT].ids
+    plane = nu.Str(nu.If(names.exists(), names.get_item(NAME, ""), ""))
+    on = Space.entries[plane].children.contains(reaction)
     kept = at.id(reaction).state(Reaction).plane.exists()
-    return on.and_(row.removed_at.exists().not_()).and_(kept)
+    live = nu.If(on, stamped(plane, reaction).not_(), False)
+    return nu.Bool(nu.If(plane == "", False, live)).and_(kept)
 
 
 def remove(reaction: nu.StrArg) -> nu.Nu:

@@ -1,12 +1,12 @@
-"""``nuspace.system.init``: the system plane that starts planes when the space opens.
+"""``nuspace.system.init``: ``/.init``, the plane the kernel seeds and runs, that starts planes when the space opens.
 
 - ops: :func:`boot`, :func:`unboot`, over the boot list (:class:`Boot`).
-- :mod:`.plane`: the plane's cell and its driver.
+- :mod:`.plane`: its fixed prog, its cell and the driver.
 """
 
 from .ops import boot, unboot
-from .plane import BOOTED, BY, driver
-from .shapes import KEY, Boot, boot_list
+from .plane import BY, CELL, MAIN, PROG, driver
+from .shapes import NAME, PATH, Boot, boot_list
 
 
-__all__ = ["BOOTED", "BY", "KEY", "Boot", "boot", "boot_list", "driver", "unboot"]
+__all__ = ["BY", "CELL", "MAIN", "NAME", "PATH", "PROG", "Boot", "boot", "boot_list", "driver", "unboot"]

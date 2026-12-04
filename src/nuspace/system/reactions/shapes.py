@@ -1,4 +1,4 @@
-"""The reactions plane's own state: the plane's key, its reactions by the plane they run, and each reaction's plane."""
+"""The reactions plane's own state: its path, its reactions by the plane they run, and each reaction's plane."""
 
 from __future__ import annotations
 
@@ -7,11 +7,14 @@ import nustd.kv
 from nuspace.places import at
 
 
-__all__ = ["KEY", "Reaction", "ReactionIds", "Registry", "registry"]
+__all__ = ["NAME", "PATH", "Reaction", "ReactionIds", "Registry", "registry"]
 
 
-#: The plane's key. Its id is minted when it is made; code finds it by this.
-KEY = "reactions"
+#: The plane's name under root. A leading dot hides it in the sidebar.
+NAME = ".reactions"
+
+#: Where its install tree puts it.
+PATH = "/" + NAME
 
 
 class Reaction(nu.Shape):
@@ -19,7 +22,7 @@ class Reaction(nu.Shape):
 
     ``plane`` is the plane it runs, written at add, so remove finds the
     reaction's entry in :attr:`Registry.by_plane` with one read, no scan.
-    ``run`` is the plane run it last asked for, absent before the first:
+    ``run`` is the run it last asked for, absent before the first:
     the only run it ever checks, so runs others start are theirs.
     """
 
@@ -44,5 +47,5 @@ class Registry(nu.Shape):
 
 
 def registry() -> Registry:
-    """The plane's state, found by key: one index read. Read through :class:`Registry`."""
-    return at(KEY).state(Registry)
+    """The plane's state, by path: one name read. Read through :class:`Registry`."""
+    return at(PATH).state(Registry)

@@ -10,7 +10,7 @@ from __future__ import annotations
 import nu
 from nuspace.errors import Exists, Missing, Refused
 from nuspace.shapes import Space
-from nuspace.utils.checks import live, refuse
+from nuspace.utils.checks import node_live, refuse
 
 from .shapes import POLICIES, supervised
 
@@ -49,8 +49,8 @@ def supervise(
     """Put a plane under the supervisor: it runs now, and again when its run ends as ``policy`` says.
 
     A plane whose supervisor run is over (left down by its policy) is
-    brought up again: supervising it asks for it to run. Cost: O(1), about
-    4 reads and 3 keys.
+    brought up again: supervising it asks for it to run. Cost: O(depth), a
+    few reads and 3 keys.
 
     Args:
         plane: The plane.
@@ -70,11 +70,11 @@ def supervise(
     row = supervised()[plane]
     taken = refuse(row.policy.exists(), Exists, "plane ", plane, " is supervised already")
     run = row.run.fallback("")
-    over = (run != "").and_(Space.exec.indexes.live.plane_runs.contains(run).not_())
+    over = (run != "").and_(Space.run_indexes.live.contains(run).not_())
     timing = row.delay.erase() if delay is None else row.delay.set(nu.float(delay))
     return (
         checks
-        >> live(Space.planes, plane, "plane")
+        >> node_live(plane, "plane")
         >> (nu.Noop() if exists_ok else taken)
         >> row.policy.set(policy)
         >> timing

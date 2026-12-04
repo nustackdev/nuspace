@@ -1,94 +1,98 @@
-"""The system planes as a set: made where missing, and init started. What the kernel runs as it starts.
+"""The system planes as the kernel and install trees make them: ``/.init`` seeded, others installed.
 
-Each system plane has a minted id like any plane, a key code finds it by
-(``nuspace.at(KEY)``, ``ops.plane.keyed(KEY)``), a title, is
-``system`` (remove refuses it, only it holds a reserved key) and holds
-cells whose progs are short shims: the code lives in
-``nuspace.system.<plane>``, the store holds the shim. init's boot list
-starts as the other three, so init brings them up:
+The kernel seeds ``/`` (core's init) and ``/.init`` only, and at boot runs
+``/.init`` and nothing else (:func:`ensure`, :func:`start`, in its driver).
+Every other system plane comes from an install tree that adds it under
+root and puts it on ``/.init``'s boot list (:func:`install`): the
+supervisor's and the reactions' (:func:`nuspace.system.supervisor.install`,
+:func:`nuspace.system.reactions.install`) until they move to nuverse.
 
-    kernel      ensure() >> start(), in its driver
-    init        boots supervisor, reload, reactions
+A system plane is ``system`` (remove and transfer refuse it), dot-named
+(the sidebar hides it) and holds cells whose progs are short shims: the
+code lives in ``nuspace.system.<plane>``, the store holds the shim. Its
+prog is ``/.init``'s: its cells in its one process, each supervised.
 """
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import nu
 from nuspace import ops
 from nuspace.ops.brackets import atomic
+from nuspace.shapes import ROOT, Space
 from nuspace.utils import MintId
 
-from . import init, reactions, reload, supervisor
-from .init.plane import BACKEND as INIT_BACKEND
-from .init.plane import PROG as INIT_PROG
-from .reactions.plane import BACKEND as REACTIONS_BACKEND
-from .reactions.plane import PARK_PROG
-from .reload.plane import BACKEND as RELOAD_BACKEND
-from .reload.plane import PROG as RELOAD_PROG
-from .supervisor.plane import BACKEND as SUPERVISOR_BACKEND
-from .supervisor.plane import PROG as SUPERVISOR_PROG
+from . import init
 
 
-__all__ = ["BY", "PLANES", "ensure", "start"]
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 
-#: Every system plane: ``(key, title, backend, ((cell name, prog), ...))``. init first.
-PLANES = (
-    (init.KEY, "Init", INIT_BACKEND, (("main", INIT_PROG),)),
-    (supervisor.KEY, "Supervisor", SUPERVISOR_BACKEND, (("main", SUPERVISOR_PROG),)),
-    (reload.KEY, "Reload", RELOAD_BACKEND, (("main", RELOAD_PROG),)),
-    (reactions.KEY, "Reactions", REACTIONS_BACKEND, (("park", PARK_PROG),)),
-)
+__all__ = ["BY", "ensure", "install", "plane_named", "start"]
 
-#: What init's own plane run is recorded as ``by`` when :func:`start` asks for it.
+
+#: What ``/.init``'s own run is recorded as ``by`` when :func:`start` asks for it.
 BY = "host"
 
 
-def _made(key: str, title: str, backend: str, cells: tuple[tuple[str, str], ...]) -> nu.Nu:
-    """One system plane and its cells, minted ids, when no plane holds its key. One commit."""
+def plane_named(name: str) -> nu.Str:
+    """The id of root's child named ``name``, ``""`` when there is none. One point read."""
+    names = Space.indexes.by_name[ROOT].ids
+    return nu.Str(nu.If(names.exists(), names.get_item(name, ""), ""))
+
+
+def _made(name: str, cells: Sequence[tuple[str, str]]) -> nu.Nu:
+    """A system plane under root and its cells, minted ids, when root has no child of that name. One commit."""
 
     def made(minted: nu.ObjectRef) -> nu.Nu:
         plane = nu.Str(minted)
-        adds = ops.plane.add(plane, key=key, name=title, backend=backend, system=True)
-        for name, prog in cells:
-            adds = adds >> ops.cell.add(plane, prog, name=name, fabrics=[], origin="system")
+        adds = ops.plane.add(ROOT, init.PROG, id=plane, name=name, system=True, origin="system")
+        for cell, prog in cells:
+            adds = adds >> ops.cell.add(plane, prog, name=cell, fabrics=[], origin="system")
         return adds
 
-    return atomic(nu.IfDo(ops.plane.keyed(key) == "", nu.let(made, minted=MintId("p"))))
+    return atomic(nu.IfDo(plane_named(name) == "", nu.let(made, minted=MintId("p"))))
 
 
 def ensure() -> nu.Nu:
-    """Every system plane and its cells, then their state's containers, made where missing.
+    """``/.init`` and its cell, then its boot list, made where missing. What the kernel seeds.
 
-    Idempotent: a plane is made only when no plane holds its key, and what
-    is there is left exactly as it is, init's boot list included (it is data
-    somebody may have edited). The boot list starts as the ids of
-    :data:`~nuspace.system.init.BOOTED`'s planes the first time. One commit
-    per plane, then one State commit.
+    Idempotent: made only when root has no ``.init``, and what is there is
+    left exactly as it is, the boot list included (it is data somebody may
+    have edited). One commit, then one State commit.
     """
-    made = nu.Sequential(*(_made(*spec) for spec in PLANES))
-    booted = init.boot_list()
-    first = nu.Sequential(
-        booted.init({}),
-        *(booted.set_item(ops.plane.keyed(key), True) for key in init.BOOTED),
-    )
-    state = (
-        nu.IfDo(booted.exists().not_(), first)
-        >> supervisor.supervised().init({})
-        >> reactions.registry().by_plane.init({})
-    )
-    return made >> atomic(state)
+    made = _made(init.NAME, ((init.MAIN, init.CELL),))
+    return made >> atomic(init.boot_list().init({}))
+
+
+def install(name: str, cells: Sequence[tuple[str, str]], *, boot: bool = True) -> nu.Nu:
+    """A system plane's install tree: made under root where missing, then on the boot list.
+
+    Safe to run again: an existing plane is left as it is and booting it
+    again is fine. Needs ``/.init`` (the kernel's init).
+
+    Args:
+        name: Its name under root, dot-named so the sidebar hides it.
+        cells: ``(name, prog)`` per cell.
+        boot: Put it on ``/.init``'s boot list, so it runs in every open.
+    """
+    made = _made(name, cells)
+    if not boot:
+        return made
+    return made >> atomic(init.boot(plane_named(name), exists_ok=True))
 
 
 def start(*, by: nu.StrArg = BY) -> nu.Nu:
-    """A plane run of init asked for, unless it has a live one. One commit. The kernel runs it.
+    """A run of ``/.init`` asked for, unless it has a live one. One commit. The dispatcher runs it.
 
     Args:
         by: Who asks, what the run is recorded as.
 
     Raises:
-        Missing: No init plane: :func:`ensure` first.
+        Missing: No ``/.init``: :func:`ensure` first.
     """
-    plane = ops.plane.keyed(init.KEY)
-    idle = ops.plane_run.any_live(plane).not_()
-    return atomic(nu.IfDo(idle, ops.plane_run.add(plane, by=by)))
+    plane = plane_named(init.NAME)
+    idle = ops.run.any_live(plane).not_()
+    return atomic(nu.IfDo(idle, ops.run.add(plane, by=by)))

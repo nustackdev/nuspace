@@ -1,28 +1,27 @@
 """The kernel's two terms: :func:`init`, once per space, and :func:`driver`, its whole life at every start.
 
 :func:`init` makes what the kernel needs in the stores and keeps there: the
-live indexes and the system planes. An assembly runs it when it inits a
-space, after core's init (``nuspace.shapes.stores.init``). :func:`driver`,
-from reap to close::
+live indexes and ``/.init``, the one plane it seeds (root is core's). An
+assembly runs it when it inits a space, after core's init
+(``nuspace.shapes.stores.init``). :func:`driver`, from reap to close::
 
-    reap                 what an earlier kernel started and left live, ended killed
+    reap                 what an earlier kernel started and left live, ended lost
     stamp                Space.info.opened_at, this kernel's start
-    system.ensure()      the system planes, made where missing: init made
-                         them already, and it is idempotent, so a plane
-                         removed by hand or new in this nuspace comes back
-    system.start()       init's plane run asked for, unless it has a live one
-    loop                 one arm per live plane run, never returning
+    system.ensure()      /.init, made where missing: init made it already,
+                         and it is idempotent, so one removed by hand comes back
+    system.start()       /.init's run asked for, unless it has a live one
+    loop                 one arm per live run, never returning
       finally close      what this kernel started and left live, ended interrupted
 
-The stamp comes before anything runs: init and the supervisor read
-``opened_at`` to tell a run of this kernel from an earlier one. Asks made
-before the start (by nav, by an ``open``) are left pending by reap and
+At boot the kernel runs ``/.init`` and nothing else; ``/.init`` starts its
+boot list. The stamp comes before anything runs: init and the supervisor
+read ``opened_at`` to tell a run of this kernel from an earlier one. Asks
+made before the start (by nav, by an ``open``) are left pending by reap and
 started by the loop.
 
 It works on the shapes and on what it finds in context: the stores bound,
-the worker pool, and :func:`~.kernel.bound` (backends, envs, space envs).
-It names no file, path, backend of a store, or process: the assembly
-around it brings all of them, its envs included.
+the kernel's mp pool, and :func:`~.kernel.bound`. It names no file, path,
+backend of a store, or process: the assembly around it brings them.
 """
 
 from __future__ import annotations
@@ -44,7 +43,7 @@ __all__ = ["driver", "init"]
 
 
 def init() -> nu.Nu:
-    """The kernel's init: the live indexes' sets, one commit, then the system planes. Idempotent.
+    """The kernel's init: the live indexes' sets, one commit, then ``/.init``. Idempotent.
 
     Needs the stores bound and core's init run before it. Writes what is
     missing and leaves what is there; runs nothing.
@@ -58,11 +57,11 @@ def _stamp() -> nu.Nu:
 
 
 def driver() -> nu.Nu:
-    """The kernel, its whole life: reap, stamp, system planes, then the loop, ``finally`` close.
+    """The kernel, its whole life: reap, stamp, ``/.init``, then the loop, ``finally`` close.
 
-    Never returns. Needs the stores bound, the worker pool and
+    Never returns. Needs the stores bound, the kernel's mp pool and
     :func:`~.kernel.bound` around it; makes none of them. Cancelled, the
-    loop's arms drain first (each lets its workers go), then close ends
+    loop's arms drain first (each lets its carrier go), then close ends
     what is still live, while the stores and the pool are still bound.
     """
     return (
