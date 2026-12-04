@@ -46,23 +46,20 @@ if TYPE_CHECKING:
     from nuspace.places import Cell
 
 
-__all__ = ["NAMESPACE", "SELECTOR", "WebRule", "rules"]
+__all__ = ["CLASS", "NAMESPACE", "SELECTOR", "WebRule", "rules"]
 
+
+#: The class the web device's rule wraps: a cell that draws on a tab.
+#:
+#: Given at creation, never derived. Specs that make web planes tag their
+#: drawing cells with it (``CellSpec(classes=("web",))``); a cell added from
+#: a tab (the viewer's ``cell.create``) gets it; code adding a drawing cell
+#: without a spec passes ``classes=["web"]``. A cell without it runs
+#: headless, from a tab too.
+CLASS = "web"
 
 #: The selector the web device's rule is declared under: cells of class ``web``.
-SELECTOR = ".web"
-
-# ============================== SEAM: the web class ==============================
-#
-# Who gives a cell the ``web`` class, so this rule wraps it, is not decided
-# yet (task-191, pending with Gor). Options: derive it from the prog
-# (``"ui"`` among the node's fabrics, at add and ``set_prog``), tag it on
-# specs and the web's add paths, or have the rule match whenever
-# ``env["web"]`` is set. Until then nothing assigns it: a cell draws on a
-# tab only when its classes say ``web`` (tests set it by hand). The answer
-# lands here and in the add paths it names, nowhere else.
-#
-# =================================================================================
+SELECTOR = f".{CLASS}"
 
 #: The env namespace it reads: ``env["web"] = {"sid": ..., "pane": ...}``.
 NAMESPACE = "web"

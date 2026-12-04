@@ -206,6 +206,11 @@ def add_plane(
     return nu.let(_Minted, nu.Sequential(*steps), ids=nu.Dict.of(), fabrics=nu.Dict.of())
 
 
+def _more(own: tuple[str, ...], added: tuple[str, ...] | list[str]) -> list[str]:
+    """A spec's classes with ``added`` after them, each once."""
+    return list(dict.fromkeys((*own, *added)))
+
+
 def add_cell(
     plane: nu.StrArg,
     spec: CellSpec | str,
@@ -214,6 +219,7 @@ def add_cell(
     name: nu.StrArg | None = None,
     before: nu.StrArg | None = None,
     after: nu.StrArg | None = None,
+    classes: tuple[str, ...] | list[str] = (),
     fabrics: list[str] | nu.Nu | None = None,
     into: nu.Ref | None = None,
 ) -> nu.Nu:
@@ -238,6 +244,8 @@ def add_cell(
             the plane, else a generated one.
         before: A cell of the plane to place it before.
         after: A cell of the plane to place it after. Neither: the end.
+        classes: More classes on top of the spec's (eg ``web`` for a cell
+            added from a tab), each kept once, the spec's first.
         fabrics: The fabrics the spec's source uses, worked out already
             (see :func:`nuspace.cell.add`). Absent: worked out first.
         into: A ref set to the id in the same commit.
@@ -263,7 +271,7 @@ def add_cell(
         before=before,
         after=after,
         name=node.free_name(plane, short_name(found.name)) if name is None else name,
-        classes=found.classes,
+        classes=_more(found.classes, classes),
         spec=registered_name(found),
         fabrics=fabrics,
         into=into,

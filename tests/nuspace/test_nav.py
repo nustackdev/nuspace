@@ -3,7 +3,8 @@
 One space for the module: the kernel up with its carriers, the web
 device's stores beside the core ones, and nav running in the host as the
 web device runs it. Cells run headless (no ``web`` class, so no rule wraps
-them), except where a test gives one the class of a web rule with no web.
+them), except where a test gives one the class of a web rule with no web,
+and a cell added from a tab, which gets ``web`` and draws on that tab.
 Every test opens its own tab and planes and polls the store until nav and
 the kernel have acted.
 """
@@ -15,6 +16,7 @@ import socket
 import tempfile
 import time
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 import pytest_asyncio
@@ -48,7 +50,16 @@ from nuspace.space.local.layout import DATA
 from nuspace.space.local.session import AddressFile
 from nuspace.web.nav import BY, nav
 from nuspace.web.rules import WebRule
+from nuspace.web.session import SessionPipe
+from nuspace.web.specs import Specs, listing
 from nuspace.web.stores import CONN_STORE, WEB_STORE
+from nuspace.web.viewer import PROGRAM
+from nustd.ui.core import OP_NOTIFY, Frame, WsSession
+from nustd.ui.core.session import Session
+
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 module_loop = pytest.mark.asyncio(loop_scope="module")
@@ -365,7 +376,7 @@ async def test_a_failed_plane_waits_for_its_restart_and_never_loops(space):
 )
 async def test_a_tab_cell_run_with_no_web_fails_and_the_kernel_goes_on(space, cls, said):
     k = space
-    # web class set by hand until the class seam is decided
+    # The rule under test, by class: the real ``.web`` and a dead one.
     p, (c,) = await web_plane(k, SET_42, classes=(cls,))
     sid = f"nw-{cls}"
     await k.do(web.open_tab(sid))
@@ -379,6 +390,93 @@ async def test_a_tab_cell_run_with_no_web_fails_and_the_kernel_goes_on(space, cl
     # The kernel is untouched: the next run, on no tab, runs bare.
     again = await k.start(p)
     assert (await ended(k, again))["exit"] == "ok"
+
+
+class _Tab(WsSession):
+    """A browser tab with no socket: frames sent are kept, notifies are fired by hand."""
+
+    def __init__(self) -> None:
+        super().__init__(ws=None)
+        self.frames: list[Frame] = []
+
+    async def send(self, frame: Frame) -> None:
+        self.frames.append(frame)
+
+    def notify(self, path: tuple[str, ...], payload: dict) -> None:
+        self._dispatch(Frame(OP_NOTIFY, ref=path, payload=payload))
+
+    def shipped(self, pane: str, op: str) -> bool:
+        """Whether ``op`` went out on the pane's own node: its feed is up."""
+        at = ("viewer", "panes", pane)
+        return any(
+            tuple(f.ref) == at and isinstance(f.payload, dict) and f.payload.get("op") == op
+            for f in self.frames
+        )
+
+    def drawn(self, *under: str) -> list[Frame]:
+        """The writes on a path under ``under``."""
+        return [f for f in self.frames if tuple(f.ref[: len(under)]) == under and f.op == "write"]
+
+
+async def _until(check: Callable[[], object], timeout: float = SLOW) -> None:
+    """Poll ``check`` on this loop until it holds."""
+    deadline = time.monotonic() + timeout
+    while not check():
+        assert time.monotonic() < deadline, "timed out"
+        await asyncio.sleep(0.05)
+
+
+class _Book:
+    """The ws server's book, for the session pipe: live tabs by sid."""
+
+    def __init__(self, **tabs: _Tab) -> None:
+        self.tabs = tabs
+
+    def session(self, sid: str) -> _Tab | None:
+        return self.tabs.get(sid)
+
+
+@module_loop
+async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space):
+    """The web's add-cell path tags the cell ``web``: the pane's run wraps it in the tab's session."""
+    from nuspace.web.device import connection
+
+    k = space
+    tab = _Tab()
+    pipe = SessionPipe("127.0.0.1:0")
+    pipe._web = _Book(dr1=tab)
+    pipe._server = await asyncio.start_server(pipe._serve, "127.0.0.1", 0)
+    port = pipe._server.sockets[0].getsockname()[1]
+    # Where local's web says its tabs answer: the ``.web`` rule reads it at every load.
+    held = _HELD / "none.addr"
+    held.write_text(f"127.0.0.1:{port}")
+    specs = Specs(packages=["testing"])
+    await nu.arun(listing(specs))
+    task = asyncio.create_task(
+        nu.arun(connection(nu.Str("dr1"), specs=specs), k.ctx.bind(Session, tab))
+    )
+    try:
+        p = await k.made(nuspace.plane.add(ROOT, ASYNC, into=MADE))
+        await k.until(lambda: k.read(web.Conn.connections.contains("dr1")), bool, SLOW)
+        tab.notify(
+            ("viewer", "ops", "planes.open"), {"pane_ids": ["a"], "planes": {"a": p}, "params": {}}
+        )
+        # An empty plane: nothing drawn, nothing tagged, until the tab adds a cell.
+        await _until(lambda: tab.shipped("a", "set_cells"))
+        tab.notify(
+            ("viewer", "panes", "a", "ops", "cell.create"),
+            {"cell_id": "c1", "name": "", "rows": []},
+        )
+        cell = await k.until(lambda: k.read(Space.nodes["c1"].extract()), bool, SLOW)
+        assert cell["classes"] == ["web"] and cell["prog"] == PROGRAM
+        await _until(lambda: tab.drawn("viewer", "cells", "a", "c1"))
+        (frame,) = [f for f in tab.drawn("viewer", "cells", "a", "c1") if f.ref[-1] == "out"]
+        assert frame.payload == {"value": "Hello, cell!"}
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        held.unlink(missing_ok=True)
+        await pipe.acleanup()
 
 
 @module_loop

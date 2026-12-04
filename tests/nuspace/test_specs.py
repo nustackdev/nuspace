@@ -192,6 +192,15 @@ async def test_add_cell_from_a_spec_or_its_name(store):
         nuspace.cell.add("p", "src", spec=plain)
 
 
+async def test_classes_given_with_a_spec_go_on_top_of_its_own_once_each(store):
+    await store.run(nuspace.atomic(nuspace.plane.add(ROOT, "s", id="p", name="p")))
+    add = nuspace.cell.add("p", spec="testing.text", classes=["web", "prose"], into=MADE)
+    c = await store.made(nuspace.atomic(add))
+    assert await store.read(nodes[c].classes) == ["prose", "web"]
+    with pytest.raises(TypeError, match="classes as a list"):
+        nuspace.cell.add("p", spec="testing.text", classes=nu.List(["web"]))
+
+
 async def test_add_plane_works_out_every_prog_s_fabrics_before_its_brackets(store):
     leaf = PlaneSpec("leaf", "Leaf", cells=(CellSpec("stat", "Stat", UI_SRC),), prog=PLANE_SRC)
     spec = PlaneSpec(

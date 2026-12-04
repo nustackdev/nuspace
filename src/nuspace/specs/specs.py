@@ -130,7 +130,9 @@ class CellSpec:
     ``MarkdownRef`` does on its own), and its value is markdown. Any spec
     whose cell keeps that promise declares it, whoever wrote it. A cell made
     from no spec, or from one no longer installed, has no classes and gets
-    the plane's core behaviour only.
+    the plane's core behaviour only. ``web``: the cell draws on a tab, so
+    the web device's rule wraps it when a pane runs it; a spec whose source
+    draws declares it, a headless one never does.
 
     One spec per class is its default, what typing on the input line
     creates: a spec claims it with ``default_for``. When two installed specs

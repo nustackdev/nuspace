@@ -662,10 +662,13 @@ async def test_tab_live(store):
         await _until(lambda: session.pane("xp1", "set_cells")[-1]["layout"] == top)
         made = next(c for c in cells() if c["id"] == "c2")
         assert made["source"] == TEXT_SRC and made["classes"] == ["prose"]
+        # Added from a tab, it draws there: ``web`` on its node, on top of the spec's.
+        assert await store.read(Space.nodes["c2"].classes) == ["prose", "web"]
         # The starter program draws: the web viewer takes the plane.
         session.notify(on("cell.create"), {"cell_id": "c3", "name": "", "rows": []})
         await _until(lambda: cells()[-1]["id"] == "c3")
         assert cells()[-1]["source"] == PROGRAM and cells()[-1]["draws"] is True
+        assert await store.read(Space.nodes["c3"].classes) == ["web"]
         await _until(lambda: head()["viewer"] == "web")
         session.notify(on("cell.move"), {"cell_id": "c3", "before": "c1"})
         await _until(lambda: cells()[0]["id"] == "c3")

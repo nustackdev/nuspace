@@ -94,8 +94,9 @@ def add(
 
     ``spec=`` without ``prog`` makes it from a
     :class:`~nuspace.specs.CellSpec` (or its registered name): its source,
-    classes and short name. ``spec="<name>"`` with ``prog`` only records the
-    name (``Node.spec``, ``Space.indexes.by_spec``).
+    classes (plus any ``classes`` given) and short name. ``spec="<name>"``
+    with ``prog`` only records the name (``Node.spec``,
+    ``Space.indexes.by_spec``).
 
     Working out the fabrics builds the prog in this process (its module
     code runs). A caller that brackets more than this op, or retries it,
@@ -112,7 +113,8 @@ def add(
             Absent: a generated one (``happy-pink-zebra``), or the spec's.
         before: A cell of the plane to place it before.
         after: A cell of the plane to place it after. Neither: the end.
-        classes: What it is, the tags rules match on.
+        classes: What it is, the tags rules match on. With a spec, added to
+            the spec's.
         meta: The free dict, for programs. nuspace never reads it.
         fabrics: The fabrics the prog uses, worked out already, eg a ref
             set from :class:`~nuspace.ops.interactions.Fabrics` with the
@@ -129,7 +131,8 @@ def add(
         Refused: The plane is a cell, an anchor elsewhere, an id that is not
             key chars, a name spelled wrong (a literal at build).
         TypeError: Both ``before`` and ``after``; neither ``prog`` nor
-            ``spec``; ``prog`` with a spec object; at build.
+            ``spec``; ``prog`` with a spec object; ``classes`` as a term
+            with a spec; at build.
     """
     container = plane.id if isinstance(plane, Cell) else plane
     if prog is None and spec is None:
@@ -141,6 +144,10 @@ def add(
     if prog is None:
         from nuspace.specs.ops import add_cell  # the spec ops read this module
 
+        if not isinstance(classes, (tuple, list)):
+            msg = "cell.add with a spec takes classes as a list, not a term"
+            raise TypeError(msg)
+
         return add_cell(
             container,
             spec,
@@ -148,6 +155,7 @@ def add(
             name=name,
             before=before,
             after=after,
+            classes=classes,
             fabrics=fabrics,
             into=into,
         )

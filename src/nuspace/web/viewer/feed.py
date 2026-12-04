@@ -619,24 +619,33 @@ def _create(
 ) -> nu.Nu:
     """A cell from the CellSpec ``name`` names, or the starter program for an unknown or empty one, then its rows.
 
+    Added from a tab, it draws there: it gets the ``web`` class (on top of
+    the spec's), so the ``.web`` rule wraps it when a pane runs it.
+
     The fabrics are worked out first, outside the commit. Then the cell is
     added (one commit, an id taken raises ``Exists``), then the layout set
     to ``rows``, the cell already in place (another). A pane whose run is
     over runs again (:func:`_rerun`). ``rows`` is read before anything is
     written, so a malformed event writes nothing.
     """
+    from nuspace.web.rules import CLASS  # rules imports the shell, which imports this module
+
     name, cell = field_str(event, "name"), field_str(event, "cell_id")
 
     def from_spec(spec: CellSpec) -> nu.Nu:
         def made(fabrics: nu.ObjectRef) -> nu.Nu:
-            return atomic(nuspace.cell.add(plane, spec=spec, id=cell, fabrics=nu.Object(fabrics)))
+            return atomic(
+                nuspace.cell.add(
+                    plane, spec=spec, id=cell, classes=[CLASS], fabrics=nu.Object(fabrics)
+                )
+            )
 
         return nu.let(made, fabrics=Fabrics(spec.source, plane, cell))
 
     def starter(fabrics: nu.ObjectRef) -> nu.Nu:
         return atomic(
             # ``name`` names a spec, not the cell: the starter cell gets a generated name.
-            nuspace.cell.add(plane, PROGRAM, id=cell, fabrics=nu.Object(fabrics))
+            nuspace.cell.add(plane, PROGRAM, id=cell, classes=[CLASS], fabrics=nu.Object(fabrics))
         )
 
     known = {registered_name(s): from_spec(s) for s in specs}
