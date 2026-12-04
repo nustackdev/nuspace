@@ -128,10 +128,24 @@ async def tab(store):
             ),
             BOOT_TIMEOUT,
         )
+        await _still(session, "xb")
         yield session
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
+
+
+async def _still(session, pane: str, timeout: float = 10.0) -> None:
+    """Wait until nothing of ``pane`` ships for :data:`QUIET`: a layout heal reships once after open."""
+    deadline = asyncio.get_running_loop().time() + timeout
+    seen = session.counts(pane)
+    while True:
+        await asyncio.sleep(QUIET)
+        now = session.counts(pane)
+        if now == seen:
+            return
+        assert asyncio.get_running_loop().time() < deadline, "never settled"
+        seen = now
 
 
 def _titles(session) -> dict:

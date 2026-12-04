@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Watch tests wait for a pane to settle before counting what it resends
 - Tab feeds watch the entries they show, so edits elsewhere stop resending them
 - Run, places and export modules pass the linter and formatter again
 - Needs the nu release with pools and live entry points; tests get httpx
