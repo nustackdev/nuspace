@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Web device tests cover pane ids, the inspector, exec statuses and URL resolving
 - Cells made in a pane work again, and sidebar, heads and trails follow entry changes
 - Sidebar hides flagged planes, lets the server name new ones, refreshes the add list
 - Plane and cell keys leave the web UI; panes say which viewer draws them
