@@ -192,7 +192,9 @@ async def test_end_ok_or_interrupted_is_written_failed_when_an_execs_latest_atte
         assert await store.read(runs[r].exit) == EXIT_FAILED
     # Killed stays killed.
     r = await run_of(store)
-    x = await made(store, nuspace.execs.begin(r, "c1", [ROOT, "p", "c1"], version=1, ran="", into=MADE))
+    x = await made(
+        store, nuspace.execs.begin(r, "c1", [ROOT, "p", "c1"], version=1, ran="", into=MADE)
+    )
     await do(store, nuspace.execs.end(r, "c1", x, EXIT_FAILED, "boom"))
     await do(store, nuspace.run.end(r, EXIT_KILLED))
     assert await store.read(runs[r].exit) == EXIT_KILLED

@@ -27,10 +27,10 @@ Workers import this package: nothing here may pull in a server.
 """
 
 from nuspace import errors, specs
-from nuspace.ops import cell, execs, plane, run
-from nuspace.ops.brackets import atomic, bracketed
 from nuspace.kernel.body import cell_body, load
 from nuspace.kernel.compose import supervise, until_no_live_runs
+from nuspace.ops import cell, execs, plane, run
+from nuspace.ops.brackets import atomic, bracketed
 from nuspace.places import Cell, CellPath, at
 from nuspace.shapes import Blobs, Space, State, blobs
 

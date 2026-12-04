@@ -24,8 +24,8 @@ from typing import TYPE_CHECKING
 
 import nu
 from nuspace.errors import Ended, Exists, Missing, Refused, Removed
-from nuspace.shapes.run import EXITS
 from nuspace.shapes.node import CELL, PLANE, ROOT
+from nuspace.shapes.run import EXITS
 from nuspace.shapes.space import Space
 
 from .interactions import InKeyChars, in_key_chars

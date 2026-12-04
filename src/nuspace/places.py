@@ -430,8 +430,14 @@ def _node_of(anchor: nu.StrArg, parts: tuple[str, ...] | nu.Nu, base: Cell | Non
         else:
             node = anchor[1:]
     elif ups == 1 and anchor == CURRENT and base is None:
-        node = nu.Str(Require(nu.Int(nu.Len(nu.List(Here.cell))) > 1, here_container(),
-                              "nothing above / in a cell path", exc_cls=Missing))
+        node = nu.Str(
+            Require(
+                nu.Int(nu.Len(nu.List(Here.cell))) > 1,
+                here_container(),
+                "nothing above / in a cell path",
+                exc_cls=Missing,
+            )
+        )
     else:
         node = nu.Str(nu.List(_resolved(anchor, list(parts[:ups]), base))[-1])
     for part in parts[ups:]:

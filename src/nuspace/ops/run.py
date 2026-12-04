@@ -152,8 +152,10 @@ def start(run: nu.StrArg, *, carrier: Mapping[str, object] | nu.Nu | None = None
     rows = Space.runs
     row = rows[run]
     held = carrier if isinstance(carrier, nu.Nu) else nu.Literal(dict(carrier or {}))
-    return not_ended(rows, run, "run") >> row.started_at.init(nustd.time.time()) >> row.carrier.set(
-        held
+    return (
+        not_ended(rows, run, "run")
+        >> row.started_at.init(nustd.time.time())
+        >> row.carrier.set(held)
     )
 
 
