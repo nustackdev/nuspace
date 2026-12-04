@@ -10,6 +10,7 @@ then web's planes' install trees (:func:`nuspace.web.planes.install`).
     nav's runs stopped   every live plane run asked ``by="nav"``: their tabs
                          are gone with Conn
     wakes                one home indexer run, one desk pruner run
+    specs scanned        the device's listing (:mod:`.specs`), kept
     server + nav         side by side, never returning
 
 It works on the shapes (Space, State, Web, Conn) and on what it finds in
@@ -31,10 +32,13 @@ import nustd.kv
 from . import nav as _nav
 from .desks import pruner
 from .home import indexer
+from .specs import Specs, listing
 from .stores import init_conn, init_web, reset_conn
 
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from nuspace.specs import Registry
     from nustd.blob import BlobBackend
 
@@ -59,7 +63,8 @@ def _cleared() -> nu.Nu:
 
 def driver(
     *,
-    registry: Registry,
+    registry: Registry | None = None,
+    extensions: Sequence[str] | None = None,
     host: str,
     port: int,
     static: str | None,
@@ -76,8 +81,11 @@ def driver(
     never calls it.
 
     Args:
-        registry: What the space registered (``space_registry``), built by
-            the assembly: the viewer builds user programs from it.
+        registry: Ignored, kept for the assembly's call until it passes
+            ``extensions`` instead: the web scans the specs itself
+            (:mod:`.specs`), live, through ``nustd.sys``.
+        extensions: The packages whose specs the space takes, by entry
+            point name. None takes every installed one.
         host: The interface the server binds.
         port: The port the server binds.
         static: The wheel shipping the browser bundle. None serves the
@@ -95,8 +103,10 @@ def driver(
     # Here, not at the top: importing nuspace.web must not load the server.
     from .device import server
 
+    del registry
+    specs = Specs(extensions)
     served = server(
-        registry=registry,
+        specs=specs,
         host=host,
         port=port,
         static=static,
@@ -111,5 +121,6 @@ def driver(
         >> _nav.stop_left()
         >> indexer.wake()
         >> pruner.wake()
+        >> listing(specs)
         >> nu.ParallelAsync(served, _nav.nav())
     )

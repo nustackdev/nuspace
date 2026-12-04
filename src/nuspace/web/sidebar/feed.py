@@ -52,6 +52,8 @@ from nuspace.web import ops as web
 from nuspace.web.shapes import Conn
 from nuspace.web.sidebar import interactions
 from nuspace.web.sidebar.interactions import KIND_PLANE, KIND_SPACE, ROOT_ID
+from nuspace.web.sidebar.ref import registered_entries
+from nuspace.web.specs import Specs, rescan
 from nuspace.web.utils import Arms, field_str, placed
 
 
@@ -215,7 +217,19 @@ def _ship(sidebar: Ref, sid: nu.StrArg) -> nu.Nu:
     return nu.let(ship, tree=[])
 
 
-def sidebar_feed(sidebar: Ref, sid: nu.StrArg, planes: Sequence[PlaneSpec], toasts: Ref) -> nu.Nu:
+def _reloaded(sidebar: Ref, specs: Specs) -> nu.Nu:
+    """The reload chip: the device's listing scanned again, the popup's entries shipped again."""
+    entries = nu.host(lambda _: registered_entries(specs.registry.planes.values()), name="Entries")
+    return rescan(specs) >> interactions.set_registered(sidebar, nu.List(entries(0)))
+
+
+def sidebar_feed(
+    sidebar: Ref,
+    sid: nu.StrArg,
+    planes: Sequence[PlaneSpec],
+    toasts: Ref,
+    specs: Specs | None = None,
+) -> nu.Nu:
     """The sidebar of one tab, live, as one term. Built per tab, never ends.
 
     Args:
@@ -224,8 +238,21 @@ def sidebar_feed(sidebar: Ref, sid: nu.StrArg, planes: Sequence[PlaneSpec], toas
         planes: The registered PlaneSpecs, what ``plane.create`` can make
             beside the empty one.
         toasts: The tab's toast ref, where a failed event shows.
+        specs: The device's listing, scanned again by the reload chip.
+            None: no reload arm.
     """
     arms = Arms("sidebar", toasts)
+    reload = (
+        []
+        if specs is None
+        else [
+            arms.event(
+                "specs.reload",
+                interactions.on_reload_specs(sidebar),
+                lambda _: _reloaded(sidebar, specs),
+            )
+        ]
+    )
 
     def made(plane: nu.Str, event: nu.Nu) -> nu.Nu:
         spec, parent = field_str(event, "spec"), field_str(event, "parent_id")
@@ -262,4 +289,5 @@ def sidebar_feed(sidebar: Ref, sid: nu.StrArg, planes: Sequence[PlaneSpec], toas
             interactions.on_collapse(sidebar),
             lambda p, _: atomic(web.collapse(sid, p)),
         ),
+        *reload,
     )

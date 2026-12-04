@@ -77,6 +77,7 @@ from .session import served_sessions
 from .shapes import Conn, Web
 from .shell import Shell
 from .sidebar import registered_entries, sidebar_feed
+from .specs import Specs
 from .utils import Arms, cell_ui, field_dict, field_ids, field_str
 from .viewer import on_open, slash_entries, viewer_feed
 
@@ -203,21 +204,27 @@ def undo_feed(toasts: Ref) -> nu.Nu:
     )
 
 
-def connection(sid: nu.StrArg, *, registry: Registry | None = None) -> nu.Nu:
+def connection(sid: nu.StrArg, *, specs: Specs | None = None) -> nu.Nu:
     """What one browser tab runs, with its session bound. Never ends.
+
+    Built when the tab connects, from the device's listing as it is then
+    (:mod:`.specs`): its PlaneSpecs, what the sidebar can create, and its
+    CellSpecs, for the viewer's ``/`` menu.
 
     Args:
         sid: The tab id.
-        registry: What the space registered: its PlaneSpecs, what the
-            sidebar can create, and its CellSpecs, for the viewer's ``/``
-            menu. None is every installed package's.
+        specs: The device's listing, scanned already. None: every
+            installed package's, scanned here.
     """
-    reg = space_registry() if registry is None else registry
+    if specs is None:
+        specs = Specs()
+        specs.held = _merged_now()
+    reg = specs.registry
     planes, cells = list(reg.planes.values()), list(reg.cells.values())
     arms = Arms("device", Shell.toast)
     boot = Shell.boot(slash_entries(cells), registered_entries(planes))
     feeds = boot >> nu.ParallelAsync(
-        sidebar_feed(Shell.sidebar, sid, planes, Shell.toast),
+        sidebar_feed(Shell.sidebar, sid, planes, Shell.toast, specs),
         viewer_feed(Shell.viewer, sid, cells, Shell.toast, planes),
         desks_feed(Shell.desks, Shell.toast),
         undo_feed(Shell.toast),
@@ -240,9 +247,14 @@ async def space_loaded(request: Request) -> Response:
 ROUTES = (Route("/api/telemetry/space-loaded", space_loaded, methods=["POST"]),)
 
 
+def _merged_now() -> Registry:
+    """Every installed package's specs, read in this process (tests and tools building one tab)."""
+    return space_registry()
+
+
 def server(
     *,
-    registry: Registry,
+    specs: Specs,
     host: str,
     port: int,
     static: str | None,
@@ -259,8 +271,8 @@ def server(
     was handed.
 
     Args:
-        registry: What the space registered: its PlaneSpecs, what the
-            sidebar can create, and its CellSpecs, the viewer's ``/`` menu.
+        specs: The device's listing (:class:`~.specs.Specs`), scanned
+            already: each tab is built from it as it connects.
         host: The interface the server binds.
         port: The port the server binds.
         static: The wheel shipping the browser bundle. None serves the socket
@@ -296,7 +308,7 @@ def server(
                 # Once per tab: the fold respawns ended arms on every connect
                 # or disconnect anywhere, and a tab rebooted because somebody
                 # else opened one is wiped for no reason.
-                run_once(connection(sid, registry=registry)),
+                run_once(connection(sid, specs=specs)),
             )
         ),
     )

@@ -31,8 +31,10 @@ __all__ = [
     "on_delete_plane",
     "on_expand",
     "on_move_plane",
+    "on_reload_specs",
     "on_rename_plane",
     "on_set_icon",
+    "set_registered",
     "set_tree",
 ]
 
@@ -65,6 +67,15 @@ def set_tree(sidebar: Ref, rows: ListArg[dict]) -> Nu:
     branches the tab has open; every other row ships ``[]``.
     """
     return write(sidebar, "set_tree", planes=rows)
+
+
+def set_registered(sidebar: Ref, entries: ListArg[dict]) -> Nu:
+    """Replace what the add plane popup offers: ``{name, label, group, icon, description}`` in order.
+
+    The tab was seeded with them at boot; a rescan (the reload chip) ships
+    them again.
+    """
+    return write(sidebar, "set_registered", registered=entries)
 
 
 # --- Events: browser -> host --------------------------------------------------
@@ -105,6 +116,11 @@ def on_set_icon(sidebar: Ref) -> Changed:
 def on_expand(sidebar: Ref) -> Changed:
     """``{plane_id}``. The tab opened the branch: its children load."""
     return event(sidebar, "plane.expand")
+
+
+def on_reload_specs(sidebar: Ref) -> Changed:
+    """``{}``. The Specs section's reload chip: scan the installed packages again."""
+    return event(sidebar, "specs.reload")
 
 
 def on_collapse(sidebar: Ref) -> Changed:
