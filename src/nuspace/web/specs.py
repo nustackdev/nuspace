@@ -68,9 +68,20 @@ class _Failed:
 
 
 def _held(specs: Specs, loaded: object) -> Registry:
-    """Merge what one scan loaded, keep it as ``specs``' listing, and yield it."""
+    """Merge what one scan loaded, keep it as ``specs``' listing, and yield it.
+
+    Raises:
+        LookupError: The packages the space takes name one not installed.
+    """
     pairs = []
-    for ep, value in loaded if isinstance(loaded, list) else ():
+    rows = loaded if isinstance(loaded, list) else []
+    if specs.packages is not None:
+        listed = {ep.name for ep, _ in rows}
+        missing = [name for name in specs.packages if name not in listed]
+        if missing:
+            msg = f"No extension installed as {', '.join(map(repr, missing))}: see nuspace verse"
+            raise LookupError(msg)
+    for ep, value in rows:
         if isinstance(value, _Failed):
             msg = f"Extension {ep.name!r} failed to load: {value.error!r}"
             warnings.warn(msg, RegistryWarning, stacklevel=2)
@@ -92,7 +103,9 @@ class Specs:
 
     Args:
         packages: The packages whose extensions the space takes, by entry
-            point name, the assembly's choice. None takes every installed one.
+            point name, the assembly's choice. None takes every installed one,
+            ``()`` none. A scan raises ``LookupError`` when it names one not
+            installed.
     """
 
     def __init__(self, packages: Sequence[str] | None = None) -> None:

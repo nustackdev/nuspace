@@ -30,7 +30,6 @@ from .registry import (
     qualified,
     registered_name,
     short_name,
-    space_registry,
 )
 from .specs import CellSpec, ContentSpec, PlaneSpec, WebOptions
 
@@ -55,5 +54,4 @@ __all__ = [
     "qualified",
     "registered_name",
     "short_name",
-    "space_registry",
 ]

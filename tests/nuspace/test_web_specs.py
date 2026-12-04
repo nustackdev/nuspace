@@ -53,16 +53,35 @@ def test_scans_on_first_need_and_keeps_the_listing(site):
     assert specs.registry is held
 
 
+def _ours(specs: Specs) -> set[str]:
+    return {name for name in specs.registry.planes if name.startswith("s4apkg")}
+
+
 def test_a_rescan_picks_up_a_package_installed_since(site):
     _package(site, "s4apkg_a", "Alpha")
-    specs = Specs(packages=["s4apkg_a", "s4apkg_b"])
+    specs = Specs()
     _scan(listing(specs))
-    assert list(specs.registry.planes) == ["s4apkg_a.one"]
+    assert _ours(specs) == {"s4apkg_a.one"}
     _package(site, "s4apkg_b", "Beta")
     _scan(listing(specs))
-    assert list(specs.registry.planes) == ["s4apkg_a.one"]
+    assert _ours(specs) == {"s4apkg_a.one"}
     _scan(rescan(specs))
-    assert set(specs.registry.planes) == {"s4apkg_a.one", "s4apkg_b.one"}
+    assert _ours(specs) == {"s4apkg_a.one", "s4apkg_b.one"}
+
+
+def test_a_package_named_but_not_installed_is_refused(site):
+    _package(site, "s4apkg_a", "Alpha")
+    specs = Specs(packages=["s4apkg_a", "s4apkg_nobody"])
+    with pytest.raises(LookupError, match="s4apkg_nobody"):
+        _scan(listing(specs))
+    assert specs.held is None
+
+
+def test_no_package_named_lists_nothing(site):
+    _package(site, "s4apkg_a", "Alpha")
+    specs = Specs(packages=())
+    _scan(listing(specs))
+    assert dict(specs.registry.planes) == {}
 
 
 def test_a_package_that_fails_to_load_is_skipped_with_a_warning(site):

@@ -5,8 +5,8 @@ An :class:`Extension` is a bundle of specs, one tuple per extension point
 :class:`~.specs.ContentSpec`). A package ships one through the
 ``nuspace.extensions`` entry point group, and that is the only way anything
 registers: what registers is what installed packages' extensions add. An
-assembly picks which packages a space takes (:func:`space_registry`), never
-adds specs of its own. Rules are no spec: they are the assembly's
+assembly picks which packages a space takes (the web device's live
+listing, ``nuspace.web.specs.Specs``), never adds specs of its own. Rules are no spec: they are the assembly's
 configuration (``nuspace.kernel.rules``).
 
 Everything installed is named ``<package>.<name>``, the package being its
@@ -46,7 +46,7 @@ from nuspace.errors import Missing
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Iterable, Mapping
 
     from nuspace.shapes.content import Content
 
@@ -67,7 +67,6 @@ __all__ = [
     "qualified",
     "registered_name",
     "short_name",
-    "space_registry",
 ]
 
 
@@ -227,27 +226,6 @@ class Registry:
             cells=_merge("cell", ((s.name, pkg, s) for pkg, e in exts for s in e.cells)),
             contents=_contents(exts),
         )
-
-
-def space_registry(*, extensions: Sequence[str] | None = None) -> Registry:
-    """What a space registers: the installed packages' extensions.
-
-    Args:
-        extensions: The packages to take, by entry point name, in any order:
-            their precedence is the entry points'. None takes every
-            installed one, ``()`` none.
-
-    Raises:
-        LookupError: ``extensions`` names a package not installed.
-    """
-    found = discover()
-    if extensions is not None:
-        missing = [name for name in extensions if name not in found]
-        if missing:
-            msg = f"No extension installed as {', '.join(map(repr, missing))}: see nuspace verse"
-            raise LookupError(msg)
-        found = {package: ext for package, ext in found.items() if package in extensions}
-    return Registry.merge(found)
 
 
 # --- Installed, by name, in any process ----------------------------------------------
