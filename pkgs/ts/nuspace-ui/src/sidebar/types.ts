@@ -41,10 +41,16 @@ export type TreeRow = {
 	kind: RowKind;
 	title: string;
 	/**
-	 * The plane's name in its parent: what a leading `.` hides from the
-	 * sidebar. The feed's `name`, its title while the feed sends none.
+	 * The plane's name in its parent. The feed's `name`, its title while the
+	 * feed sends none (the title is the name).
 	 */
 	name: string;
+	/**
+	 * Whether its name starts with `.`: hidden in the sidebar unless the
+	 * device shows them. The feed's `hidden`, read off the name when it sends
+	 * none.
+	 */
+	hidden: boolean;
 	parent: string;
 	/** Already in sibling order. */
 	children: string[];
@@ -126,7 +132,7 @@ export function ancestorsOf(tree: PlaneTree, id: string): TreeRow[] {
 
 /** Whether a row is dot-named: hidden in the sidebar unless the device shows them. */
 export function isDotted(row: TreeRow): boolean {
-	return row.name.startsWith(".");
+	return row.hidden;
 }
 
 /**
@@ -165,11 +171,13 @@ export function coerceTree(raw: unknown): PlaneTree {
 		// rule for what it looks like.
 		const kind = String(r.kind ?? KIND_PLANE);
 		if (!KINDS.includes(kind)) continue;
+		const name = typeof r.name === "string" ? r.name : String(r.title ?? "");
 		out[id] = {
 			id,
 			kind: kind as RowKind,
 			title: String(r.title ?? ""),
-			name: typeof r.name === "string" ? r.name : String(r.title ?? ""),
+			name,
+			hidden: typeof r.hidden === "boolean" ? r.hidden : name.startsWith("."),
 			parent: String(r.parent ?? id),
 			children: coerceStrs(r.children),
 			spec: String(r.spec ?? ""),

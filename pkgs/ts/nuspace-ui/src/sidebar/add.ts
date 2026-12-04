@@ -110,22 +110,18 @@ export function takeFresh(planeId: string): boolean {
 /**
  * Make a Plane from `entry` under `parent` and return its id. The id is
  * minted here, so the caller can route to it at once: nav holds a route
- * until its Plane exists. `empty` names the space's own empty plane, whose
- * planes start with no name (shown as "Untitled") rather than taking its label.
+ * until its Plane exists. It goes with no title: names are unique per
+ * parent, so the server names it, the spec's label when free there, else a
+ * generated name.
  */
-export function createPlane(
-	notify: Notify,
-	entry: Registered,
-	parent: string = ROOT_ID,
-	empty = false,
-): string {
+export function createPlane(notify: Notify, entry: Registered, parent: string = ROOT_ID): string {
 	const planeId = mintId("p");
 	fresh.add(planeId);
 	notify("plane.create", {
 		plane_id: planeId,
 		parent_id: parent || ROOT_ID,
 		spec: entry.name,
-		title: empty ? "" : entry.label,
+		title: "",
 	});
 	return planeId;
 }

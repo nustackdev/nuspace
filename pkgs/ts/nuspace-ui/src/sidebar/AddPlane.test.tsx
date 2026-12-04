@@ -78,7 +78,7 @@ describe("AddPlane", () => {
 			plane_id: expect.any(String),
 			parent_id: ROOT_ID,
 			spec: "nuverse.jobs",
-			title: "Jobs",
+			title: "",
 		});
 		expect(openPlane).toHaveBeenCalledWith(args.plane_id);
 		expect(navigate).not.toHaveBeenCalled();

@@ -18,7 +18,7 @@ import type { Notify } from "../../sidebar/ops";
 import { type Registered, ROOT_ID } from "../../sidebar/types";
 import { leaveThen } from "./open";
 
-/** The empty plane (nuspace.ext.EMPTY): no registry entry, so it is here. Its planes start untitled. */
+/** The empty plane (nuspace.ext.EMPTY): no registry entry, so it is here. The server names its planes. */
 export const EMPTY_PLANE: Registered = {
 	name: "",
 	label: "Empty",
@@ -57,7 +57,7 @@ export function AddPlaneSheet({
 		const req = request;
 		closeAddPlane();
 		if (!req) return;
-		const planeId = createPlane(notify, entry, req.parent, entry === EMPTY_PLANE);
+		const planeId = createPlane(notify, entry, req.parent);
 		if (inside) expand(inside);
 		leaveThen(() => openPlane(planeId));
 	};

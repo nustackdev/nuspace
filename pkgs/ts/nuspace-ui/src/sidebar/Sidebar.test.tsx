@@ -19,7 +19,7 @@ import { Sidebar } from "./Sidebar";
 import { SidebarRail } from "./SidebarRail";
 import { SidebarSection } from "./SidebarSection";
 import { Specs, specGroups, specLines } from "./Specs";
-import { patchSidebar } from "./state";
+import { applySidebarWrite, patchSidebar } from "./state";
 import { visibleRows } from "./tree";
 import { childrenOf, coerceTree, ROOT_ID, withoutDotted } from "./types";
 
@@ -286,7 +286,7 @@ describe("the specs", () => {
 		act(() => rowOf("ext:nuverse/nuverse.jobs")?.click());
 		expect(notify).toHaveBeenCalledWith(
 			"plane.create",
-			expect.objectContaining({ spec: "nuverse.jobs", title: "Jobs", parent_id: ROOT_ID }),
+			expect.objectContaining({ spec: "nuverse.jobs", title: "", parent_id: ROOT_ID }),
 		);
 	});
 });
@@ -509,6 +509,15 @@ describe("dot-named planes", () => {
 		expect(withoutDotted(shown)).toBe(shown);
 	});
 
+	it("takes the feed's hidden flag over the name", () => {
+		const tree = coerceTree([
+			rows[0],
+			{ id: "x", kind: "plane", title: "X", parent: ROOT_ID, children: [], hidden: true },
+			{ id: "init", kind: "plane", title: ".init", parent: ROOT_ID, children: [], hidden: false },
+		]);
+		expect(childrenOf(withoutDotted(tree), ROOT_ID).map((r) => r.id)).toEqual(["init"]);
+	});
+
 	it("shows them once the footer's switch is on, and hides them again", () => {
 		draw(<Sidebar path={path} />);
 		expect(rowOf("x")).not.toBeNull();
@@ -527,5 +536,20 @@ describe("dot-named planes", () => {
 		const hrefs = [...host.querySelectorAll("a[href]")].map((a) => a.getAttribute("href"));
 		expect(hrefs).toContain("/c/~x");
 		expect(hrefs).not.toContain("/c/~init");
+	});
+});
+
+describe("the registered planes", () => {
+	it("are replaced whole by a set_registered, the tree kept", () => {
+		const props: Record<string, unknown> = { registered: [{ name: "a.one", label: "One" }] };
+		applySidebarWrite(props, { op: "set_tree", planes: [] });
+		applySidebarWrite(props, {
+			op: "set_registered",
+			registered: [{ name: "b.two", label: "Two", group: "", icon: "", description: "" }],
+		});
+		expect(props.registered).toEqual([
+			{ name: "b.two", label: "Two", group: "", icon: "", description: "" },
+		]);
+		expect(props.loaded).toBe(true);
 	});
 });

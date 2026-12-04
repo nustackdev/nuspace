@@ -37,7 +37,7 @@ import { titleTarget } from "./folders";
 import type { Notify } from "./ops";
 import { type Registered, ROOT_ID } from "./types";
 
-/** The empty plane (nuspace.ext.EMPTY). Its name is no Plane's, so the server makes it; its planes start with no name, shown as "Untitled". */
+/** The empty plane (nuspace.ext.EMPTY). Its name is no Plane's, so the server makes it, and names it as it names any. */
 export const EMPTY: Registered = {
 	name: "",
 	label: "Empty",
@@ -96,7 +96,7 @@ export function AddPlane({
 		setQuery("");
 		setLit("");
 		if (!req) return;
-		const planeId = createPlane(notify, entry, req.parent, entry === EMPTY);
+		const planeId = createPlane(notify, entry, req.parent);
 		if (req.parent && req.parent !== ROOT_ID) reveal(req.parent);
 		// From a pane: a link followed there (in place on a desk item). From a
 		// desk: pinned at its end and opened. Else solo.
