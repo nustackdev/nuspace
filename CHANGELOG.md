@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Pane and nav tests cover two panes on one plane and inspector panes
 - The web UI opens panes by their own ids and draws each pane's cells apart
 - Restarting a cell from a pane refuses a cell that pane does not show
 - Pane heads and the inspector follow every change to their plane, new cells included

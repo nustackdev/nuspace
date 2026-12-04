@@ -143,6 +143,11 @@ async def test_visit_raises_for_missing_removed_a_cell_or_root(store):
 # --- Tabs and panes -----------------------------------------------------------------------
 
 
+def shown(**panes: str) -> tuple[list[str], dict[str, str]]:
+    """``set_panes``' order and planes from ``pane=plane`` pairs, in the order given."""
+    return list(panes), dict(panes)
+
+
 async def test_open_and_close_tab(store):
     await do(store, web.open_tab("t1"))
     assert await store.read(tabs["t1"].extract()) == {"order": [], "panes": {}, "expanded": {}}
@@ -158,56 +163,88 @@ async def test_set_panes_adds_new_panes_drops_closed_and_keeps_order(store):
     for p in ("a", "b", "c"):
         await plane(store, p)
     await do(store, web.open_tab("t"))
-    await do(store, web.set_panes("t", ["a", "b"]))
-    await do(store, web.set_pane_params("t", "a", {"row": "1"}))
-    await do(store, web.set_panes("t", ["b", "a", "c"]))
+    await do(store, web.set_panes("t", *shown(pa="a", pb="b")))
+    await do(store, web.set_pane_params("t", "pa", {"row": "1"}))
+    await do(store, web.set_panes("t", *shown(pb="b", pa="a", pc="c")))
     tab = await store.read(tabs["t"].extract())
-    assert tab["order"] == ["b", "a", "c"]
-    assert tab["panes"]["a"]["params"] == {"row": "1"}
-    opened = tab["panes"]["c"].pop("opened")
+    assert tab["order"] == ["pb", "pa", "pc"]
+    assert tab["panes"]["pa"]["params"] == {"row": "1"}
+    opened = tab["panes"]["pc"].pop("opened")
     assert opened.startswith("po_")
-    assert tab["panes"]["c"] == {"params": {}, "plane_run": "", "restart": ""}
-    await do(store, web.set_panes("t", ["c"]))
+    assert tab["panes"]["pc"] == {"plane": "c", "params": {}, "run": "", "restart": ""}
+    await do(store, web.set_panes("t", *shown(pc="c")))
     tab = await store.read(tabs["t"].extract())
-    assert tab["order"] == ["c"]
-    assert set(tab["panes"]) == {"c"}
+    assert tab["order"] == ["pc"]
+    assert set(tab["panes"]) == {"pc"}
     # A pane kept keeps its open; one closed and opened again is a new open.
-    assert tab["panes"]["c"]["opened"] == opened
-    await do(store, web.set_panes("t", []))
-    await do(store, web.set_panes("t", ["c"]))
-    assert await store.read(tabs["t"].panes["c"].opened) not in ("", opened)
+    assert tab["panes"]["pc"]["opened"] == opened
+    await do(store, web.set_panes("t", [], {}))
+    await do(store, web.set_panes("t", *shown(pc="c")))
+    assert await store.read(tabs["t"].panes["pc"].opened) not in ("", opened)
+
+
+async def test_one_plane_shows_in_two_panes_each_its_own(store):
+    await plane(store, "a")
+    await do(store, web.open_tab("t"))
+    await do(store, web.set_panes("t", *shown(left="a", right="a")))
+    await do(store, web.set_pane_params("t", "left", {"id": "1"}))
+    await do(store, web.set_pane_params("t", "right", {"id": "2"}))
+    await do(store, web.restart_pane("t", "left"))
+    panes = (await store.read(tabs["t"].extract()))["panes"]
+    assert panes["left"]["plane"] == panes["right"]["plane"] == "a"
+    assert (panes["left"]["params"], panes["right"]["params"]) == ({"id": "1"}, {"id": "2"})
+    assert panes["left"]["restart"] != "" and panes["right"]["restart"] == ""
+    assert panes["left"]["opened"] != panes["right"]["opened"]
+
+
+async def test_a_pane_listed_with_another_plane_is_a_new_pane(store):
+    await plane(store, "a")
+    await plane(store, "b")
+    await do(store, web.open_tab("t"))
+    await do(store, web.set_panes("t", *shown(p="a")))
+    await do(store, web.set_pane_params("t", "p", {"id": "1"}))
+    opened = await store.read(tabs["t"].panes["p"].opened)
+    await do(store, web.set_panes("t", *shown(p="b")))
+    row = await store.read(tabs["t"].panes["p"].extract())
+    assert row["plane"] == "b" and row["params"] == {}
+    assert row["opened"] != opened
 
 
 async def test_set_panes_keeps_a_pane_whose_plane_was_removed_since(store):
     await plane(store, "a")
     await plane(store, "b")
     await do(store, web.open_tab("t"))
-    await do(store, web.set_panes("t", ["a"]))
+    await do(store, web.set_panes("t", *shown(pa="a")))
     await do(store, nuspace.cell.remove("a"))
-    await do(store, web.set_panes("t", ["a", "b"]))
-    assert await store.read(nu.list(tabs["t"].order)) == ["a", "b"]
+    await do(store, web.set_panes("t", *shown(pa="a", pb="b")))
+    assert await store.read(nu.list(tabs["t"].order)) == ["pa", "pb"]
 
 
 async def test_set_panes_opens_a_plane_missing_or_with_no_view(store):
     await plane(store, "off")
     await do(store, web.open_tab("t"))
-    await do(store, web.set_panes("t", ["ghost", "off"]))
+    await do(store, web.set_panes("t", *shown(pg="ghost", po="off")))
     tab = await store.read(tabs["t"].extract())
-    assert tab["order"] == ["ghost", "off"]
-    opened = tab["panes"]["off"].pop("opened")
+    assert tab["order"] == ["pg", "po"]
+    opened = tab["panes"]["po"].pop("opened")
     assert opened.startswith("po_")
-    assert tab["panes"]["off"] == {"params": {}, "plane_run": "", "restart": ""}
+    assert tab["panes"]["po"] == {"plane": "off", "params": {}, "run": "", "restart": ""}
 
 
 async def test_set_panes_raises(store):
     await plane(store, "a")
     with pytest.raises(Missing):
-        await do(store, web.set_panes("nope", ["a"]))
+        await do(store, web.set_panes("nope", *shown(pa="a")))
     await do(store, web.open_tab("t"))
     with pytest.raises(Refused):
-        await do(store, web.set_panes("t", ["a", "a"]))
+        await do(store, web.set_panes("t", ["pa", "pa"], {"pa": "a"}))
     with pytest.raises(Refused):
-        await do(store, web.set_panes("t", [""]))
+        await do(store, web.set_panes("t", [""], {"": "a"}))
+    # A pane with no plane, or an empty one.
+    with pytest.raises(Refused):
+        await do(store, web.set_panes("t", ["pa"], {}))
+    with pytest.raises(Refused):
+        await do(store, web.set_panes("t", *shown(pa="")))
     # Nothing landed: each raise aborted its commit.
     assert await store.read(tabs["t"].extract()) == {"order": [], "panes": {}, "expanded": {}}
 
@@ -216,7 +253,11 @@ async def test_pane_ops_raise_without_the_pane(store):
     await plane(store, "a")
     await do(store, web.open_tab("t"))
     with pytest.raises(Missing):
-        await do(store, web.set_pane_params("t", "a", {}))
+        await do(store, web.set_pane_params("t", "pa", {}))
+    with pytest.raises(Missing):
+        await do(store, web.restart_pane("t", "pa"))
+    # A plane id is not a pane id.
+    await do(store, web.set_panes("t", *shown(pa="a")))
     with pytest.raises(Missing):
         await do(store, web.restart_pane("t", "a"))
 
@@ -224,97 +265,118 @@ async def test_pane_ops_raise_without_the_pane(store):
 async def test_restart_pane_writes_a_new_token_each_time(store):
     await plane(store, "a")
     await do(store, web.open_tab("t"))
-    await do(store, web.set_panes("t", ["a"]))
-    token = tabs["t"].panes["a"].restart
-    await do(store, web.restart_pane("t", "a"))
+    await do(store, web.set_panes("t", *shown(pa="a")))
+    token = tabs["t"].panes["pa"].restart
+    await do(store, web.restart_pane("t", "pa"))
     first = await store.read(token)
-    await do(store, web.restart_pane("t", "a"))
+    await do(store, web.restart_pane("t", "pa"))
     assert first != "" and await store.read(token) != first
 
 
-# --- restart_cell: without a kernel, the run records written by hand -------------------
+# --- restart_cell: without a kernel, the run and exec records written by hand ------------
 
 
 async def pane_on(
     store, *, run: bool = False, started: bool = False, ended: bool = False, running=("c1", "c2")
 ):
-    """Tab ``t`` with a pane on plane ``a`` (cells ``c1``, ``c2``), its run as asked: its id, or ``""``.
+    """Tab ``t`` with pane ``pa`` on plane ``a`` (cells ``c1``, ``c2``), its run as asked: its id, or ``""``.
 
-    A started run has a cell run of each cell in ``running``.
+    A started run has a live exec of each cell in ``running``.
     """
     await plane(store, "a")
     for c in ("c1", "c2"):
         await do(store, nuspace.cell.add("a", "x = 1", id=c, fabrics=[]))
     await do(store, web.open_tab("t"))
-    await do(store, web.set_panes("t", ["a"]))
+    await do(store, web.set_panes("t", *shown(pa="a")))
     if run:
-        made = await store.made(nuspace.atomic(nuspace.plane_run.add("a", into=_made())))
-        await do(store, tabs["t"].panes["a"].plane_run.set(made))
+        env = {"web": {"sid": "t", "pane": "pa"}}
+        made = await store.made(nuspace.atomic(nuspace.run.add("a", env=env, into=_made())))
+        await do(store, tabs["t"].panes["pa"].run.set(made))
         if started:
-            await do(store, nuspace.plane_run.start(made))
+            await do(store, nuspace.run.start(made))
             for c in running:
-                await do(store, nuspace.cell_run.add(made, c))
+                chain = [ROOT, "a", c]
+                await do(
+                    store, nuspace.execs.begin(made, c, chain, version=1, ran="", into=_made())
+                )
         if ended:
-            await do(store, nuspace.plane_run.end(made, "ok"))
+            await do(store, nuspace.run.end(made, "ok"))
         return made
     return ""
 
 
-def cell_runs(run: str, cell: str):
-    node = Space.exec.indexes.history.plane_to_plane_runs["a"].runs[run]
-    ids = node.cell_to_cell_runs[cell].ids
-    return nu.If(ids.exists(), nu.list(ids.keys()), nu.Literal([]))
+def exec_of(run: str, cell: str):
+    """The exec of ``cell`` in ``run``, ``{}`` for none."""
+    row = Space.execs[run].cells[cell]
+    return nu.If(row.exists(), row.extract(), nu.Literal({}))
 
 
-async def test_restart_cell_in_a_started_run_adds_a_cell_run(store):
+async def test_restart_cell_in_a_started_run_bumps_its_exec_token(store):
     run = await pane_on(store, run=True, started=True)
-    (old,) = await store.read(cell_runs(run, "c1"))
-    await store.run(web.restart_cell("t", "c1"))
-    old_row = await store.read(Space.exec.cell_runs[old].extract())
-    assert old_row.get("interrupt_at") is not None
-    first, new = await store.read(cell_runs(run, "c1"))
-    assert first == old
-    row = await store.read(Space.exec.cell_runs[new].extract())
-    assert row["plane_run"] == run and row["by"] == "web"
-    # The other cell runs on; the plane run is the same; no restart asked.
-    assert len(await store.read(cell_runs(run, "c2"))) == 1
-    assert await store.read(tabs["t"].panes["a"].restart) == ""
+    old = await store.read(exec_of(run, "c1"))
+    other = await store.read(exec_of(run, "c2"))
+    await store.run(web.restart_cell("t", "pa", "c1"))
+    row = await store.read(exec_of(run, "c1"))
+    # A new token: the plane's prog cancels the attempt and starts a new one.
+    assert row["token"].startswith("t_") and row.get("token") != old.get("token")
+    assert row["attempt"] == old["attempt"]
+    assert await store.read(Space.execs[run].asked_at.exists()) is True
+    # The other cell runs on; the run is the same; no restart asked.
+    assert await store.read(exec_of(run, "c2")) == other
+    assert await store.read(tabs["t"].panes["pa"].run) == run
+    assert await store.read(tabs["t"].panes["pa"].restart) == ""
 
 
-async def test_restart_cell_with_no_cell_run_yet_adds_one(store):
+async def test_restart_cell_with_no_exec_yet_gives_it_a_token(store):
     run = await pane_on(store, run=True, started=True, running=("c2",))
-    (other,) = await store.read(cell_runs(run, "c2"))
-    await store.run(web.restart_cell("t", "c1"))
-    (new,) = await store.read(cell_runs(run, "c1"))
-    row = await store.read(Space.exec.cell_runs[new].extract())
-    assert row["plane_run"] == run and row["by"] == "web"
+    other = await store.read(exec_of(run, "c2"))
+    await store.run(web.restart_cell("t", "pa", "c1"))
+    assert (await store.read(exec_of(run, "c1")))["token"].startswith("t_")
     # Nothing was interrupted, no restart asked.
-    assert (await store.read(Space.exec.cell_runs[other].extract())).get("interrupt_at") is None
-    assert await store.read(tabs["t"].panes["a"].restart) == ""
+    assert await store.read(exec_of(run, "c2")) == other
+    assert await store.read(tabs["t"].panes["pa"].restart) == ""
 
 
-async def test_restart_cell_in_a_run_not_started_does_nothing(store):
+async def test_restart_cell_in_a_run_not_started_stays_in_the_run(store):
+    """A pending run is live: the token is bumped there, and the run starts every cell anyway."""
     run = await pane_on(store, run=True)
-    await store.run(web.restart_cell("t", "c1"))
-    assert await store.read(cell_runs(run, "c1")) == []
-    assert await store.read(tabs["t"].panes["a"].restart) == ""
+    await store.run(web.restart_cell("t", "pa", "c1"))
+    assert (await store.read(exec_of(run, "c1")))["token"].startswith("t_")
+    assert await store.read(tabs["t"].panes["pa"].restart) == ""
 
 
 async def test_restart_cell_with_no_live_run_restarts_the_pane(store):
     await pane_on(store)
-    await store.run(web.restart_cell("t", "c1"))
-    token = await store.read(tabs["t"].panes["a"].restart)
+    await store.run(web.restart_cell("t", "pa", "c1"))
+    token = await store.read(tabs["t"].panes["pa"].restart)
     assert token != ""
-    await store.run(web.restart_cell("t", "c2"))
-    assert await store.read(tabs["t"].panes["a"].restart) not in ("", token)
+    await store.run(web.restart_cell("t", "pa", "c2"))
+    assert await store.read(tabs["t"].panes["pa"].restart) not in ("", token)
 
 
 async def test_restart_cell_on_an_ended_run_restarts_the_pane(store):
     run = await pane_on(store, run=True, started=True, ended=True)
-    before = await store.read(cell_runs(run, "c1"))
-    await store.run(web.restart_cell("t", "c1"))
-    assert await store.read(tabs["t"].panes["a"].restart) != ""
-    assert await store.read(cell_runs(run, "c1")) == before
+    before = await store.read(exec_of(run, "c1"))
+    await store.run(web.restart_cell("t", "pa", "c1"))
+    assert await store.read(tabs["t"].panes["pa"].restart) != ""
+    assert await store.read(exec_of(run, "c1")) == before
+
+
+async def test_restart_cell_restarts_in_its_own_pane_only(store):
+    """Two panes on one plane: two runs; a cell restarted in one leaves the other's exec."""
+    run = await pane_on(store, run=True, started=True)
+    await do(store, web.set_panes("t", *shown(pa="a", pb="a")))
+    env = {"web": {"sid": "t", "pane": "pb"}}
+    other = await store.made(nuspace.atomic(nuspace.run.add("a", env=env, into=_made())))
+    await do(store, tabs["t"].panes["pb"].run.set(other))
+    await do(store, nuspace.run.start(other))
+    await do(
+        store, nuspace.execs.begin(other, "c1", [ROOT, "a", "c1"], version=1, ran="", into=_made())
+    )
+    held = await store.read(exec_of(other, "c1"))
+    await store.run(web.restart_cell("t", "pa", "c1"))
+    assert (await store.read(exec_of(run, "c1")))["token"].startswith("t_")
+    assert await store.read(exec_of(other, "c1")) == held
 
 
 async def test_restart_cell_raises(store):
@@ -322,15 +384,17 @@ async def test_restart_cell_raises(store):
     await plane(store, "b")
     await do(store, nuspace.cell.add("b", "x = 1", id="cb", fabrics=[]))
     with pytest.raises(Missing):
-        await store.run(web.restart_cell("t", "ghost"))
+        await store.run(web.restart_cell("t", "pa", "ghost"))
     with pytest.raises(Missing):
-        await store.run(web.restart_cell("t", "cb"))
+        await store.run(web.restart_cell("t", "pa", "cb"))
     with pytest.raises(Missing):
-        await store.run(web.restart_cell("nope", "c1"))
+        await store.run(web.restart_cell("nope", "pa", "c1"))
+    with pytest.raises(Missing):
+        await store.run(web.restart_cell("t", "nope", "c1"))
     await do(store, nuspace.cell.remove("c2"))
     with pytest.raises(Removed):
-        await store.run(web.restart_cell("t", "c2"))
-    assert await store.read(tabs["t"].panes["a"].restart) == ""
+        await store.run(web.restart_cell("t", "pa", "c2"))
+    assert await store.read(tabs["t"].panes["pa"].restart) == ""
 
 
 async def test_expand_and_collapse_fold(store):
@@ -367,41 +431,51 @@ async def test_reveal_opens_the_branches_above_a_plane_in_that_tab_only(store):
 # --- A cell on a pane ---------------------------------------------------------------------
 
 
+def on_tab(sid: str, pane: str) -> dict:
+    """The env nav gives a pane's run."""
+    return {"web": {"sid": sid, "pane": pane}}
+
+
 async def test_params_read_the_running_cells_own_pane(store):
     await plane(store, "a")
     await do(store, web.open_tab("t"))
-    await do(store, web.set_panes("t", ["a"]))
-    await do(store, web.set_pane_params("t", "a", {"id": "42"}))
-    run = await store.made(
-        nuspace.atomic(nuspace.plane_run.add("a", envs=[["session", "t"]], into=_made()))
-    )
-    got = await store.run(inside(nuspace.atomic(web.params()), cell="a", run=run))
-    assert got == {"id": "42"}
+    await do(store, web.set_panes("t", *shown(left="a", right="a")))
+    await do(store, web.set_pane_params("t", "left", {"id": "42"}))
+    await do(store, web.set_pane_params("t", "right", {"id": "7"}))
+    for pane, want in (("left", {"id": "42"}), ("right", {"id": "7"})):
+        env = on_tab("t", pane)
+        run = await store.made(nuspace.atomic(nuspace.run.add("a", env=env, into=_made())))
+        got = await store.run(inside(nuspace.atomic(web.params()), cell="a", run=run, env=env))
+        assert got == want
+        assert await store.run(inside(web.pane_id(), cell="a", run=run, env=env)) == pane
 
 
 async def test_params_are_empty_for_a_run_on_no_tab(store):
     await plane(store, "a")
-    run = await store.made(nuspace.atomic(nuspace.plane_run.add("a", into=_made())))
+    run = await store.made(nuspace.atomic(nuspace.run.add("a", into=_made())))
     got = await store.run(inside(nuspace.atomic(web.params()), cell="a", run=run))
     assert got == {}
+    assert await store.run(inside(web.pane_id(), cell="a", run=run)) == ""
 
 
 async def test_on_params_hears_params_move_without_a_rerun(store):
     """Params are data: the store moves, a cell listening reads the new ones."""
     await plane(store, "a")
     await do(store, web.open_tab("t"))
-    await do(store, web.set_panes("t", ["a"]))
-    await do(store, web.set_pane_params("t", "a", {"id": "42"}))
-    run = await store.made(
-        nuspace.atomic(nuspace.plane_run.add("a", envs=[["session", "t"]], into=_made()))
-    )
+    await do(store, web.set_panes("t", *shown(left="a", right="a")))
+    await do(store, web.set_pane_params("t", "left", {"id": "42"}))
+    env = on_tab("t", "left")
+    run = await store.made(nuspace.atomic(nuspace.run.add("a", env=env, into=_made())))
     seen = nu.WaitUntil(
         nuspace.atomic(web.on_params()), nuspace.atomic(web.params() == {"id": "43"})
     )
-    waiting = asyncio.create_task(store.run(inside(seen, cell="a", run=run)))
+    waiting = asyncio.create_task(store.run(inside(seen, cell="a", run=run, env=env)))
+    await asyncio.sleep(0.1)
+    # The other pane's params are not this cell's.
+    await do(store, web.set_pane_params("t", "right", {"id": "43"}))
     await asyncio.sleep(0.1)
     assert not waiting.done()
-    await do(store, web.set_pane_params("t", "a", {"id": "43"}))
+    await do(store, web.set_pane_params("t", "left", {"id": "43"}))
     await asyncio.wait_for(waiting, 3.0)
 
 
@@ -498,5 +572,5 @@ async def test_plane_link_is_a_link_cell_value(store):
 async def test_root_is_never_a_pane(store):
     await do(store, web.open_tab("t"))
     with pytest.raises(Missing):
-        await do(store, web.set_panes("t", [ROOT]))
+        await do(store, web.set_panes("t", ["pa"], {"pa": ROOT}))
     assert await store.read(Space.nodes.contains(ROOT))
