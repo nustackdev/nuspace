@@ -52,6 +52,7 @@ from typing import TYPE_CHECKING
 import nu
 import nuspace.system
 import nuspace.web
+import nuspace.web.planes
 import nustd.fs
 import nustd.kv
 from nuspace import kernel
@@ -104,6 +105,8 @@ def initialized(root: str | nu.Nu) -> nu.Nu:
         >> nuspace.system.supervisor.install()
         >> nuspace.system.reactions.install()
         >> nuspace.web.init()
+        # Until they move to nuverse (V3): web's planes, home, settings, search and its services.
+        >> nuspace.web.planes.install()
         >> nuspace.specs.autoseed()
         >> path_set()
     )

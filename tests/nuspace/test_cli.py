@@ -705,7 +705,7 @@ def test_init_makes_a_space_and_seeds_it(tmp_path):
     assert "Initialized" in result.output
     assert (path / DATA_DIR / SPACE_FILE).is_file()
     assert _meta(path)["assembly"] == "local"
-    assert _read(path, nuspace.plane.exists(Web.roles["home"])) is True
+    assert _read(path, nuspace.cell.exists(Web.roles["home"])) is True
 
     assert _meta(path)["init"] is True
 

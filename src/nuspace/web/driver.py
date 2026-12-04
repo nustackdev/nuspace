@@ -1,8 +1,8 @@
 """Web's two terms: :func:`init`, once per space, and :func:`driver`, its whole life at every start.
 
-:func:`init` makes web's stores' containers and the planes web ships with
-(home, settings, search, the indexer, the pruner, Favorites). An assembly
-runs it when it inits a space, after core's and the kernel's.
+:func:`init` makes web's stores' containers; it seeds no planes. An
+assembly runs it when it inits a space, after core's and the kernel's, and
+then web's planes' install trees (:func:`nuspace.web.planes.install`).
 :func:`driver`, from Conn cleared to the server and nav::
 
     Conn cleared         one commit, then its containers made again: no tab
@@ -31,7 +31,6 @@ import nustd.kv
 from . import nav as _nav
 from .desks import pruner
 from .home import indexer
-from .planes import ensure
 from .stores import init_conn, init_web, reset_conn
 
 
@@ -44,12 +43,13 @@ __all__ = ["driver", "init"]
 
 
 def init() -> nu.Nu:
-    """Web's init: the Web and Conn containers, a commit each, then web's planes. Idempotent.
+    """Web's init: the Web and Conn containers, a commit each. Idempotent. Seeds no planes.
 
-    Needs the stores bound and core's init run before it. A plane that is
-    there is left as it is; a closed Favorites stays closed.
+    Needs the stores bound and core's init run before it. The planes web
+    shows (home, settings, search, ...) come from their install trees
+    (:func:`nuspace.web.planes.install`), run by the assembly.
     """
-    return nustd.kv.atomic(init_web()) >> nustd.kv.atomic(init_conn()) >> ensure()
+    return nustd.kv.atomic(init_web()) >> nustd.kv.atomic(init_conn())
 
 
 def _cleared() -> nu.Nu:

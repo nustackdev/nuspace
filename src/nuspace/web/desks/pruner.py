@@ -1,9 +1,10 @@
 """The desk pruner: takes removed planes off every desk, with no browser open.
 
-A plane keyed :data:`KEY` (its id minted), made by web's init where missing
-(:mod:`nuspace.web.planes`). It is system (remove refuses it), runs on ``async``, and
-is not on the web, so the sidebar never lists it. One reaction wakes it:
-on ``Space.indexes.removed``, the log every plane remove appends to. The
+A service plane under root named :data:`NAME` (its id minted, dot-named so
+the sidebar hides it), made by its install tree where missing
+(:mod:`nuspace.web.planes`). It is system (remove refuses it) and runs its
+one cell in one process. One reaction wakes it: on ``Space.removed``, the
+log every remove appends to. The
 web driver also asks for one run at every open (:func:`wake`), for what
 was removed while the space was closed. The web device is the only writer
 of this: the browser never prunes a desk itself, it follows the desks the
@@ -25,7 +26,8 @@ whatever woke it. After a pass the run checks again and passes once more
 when a remove landed during it, so nothing waits for the next remove.
 
 A system plane is never removed, so it is never pruned. A plane id with no
-row is left on its desk: only a removed plane is pruned.
+node is left on its desk: only a removed plane is pruned, one no live
+entry reaches (its own removed, or a plane above it).
 
 State, in its plane's state (:class:`Pruner`): the reaction's
 id, kept so :func:`ensure_reaction` adds it once.
@@ -37,11 +39,11 @@ from collections.abc import Callable, Mapping
 
 import nu
 import nustd.kv
-from nuspace import ops
 from nuspace.ops.brackets import atomic
 from nuspace.places import at
 from nuspace.shapes import Space
-from nuspace.system import reactions
+from nuspace.system import plane_named, reactions
+from nuspace.utils.tree import alive
 
 from ..shapes import Web
 from .model import DeskPlanes, pruned_entries
@@ -49,10 +51,10 @@ from .ops import write_items
 
 
 __all__ = [
-    "BACKEND",
     "CELLS",
     "ICON",
-    "KEY",
+    "NAME",
+    "PATH",
     "NAME",
     "PROG",
     "REMOVED",
@@ -70,17 +72,14 @@ __all__ = [
 ]
 
 
-#: The plane's key, reserved. Its id is minted when it is made; code finds it by this.
-KEY = "desk_pruner"
+#: The plane's name under root; code finds it by this. Dot-named: the sidebar hides it.
+NAME = ".desk-pruner"
 
-#: What the plane is called.
-NAME = "Desk pruner"
+#: Where its install tree puts it.
+PATH = "/" + NAME
 
 #: Its icon.
 ICON = ""
-
-#: What its runs execute on: its pass awaits the stores, it never blocks.
-BACKEND = "async"
 
 #: The cell's prog: a shim, the code is here.
 PROG = """\
@@ -94,7 +93,7 @@ CELLS = (("main", PROG),)
 SETTLE = 0.5
 
 #: The reaction's change, as source (``Space`` is in a reaction's scope).
-REMOVED = "Space.indexes.removed.on_children_change()"
+REMOVED = "Space.removed.on_children_change()"
 
 
 class Pruner(nu.Shape):
@@ -104,8 +103,8 @@ class Pruner(nu.Shape):
 
 
 def pruner() -> Pruner:
-    """The pruner's state, found by key: one index read. Read through :class:`Pruner`."""
-    return at(KEY).state(Pruner)
+    """The pruner's state, found by path: one name read. Read through :class:`Pruner`."""
+    return at(PATH).state(Pruner)
 
 
 # --- The plan, plain python -----------------------------------------------------------------
@@ -137,10 +136,11 @@ Plan = nu.host(plan, name="Plan")
 
 
 def _removed(desks: nu.Nu) -> nu.List:
-    """The plane ids a desk links to, original or recent, whose plane row is removed."""
+    """The plane ids a desk links to, original or recent, whose node is removed. O(depth) each."""
 
     def gone(p: nu.Nu) -> nu.Bool:
-        return Space.planes[nu.Str(p)].removed_at.exists()
+        plane = nu.Str(p)
+        return Space.nodes.contains(plane).and_(alive(plane).not_())
 
     return nu.List(DeskPlanes(desks)).iter().filter(gone).to_list()
 
@@ -186,12 +186,12 @@ def out() -> nu.Nu:
     return nu.Delay(SETTLE) >> catch_up()
 
 
-# --- Made by web's init ---------------------------------------------------------------------
+# --- Made by its install tree ---------------------------------------------------------------------
 
 
 def _mine(body: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
-    """``body`` given the pruner's plane id, read by key once, in its own snapshot."""
-    return nu.let(lambda plane: body(nu.Str(plane)), plane=atomic(ops.plane.keyed(KEY)))
+    """``body`` given the pruner's plane id, read by name once, in its own snapshot."""
+    return nu.let(lambda plane: body(nu.Str(plane)), plane=atomic(plane_named(NAME)))
 
 
 def ensure_reaction() -> nu.Nu:
@@ -203,7 +203,7 @@ def ensure_reaction() -> nu.Nu:
     """
     kept = pruner().reaction
     added = _mine(lambda plane: reactions.add(REMOVED, plane, into=kept))
-    there = (ops.plane.keyed(reactions.KEY) != "").and_(ops.plane.keyed(KEY) != "")
+    there = (plane_named(reactions.NAME) != "").and_(plane_named(NAME) != "")
     missing = there.and_(kept.fallback("") == "")
     return nu.IfDo(atomic(missing), added)
 

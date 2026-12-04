@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Home, search, settings and web's service planes come from install trees at space init
 - The web UI splits into shell, stage, solo, desk and tray, with a viewer per pane
 - Floating windows become the tray, shared live across the browser tabs of a device
 - Shape tests check the run and exec sheets and their indexes

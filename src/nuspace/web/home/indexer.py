@@ -1,23 +1,25 @@
 """The home indexer: counts the planes and cells added to the space, by day, for Home to read.
 
-A plane keyed :data:`KEY` (its id minted), made by web's init where missing
-(:mod:`nuspace.web.planes`). It is system (remove refuses it), runs on ``async``, and
-is not on the web, so the sidebar never lists it. Two reactions wake it:
-one on planes added, one on cells added. Runs never do.
+A service plane under root named :data:`NAME` (its id minted), made by
+its install tree where missing (:mod:`nuspace.web.planes`). It is system
+(remove refuses it), dot-named so the sidebar hides it, and runs its one
+cell in one process. One reaction wakes it, on any node added. Runs
+never do.
 
 The web driver also asks for one run at every open (:func:`wake`), so
 Home never waits for an add. Each run is one catch up pass, then it ends:
 nothing stays resident. The
-pass walks ``Space.planes`` and ``Space.cells`` in key order past its
-cursors. Minted ids are time ordered (``p_<12 hex ms>_...``, ``c_...``,
-see :func:`~nuspace.utils.interactions.mint_ordered_id`), so key order is
-creation order and the two dicts read as creation logs. Root's id carries
-no prefix and is skipped.
+pass walks ``Space.nodes`` in key order past its two cursors, one over
+the plane ids, one over the cell ids. Minted ids are time ordered
+(``p_<12 hex ms>_...``, ``c_...``, see
+:func:`~nuspace.utils.interactions.mint_ordered_id`), so within each prefix
+key order is creation order and each range reads as a creation log.
+Root's id carries no prefix and is skipped.
 
 Counts are created only: a removed row still counts, a restore adds
 nothing. System planes are not counted (home, search and settings have
-minted ids), nor are the cells of a system plane (the reactions plane's
-cells are reactions, the indexer's own two among them). Misses are
+minted ids), nor are the cells whose canonical plane is system (the
+reactions plane's cells are reactions, the indexer's own among them). Misses are
 accepted, this feeds a status page: a row added mid run waits for the next
 add, and an id minted long before its row landed sorts behind the cursor.
 
@@ -31,8 +33,7 @@ the reaction ids:
 - ``totals``: ``{planes, cells}`` summed over the calendar on every page, so
   they never drift from it; ``from_specs`` the planes made from a spec;
   ``specs`` the plane specs installed;
-- ``reactions``: ``{planes, cells}``, the two reaction ids, kept so ensure
-  adds each one once.
+- ``reactions``: ``{nodes}``, the reaction's id, kept so ensure adds it once.
 
 Each page is one ``nuspace.atomic``: Space read from a snapshot, one State
 commit holding the calendar, the cursors and the totals. A crash before the
@@ -46,11 +47,11 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.kv
-from nuspace import ops
 from nuspace.ops.brackets import atomic
 from nuspace.places import at
 from nuspace.shapes import Space
-from nuspace.system import reactions
+from nuspace.system import plane_named, reactions
+from nuspace.utils.tree import parent_of
 from nustd.datetime import date
 
 
@@ -59,12 +60,12 @@ if TYPE_CHECKING:
 
 
 __all__ = [
-    "BACKEND",
     "CELLS",
     "ICON",
-    "KEY",
     "NAME",
+    "NODES_ADDED",
     "PAGE",
+    "PATH",
     "PROG",
     "Cursor",
     "Day",
@@ -81,17 +82,14 @@ __all__ = [
 ]
 
 
-#: The plane's key, reserved. Its id is minted when it is made; code finds it by this.
-KEY = "home_indexer"
+#: The plane's name under root; code finds it by this. Dot-named: the sidebar hides it.
+NAME = ".home-indexer"
 
-#: What the plane is called.
-NAME = "Home indexer"
+#: Where its install tree puts it.
+PATH = "/" + NAME
 
 #: Its icon.
 ICON = ""
-
-#: What its runs execute on: its pass awaits the stores, it never blocks.
-BACKEND = "async"
 
 #: The cell's prog: a shim, the code is here.
 PROG = """\
@@ -108,9 +106,8 @@ PAGE = 1000
 PLANE_PREFIX = "p_"
 CELL_PREFIX = "c_"
 
-#: The reactions' changes, as source (``Space`` is in a reaction's scope).
-PLANES_ADDED = "Space.planes.on_children_change()"
-CELLS_ADDED = "Space.cells.on_children_change()"
+#: The reaction's change, as source (``Space`` is in a reaction's scope): a node added.
+NODES_ADDED = "Space.nodes.on_children_change()"
 
 
 class Day(nu.Shape):
@@ -142,10 +139,9 @@ class Totals(nu.Shape):
 
 
 class Reactions(nu.Shape):
-    """The ids of the two reactions that wake the indexer."""
+    """The id of the reaction that wakes the indexer."""
 
-    planes = nustd.kv.StrRef.slot()
-    cells = nustd.kv.StrRef.slot()
+    nodes = nustd.kv.StrRef.slot()
 
 
 class Index(nu.Shape):
@@ -158,11 +154,11 @@ class Index(nu.Shape):
 
 
 def index(*, here: bool = False) -> Index:
-    """The indexer's state, found by key: one index read. ``here``: the running plane's, no read.
+    """The indexer's state, found by path: one name read. ``here``: the running plane's, no read.
 
-    ``here`` is for the indexer's own pass; every other caller finds the plane by key.
+    ``here`` is for the indexer's own pass; every other caller finds the plane by path.
     """
-    return (at("..") if here else at(KEY)).state(Index)
+    return (at("..") if here else at(PATH)).state(Index)
 
 
 def specs_installed() -> int:
@@ -199,18 +195,18 @@ def _days(rows: nu.Nu, ids: nu.List, counted) -> nu.List:  # noqa: ANN001
 
 
 def _plane_counted(p: nu.Str) -> nu.Bool:
-    row = Space.planes[p]
+    row = Space.nodes[p]
     return row.created_at.exists().and_(row.system.fallback(False).not_())
 
 
 def _cell_counted(c: nu.Str) -> nu.Bool:
-    row = Space.cells[c]
-    on_system = Space.planes[row.plane.fallback("")].system.fallback(False)
+    row = Space.nodes[c]
+    on_system = Space.nodes[parent_of(c)].system.fallback(False)
     return row.created_at.exists().and_(on_system.not_())
 
 
 def _from_spec(p: nu.Str) -> nu.Bool:
-    return Space.planes[p].spec.fallback("") != ""
+    return Space.nodes[p].spec.fallback("") != ""
 
 
 def _add(days: nu.List, field: str) -> nu.Nu:
@@ -255,10 +251,10 @@ def step(*, specs: int = 0, limit: int = PAGE) -> nu.Nu:
         from_specs = planes.iter().filter(lambda p: _from_spec(nu.Str(p))).count()
         add = (
             nu.let(
-                lambda d: _add(nu.List(d), "planes"), d=_days(Space.planes, planes, _plane_counted)
+                lambda d: _add(nu.List(d), "planes"), d=_days(Space.nodes, planes, _plane_counted)
             )
             >> nu.let(
-                lambda d: _add(nu.List(d), "cells"), d=_days(Space.cells, cells, _cell_counted)
+                lambda d: _add(nu.List(d), "cells"), d=_days(Space.nodes, cells, _cell_counted)
             )
             >> nu.IfDo(
                 from_specs > 0, totals.from_specs.set(totals.from_specs.fallback(0) + from_specs)
@@ -274,16 +270,16 @@ def step(*, specs: int = 0, limit: int = PAGE) -> nu.Nu:
         )
         return add >> moved >> sums
 
-    plane_page = _after(Space.planes, cursor.plane.fallback(""), PLANE_PREFIX, limit)
-    cell_page = _after(Space.cells, cursor.cell.fallback(""), CELL_PREFIX, limit)
+    plane_page = _after(Space.nodes, cursor.plane.fallback(""), PLANE_PREFIX, limit)
+    cell_page = _after(Space.nodes, cursor.cell.fallback(""), CELL_PREFIX, limit)
     return nu.let(lambda ps: nu.let(lambda cs: counted(ps, cs), cs=cell_page), ps=plane_page)
 
 
 def _pending() -> nu.Bool:
     """Whether any minted plane or cell id lies past the cursors: two one key reads."""
     cursor = index(here=True).cursor
-    planes = _after(Space.planes, cursor.plane.fallback(""), PLANE_PREFIX, 1)
-    cells = _after(Space.cells, cursor.cell.fallback(""), CELL_PREFIX, 1)
+    planes = _after(Space.nodes, cursor.plane.fallback(""), PLANE_PREFIX, 1)
+    cells = _after(Space.nodes, cursor.cell.fallback(""), CELL_PREFIX, 1)
     return (planes.len() > 0).or_(cells.len() > 0)
 
 
@@ -307,12 +303,12 @@ def out() -> nu.Nu:
     return catch_up(specs=specs_installed())
 
 
-# --- Made by web's init -------------------------------------------------------------------
+# --- Made by its install tree -------------------------------------------------------------------
 
 
 def _mine(body: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
-    """``body`` given the indexer's plane id, read by key once, in its own snapshot."""
-    return nu.let(lambda plane: body(nu.Str(plane)), plane=atomic(ops.plane.keyed(KEY)))
+    """``body`` given the indexer's plane id, read by name once, in its own snapshot."""
+    return nu.let(lambda plane: body(nu.Str(plane)), plane=atomic(plane_named(NAME)))
 
 
 def _kept(slot: nu.Nu, change: str, plane: nu.Str) -> nu.Nu:
@@ -322,16 +318,16 @@ def _kept(slot: nu.Nu, change: str, plane: nu.Str) -> nu.Nu:
 
 
 def ensure_reactions() -> nu.Nu:
-    """The two reactions that wake the indexer, each added once, its id kept in ``Index.reactions``.
+    """The reaction that wakes the indexer, added once, its id kept in ``Index.reactions``.
 
-    Only once the reactions plane is there (``nuspace.system.ensure``), as it
-    is in every open; a store without it gets none. Wrappers, bare: a few
-    commits per reaction added, one read when both are kept.
+    Only once the reactions plane is there (its install tree), as it is in
+    every open; a store without it gets none. A wrapper, bare: a few
+    commits when added, one read when kept.
     """
     kept = index().reactions
-    adds = _mine(lambda p: _kept(kept.planes, PLANES_ADDED, p) >> _kept(kept.cells, CELLS_ADDED, p))
-    keyed = (ops.plane.keyed(reactions.KEY) != "").and_(ops.plane.keyed(KEY) != "")
-    return nu.IfDo(atomic(keyed), adds)
+    adds = _mine(lambda p: _kept(kept.nodes, NODES_ADDED, p))
+    there = (plane_named(reactions.NAME) != "").and_(plane_named(NAME) != "")
+    return nu.IfDo(atomic(there), adds)
 
 
 def wake() -> nu.Nu:
@@ -343,7 +339,7 @@ def wake() -> nu.Nu:
     space was closed. Nothing before :func:`ensure_reactions` kept the id.
     Run it only where a kernel will run the record (the web driver at open).
     """
-    kept = atomic(index().reactions.planes.fallback(""))
+    kept = atomic(index().reactions.nodes.fallback(""))
 
     def asked(reaction: nu.Nu) -> nu.Nu:
         r = nu.Str(reaction)

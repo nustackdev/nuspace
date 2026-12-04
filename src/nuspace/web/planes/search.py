@@ -3,7 +3,7 @@
 Search is by kind, never by CellSpec or by who made a cell. Three parts,
 all planes and cells:
 
-- **a search**: a plane under the system plane keyed :data:`SEARCHES`, made by
+- **a search**: a plane under the service plane :data:`SEARCHES`, made by
   :func:`search`. Not on the web. What it asks is plain data, per kind name
   the ``match`` keywords given, kept in its plane state (:class:`Search`),
   and its one cell, named :data:`CELL`, looks: per kind it walks the
@@ -46,10 +46,14 @@ import nuspace
 import nustd.kv
 import nustd.time
 from nuspace.ops.brackets import atomic
+from nuspace.ops.node import free_name
 from nuspace.shapes import content
 from nuspace.shapes.content import address
 from nuspace.specs import content_spec, content_specs, short_name
+from nuspace.system import plane_named
 from nuspace.utils import MintId
+
+from .progs import MP
 
 
 if TYPE_CHECKING:
@@ -68,13 +72,12 @@ __all__ = [
     "PICK",
     "RESULTS",
     "SEARCHES",
-    "SEARCHES_BACKEND",
-    "SEARCHES_NAME",
     "Describe",
     "Hit",
     "Search",
     "Source",
     "describe",
+    "folder",
     "kinds",
     "run",
     "search",
@@ -83,14 +86,13 @@ __all__ = [
 ]
 
 
-#: The key of the system plane every search hangs under. Not on the web. Its id is minted.
-SEARCHES = "searches"
+#: The name of the service plane every search hangs under, under root. Dot-named: the sidebar hides it.
+SEARCHES = ".searches"
 
-#: What it is called.
-SEARCHES_NAME = "Searches"
+def folder() -> nu.Str:
+    """The searches plane's id, ``""`` when there is none: one point read under root."""
+    return plane_named(SEARCHES)
 
-#: What a search's run executes on: its walk is sync work.
-SEARCHES_BACKEND = "mp"
 
 #: What the viewer is called.
 NAME = "Search"
@@ -284,12 +286,14 @@ def search(
     name: nu.StrArg | None = None,
     into: nu.Ref | None = None,
 ) -> nu.Nu:
-    """Search the space: a new search plane under the plane keyed :data:`SEARCHES`, its state set, its run asked for.
+    """Search the space: a new search plane under :data:`SEARCHES`, its state set, its run asked for.
 
     A wrapper that brackets itself, run it on its own: three commits in a
     row, the plane with its cell (Space), then its state (State), then its
     run (Space). The run does the searching. The new search is the newest
-    child of the plane keyed :data:`SEARCHES`, where the viewer finds it.
+    child of :data:`SEARCHES`, where the viewer finds it. Its prog is
+    :data:`~.progs.MP` (its walk is sync work); its name is ``name`` when free
+    among the searches, else a generated one.
 
     Args:
         request: Per kind name, the ``match`` keywords given, plain data: a
@@ -312,8 +316,8 @@ def search(
 
     def made(minted: nu.ObjectRef, cell: nu.ObjectRef, text: nu.ObjectRef) -> nu.Nu:
         pid, cid = nu.Str(minted), nu.Str(cell)
-        folder = nuspace.plane.keyed(SEARCHES)
-        plane = nuspace.plane.add(pid, parent=folder, name=called, backend=SEARCHES_BACKEND)
+        holder = folder()
+        plane = nuspace.plane.add(holder, MP, id=pid, name=free_name(holder, called))
         made_cell = nuspace.cell.add(pid, nu.Str(text), id=cid, name=CELL, fabrics=[])
         state = nuspace.at.id(pid).state(Search)
         steps = (
@@ -529,8 +533,8 @@ SEARCH = View.head[1].to(ui.SelectRef.slot(placeholder="No searches yet"))
 
 def newest_first():
     # The newest searches, one page off the folder's children.
-    kids = nuspace.Space.planes[nuspace.plane.keyed(search.SEARCHES)].children
-    return kids.reversed_keys(limit=LISTED).iter().filter(lambda s: nuspace.plane.exists(s)).to_list()
+    kids = nuspace.Space.entries[search.folder()].children
+    return kids.reversed_keys(limit=LISTED).iter().filter(lambda s: nuspace.cell.exists(s)).to_list()
 
 
 def first_of(ids):
@@ -543,7 +547,7 @@ def draw():
 
 def draw_ids(ids):
     options = nu.Collect(
-        nu.Map(nu.Iter(ids), lambda s: nu.Dict.of(value=s, label=nuspace.plane.title(nu.Str(s))))
+        nu.Map(nu.Iter(ids), lambda s: nu.Dict.of(value=s, label=nuspace.cell.title(nu.Str(s))))
     )
     newest = first_of(ids)
     picked = CHOSEN.picked.fallback("")
@@ -571,7 +575,7 @@ def pick():
 
 def out():
     # Searches are made anywhere: redraw when the list of them may have changed.
-    made = nuspace.Space.planes[nuspace.plane.keyed(search.SEARCHES)].children.on_change()
+    made = nuspace.Space.entries[search.folder()].children.on_change()
     return nu.ParallelAsync(
         nu.ReactEvery(SEARCH.on_change(), pick()),
         nu.Reconcile(nuspace.atomic(made), draw()),
@@ -764,7 +768,7 @@ def none():
 
 
 def showing(sel):
-    there = (nu.Str(sel) != "").and_(nuspace.atomic(nuspace.plane.exists(sel)))
+    there = (nu.Str(sel) != "").and_(nuspace.atomic(nuspace.cell.exists(sel)))
     return nu.IfDo(there, shown(sel), none())
 
 
