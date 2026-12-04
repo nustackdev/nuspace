@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Home history tiles and desk titles redraw again when a plane is renamed
 - Web device tests cover pane ids, the inspector, exec statuses and URL resolving
 - Cells made in a pane work again, and sidebar, heads and trails follow entry changes
 - Sidebar hides flagged planes, lets the server name new ones, refreshes the add list

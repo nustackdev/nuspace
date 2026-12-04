@@ -127,6 +127,9 @@ def desks_feed(desks: Ref, toasts: Ref) -> nu.Nu:
             [
                 atomic(Web.desks.on_change()),
                 atomic(Space.entries.on_descendants_change("*", "children", "*", "name")),
+                # Entries live in ordered dicts, whose rows a descendant pattern does
+                # not reach: a rename also stamps the node's ``modified_at``.
+                atomic(Space.nodes.on_descendants_change("*", "modified_at")),
                 atomic(Space.nodes.on_descendants_change("*", "icon")),
             ],
             shipped_titles,

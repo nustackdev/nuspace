@@ -124,7 +124,10 @@ def tiles(at: nu.Nu) -> nu.Nu:
     """One tile's arm: redraw it when its plane's name or icon changes. Event: a miss is only stale."""
     plane = nu.Str(at)
     renamed = Space.entries.on_descendants_change("*", "children", plane, "name")
-    changes = nu.OnAny(renamed, Space.nodes[plane].icon.on_change())
+    # Entries live in ordered dicts, whose rows a descendant pattern does not
+    # reach: a rename also stamps the node's ``modified_at``.
+    edited = Space.nodes[plane].modified_at.on_change()
+    changes = nu.OnAny(renamed, edited, Space.nodes[plane].icon.on_change())
     body = nu.let(lambda got: _tile(plane, got), got=atomic(plane_link(plane)))
     return nu.ReactEvery(atomic(changes), body)
 
