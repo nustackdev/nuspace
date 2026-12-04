@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A run whose plane moves restarts there, so its paths follow the plane
 - Rules by class wrap a cell's prog as it loads; runs carry an env their children inherit
 - Links drawn by cells use permalinks; cell URLs resolve from paths or ids
 - The web lists installed specs live and rescans them from the sidebar's reload chip

@@ -11,12 +11,16 @@ folds over ``run_indexes.live``. An arm, for run ``r``::
     race
       host      cell_body(r's chain) teleported to the carrier, to its end;
                 the body writes the run's end. A carrier lost under it ends
-                the run failed; a body back without an end, failed too
+                the run failed; a body back without an end, failed too.
+                Born again under the new chain when Run.cell moves
       due       once kill_at has passed: the run and its live execs ended
                 killed, then the carrier killed (its process group, and
                 every carrier below it with it)
       removals  a removal anywhere: r stopped once when its chain passes a
                 stamped entry (interrupt now, kill after the stop grace)
+      moves     a node along r's chain transferred: Run.cell re-resolved
+                (the node's chain as it stands, everything below kept), so
+                the host restarts the body there
     finally: the carrier let go (stop, shielded)
 
 Whoever kills a run writes its end. Interrupt is cooperative and needs no
@@ -40,12 +44,12 @@ from nuspace.ops.brackets import atomic
 from nuspace.shapes import EXIT_FAILED, EXIT_KILLED, Space
 from nuspace.utils import keys_of
 from nuspace.utils.policies import report
-from nuspace.utils.tree import stamped
+from nuspace.utils.tree import chain_of, parents, stamped
 from nustd.functools import reduce
 from nustd.pool.pools import mp
 
 from .body import cell_body
-from .interactions import ErrorText, LostText
+from .interactions import ErrorText, Joined, LostText, Parts, Under
 from .records import end_run
 from .rules import bound as _rules_bound
 
@@ -94,9 +98,54 @@ def _contained(arm: nu.Nu, fail: Callable[[nu.StrArg], nu.Nu], name: str, id: nu
 # --- the race ------------------------------------------------------------------------
 
 
-def _run_body(run: nu.ObjectRef, cell: nu.ObjectRef, env: nu.ObjectRef) -> nu.Nu:
-    """The run's own ``cell_body``, over the values the teleport ships."""
-    return cell_body(cell, run=nu.Str(run), env=env)
+def _restart_moved(run: nu.Str, chain: nu.Nu) -> nu.Nu:
+    """Every exec of the run recorded under another chain, run again: its restart token bumped.
+
+    What a body born again under a new chain does first, once the old one
+    is drained: its cells start over there, and none counts as done from
+    an attempt under the old chain. A stopped cell stays stopped. Nothing
+    for a fresh run (no execs). Bare; O(the run's execs).
+    """
+    cells = Space.execs[run].cells
+
+    def one(key: nu.Nu) -> nu.Nu:
+        row = cells[nu.Str(key)]
+        moved = row.stopped_at.exists().not_().and_(nu.Bool(Under(row.cell, chain)).not_())
+        return nu.IfDo(moved, ops.execs.restart(run, nu.Str(key)))
+
+    return nu.ForEachDo(keys_of(cells), one)
+
+
+def _restarted(run: nu.Str, env: nu.Nu) -> nu.Nu:
+    """The run's ``cell_body`` for the chain its record holds, born again when the chain moves.
+
+    A transfer above the run's cell re-resolves ``Run.cell`` (:func:`_moves`):
+    the body under the old chain is cancelled where it stood and drained
+    (its execs end interrupted: their chain is broken), then a new one
+    starts under the new chain, its cells restarted there
+    (:func:`_restart_moved`), so its relative paths and its children's
+    follow the cell. Over once the run has ended; a body back without an
+    end ends it failed.
+    """
+    row = Space.runs[run]
+    open_ = row.ended_at.exists().not_()
+    unended = nu.IfDo(atomic(open_), atomic(end_run(run, EXIT_FAILED, UNENDED)))
+
+    def body(key: nu.Nu) -> nu.Nu:
+        chain = Parts(key)
+        restarted = atomic(_restart_moved(run, chain))
+        return nu.IfDo(atomic(open_), restarted >> cell_body(chain, run=run, env=env) >> unended)
+
+    held = nu.ReconcileLatest(
+        atomic(Joined(row.cell)), atomic(row.cell.on_change()), body, **_RECHECK
+    )
+    over = nu.WaitUntil(atomic(row.ended_at.on_change()), atomic(open_.not_()), **_RECHECK)
+    return nu.Race(held, over)
+
+
+def _run_body(run: nu.ObjectRef, env: nu.ObjectRef) -> nu.Nu:
+    """The run's own body on its carrier, over the values the teleport ships."""
+    return _restarted(nu.Str(run), env)
 
 
 def _host(run: nu.Str, carrier: nu.Nu) -> nu.Nu:
@@ -106,9 +155,7 @@ def _host(run: nu.Str, carrier: nu.Nu) -> nu.Nu:
     def lost(err: nu.Nu) -> nu.Nu:
         return atomic(end_run(run, EXIT_FAILED, LostText(err)))
 
-    teleported = POOL.teleport(
-        _run_body, carrier, run=run, cell=atomic(row.cell), env=atomic(row.env.fallback({}))
-    )
+    teleported = POOL.teleport(_run_body, carrier, run=run, env=atomic(row.env.fallback({})))
     unended = nu.IfDo(
         atomic(row.ended_at.exists().not_()), atomic(end_run(run, EXIT_FAILED, UNENDED))
     )
@@ -153,6 +200,45 @@ def _removals(run: nu.Str) -> nu.Nu:
     return nu.Reconcile(atomic(Space.removed.on_change()), atomic(stop), **_RECHECK)
 
 
+def _rechained(chain: nu.Nu) -> nu.List:
+    """``chain`` re-resolved: from the top, each id under the last kept, else its canonical chain.
+
+    An entry along it gone (transferred) is replaced by the node's chain as
+    it stands now (a plane's one path); everything below stays. A stamped
+    entry is still there: removals are :func:`_removals`'. O(depth) reads.
+    """
+    ids = nu.List(chain)
+
+    def step(acc: nu.Nu, n: nu.Nu) -> nu.Nu:
+        kept = nu.List(acc)
+        node = nu.Str(n)
+        under = Space.entries[nu.Str(kept[-1])].children.contains(node)
+        return nu.If(under, kept + nu.List.of(node), chain_of(node))
+
+    return nu.List(reduce(step, ids[1:], nu.List.of(ids[0])))
+
+
+def _moves(run: nu.Str) -> nu.Nu:
+    """Re-resolve the run's chain once a node along it is transferred: ``Run.cell`` rewritten.
+
+    One watch per node of the chain below root, on its parents index (a
+    transfer moves it); the host then restarts the body under the new
+    chain (:func:`_restarted`). Settles: a chain already right writes
+    nothing. Never returns. O(depth) subscriptions, O(depth) reads a wake.
+    """
+    row = Space.runs[run]
+    chain = nu.List(row.cell)
+    fresh = _rechained(chain)
+    fix = nu.IfDo(row.ended_at.exists().not_().and_(nu.Bool(fresh != chain)), row.cell.set(fresh))
+
+    def watch(node: nu.Nu) -> nu.Nu:
+        return nu.Reconcile(atomic(parents(nu.Str(node)).on_change()), atomic(fix), **_RECHECK)
+
+    return nu.ReconcileLatestEach(
+        atomic(nu.List(chain[1:])), atomic(row.cell.on_change()), watch, **_RECHECK
+    )
+
+
 # --- the arm ------------------------------------------------------------------------
 
 
@@ -161,7 +247,7 @@ def _hosted(run: nu.Str, carrier: nu.ObjectRef) -> nu.Nu:
     row = Space.runs[run]
     handle = nu.Dict(carrier)
     started = atomic(nu.IfDo(row.ended_at.exists().not_(), ops.run.start(run, carrier=handle)))
-    race = nu.Race(_host(run, handle), _due(run, handle), _removals(run))
+    race = nu.Race(_host(run, handle), _due(run, handle), _removals(run), _moves(run))
     going = nu.IfDo(atomic(row.ended_at.exists().not_()), race)
     return nu.TryCatch(started >> going, finally_=POOL.stop(handle))
 

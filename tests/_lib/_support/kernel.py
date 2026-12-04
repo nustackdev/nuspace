@@ -106,6 +106,12 @@ READS_TAG = prog(
     "from _support.kernel_rules import Tag",
     "return nuspace.atomic(nuspace.at('.').state(Tick).s.set(Tag.value))",
 )
+#: Writes its own path into ``Tick.s``, then ticks forever: the test sees where it ran from.
+PATH = prog(
+    "here = nuspace.at('.')",
+    "path = nuspace.atomic(here.state(Tick).s.set(here.path))",
+    "return path >> nu.ForeverDo(nu.Delay(0.05))",
+)
 #: Holds its worker's loop, so it never hears an interrupt.
 BLOCKS = prog(
     "from _support.actions import Block",

@@ -3,6 +3,7 @@
 - :class:`RulesRef`, :class:`Ruled`: the rules bound, and a loaded program through them.
 - :class:`Merged`: an env with a parent's override on top.
 - :class:`Item`, :class:`ItemPart`, :class:`KeyBelow`: reconcile keys and exec keys.
+- :class:`Joined`, :class:`Parts`, :class:`Under`: a chain as one key and back, a chain's prefix.
 - :class:`LostText`: why a placement lost its cell.
 - :class:`Captured`: a bracket capturing a body's output, in the worker.
 - :class:`HasOut`, :class:`TakeOut`: the output not written yet.
@@ -38,13 +39,16 @@ __all__ = [
     "HasOut",
     "Item",
     "ItemPart",
+    "Joined",
     "KeyBelow",
     "LostText",
     "Merged",
+    "Parts",
     "Ruled",
     "RulesRef",
     "RunOutRef",
     "TakeOut",
+    "Under",
 ]
 
 
@@ -183,6 +187,37 @@ class Merged(_Pure):
     def _apply(self, env: object, override: object) -> object:
         base, top = _value(env, {}), _value(override, {})
         return {**dict(base), **dict(top)}  # type: ignore[call-overload]
+
+
+class Joined(_Pure):
+    """A chain as one key, its ids joined by ``/``: what a run's host restarts on."""
+
+    def __init__(self, chain: object) -> None:
+        super().__init__(chain)
+
+    def _apply(self, chain: object) -> object:
+        return "/".join(_value(chain, []))  # type: ignore[call-overload]
+
+
+class Under(_Pure):
+    """Whether ``chain`` starts with ``prefix``: an exec recorded under a run's chain as it stands."""
+
+    def __init__(self, chain: object, prefix: object) -> None:
+        super().__init__(chain, prefix)
+
+    def _apply(self, chain: object, prefix: object) -> object:
+        held, top = list(_value(chain, [])), list(_value(prefix, []))  # type: ignore[call-overload]
+        return held[: len(top)] == top
+
+
+class Parts(_Pure):
+    """A :class:`Joined` key back as the chain, a list of ids."""
+
+    def __init__(self, key: object) -> None:
+        super().__init__(key)
+
+    def _apply(self, key: object) -> object:
+        return str(key).split("/")
 
 
 class Captured(Bracket):

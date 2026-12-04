@@ -36,6 +36,7 @@ from _support.kernel import (
     CRASHES,
     FOREVER,
     MP,
+    PATH,
     PID,
     RAISES,
     READS_TAG,
@@ -522,6 +523,44 @@ async def test_a_web_cell_runs_headless_with_no_tab_in_its_env(space):
     row = await space.run_row(r2, ended, SLOW)
     assert cell_of(row, c)["exit"] == EXIT_FAILED
     assert "No web runs on this space" in cell_of(row, c)["error"]
+
+
+@module_loop
+async def test_a_run_restarts_under_its_new_chain_when_a_plane_above_moves(space):
+    """A transfer above the run's cell: Run.cell re-resolved, the body born again there, paths follow."""
+    outer, _ = await space.plane()
+    p, (c,) = await space.plane(PATH, parent=outer)
+    target, _ = await space.plane()
+    r = await space.start(p)
+    first = cell_of(await live_cell(space, r, c), c)
+    before = await space.until(lambda: space.read(tick(c).s.fallback("")), bool, SLOW)
+    await space.do(nuspace.cell.transfer(outer, target))
+    moved = [ROOT, target, outer, p]
+    row = await space.run_row(r, lambda x: x["cell"] == moved, SLOW)
+    assert not ended(row)
+    path = await space.read(nuspace.at.id(c).path)
+    after = await space.until(lambda: space.read(tick(c).s), lambda s: s == path, SLOW)
+    assert after != before
+    row = await space.run_row(
+        r, lambda x: live(cell_of(x, c)) and cell_of(x, c)["attempt"] != first["attempt"], SLOW
+    )
+    assert cell_of(row, c)["cell"] == [*moved, c]
+    await space.do(nuspace.run.kill(r))
+    await space.run_row(r, ended, SLOW)
+
+
+@module_loop
+async def test_a_run_of_a_moved_plane_itself_follows_it(space):
+    p, (c,) = await space.plane(PATH)
+    target, _ = await space.plane()
+    r = await space.start(p)
+    await live_cell(space, r, c)
+    await space.do(nuspace.cell.transfer(p, target))
+    await space.run_row(r, lambda x: x["cell"] == [ROOT, target, p], SLOW)
+    path = await space.read(nuspace.at.id(c).path)
+    await space.until(lambda: space.read(tick(c).s), lambda s: s == path, SLOW)
+    await space.do(nuspace.run.kill(r))
+    await space.run_row(r, ended, SLOW)
 
 
 # --- Stop and kill -------------------------------------------------------------------
