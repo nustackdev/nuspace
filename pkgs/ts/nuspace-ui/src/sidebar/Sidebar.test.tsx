@@ -21,7 +21,7 @@ import { SidebarSection } from "./SidebarSection";
 import { Specs, specGroups, specLines } from "./Specs";
 import { applySidebarWrite, patchSidebar } from "./state";
 import { visibleRows } from "./tree";
-import { childrenOf, coerceTree, ROOT_ID, withoutDotted } from "./types";
+import { childrenOf, coerceRegistered, coerceTree, ROOT_ID, withoutDotted } from "./types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -551,5 +551,17 @@ describe("the registered planes", () => {
 			{ name: "b.two", label: "Two", group: "", icon: "", description: "" },
 		]);
 		expect(props.loaded).toBe(true);
+	});
+
+	it("leave dot-named specs out of what the sidebar offers", () => {
+		const entry = (name: string) => ({ name, label: name, group: "", icon: "", description: "" });
+		const names = coerceRegistered([
+			entry("nuverse.empty"),
+			entry("nuverse..supervisor"),
+			entry("nudemos.memes"),
+			entry(".bare"),
+			entry("pkg.a.b"),
+		]).map((r) => r.name);
+		expect(names).toEqual(["nuverse.empty", "nudemos.memes", "pkg.a.b"]);
 	});
 });

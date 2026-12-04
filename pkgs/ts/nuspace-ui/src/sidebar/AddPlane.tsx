@@ -1,4 +1,4 @@
-// The Add plane popup: the empty plane on top, every registered Plane
+// The Add plane popup: the empty plane on top, every other registered Plane
 // under it, grouped and searchable like the / menu (../menu/), and picking
 // one makes it. Over the groups, the packages (../menu/rank.ts): nuverse's
 // Planes on top with the empty one, every other package a title, open while
@@ -6,8 +6,10 @@
 // folded package's rows stay mounted, hidden; a click on a title lights its
 // first row.
 //
-// The empty plane is the space's own, like the / menu's empty program: no
-// registry entry, so it is here. It still filters with the query like any row.
+// The empty plane is nuverse's `nuverse.empty` (./types.ts `EMPTY_SPEC`),
+// pinned on top when the listing has it. It still filters with the query like
+// any row. Dot-named specs never reach the popup (./types.ts
+// `coerceRegistered`).
 //
 // A kit `CommandPalette`, which brings the dialog, the arrows, Enter and
 // Escape; what it lists and in what order is ../menu/rank.ts. Where the new Plane hangs and which pane it opens in is
@@ -35,31 +37,23 @@ import { type MenuPackage, menuPackages, menuPinned, menuScore } from "../menu/r
 import { closeAddPlane, createPlane, useAddRequest } from "./add";
 import { titleTarget } from "./folders";
 import type { Notify } from "./ops";
-import { type Registered, ROOT_ID } from "./types";
+import { EMPTY_SPEC, type Registered, ROOT_ID } from "./types";
 
-/** The empty plane (nuspace.ext.EMPTY). Its name is no Plane's, so the server makes it, and names it as it names any. */
-export const EMPTY: Registered = {
-	name: "",
-	label: "Empty",
-	group: "",
-	icon: "",
-	description: "An empty plane. Add cells with /, or nest planes under it.",
-};
-
-/** The popup's packages for `query`: the empty plane pinned first when it matches. `lit` opens its package. */
+/** The popup's packages for `query`: the empty plane pinned first when listed and it matches. `lit` opens its package. */
 export function addPackages(
 	query: string,
 	registered: Registered[],
 	lit?: string,
 ): MenuPackage<Registered>[] {
-	const rest = menuPackages(query, registered, lit);
-	return menuScore(query, EMPTY) === null
+	const empty = registered.find((e) => e.name === EMPTY_SPEC);
+	const rest = menuPackages(query, empty ? registered.filter((e) => e !== empty) : registered, lit);
+	return !empty || menuScore(query, empty) === null
 		? rest
-		: [menuPinned([{ heading: null, items: [EMPTY] }]), ...rest];
+		: [menuPinned([{ heading: null, items: [empty] }]), ...rest];
 }
 
-/** cmdk's value for a row. cmdk keys its rows by value, and "" would fall back to the text. */
-const rowValue = (entry: Registered) => entry.name || "_empty";
+/** cmdk's value for a row: its name. */
+const rowValue = (entry: Registered) => entry.name;
 
 export function AddPlane({
 	registered,
@@ -79,7 +73,7 @@ export function AddPlane({
 	// A pick sends the caret on to the new Plane (an empty one takes it, see
 	// ../plane/Plane.tsx), so the popup does not hand it back as it closes.
 	const picked = useRef(false);
-	const packages = addPackages(query, registered, lit === "_empty" ? "" : lit);
+	const packages = addPackages(query, registered, lit === EMPTY_SPEC ? "" : lit);
 
 	// cmdk scrolls to a row before its package unfolds: scroll again once it has.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new lit row is a new scroll

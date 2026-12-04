@@ -29,6 +29,13 @@ globalThis.ResizeObserver ??= class {
 Element.prototype.scrollIntoView ??= () => {};
 
 const registered = [
+	{
+		name: "nuverse.empty",
+		label: "Empty",
+		group: "",
+		icon: "",
+		description: "An empty plane",
+	},
 	{ name: "nuverse.notes", label: "Notes", group: "Basics", icon: "", description: "" },
 	{ name: "nuverse.jobs", label: "Jobs", group: "System", icon: "", description: "" },
 	{
@@ -106,13 +113,26 @@ describe("AddPlane", () => {
 		expect(openPlane).not.toHaveBeenCalled();
 	});
 
-	it("puts the empty plane on top, made by none and with no name", () => {
+	it("puts nuverse's empty plane on top, made from its spec and with no name", () => {
 		act(() => openAddPlane({ parent: ROOT_ID }));
-		expect(document.querySelector('[cmdk-item=""]')?.textContent).toContain("Empty");
+		expect(document.querySelector('[cmdk-item=""]')?.getAttribute("data-value")).toBe(
+			"nuverse.empty",
+		);
 		act(() => item("Empty")?.click());
 		expect(notify).toHaveBeenCalledWith(
 			"plane.create",
-			expect.objectContaining({ spec: "", title: "" }),
+			expect.objectContaining({ spec: "nuverse.empty", title: "" }),
+		);
+	});
+
+	it("has no empty row when the listing has no empty plane", () => {
+		act(() =>
+			root.render(<AddPlane registered={registered.slice(1)} notify={notify} reveal={() => {}} />),
+		);
+		act(() => openAddPlane({ parent: ROOT_ID }));
+		expect(item("Empty")).toBeUndefined();
+		expect(document.querySelector('[cmdk-item=""]')?.getAttribute("data-value")).toBe(
+			"nuverse.notes",
 		);
 	});
 
@@ -157,7 +177,7 @@ describe("AddPlane", () => {
 			[...document.querySelectorAll('[cmdk-item=""]')]
 				.filter((i) => !i.closest("[hidden]"))
 				.map((i) => i.getAttribute("data-value"));
-		expect(shown()).toEqual(["_empty", "nuverse.notes", "nuverse.jobs", "nuverse.runs"]);
+		expect(shown()).toEqual(["nuverse.empty", "nuverse.notes", "nuverse.jobs", "nuverse.runs"]);
 		const input = document.querySelector<HTMLInputElement>("[cmdk-input]");
 		if (!input) throw new Error("no input");
 		const press = (key: string) =>

@@ -23,8 +23,8 @@
 export type Ops = {
 	/**
 	 * `plane_id` is minted here. `parent_id` is a Plane id, or `ROOT_ID` for
-	 * the top. `spec` names the registered Plane to seed it from, "" for the
-	 * empty one, and `title` is what it is called: "" lets the server name it
+	 * the top. `spec` names the registered Plane to make it from (the empty
+	 * one is `nuverse.empty`), and `title` is what it is called: "" lets the server name it
 	 * (the spec's label when free under the parent, else a generated name).
 	 */
 	"plane.create": { plane_id: string; parent_id: string; spec: string; title: string };

@@ -188,6 +188,23 @@ export function coerceTree(raw: unknown): PlaneTree {
 	return out;
 }
 
+/** The spec a bare new plane is made from: nuverse's empty plane, first in the Add plane popup. */
+export const EMPTY_SPEC = "nuverse.empty";
+
+/**
+ * Whether a registered Plane is dot-named: its name past the package
+ * (`<package>.<name>`) starts with `.`, as `nuverse..supervisor` does. A
+ * service plane's spec, hidden from the plane creation box.
+ */
+export function isDottedSpec(name: string): boolean {
+	const dot = name.indexOf(".");
+	return (dot > 0 ? name.slice(dot + 1) : name).startsWith(".");
+}
+
+/**
+ * The wire's registered Planes, the ones a user may make: dot-named specs
+ * dropped. What the Add plane popup and the Specs section offer.
+ */
 export function coerceRegistered(raw: unknown): Registered[] {
 	if (!Array.isArray(raw)) return [];
 	const out: Registered[] = [];
@@ -195,7 +212,7 @@ export function coerceRegistered(raw: unknown): Registered[] {
 		if (!e || typeof e !== "object") continue;
 		const r = e as Record<string, unknown>;
 		const name = String(r.name ?? "");
-		if (!name) continue;
+		if (!name || isDottedSpec(name)) continue;
 		out.push({
 			name,
 			label: String(r.label ?? name),
