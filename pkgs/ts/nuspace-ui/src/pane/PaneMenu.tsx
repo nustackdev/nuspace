@@ -2,9 +2,10 @@
 // opens on its facts (./PlaneInfoBlock.tsx), asked for as it opens, then its
 // id, a row that copies, and its key, a row with a submenu
 // (../plane/KeySub.tsx). Editing the key closes the menu and opens a popover
-// on the `...`, once the menu has let go of the focus. Then "Copy plane
-// link" (the plane url with this pane's params, confirmed in a toast);
-// then Close where the pane has one (out of its strip, or the plane item out
+// on the `...`, once the menu has let go of the focus. Then "Copy link"
+// (the plane's path url with this pane's params, once its names have
+// landed) and "Copy permalink" (its `/c/~<id>` url, which survives renames
+// and moves), each confirmed in a toast; then Close where the pane has one (out of its strip, or the plane item out
 // of its desk; a solo plane has none); then a plane's menu
 // (../menu/PlaneMenuItems.tsx), the same groups as the sidebar row's, with
 // what a pane adds, less its "Copy plane ID". A group with nothing in it
@@ -14,7 +15,7 @@
 // plane" runs it again, a fresh run for this pane; "Add plane inside" opens
 // the child in this pane; "Delete plane" shows when `onDelete` is given,
 // which it is not for a system Plane. A plane that has not landed (or is
-// absent) gets the link and Close only.
+// absent) gets the permalink and Close only.
 //
 // Its settings group is one row per entry in ./settings.ts. A switch is a
 // label and a switch, the whole row the item, so the arrows reach it and
@@ -37,10 +38,11 @@ import {
 	PopoverContent,
 	Switch,
 } from "@nustackdev/ui-kit";
-import { Check, Ellipsis, Hash, Link, X } from "lucide-react";
+import { Check, Ellipsis, Hash, Link, Link2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useCopyRow } from "../core/clipboard";
-import { hrefFor, paramsOf } from "../core/router";
+import { usePaneNames } from "../core/paths";
+import { hrefFor, paramsOf, pathHref } from "../core/router";
 import {
 	chromeButton,
 	type PlaneWidth,
@@ -164,7 +166,12 @@ export function PaneMenu({
 							<DropdownMenuSeparator />
 						</>
 					) : null}
-					<PaneMenuBody onClose={onClose} {...props} headed={!!(meta && panePath)} />
+					<PaneMenuBody
+						onClose={onClose}
+						{...props}
+						panePath={panePath}
+						headed={!!(meta && panePath)}
+					/>
 				</DropdownMenuContent>
 			</DropdownMenu>
 			{onKey ? (
@@ -176,17 +183,25 @@ export function PaneMenu({
 	);
 }
 
-/** The menu's rows under its head: the link, Close, and the plane's own. */
+/** The menu's rows under its head: the links, Close, and the plane's own. */
 function PaneMenuBody({
 	onClose,
 	headed,
+	panePath,
 	...props
-}: PaneMenuProps & { onClose?: () => void; headed: boolean }) {
+}: PaneMenuProps & { onClose?: () => void; headed: boolean; panePath?: Path }) {
+	const names = usePaneNames(panePath);
 	return (
 		<>
+			{names ? (
+				<DropdownMenuItem onSelect={() => void copyWithToast(pathLink(props.planeId, names))}>
+					<Link />
+					{COPY_LINK}
+				</DropdownMenuItem>
+			) : null}
 			<DropdownMenuItem onSelect={() => void copyWithToast(planeLink(props.planeId))}>
-				<Link />
-				{COPY_LINK}
+				<Link2 />
+				{COPY_PERMALINK}
 			</DropdownMenuItem>
 			{onClose ? (
 				<>
@@ -207,10 +222,16 @@ function PaneMenuBody({
 	);
 }
 
-/** The pane menu's link row. */
-export const COPY_LINK = "Copy plane link";
+/** The pane menu's link rows: the path, and the permalink. */
+export const COPY_LINK = "Copy link";
+export const COPY_PERMALINK = "Copy permalink";
 
-/** A plane link: the plane url with the pane's params, absolute. */
+/** A plane's path link: its path url with the pane's params, absolute. */
+export function pathLink(planeId: string, names: readonly string[]): string {
+	return `${window.location.origin}${pathHref(names, paramsOf(planeId))}`;
+}
+
+/** A plane's permalink: its `/c/~<id>` url with the pane's params, absolute. */
 export function planeLink(planeId: string): string {
 	return `${window.location.origin}${hrefFor(planeId, paramsOf(planeId))}`;
 }

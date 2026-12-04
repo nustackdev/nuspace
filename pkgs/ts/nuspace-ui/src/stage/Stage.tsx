@@ -9,7 +9,7 @@
 //            right, each the stage's full height with its panes stacked in
 //            it. The row scrolls sideways only, in the kit's scroll area
 //   desk     an empty desk: a hint to drag a plane in (../desk/Desk.tsx)
-//   pending  a spinner, until the desks or the roles land
+//   pending  a spinner, until the desks, the roles or a path url's answer land
 //   missing  not found: a desk, a desk's item or a url that is none of
 //            them, drawn as a pane (../pane/NotFound.tsx)
 //
@@ -37,7 +37,9 @@
 // The stage reports every shown plane to the server through
 // `useShownPlanes` (../core/shown.ts): the router's, then the open tray
 // panes, with their params, whenever either changes and once on load. A
-// focus move changes neither, so it sends nothing.
+// focus move changes neither, so it sends nothing. It also asks the server
+// which plane a path url names, and keeps the bar on the solo plane's path
+// (`usePathUrls`, ../core/paths.ts).
 //
 // One pane component for every orchestrator, and it never asks what kind of
 // thing it is drawing: each pane reads its own node
@@ -48,6 +50,7 @@
 
 import { EmptyState, type NodeProps, Spinner } from "@nustackdev/ui-kit";
 import { type ReactNode, useEffect, useRef, useState } from "react";
+import { usePathUrls } from "../core/paths";
 import {
 	onReveal,
 	paramsOf,
@@ -94,6 +97,7 @@ export function Stage({ path }: NodeProps) {
 	const drop = useStageDrop(stageViewOf(route));
 
 	useShownPlanes(path);
+	usePathUrls(path);
 
 	// The focused pane on screen. On every focus change, when the panes change
 	// under it, and when its place changes (a move, a drop).

@@ -14,7 +14,7 @@ import { MobileCell } from "./MobileCell";
 
 describe("editing cells as a history mark", () => {
 	beforeEach(() => {
-		window.history.replaceState(null, "", "/p/home");
+		window.history.replaceState(null, "", "/c/~home");
 	});
 	afterEach(() => {
 		window.history.replaceState(null, "", "/");
@@ -30,7 +30,7 @@ describe("editing cells as a history mark", () => {
 		const before = window.history.length;
 		editCells("home");
 		expect(window.history.length).toBe(before + 1);
-		expect(History.current().url).toBe("/p/home");
+		expect(History.current().url).toBe("/c/~home");
 		expect(editingNow()).toBe("home");
 		editCells("home");
 		expect(window.history.length).toBe(before + 1);

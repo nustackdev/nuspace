@@ -394,7 +394,7 @@ describe("dropOnSolo", () => {
 		resetRouter();
 		setRoles({ home: "p_home" });
 		setDesks(world());
-		window.history.replaceState(null, "", "/p/solo");
+		window.history.replaceState(null, "", "/c/~solo");
 	});
 
 	const made = () =>
@@ -431,7 +431,7 @@ describe("dropOnSolo", () => {
 		dropOnSolo({ kind: "plane", link: L("solo") }, L("solo"), "right");
 		dropOnSolo({ kind: "item", desk: DESK, item: "ssssss" }, L("solo"), "right");
 		expect(made()).toEqual([]);
-		expect(window.location.pathname).toBe("/p/solo");
+		expect(window.location.pathname).toBe("/c/~solo");
 	});
 });
 

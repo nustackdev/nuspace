@@ -13,6 +13,7 @@
 
 import { EmptyState, type NodeProps, Spinner, TRAY_TOUCH_BAR } from "@nustackdev/ui-kit";
 import type { ReactNode } from "react";
+import { usePathUrls } from "../core/paths";
 import { type Route, useRoute } from "../core/router";
 import { useShownPlanes } from "../core/shown";
 import { useCellSpecs } from "../core/stage";
@@ -38,6 +39,7 @@ export function MobileStage({ path }: NodeProps) {
 	const cellSpecs = useCellSpecs(path);
 	const route = useRoute();
 	useShownPlanes(path);
+	usePathUrls(path);
 
 	if (route.kind === "missing") {
 		return (

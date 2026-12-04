@@ -485,7 +485,7 @@ describe("selection", () => {
 
 	it("solo: its tree row, nothing in the folders", () => {
 		feed({ [W]: WORK });
-		window.history.replaceState(null, "", "/p/y");
+		window.history.replaceState(null, "", "/c/~y");
 		drawSidebar();
 		expect(selected()).toEqual(["y"]);
 	});
@@ -496,7 +496,7 @@ describe("selection", () => {
 		drawSidebar();
 		const planes = host.querySelector('section[aria-label="Planes"]');
 		act(() => planes?.querySelector<HTMLAnchorElement>('[data-key="t"] a')?.click());
-		expect(window.location.pathname).toBe("/p/t");
+		expect(window.location.pathname).toBe("/c/~t");
 		// The strip was not navigated.
 		expect(knownDesks()?.[W]).toEqual(WORK);
 	});

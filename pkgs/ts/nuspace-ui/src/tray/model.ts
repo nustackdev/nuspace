@@ -40,7 +40,7 @@ import {
 	trayStackState,
 	trimTrays,
 } from "@nustackdev/ui-kit";
-import { type Link, type Params, type Route, shapeOf } from "../core/router";
+import { hrefFor, type Link, type Params, type Route, shapeOf } from "../core/router";
 import type { TrayPlane } from "../core/shown";
 import * as M from "../desk/model";
 
@@ -216,9 +216,7 @@ function isRecord(x: unknown): x is Record<string, unknown> {
 }
 
 function isPlaneId(x: unknown): x is string {
-	return (
-		typeof x === "string" && x !== "" && shapeOf(`/p/${encodeURIComponent(x)}`).kind === "plane"
-	);
+	return typeof x === "string" && x !== "" && shapeOf(hrefFor(x)).kind === "plane";
 }
 
 const positive = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v) && v > 0;
