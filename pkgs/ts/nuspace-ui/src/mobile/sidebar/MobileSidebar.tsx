@@ -65,7 +65,7 @@ import { createPlane, openAddPlane } from "../../sidebar/add";
 import { deskLabel, folderKey, setFolded, useFolds } from "../../sidebar/folders";
 import { rolePlanes } from "../../sidebar/nav";
 import type { Notify, Ops } from "../../sidebar/ops";
-import { patchSidebar, useExpanded, useSidebarValue } from "../../sidebar/state";
+import { patchSidebar, useExpanded, useShownTree, useSidebarValue } from "../../sidebar/state";
 import { showsNoPlanes, visibleRows } from "../../sidebar/tree";
 import { childrenOf, type Registered, ROOT_ID, rootId } from "../../sidebar/types";
 import { AddPlaneSheet, addGroups } from "./AddPlaneSheet";
@@ -149,7 +149,9 @@ function SidebarBooting() {
 }
 
 function SidebarBody({ path }: { path: Path }) {
-	const { tree, loaded, registered } = useSidebarValue(path);
+	const fed = useSidebarValue(path);
+	const { loaded, registered } = fed;
+	const tree = useShownTree(fed.tree);
 	const expandedList = useExpanded(path);
 	const expanded = useMemo(() => new Set(expandedList), [expandedList]);
 	const roles = useRoles();

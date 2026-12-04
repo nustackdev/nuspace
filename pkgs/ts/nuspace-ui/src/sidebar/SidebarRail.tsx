@@ -47,11 +47,11 @@ import { focusSidebarToggle, setSidebarCollapsed } from "./collapse";
 import { deskLabel } from "./folders";
 import { NAV_ITEMS, rolePlanes } from "./nav";
 import { SidebarToggle } from "./SidebarHeader";
-import { usePlaneTree } from "./state";
+import { usePlaneTree, useShownTree } from "./state";
 import { childrenOf, KIND_PLANE, type PlaneTree, ROOT_ID, rootId } from "./types";
 
 export function SidebarRail({ sidebar }: { sidebar: Path | null }) {
-	const tree = usePlaneTree(sidebar);
+	const tree = useShownTree(usePlaneTree(sidebar));
 	const roles = useRoles();
 	const route = useRoute();
 	const desks = useDesks();

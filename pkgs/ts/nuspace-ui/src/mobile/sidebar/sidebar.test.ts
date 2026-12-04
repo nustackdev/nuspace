@@ -152,6 +152,7 @@ const row = (id: string, system = false): TreeRow => ({
 	id,
 	kind: "plane",
 	title: id,
+	name: id,
 	parent: "space",
 	children: [],
 	spec: "",

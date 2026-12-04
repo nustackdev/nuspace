@@ -40,6 +40,11 @@ export type TreeRow = {
 	id: string;
 	kind: RowKind;
 	title: string;
+	/**
+	 * The plane's name in its parent: what a leading `.` hides from the
+	 * sidebar. The feed's `name`, its title while the feed sends none.
+	 */
+	name: string;
 	parent: string;
 	/** Already in sibling order. */
 	children: string[];
@@ -119,6 +124,29 @@ export function ancestorsOf(tree: PlaneTree, id: string): TreeRow[] {
 	return out.reverse();
 }
 
+/** Whether a row is dot-named: hidden in the sidebar unless the device shows them. */
+export function isDotted(row: TreeRow): boolean {
+	return row.name.startsWith(".");
+}
+
+/**
+ * The tree as the sidebar draws it with dot-named planes hidden: each one
+ * left out of its parent's children, so it and everything under it drop out
+ * of the walk. The rows stay in the map: a lookup by id (a title, a tray
+ * item) still finds them. The same tree when none is dot-named.
+ */
+export function withoutDotted(tree: PlaneTree): PlaneTree {
+	let out: PlaneTree | null = null;
+	for (const id in tree) {
+		const row = tree[id];
+		const kids = row.children.filter((kid) => !tree[kid] || !isDotted(tree[kid]));
+		if (kids.length === row.children.length) continue;
+		out ??= { ...tree };
+		out[id] = { ...row, children: kids };
+	}
+	return out ?? tree;
+}
+
 // -- Coercion ----------------------------------------------------------------
 
 export function coerceStrs(raw: unknown): string[] {
@@ -141,6 +169,7 @@ export function coerceTree(raw: unknown): PlaneTree {
 			id,
 			kind: kind as RowKind,
 			title: String(r.title ?? ""),
+			name: typeof r.name === "string" ? r.name : String(r.title ?? ""),
 			parent: String(r.parent ?? id),
 			children: coerceStrs(r.children),
 			spec: String(r.spec ?? ""),

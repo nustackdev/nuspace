@@ -78,13 +78,15 @@ import { SidebarFooter } from "./SidebarFooter";
 import { SidebarHeader } from "./SidebarHeader";
 import { SectionAction, SidebarSection, useSectionFold } from "./SidebarSection";
 import { Specs, specGroups, specLines } from "./Specs";
-import { patchSidebar, useExpanded, useSidebarValue } from "./state";
+import { patchSidebar, useExpanded, useShownTree, useSidebarValue } from "./state";
 import { visibleRows } from "./tree";
 import { childrenOf, ROOT_ID, rootId } from "./types";
 import { useReveal } from "./useReveal";
 
 export function Sidebar({ path }: NodeProps) {
-	const { tree, loaded, registered } = useSidebarValue(path);
+	const fed = useSidebarValue(path);
+	const { loaded, registered } = fed;
+	const tree = useShownTree(fed.tree);
 	const expandedList = useExpanded(path);
 	const key = pathKey(path);
 	const expanded = useMemo(() => new Set(expandedList), [expandedList]);

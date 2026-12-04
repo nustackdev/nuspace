@@ -7,6 +7,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyDesksWrite, resetDesks } from "../core/desks";
+import { setShowDotted } from "../core/dotted";
 import { focusedRoute, knownDesks, resetRouter } from "../core/router";
 import { PLANE_MIME } from "../desk/dnd";
 import { ActionRow } from "./ActionRow";
@@ -20,7 +21,7 @@ import { SidebarSection } from "./SidebarSection";
 import { Specs, specGroups, specLines } from "./Specs";
 import { patchSidebar } from "./state";
 import { visibleRows } from "./tree";
-import { childrenOf, coerceTree, ROOT_ID } from "./types";
+import { childrenOf, coerceTree, ROOT_ID, withoutDotted } from "./types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -477,5 +478,54 @@ describe("a plane three levels down under closed folders", () => {
 		land(folded);
 		draw(<SidebarRail sidebar={path} />);
 		expect(host.querySelector('a[aria-current="page"]')).toBeNull();
+	});
+});
+
+describe("dot-named planes", () => {
+	const path = ["sidebar-dotted"];
+	const rows = [
+		{ id: ROOT_ID, kind: "space", title: "", parent: ROOT_ID, children: ["x", "init"] },
+		{ id: "x", kind: "plane", title: "X", parent: ROOT_ID, children: [] },
+		{ id: "init", kind: "plane", title: ".init", parent: ROOT_ID, children: [] },
+	];
+
+	beforeEach(() => {
+		setShowDotted(false);
+		act(() => {
+			store.getState().write(path.map((seg) => [seg, null]));
+			store.getState().setProps(path, { loaded: true, registered: [], tree: coerceTree(rows) });
+		});
+	});
+
+	it("hides them and everything under them, keeping the rows for lookups", () => {
+		const tree = coerceTree([
+			...rows.slice(0, 2),
+			{ id: "init", kind: "plane", title: "Boot", name: ".init", parent: ROOT_ID, children: ["k"] },
+			{ id: "k", kind: "plane", title: "K", parent: "init", children: [] },
+		]);
+		const shown = withoutDotted(tree);
+		expect(childrenOf(shown, ROOT_ID).map((r) => r.id)).toEqual(["x"]);
+		expect(shown.init.title).toBe("Boot");
+		expect(withoutDotted(shown)).toBe(shown);
+	});
+
+	it("shows them once the footer's switch is on, and hides them again", () => {
+		draw(<Sidebar path={path} />);
+		expect(rowOf("x")).not.toBeNull();
+		expect(rowOf("init")).toBeNull();
+		const button = host.querySelector<HTMLButtonElement>("[data-dotted-switch]");
+		expect(button?.getAttribute("aria-pressed")).toBe("false");
+		act(() => button?.click());
+		expect(rowOf("init")).not.toBeNull();
+		expect(window.localStorage.getItem("nuspace.dotted")).toBe("shown");
+		act(() => button?.click());
+		expect(rowOf("init")).toBeNull();
+	});
+
+	it("leaves them off the rail too", () => {
+		draw(<SidebarRail sidebar={path} />);
+		const hrefs = [...host.querySelectorAll("a[href]")].map((a) => a.getAttribute("href"));
+		expect(hrefs).toContain("/p/x");
+		expect(hrefs).not.toContain("/p/init");
 	});
 });

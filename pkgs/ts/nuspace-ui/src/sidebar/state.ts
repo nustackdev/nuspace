@@ -18,6 +18,7 @@
 import { getNode, type Path, type Props } from "@nustackdev/ui-core";
 import { useProps, useTree } from "@nustackdev/ui-kit";
 import { useMemo } from "react";
+import { useShowDotted } from "../core/dotted";
 import { patchLocal, useLocalSlot } from "../core/local";
 import {
 	coerceRegistered,
@@ -25,6 +26,7 @@ import {
 	EMPTY_TREE,
 	type PlaneTree,
 	type SidebarValue,
+	withoutDotted,
 } from "./types";
 
 // -- Browser-owned state ------------------------------------------------------
@@ -89,4 +91,14 @@ export function patchSidebar(
 	patch: Partial<SidebarState> | ((s: SidebarState) => Partial<SidebarState>),
 ): void {
 	patchLocal(path, EMPTY_LOCAL, patch);
+}
+
+/**
+ * The tree as the sidebar draws it: dot-named planes left out unless this
+ * device shows them (../core/dotted.ts). Lookups by id that must find every
+ * plane (a tray item's title, a plane gone) read the fed tree instead.
+ */
+export function useShownTree(tree: PlaneTree): PlaneTree {
+	const show = useShowDotted();
+	return useMemo(() => (show ? tree : withoutDotted(tree)), [show, tree]);
 }
