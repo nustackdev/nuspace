@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Every plane shows on the web; views replace web rows, and recents keep cell chains
 - Web UI code speaks of the stage instead of the canvas and main area
 - The sidebar hides dot-named planes, with a footer switch to show them per device
 - The web UI stops saying page: the reading width is doc, panes on the phone

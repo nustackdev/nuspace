@@ -56,7 +56,7 @@ def add(
 
     ``spec=`` makes it from a :class:`~nuspace.specs.PlaneSpec` (or its
     registered name) instead: its prog, its cells and child planes, a tree
-    in one Space commit, then its web row. That form brackets itself (see
+    in one Space commit, then its view. That form brackets itself (see
     :mod:`nuspace.specs.ops`): run it on its own.
 
     Args:

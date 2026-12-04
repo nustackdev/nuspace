@@ -56,7 +56,10 @@ ROOT_ID = "space"
 
 
 def set_tree(sidebar: Ref, rows: ListArg[dict]) -> Nu:
-    """Replace the sidebar. A row is ``{id, kind, title, parent, children, spec, icon, system}``.
+    """Replace the sidebar. A row is ``{id, kind, title, parent, children, spec, icon, system, hidden}``.
+
+    ``hidden`` is whether the plane's name starts with ``.``: the feed sends
+    every plane, the browser hides those behind its switch.
 
     The tree is lazy: ``children`` is filled only for the space row and the
     branches the tab has open; every other row ships ``[]``.

@@ -16,7 +16,7 @@ list of open panes, left to right, and each pane's params. It becomes
 then ``web.set_pane_params`` for each pane whose params moved, and
 ``web.reveal`` for each plane newly open, all in one Conn commit, then
 ``web.visit`` for each plane newly open (not a plane a role names, nor one
-missing or headless). The reveal opens the sidebar branches above a new
+missing). The reveal opens the sidebar branches above a new
 pane's plane for this tab, so the tree reships with its row in reach: the
 browser never climbs a tree that holds only open branches.
 The cells of every plane leaving the list are erased as drawn first, so
@@ -66,7 +66,6 @@ from nuspace import _telemetry
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import blobs as blob_mount
 from nuspace.specs import space_registry
-from nuspace.utils import keys_of
 from nustd.blob.http.serving import serve_blobs
 from nustd.ui.core import WsSession
 from nustd.ui.uploads import uploads
@@ -83,8 +82,6 @@ from .viewer import on_open, slash_entries, viewer_feed
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from starlette.requests import Request
 
     from nuspace.specs import Registry
@@ -96,7 +93,6 @@ __all__ = [
     "BANNER",
     "OPEN_WAIT",
     "ROUTES",
-    "WEB_WAIT",
     "connection",
     "pane_arm",
     "server",
@@ -112,44 +108,25 @@ BANNER = "nuspace"
 #: the browser opens a plane it creates while the create is in flight.
 OPEN_WAIT = 2.0
 
-#: How long it then waits for a plane in the space to be on the web, in
-#: seconds: a create commits its web row right after its Space row, so a
-#: plane still without one is headless and is not waited on longer.
-WEB_WAIT = 0.3
-
 
 def _erase(viewer: Ref, plane: nu.Str) -> nu.Nu:
     """A plane's cells erased as drawn, so nothing of a closed pane stays on screen."""
-    ids = keys_of(nuspace.Space.planes[plane].cells)
+    ids = nuspace.plane.children(plane)
     return nu.ForEachDo(atomic(ids), lambda cell: cell_ui(viewer, nu.Str(cell)).erase())
 
 
 def _landed(planes: nu.List) -> nu.Nu:
-    """Wait for every plane to be in the space, then on the web, each wait capped.
+    """Wait for every plane to be in the space, capped at :data:`OPEN_WAIT`.
 
-    A plane made in the same breath lands in two commits, its Space row then
-    its web row, so the wait hears both. Up to :data:`OPEN_WAIT` for the
-    Space rows, since a create may still be in flight; then up to
-    :data:`WEB_WAIT` for the web rows, which follow at once, so a headless
-    plane is not waited on for long. What never lands opens anyway: the
-    viewer says it is missing or headless.
+    A create may still be in flight. What never lands opens anyway: the
+    viewer says it is missing. No second wait for a web row: every plane
+    shows on the web, its view is optional.
     """
-    landing = nu.OnAny(
-        nuspace.Space.planes.on_children_change(), web.Web.planes.on_children_change()
-    )
-
-    def wait(left: Callable[[nu.Str], nu.Bool], cap: float) -> nu.Nu:
-        ready = nu.Int(nu.Count(planes.iter().filter(lambda p: left(nu.Str(p))))) == 0
-        waited = nu.WaitUntil(atomic(landing), atomic(ready), after=(0.05, 0.2, 0.5))
-        return nu.Timeout(cap, waited, on_timeout=nu.Noop())
-
-    def absent(p: nu.Str) -> nu.Bool:
-        return nuspace.plane.exists(p).not_()
-
-    def off_web(p: nu.Str) -> nu.Bool:
-        return nuspace.plane.exists(p).and_(web.Web.planes.contains(p).not_())
-
-    return wait(absent, OPEN_WAIT) >> wait(off_web, WEB_WAIT)
+    landing = nuspace.Space.nodes.on_children_change()
+    absent = planes.iter().filter(lambda p: nuspace.cell.exists(nu.Str(p)).not_())
+    ready = nu.Int(nu.Count(absent)) == 0
+    waited = nu.WaitUntil(atomic(landing), atomic(ready), after=(0.05, 0.2, 0.5))
+    return nu.Timeout(OPEN_WAIT, waited, on_timeout=nu.Noop())
 
 
 def pane_arm(viewer: Ref, sid: nu.StrArg, arms: Arms) -> nu.Nu:
@@ -181,8 +158,9 @@ def pane_arm(viewer: Ref, sid: nu.StrArg, arms: Arms) -> nu.Nu:
                 # A plane a role names lives in the sidebar's nav section: no visit.
                 plane = nu.Str(at)
                 skip = nu.list(Web.roles.values()).contains(plane)
-                # A pane told it is missing or headless is no visit.
-                shown = nuspace.plane.exists(plane).and_(Web.planes.contains(plane))
+                # A pane told it is missing is no visit; nor is a cell (``visit`` refuses it).
+                row = nuspace.Space.nodes[plane]
+                shown = nuspace.cell.exists(plane).and_(row.kind.fallback("") == "plane")
                 return atomic(nu.IfDo(skip.not_().and_(shown), web.visit(plane)))
 
             return (
@@ -219,7 +197,7 @@ def undo_feed(toasts: Ref) -> nu.Nu:
         arms.event(
             "plane.restore",
             toasts.on_restore_plane(),
-            lambda ev: atomic(nuspace.plane.restore(field_str(ev, "plane_id"))),
+            lambda ev: atomic(nuspace.cell.restore(field_str(ev, "plane_id"))),
         ),
         arms.event("cell.restore", toasts.on_restore_cells(), cells),
     )

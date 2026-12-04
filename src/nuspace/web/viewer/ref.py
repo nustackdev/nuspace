@@ -186,14 +186,6 @@ class PaneRef(SpaceRef):
         """``{}``."""
         return interactions.on_delete_plane(self)
 
-    def on_set_plane_key(self) -> Changed:
-        """``{key}``."""
-        return interactions.on_set_plane_key(self)
-
-    def on_remove_plane_key(self) -> Changed:
-        """``{}``."""
-        return interactions.on_remove_plane_key(self)
-
     def on_set_web(self) -> Changed:
         """``{flags}``."""
         return interactions.on_set_web(self)
@@ -237,14 +229,6 @@ class PaneRef(SpaceRef):
     def on_restart_cell(self) -> Changed:
         """``{cell_id}``."""
         return interactions.on_restart_cell(self)
-
-    def on_set_cell_key(self) -> Changed:
-        """``{cell_id, key}``."""
-        return interactions.on_set_cell_key(self)
-
-    def on_remove_cell_key(self) -> Changed:
-        """``{cell_id}``."""
-        return interactions.on_remove_cell_key(self)
 
 
 def pane_ref(viewer: Ref, plane: StrArg) -> PaneRef:

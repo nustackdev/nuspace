@@ -42,12 +42,12 @@ from __future__ import annotations
 import nu
 import nuspace
 from nuspace.kernel import CLOSED
-from nuspace.shapes import EXIT_LOST
 from nuspace.ops.brackets import atomic
+from nuspace.shapes import EXIT_LOST
 from nuspace.utils import keys_of
 from nuspace.utils.policies import report, restarting
 
-from .shapes import Conn, Web
+from .shapes import Conn
 
 
 __all__ = ["BY", "nav", "pane", "stop_left"]
@@ -101,9 +101,11 @@ def _turn(sid: nu.Str, plane: nu.Str, token: nu.Str) -> nu.Nu:
     asked = panes[plane].restart
     env = nu.Dict.of(web=nu.Dict.of(sid=sid))
 
-    # A plane made in the same breath lands its Space row, then its web row.
-    shown = nuspace.plane.exists(plane).and_(Web.planes.contains(plane))
-    landing = nu.OnAny(nuspace.Space.planes.on_children_change(), Web.planes.on_children_change())
+    # A plane made in the same breath may land after its pane opened.
+    # Interim (S4a): every plane shows on the web now; which panes own a
+    # run (web-viewer panes only, never the inspector) is S4b's.
+    shown = nuspace.cell.exists(plane)
+    landing = nuspace.Space.nodes.on_children_change()
     on_web = nu.WaitUntil(atomic(landing), atomic(shown), **_RECHECK)
 
     def held(made: nu.ObjectRef) -> nu.Nu:

@@ -43,7 +43,7 @@ from nuspace.ops.brackets import atomic
 from nuspace.shapes import Space
 
 from ..nav import BY as NAV
-from ..ops import page
+from ..ops import plane_link
 from . import runs
 from .common import LIVE, Compact, Head, compact, ids, title
 
@@ -149,7 +149,7 @@ def _row(at: nu.Nu) -> nu.Dict:
     failed = ids(LIVE.plane_run_to_failed_cells[r].ids).len()
     return nu.Dict.of(
         run=r,
-        page=page(plane),
+        page=plane_link(plane),
         backend=run.backend.fallback(""),
         workers=ids(LIVE.plane_run_to_workers[r].ids).len(),
         failed=failed,

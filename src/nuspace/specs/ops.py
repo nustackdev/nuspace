@@ -13,7 +13,7 @@ each:
    no build runs inside a commit and a retried commit builds nothing.
 1. Space: the plane, its cells, its child planes and theirs, the whole
    tree in one commit.
-2. Web, when the spec has ``web=``: the plane's web row.
+2. Web, when the spec has ``web=``: the plane's view.
 
 A retried commit writes the same ids, and the later step names what the
 first one made.
@@ -132,14 +132,14 @@ class _Tree:
 
 
 def _web_row(pid: nu.Str, spec: PlaneSpec) -> nu.Nu:
-    """The plane's web row, from ``spec.web``: ``nuspace.web.add``, the plane shows on the web.
+    """The plane's view, from ``spec.web``: ``nuspace.web.set_view``, how the plane shows on the web.
 
     Imported here, not at the top, so core loads without the web device.
     """
     from nuspace.web import ops as web
 
     flags = spec.web
-    return web.add(
+    return web.set_view(
         pid,
         editable=flags.editable,  # type: ignore[union-attr]
         width=flags.width,  # type: ignore[union-attr]
@@ -162,9 +162,9 @@ def add_plane(
     What ``nuspace.plane.add(parent, spec=...)`` runs. A wrapper that
     brackets itself, run it on its own: first every id and every prog's
     fabrics, outside any bracket, then up to two commits in a row, Space
-    (the whole tree), then the web row when the spec has ``web=``. A
+    (the whole tree), then the view when the spec has ``web=``. A
     failure in the first leaves nothing; one in the later step leaves the
-    tree without its web row. Each node records the spec it was made from
+    tree without its view. Each node records the spec it was made from
     (``spec``, and ``Space.indexes.by_spec``). Cost: O(spec size).
 
     Args:

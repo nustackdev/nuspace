@@ -6,11 +6,12 @@ Two families:
   A failure toasts on the tab (:meth:`~nuspace.web.utils.Arms.event`).
 - **store to browser.** What the tree shows changed; the arm ships it again.
 
-**A lazy tree.** The tab sees the web planes under root, and under each
-branch it has open (``Conn.connections[sid].expanded``), never the whole
-space. A branch is walked from its plane's ``children``, keeping the web
-planes (a ``Web.planes`` row) that are not removed, in sibling order. A
-plane with no web row stops the walk: what hangs under it is not listed.
+**A lazy tree.** The tab sees the planes under root, and under each branch
+it has open (``Conn.connections[sid].expanded``), never the whole space. A
+branch is walked from its plane's entries, keeping the planes whose entry
+is live (cells are drawn in the plane, never in the tree), in sibling
+order. Every plane is listed, dot-named ones too: the row says ``hidden``
+and the browser hides it behind its switch.
 A row ships its children only when its branch is open, ``[]`` otherwise,
 and the walk goes down from root through shipped rows only, so a branch
 left open under a closed one lists nothing until its parent opens again.
@@ -19,14 +20,15 @@ A pane opening on a plane opens every branch above it for the tab
 that plane's row in it: the browser reveals and highlights a deep plane
 off its own tree, never climbing past what it holds.
 
-**Rows.** A row carries its plane's name, icon, ``spec`` and ``system``
-(the browser offers no delete for a plane ``plane.remove`` refuses). The
+**Rows.** A row carries its plane's name (its entry's), icon, ``spec``,
+``system`` (the browser offers no delete for a plane ``cell.remove``
+refuses) and ``hidden`` (its name starts with ``.``). The
 browser falls back to the registered PlaneSpec's icon when the plane has
 none.
 
-**Watches.** The tree ships again when a plane's name, icon, removal or
-children (their order included) change, a web row comes or goes, or the
-tab opens or closes a branch. A cell writing its state or the kernel
+**Watches.** The tree ships again when an entry is added, renamed,
+reordered, moved, removed or restored, a node's icon changes, or the tab
+opens or closes a branch. A cell writing its state or the kernel
 writing a run never wakes it. Level, with no re-checks: a missed notification leaves
 the tree stale until the next change.
 """
@@ -39,13 +41,14 @@ import nu
 import nuspace
 from nuspace.errors import Missing
 from nuspace.ops.brackets import atomic
-from nuspace.shapes.node import ROOT
+from nuspace.shapes.node import PLANE, ROOT
 from nuspace.shapes.space import Space
 from nuspace.specs import registered_name
 from nuspace.specs.ops import add_plane
 from nuspace.utils import keys_of
+from nuspace.utils.tree import entry, parent_of
 from nuspace.web import ops as web
-from nuspace.web.shapes import Conn, Web
+from nuspace.web.shapes import Conn
 from nuspace.web.sidebar import interactions
 from nuspace.web.sidebar.interactions import KIND_PLANE, KIND_SPACE, ROOT_ID
 from nuspace.web.utils import Arms, field_str, placed
@@ -78,41 +81,34 @@ def _placed(
     One drag event always names the parent; the parent read and the write
     land in the caller's bracket, so they are one commit.
     """
-    same = nu.Str(under) == Space.planes[plane].parent
+    same = nu.Str(under) == parent_of(plane)
     return nu.IfDo(
         same,
-        nuspace.plane.move(plane, before=before, after=after),
-        nuspace.plane.transfer(plane, under, before=before, after=after),
+        nuspace.cell.move(plane, before=before, after=after),
+        nuspace.cell.transfer(plane, under, before=before, after=after),
     )
-
-
-def _shown(plane: nu.StrArg) -> nu.Bool:
-    """Whether a plane is listed: on the web and not removed. Two reads in Space, one in Web."""
-    return Web.planes.contains(plane).and_(nuspace.plane.exists(plane))
 
 
 def _kids(plane: nu.StrArg) -> nu.List:
-    """A branch's listed children, in sibling order: O(its children)."""
-    return (
-        keys_of(Space.planes[plane].children)
-        .iter()
-        .filter(lambda kid: _shown(nu.Str(kid)))
-        .to_list()
-    )
+    """A branch's listed children: its child planes whose entry is live, in sibling order. O(its entries)."""
+    kids = nuspace.plane.children(plane)
+    return kids.iter().filter(lambda n: Space.nodes[nu.Str(n)].kind == PLANE).to_list()
 
 
 def _row(plane: nu.Str, parent: nu.StrArg, children: nu.Nu) -> nu.Dict:
-    """One plane as a browser row."""
-    row = Space.planes[plane]
+    """One plane as a browser row, under ``parent``: the entry it was reached through."""
+    row = Space.nodes[plane]
+    name = nu.Str(entry(parent, plane).name.fallback(""))
     return nu.Dict.of(
         id=plane,
         kind=KIND_PLANE,
-        title=row.name.fallback(""),
+        title=name,
         parent=nu.If(nu.Str(parent) == ROOT, ROOT_ID, parent),
         children=children,
         spec=row.spec.fallback(""),
         icon=row.icon.fallback(""),
         system=row.system.fallback(False),
+        hidden=name.startswith("."),
     )
 
 
@@ -128,7 +124,7 @@ def rows(sid: nu.StrArg, *, into: nu.Ref) -> nu.Nu:
 
     Walked down from root a level at a time: a branch is walked only when
     it is open and its own row was shipped, so a branch left open under a
-    closed one, or under a plane off the web or removed, lists nothing.
+    closed one, or under a removed plane, lists nothing.
     ``parent`` is on every row: the browser takes the first self parenting
     row as the root, so a plane row without one would become it. Bare
     term, no bracket: the caller brackets it, so the whole tree is one
@@ -138,8 +134,8 @@ def rows(sid: nu.StrArg, *, into: nu.Ref) -> nu.Nu:
     Args:
         sid: The tab.
         into: A ref set to ``[space, *planes]``, each ``{id, kind, title,
-            parent, children}``, planes with ``spec``, ``icon`` and
-            ``system`` too.
+            parent, children}``, planes with ``spec``, ``icon``, ``system``
+            and ``hidden`` too.
     """
     expanded = Conn.connections[sid].expanded
     space = nu.Dict.of(id=ROOT_ID, kind=KIND_SPACE, title="", parent=ROOT_ID, children=_kids(ROOT))
@@ -151,7 +147,7 @@ def rows(sid: nu.StrArg, *, into: nu.Ref) -> nu.Nu:
         def under(at: nu.Nu) -> nu.List:
             """A shipped row's children as rows, with their own children when open."""
             got = nu.Dict(at)
-            parent = nu.str(got["id"])
+            parent = node(nu.str(got["id"]))
 
             def one(kid: nu.Nu) -> nu.Dict:
                 plane = nu.Str(kid)
@@ -193,17 +189,15 @@ def create(
 
 
 def _changes(sid: nu.StrArg) -> list[nu.Nu]:
-    """What reships the tree: names, icons, removals and children of planes, web rows, folds."""
-    planes = Space.planes
+    """What reships the tree: entries added, renamed, reordered, stamped; icons; folds."""
+    entries = Space.entries
     return [
-        atomic(planes.on_descendants_change("*", "name")),
-        atomic(planes.on_descendants_change("*", "icon")),
-        atomic(planes.on_descendants_change("*", "removed_at")),
-        atomic(planes.on_descendants_change("*", "children")),
-        atomic(planes.on_descendants_change("*", "children", "*")),
-        # A reorder writes only the ordered dict's order rows, one level further down.
-        atomic(planes.on_descendants_change("*", "children", "*", "*")),
-        atomic(Web.planes.on_children_change()),
+        atomic(entries.on_children_change()),
+        atomic(entries.on_descendants_change("*", "children")),
+        atomic(entries.on_descendants_change("*", "children", "*")),
+        # A rename or a stamp writes the entry's fields; a reorder the ordered dict's order rows.
+        atomic(entries.on_descendants_change("*", "children", "*", "*")),
+        atomic(Space.nodes.on_descendants_change("*", "icon")),
         atomic(Conn.connections[sid].expanded.on_change()),
     ]
 
@@ -243,18 +237,18 @@ def sidebar_feed(sidebar: Ref, sid: nu.StrArg, planes: Sequence[PlaneSpec], toas
         arms.plane_event(
             "rename",
             interactions.on_rename_plane(sidebar),
-            lambda p, ev: atomic(nuspace.plane.rename(p, field_str(ev, "title"))),
+            lambda p, ev: atomic(nuspace.cell.rename(p, field_str(ev, "title"))),
         ),
         arms.plane_event(
             "delete",
             interactions.on_delete_plane(sidebar),
-            lambda p, _: atomic(nuspace.plane.remove(p)),
+            lambda p, _: atomic(nuspace.cell.remove(p)),
         ),
         arms.plane_event("move", interactions.on_move_plane(sidebar), moved),
         arms.plane_event(
             "icon",
             interactions.on_set_icon(sidebar),
-            lambda p, ev: atomic(nuspace.plane.set_icon(p, field_str(ev, "icon"))),
+            lambda p, ev: atomic(nuspace.cell.set_icon(p, field_str(ev, "icon"))),
         ),
         arms.plane_event(
             "expand", interactions.on_expand(sidebar), lambda p, _: atomic(web.expand(sid, p))

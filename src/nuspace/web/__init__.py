@@ -4,19 +4,19 @@ The sdk, what a program calls, is the ops (:mod:`.ops`), flat here::
 
     import nuspace.web as web
 
-    nuspace.atomic(web.add(plane, editable=True))     # put a plane on the web
+    nuspace.atomic(web.set_view(plane, width="board"))  # how a plane shows on the web
     web.params(), web.on_params()                     # a cell's own pane params
     web.pane().follow("bottom")                       # a cell's own pane, its scroll
     web.restart_cell(sid, cell)                       # run one cell again, brackets itself
     nuspace.atomic(web.link(row.link, plane))         # draw a link to a plane
-    nuspace.atomic(web.page(plane))                   # {id, title, icon, href}: a PageLink table cell
+    nuspace.atomic(web.plane_link(plane))             # {id, title, icon, href}: a PageLink table cell
     web.url(plane, {"id": 3})                         # its URL, plain python, for rows built outside a term
     nuspace.atomic(web.set_role("home", plane))       # make a plane the home
 
 - :func:`init`, :func:`driver`: web's init, once per space, and its whole
   life as one term, for an assembly to run (:mod:`.driver`). The driver
   imports the server only when called.
-- :mod:`.shapes`: :class:`Web` (web planes and their layouts, recents, desks, roles) and :class:`Conn`
+- :mod:`.shapes`: :class:`Web` (plane views and their layouts, recents, desks, roles) and :class:`Conn`
   (browser tabs, their panes and sidebar folds); :mod:`.stores`: their
   init terms and Conn's reset.
 - :mod:`.ops`: the ops over them, all but the desks'.
@@ -40,7 +40,6 @@ from .driver import driver, init
 from .here import pane
 from .interactions import url
 from .ops import (
-    add,
     close_tab,
     collapse,
     expand,
@@ -48,18 +47,19 @@ from .ops import (
     link,
     on_params,
     open_tab,
-    page,
     params,
+    plane_link,
     restart_cell,
     restart_pane,
     reveal,
-    set,
     set_pane_params,
     set_panes,
     set_role,
+    set_view,
+    view,
     visit,
 )
-from .shapes import RECENTS_CAP, ROLES, Conn, Pane, Tab, Web, WebPlane
+from .shapes import RECENTS_CAP, ROLES, WIDTHS, Conn, Pane, Tab, View, Web
 from .stores import CONN_STORE, WEB_STORE
 
 
@@ -68,12 +68,12 @@ __all__ = [
     "RECENTS_CAP",
     "ROLES",
     "WEB_STORE",
+    "WIDTHS",
     "Conn",
     "Pane",
     "Tab",
+    "View",
     "Web",
-    "WebPlane",
-    "add",
     "close_tab",
     "collapse",
     "desks",
@@ -85,16 +85,17 @@ __all__ = [
     "link",
     "on_params",
     "open_tab",
-    "page",
     "pane",
     "params",
+    "plane_link",
     "restart_cell",
     "restart_pane",
     "reveal",
-    "set",
     "set_pane_params",
     "set_panes",
     "set_role",
+    "set_view",
     "url",
+    "view",
     "visit",
 ]

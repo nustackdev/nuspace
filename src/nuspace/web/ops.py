@@ -38,15 +38,15 @@ import nustd.ui
 from nuspace.errors import Exists, Missing, Refused
 from nuspace.ops import execs
 from nuspace.ops.brackets import atomic
-from nuspace.places import Here, here_container
+from nuspace.places import Cell, Here, here_container
 from nuspace.shapes.node import ROOT, UNTITLED
 from nuspace.shapes.space import Space
 from nuspace.utils import MintId
-from nuspace.utils.checks import a_plane, live, node_known, node_live, refuse
-from nuspace.utils.tree import parent_of
+from nuspace.utils.checks import a_plane, node_known, node_live, not_root, refuse
+from nuspace.utils.tree import chain_of, entry, parent_of
 
 from .interactions import Href, IconName
-from .shapes import RECENTS_CAP, ROLES, WIDTHS, Conn, Web
+from .shapes import RECENTS_CAP, ROLES, WIDTH, WIDTHS, Conn, Web
 
 
 if TYPE_CHECKING:
@@ -54,7 +54,6 @@ if TYPE_CHECKING:
 
 
 __all__ = [
-    "add",
     "close_tab",
     "collapse",
     "expand",
@@ -62,15 +61,16 @@ __all__ = [
     "link",
     "on_params",
     "open_tab",
-    "page",
     "params",
+    "plane_link",
     "restart_cell",
     "restart_pane",
     "reveal",
-    "set",
     "set_pane_params",
     "set_panes",
     "set_role",
+    "set_view",
+    "view",
     "visit",
 ]
 
@@ -90,15 +90,6 @@ def _plane_live(plane: nu.StrArg) -> nu.Nu:
         Refused: It is a cell.
     """
     return a_plane(plane)
-
-
-def _on_web(plane: nu.StrArg) -> nu.Nu:
-    """The plane has a web row.
-
-    Raises:
-        Missing: It is not on the web.
-    """
-    return refuse(Web.planes.contains(plane).not_(), Missing, "plane ", plane, " is not on the web")
 
 
 def _tab_known(sid: nu.StrArg) -> nu.Nu:
@@ -122,61 +113,60 @@ def _pane_known(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
     )
 
 
-# --- Web planes -----------------------------------------------------------------------
+# --- Views -------------------------------------------------------------------------------
 
 
-def add(
+def view(plane: nu.StrArg) -> nu.Dict:
+    """How a plane shows: ``{editable, width}``, its ``Web.views`` row over the defaults. A read.
+
+    ``editable`` defaults to true, false for a system plane; ``width`` to
+    :data:`~nuspace.web.shapes.WIDTH`. Never raises: a plane with no node
+    reads the defaults of a plane that is not system. Cost: O(1), 3 reads.
+    """
+    row = Web.views[plane]
+    system = nu.Bool(Space.nodes[plane].system.fallback(False))
+    return nu.Dict.of(
+        editable=row.editable.fallback(system.not_()),
+        width=row.width.fallback(WIDTH),
+    )
+
+
+def set_view(
     plane: nu.StrArg,
     *,
-    editable: nu.BoolArg = False,
-    width: nu.StrArg = "page",
+    layout: nu.ListArg[dict] | None = None,
+    editable: nu.BoolArg | None = None,
+    width: nu.StrArg | None = None,
 ) -> nu.Nu:
-    """Put a plane on the web: its ``Web.planes`` row, with its view flags.
+    """Set how a plane shows on the web, only what is given: its ``Web.views`` row.
 
-    Web planes are what the sidebar lists and what a tab can open; a tab
-    runs one with the session wrapper. Cost: O(1), 2 reads of Space, 3 keys
-    written.
+    Every plane shows on the web; this changes how. ``layout`` is written
+    as ``web.layout.set`` writes it: checked on the shape, reconciled with
+    the plane's cells. Cost: O(1) for the flags, O(rows + cells) with a
+    layout.
 
     Args:
         plane: The plane.
+        layout: Its cells' arrangement, rows of cells and strips.
         editable: Its cells can be edited in the browser.
-        width: How wide its content runs in a pane, at most: ``page``,
+        width: How wide its content runs in a pane, at most: ``doc``,
             ``board`` or ``full`` (:data:`~nuspace.web.shapes.WIDTHS`).
 
     Raises:
         Missing: No plane with that id.
         Removed: It is removed.
-        Exists: It is on the web already.
-        Refused: Not a width.
+        Refused: It is a cell, not a width, or ``rows`` off the shape.
     """
-    row = Web.planes[plane]
-    return (
-        _plane_live(plane)
-        >> refuse(Web.planes.contains(plane), Exists, "plane ", plane, " is on the web already")
-        >> _width_ok(width)
-        >> row.editable.set(editable)
-        >> row.width.set(width)
-    )
-
-
-def set(
-    plane: nu.StrArg,
-    *,
-    editable: nu.BoolArg | None = None,
-    width: nu.StrArg | None = None,
-) -> nu.Nu:
-    """Change a web plane's view flags, only those given. Cost: O(1), up to 3 keys.
-
-    Raises:
-        Missing: The plane is not on the web.
-        Refused: Not a width.
-    """
-    row = Web.planes[plane]
-    term = _on_web(plane)
+    row = Web.views[plane]
+    term = _plane_live(plane)
     if editable is not None:
         term = term >> row.editable.set(editable)
     if width is not None:
         term = term >> _width_ok(width) >> row.width.set(width)
+    if layout is not None:
+        from .layout.ops import set as set_layout  # layout reads this module's shapes
+
+        term = term >> set_layout(plane, layout)
     return term
 
 
@@ -187,28 +177,49 @@ def _width_ok(width: nu.StrArg) -> nu.Nu:
         Refused: It is not.
     """
     known = nu.List.of(*WIDTHS).contains(width)
-    return refuse(known.not_(), Refused, "a width is page, board or full, not ", width)
+    return refuse(known.not_(), Refused, "a width is ", ", ".join(WIDTHS), ", not ", width)
 
 
 # --- Recents ------------------------------------------------------------------------------
 
 
-def visit(plane: nu.StrArg) -> nu.Nu:
-    """Move a plane to the front of ``Web.recents``. Past :data:`RECENTS_CAP` the oldest drops.
+def _recent(chain: nu.Nu) -> nu.Bool:
+    """Whether a visit to the plane ``chain`` ends on is kept: not system, its name not dot-led."""
+    ids = nu.List(chain)
+    node = nu.Str(ids[-1])
+    name = entry(ids[-2], node).name.fallback("")
+    system = nu.Bool(Space.nodes[node].system.fallback(False))
+    return system.not_().and_(nu.Str(name).startswith(".").not_())
 
-    Cost: O(recents), a list of at most :data:`RECENTS_CAP`.
+
+def visit(plane: nu.StrArg | Cell) -> nu.Nu:
+    """Move a plane to the front of ``Web.recents``, as its cell chain. Past :data:`RECENTS_CAP` the oldest drops.
+
+    A ``Cell`` keeps the chain it was reached through, an id its canonical
+    one. A system plane, or one whose name starts with ``.``, is not kept.
+    Cost: O(depth + recents), a list of at most :data:`RECENTS_CAP`.
 
     Raises:
         Missing: No plane with that id.
         Removed: It is removed.
+        Refused: It is a cell, or root.
     """
+    node = plane.id if isinstance(plane, Cell) else plane
+    chain = plane.chain_term if isinstance(plane, Cell) else chain_of(plane)
     recents = Web.recents
-    return (
-        _plane_live(plane)
-        >> recents.remove(plane, missing_ok=True)
-        >> recents.insert(0, plane)
-        >> nu.IfDo(recents.len() > RECENTS_CAP, recents.del_at(RECENTS_CAP))
-    )
+
+    def moved(held: nu.ObjectRef) -> nu.Nu:
+        ids = nu.List(held)
+        kept = nu.List(
+            nu.List(recents.fallback([]))
+            .iter()
+            .filter(lambda c: nu.Str(nu.List(c)[-1]) != nu.Str(ids[-1]))
+            .to_list()
+        )
+        listed = (nu.List.of(ids) + kept)[:RECENTS_CAP]
+        return nu.IfDo(_recent(ids), recents.set(listed))
+
+    return _plane_live(node) >> not_root(node, "visit") >> nu.let(moved, held=chain)
 
 
 # --- Roles ------------------------------------------------------------------------------
@@ -374,9 +385,7 @@ def restart_cell(sid: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
 
     def decided(done: nu.ObjectRef) -> nu.Nu:
         in_run = (
-            node_live(cell)
-            >> _pane_known(sid, plane)
-            >> nu.IfDo(going, again >> done.set(True))
+            node_live(cell) >> _pane_known(sid, plane) >> nu.IfDo(going, again >> done.set(True))
         )
         fallback = nu.IfDo(nu.Bool(done).not_(), atomic(restart_pane(sid, plane)))
         return atomic(in_run) >> fallback
@@ -404,18 +413,18 @@ class _Up(nu.Shape):
 def reveal(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
     """Open every branch above ``plane`` in the tab's sidebar, so its row ships in the tree.
 
-    Climbs ``parent`` slots up to root, root left out, and opens each one
-    like :func:`expand`. The plane's own branch stays as it is. A top level
+    Climbs each plane's one parent up to root, root left out, and opens
+    each one like :func:`expand`. The plane's own branch stays as it is. A top level
     plane, or no plane, opens nothing. Cost: O(depth), one read and one key
     a level.
 
     Raises:
         Missing: No tab with that id.
     """
-    at, rows = _Up.at, Space.planes
-    step = _tabs[sid].expanded.set_item(at, True) >> at.set(rows[at].parent.fallback(""))
+    at = _Up.at
+    step = _tabs[sid].expanded.set_item(at, True) >> at.set(parent_of(at))
     climb = nu.WhileDo((at != "").and_(at != ROOT), step)
-    return _tab_known(sid) >> nu.let(_Up, climb, at=rows[plane].parent.fallback(""))
+    return _tab_known(sid) >> nu.let(_Up, climb, at=parent_of(plane))
 
 
 def collapse(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
@@ -462,26 +471,30 @@ def on_params() -> nu.Nu:
 
 
 def href(plane: nu.StrArg, params: nu.DictArg[str, object] | None = None) -> nu.Str:
-    """A pane's URL: ``/p/<plane>``, or ``/p/<plane>?<params>``. Encoded the way the browser does.
+    """A plane's permalink: ``/c/~<id>``, or ``/c/~<id>?<params>``. Encoded the way the browser does.
 
-    The query is ``nustd.ui.encode_query``'s: a None value drops its key. A
-    read of nothing: no store is touched.
+    By id, so a link survives renames and moves; the browser's address bar
+    shows the plane's path once it opens. The query is
+    ``nustd.ui.encode_query``'s: a None value drops its key. A read of
+    nothing: no store is touched.
     """
     return nu.Str(Href(plane, {} if params is None else params))
 
 
-def page(plane: nu.StrArg, params: nu.DictArg[str, object] | None = None) -> nu.Dict:
+def plane_link(plane: nu.StrArg, params: nu.DictArg[str, object] | None = None) -> nu.Dict:
     """A plane as a link shows it: ``{id, title, icon, href}``. Never raises at run time.
 
-    The value a ``PageLinkRef`` table cell takes, and what :func:`link` draws.
-    The title is the plane's name, else ``Untitled``; the icon is its ``icon``.
-    Reads Space: bracket it with ``nuspace.atomic``. Cost: O(1), 2 reads.
+    The value a ``PageLinkRef`` table cell takes, and what :func:`link`
+    draws; ``href`` is its permalink (:func:`href`). The title is the
+    plane's name (its canonical entry's), else ``Untitled``; the icon is its
+    ``icon``. Reads Space: bracket it with ``nuspace.atomic``. Cost:
+    O(links), a few reads.
     """
-    name = Space.planes[plane].name.fallback("")
+    name = entry(parent_of(plane), plane).name.fallback("")
     return nu.Dict.of(
         id=plane,
         title=nu.Str(nu.If(name == "", UNTITLED, name)),
-        icon=nu.Str(IconName(Space.planes[plane].icon.fallback(""))),
+        icon=nu.Str(IconName(Space.nodes[plane].icon.fallback(""))),
         href=href(plane, params),
     )
 
@@ -498,6 +511,7 @@ def link(
 
     ``ref`` is a ``PageLinkRef`` (href, title, icon, and ``description``
     when given) or a ``LinkRef`` (href, and the title as its label). The
+    href is the plane's permalink, so the link survives renames. The
     title is the plane's name, else ``Untitled``, so a link to a plane not in
     the space still draws; the icon is its ``icon``. ``label`` stands
     in for the title. Reads Space: bracket it with ``nuspace.atomic``.
@@ -506,7 +520,7 @@ def link(
     Raises:
         TypeError: ``ref`` is neither, at build.
     """
-    shown = page(plane, params)
+    shown = plane_link(plane, params)
     title = nu.Str(shown["title"]) if label is None else nu.Str(label)
     if isinstance(ref, nustd.ui.PageLinkRef):
         extra = {} if description is None else {"description": description}

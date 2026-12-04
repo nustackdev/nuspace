@@ -39,7 +39,7 @@ import nustd.ui
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import Space
 
-from ..ops import page
+from ..ops import plane_link
 from .common import HISTORY, LIVE, Compact, Head
 
 
@@ -175,7 +175,7 @@ def lanes(planes: nu.ListArg) -> nu.List:
         plane = nu.Str(at)
         log = HISTORY.plane_to_plane_runs[plane].runs
         ids = nu.List(nu.If(log.exists(), log.reversed_keys(limit=PER_LANE), []))
-        return nu.Dict.of(page=page(plane), runs=ids.iter().map(run).to_list())
+        return nu.Dict.of(page=plane_link(plane), runs=ids.iter().map(run).to_list())
 
     return nu.List(nu.List(planes).iter().map(lane).to_list())
 

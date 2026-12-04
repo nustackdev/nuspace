@@ -30,7 +30,7 @@ from nuspace.shapes import Space
 
 from ..home import common
 from ..home.common import SpaceName, SpaceWhere
-from ..ops import page
+from ..ops import plane_link
 from ..shapes import Web
 
 
@@ -78,7 +78,7 @@ def read() -> nu.Dict:
 
     def nav(role: str) -> nu.Nu:
         plane = nu.Str(Web.roles[role].fallback(""))
-        return nu.If(plane == "", nu.Dict.of(), page(plane))
+        return nu.If(plane == "", nu.Dict.of(), plane_link(plane))
 
     return nu.Dict.of(
         path=info.path.fallback(""),

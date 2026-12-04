@@ -32,20 +32,20 @@ __all__ = ["CellSpec", "ContentSpec", "PlaneSpec", "WebOptions"]
 
 @dataclass(frozen=True)
 class WebOptions:
-    """How a plane made from a spec shows on the web: the flags of its web row.
+    """How a plane made from a spec shows on the web: the flags of its view (``Web.views``).
 
-    A spec with these makes a web plane (the sidebar lists it, a tab runs
-    it); one without makes a plane the web never shows.
+    Every plane shows on the web; a spec without these makes a plane that
+    shows with the defaults (editable unless system, ``doc`` wide).
 
     Args:
         editable: Its cells can be edited in the browser.
-        width: How wide its content runs in a pane, at most: ``page`` (the
+        width: How wide its content runs in a pane, at most: ``doc`` (the
             reading measure), ``board`` (a dashboard's) or ``full`` (the
             whole pane).
     """
 
     editable: bool = True
-    width: Literal["page", "board", "full"] = "page"
+    width: Literal["doc", "board", "full"] = "doc"
 
 
 @dataclass(frozen=True)

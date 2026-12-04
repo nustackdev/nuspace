@@ -98,7 +98,7 @@ def _role(role: str, name: str, icon: str, cells: tuple[tuple[str, str], ...]) -
 
     The plane gets a minted id, its name when free under root (else a
     generated one: the role finds it, never the name), and lands with its
-    cells in one Space commit; its web row and the role follow in one Web
+    cells in one Space commit; its view and the role follow in one Web
     commit. Missing is the role not set, or set to an id with no node.
     """
     held = role_plane(role)
@@ -115,7 +115,7 @@ def _role(role: str, name: str, icon: str, cells: tuple[tuple[str, str], ...]) -
             system=True,
             origin="system",
         )
-        on_web = web.add(plane, editable=True) >> web.set_role(role, plane)
+        on_web = web.set_view(plane, editable=True) >> web.set_role(role, plane)
         return atomic(adds >> _cells(plane, cells, ["ui"])) >> atomic(on_web)
 
     return nu.IfDo(nu.Bool(atomic(there)).not_(), nu.let(made, minted=MintId("p")))

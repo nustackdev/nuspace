@@ -28,6 +28,7 @@ import nu
 import nuspace
 from nuspace.ops.brackets import atomic
 from nuspace.shapes.space import Space
+from nuspace.utils.tree import entry, parent_of
 from nuspace.web import ops as web
 from nuspace.web.desks import interactions
 from nuspace.web.desks import ops as desk_ops
@@ -53,20 +54,19 @@ def _ship(read: nu.Nu, send: Callable[[nu.Dict], nu.Nu]) -> nu.Nu:
 def titles() -> nu.Dict:
     """``{plane_id: {title, icon}}`` for every plane a desk links to, original or recent. Bare read.
 
-    A title or icon the plane lacks is ``""``. A plane with no row, or
-    removed, is left out. Cost: one read of the desks, four reads a plane
-    on them.
+    The title is the plane's name (its canonical entry's); a title or icon
+    the plane lacks is ``""``. A plane with no node, or removed, is left
+    out. Cost: one read of the desks, O(depth) reads a plane on them.
     """
 
     def look(at: nu.Nu) -> nu.List:
         plane = nu.Str(at)
-        row = Space.planes[plane]
-        return nu.List.of(
-            plane, nu.Dict.of(title=row.name.fallback(""), icon=row.icon.fallback(""))
-        )
+        title = entry(parent_of(plane), plane).name.fallback("")
+        icon = Space.nodes[plane].icon.fallback("")
+        return nu.List.of(plane, nu.Dict.of(title=title, icon=icon))
 
     planes = nu.List(DeskPlanes(Web.desks.extract()))
-    shown = planes.iter().filter(lambda p: nuspace.plane.exists(nu.Str(p)))
+    shown = planes.iter().filter(lambda p: nuspace.cell.exists(nu.Str(p)))
     return nu.dict(shown.map(look).to_list())
 
 
@@ -126,8 +126,8 @@ def desks_feed(desks: Ref, toasts: Ref) -> nu.Nu:
             "titles",
             [
                 atomic(Web.desks.on_change()),
-                atomic(Space.planes.on_descendants_change("*", "name")),
-                atomic(Space.planes.on_descendants_change("*", "icon")),
+                atomic(Space.entries.on_descendants_change("*", "children", "*", "name")),
+                atomic(Space.nodes.on_descendants_change("*", "icon")),
             ],
             shipped_titles,
         ),

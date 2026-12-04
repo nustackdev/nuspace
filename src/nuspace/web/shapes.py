@@ -1,14 +1,14 @@
-"""The web device's two stores: Web (web planes, recents, desks, roles) and Conn (browser tabs).
+"""The web device's two stores: Web (plane views, recents, desks, roles) and Conn (browser tabs).
 
 Each its own root and tag, its own store (where it lives is the
 assembly's call), so a space opened without the web device carries no
 web data. Core never reads
-them; they name plane and plane run ids only::
+them; they name node and run ids only::
 
     Web                                  persistent
-      planes[plane_id]                   WebPlane: editable, width, layout
+      views[plane_id]                    View: editable, width, layout
         layout                           [row], a cell or a strip, top to bottom
-      recents                            [plane id], most recent first, capped
+      recents                            [cell chain], most recent first, capped
       desks[desk_id]                     Desk, in sidebar order
         name                             the desk's name
         entries[item_id]                 plane item or strip, in desk order
@@ -28,30 +28,32 @@ import nu
 import nustd.kv
 
 
-__all__ = ["RECENTS_CAP", "ROLES", "WIDTHS", "Conn", "Desk", "Pane", "Tab", "Web", "WebPlane"]
+__all__ = ["RECENTS_CAP", "ROLES", "WIDTH", "WIDTHS", "Conn", "Desk", "Pane", "Tab", "View", "Web"]
 
 
-#: How many plane ids ``Web.recents`` keeps. Past it the oldest drops.
+#: How many planes ``Web.recents`` keeps. Past it the oldest drops.
 RECENTS_CAP = 50
 
 #: The jobs a plane fills for the shell, the keys of ``Web.roles``: the nav
 #: section's rows, ``/`` (home) and Cmd+K (search) resolve through them.
 ROLES = ("home", "settings", "search")
 
-#: How wide a web plane's content runs in its pane, ``WebPlane.width``: the
-#: most it takes, never more than the pane. ``page`` is the reading measure,
-#: ``board`` a dashboard's, ``full`` the whole pane. The browser draws them.
-WIDTHS = ("page", "board", "full")
+#: How wide a plane's content runs in its pane, ``View.width``: the most it
+#: takes, never more than the pane. ``doc`` is the reading measure, ``board``
+#: a dashboard's, ``full`` the whole pane. The browser draws them.
+WIDTHS = ("doc", "board", "full")
+
+#: The width of a plane with none set.
+WIDTH = "doc"
 
 
-class WebPlane(nu.Shape):
-    """A plane on the web: its row at ``Web.planes[id]``.
+class View(nu.Shape):
+    """How a plane shows on the web: its row at ``Web.views[id]``, written by ``web.set_view``.
 
-    The row existing is the fact: the sidebar lists the plane, and a
-    tab opening it runs it with the session wrapper. Planes with no row
-    (services, searches) are not on the web. The flags are how it shows:
-    ``editable`` (its cells can be edited) and ``width`` (one of
-    :data:`WIDTHS`, ``page`` when unset).
+    Not an "on the web" flag: every plane shows, and one with no row shows
+    with the defaults. ``editable`` (its cells can be edited) defaults to
+    true, false for a system plane; ``width`` (one of :data:`WIDTHS`) to
+    :data:`WIDTH`. Readers go through ``web.view`` for the defaults.
 
     ``layout`` is how the plane draws its cells: one plain list of rows,
     read and written whole, each ``{kind: "cell", cell}`` or ``{kind:
@@ -84,9 +86,11 @@ class Desk(nu.Shape):
 class Web(nu.Shape):
     """The root of the Web store, and its tag.
 
-    ``planes`` is every web plane by plane id. ``recents`` is plane ids,
-    most recent first, at most :data:`RECENTS_CAP`, a small list. A removed
-    plane keeps its entries; readers skip it.
+    ``views`` is how each plane shows, by plane id, for the planes that
+    set one. ``recents`` is cell chains (lists of ids from root, what a
+    ``Cell`` holds), most recent first, at most :data:`RECENTS_CAP`, a
+    small list: a rename moves the shown path, a move falls back to the id.
+    A removed plane keeps its entries; readers skip it.
 
     ``desks`` is every desk by desk id (:class:`Desk`), ordered: the order
     the sidebar draws them in, set by placement, not by id.
@@ -96,8 +100,8 @@ class Web(nu.Shape):
     system planes; set and changed, never removed.
     """
 
-    planes = nustd.kv.DictRef.slot(WebPlane)
-    recents = nustd.kv.ListRef.slot(str)
+    views = nustd.kv.DictRef.slot(View)
+    recents = nustd.kv.PrimitiveListRef.slot()
     desks = nustd.kv.OrderedDictRef.slot(Desk)
     desks_seeded = nustd.kv.BoolRef.slot()
     roles = nustd.kv.DictRef.slot(str)

@@ -96,16 +96,16 @@ from nuspace import specs as spec_ops
 from nuspace.ops.brackets import atomic
 from nuspace.ops.interactions import Fabrics
 from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_KILLED, Space
-from nuspace.shapes.node import ROOT
+from nuspace.shapes.node import CELL, ROOT
 from nuspace.specs import registered_name
 from nuspace.utils import keys_of
+from nuspace.utils.tree import entry, parent_of
 from nuspace.web import layout
 from nuspace.web import ops as web
 from nuspace.web.shapes import Conn, Web
 from nuspace.web.utils import Arms, field_dict, field_dicts, field_str, placed
 from nuspace.web.viewer import interactions
 from nuspace.web.viewer.interactions import (
-    ABSENT_HEADLESS,
     ABSENT_MISSING,
     STATE_FAILED,
     STATE_IDLE,
@@ -155,17 +155,18 @@ _history = Space.run_indexes.history
 
 
 def _cell_ids(plane: nu.StrArg) -> nu.Nu:
-    """A plane's cell ids, in order. ``[]`` for a plane with no row."""
-    return keys_of(Space.planes[plane].cells)
+    """A plane's live cell ids, child planes left out, in order. ``[]`` for a plane with no node."""
+    kids = nuspace.plane.children(plane)
+    return kids.iter().filter(lambda n: Space.nodes[nu.Str(n)].kind == CELL).to_list()
 
 
 # --- What the browser is handed: bare reads ----------------------------------
 
 
 def plane_cells(plane: nu.StrArg, specs: Iterable[CellSpec] = ()) -> nu.List:
-    """A plane's cells as ``{id, key, source, draws, classes}``, in order. Bare read.
+    """A plane's cells as ``{id, name, source, draws, classes}``, in order. Bare read.
 
-    ``key`` is ``""`` when the cell has none. ``draws`` is whether its prog
+    ``name`` is its name in this plane. ``draws`` is whether its prog
     draws (``"ui"`` among its fabrics). ``classes`` are those of the spec in
     ``specs`` the cell was made from, ``[]`` when none matches. The cell's
     name and spec stay home: the browser reads neither.
@@ -175,11 +176,11 @@ def plane_cells(plane: nu.StrArg, specs: Iterable[CellSpec] = ()) -> nu.List:
 
     def cell(at: nu.Nu) -> nu.Dict:
         cid = nu.Str(at)
-        row = Space.cells[cid]
+        row = Space.nodes[cid]
         made = nu.Str(row.spec.fallback(""))
         return nu.Dict.of(
             id=cid,
-            key=row.key.fallback(""),
+            name=entry(plane, cid).name.fallback(""),
             source=nu.str(row.prog.fallback("")),
             draws=nu.List(row.fabrics.fallback([])).contains("ui"),
             classes=nu.Switch(made, classes, default=[]),
@@ -281,48 +282,52 @@ def plane_info(sid: nu.StrArg, plane: nu.StrArg, specs: Iterable[PlaneSpec] = ()
 
 
 def plane_head(plane: nu.StrArg) -> nu.Dict:
-    """``{absent, title, icon, key, system, editable, width}`` for a pane on a plane. Bare read.
+    """``{absent, title, icon, system, editable, width}`` for a pane on a plane. Bare read.
 
     ``absent`` says why the pane has nothing to draw, ``""`` when it has:
-    :data:`ABSENT_MISSING` for no plane or a removed one,
-    :data:`ABSENT_HEADLESS` for a plane not on the web. ``key`` is ``""``
-    when the plane has none, ``system`` whether remove refuses it.
-    ``editable`` and ``width`` are its web flags. Cost: O(1), a few reads.
+    :data:`ABSENT_MISSING` for no plane or a removed one. Every plane in
+    the space has a view now (no "on the web" flag); which viewer draws it
+    is the inspector's choice (S4b), so :data:`ABSENT_HEADLESS` is not
+    said here. ``title`` is its name (canonical entry), ``system`` whether
+    remove refuses it, ``editable`` and ``width`` its view
+    (:func:`nuspace.web.view`). Cost: O(depth), a few reads.
     """
-    row, flags = Space.planes[plane], Web.planes[plane]
-    there = nuspace.plane.exists(plane)
-    absent = nu.If(there, nu.If(Web.planes.contains(plane), "", ABSENT_HEADLESS), ABSENT_MISSING)
+    row, flags = Space.nodes[plane], web.view(plane)
+    there = nuspace.cell.exists(plane).and_(row.kind == "plane")
     return nu.Dict.of(
-        absent=absent,
-        title=row.name.fallback(""),
+        absent=nu.If(there, "", ABSENT_MISSING),
+        title=entry(parent_of(plane), plane).name.fallback(""),
         icon=row.icon.fallback(""),
-        key=row.key.fallback(""),
         system=row.system.fallback(False),
-        editable=flags.editable.fallback(False),
-        width=flags.width.fallback("page"),
+        editable=flags["editable"],
+        width=flags["width"],
     )
 
 
 def transfer_targets() -> nu.List:
-    """``{id, title, icon}`` for every plane a cell can be transferred to, in web row order. Bare read.
+    """``{id, title, icon}`` for every plane a cell can be transferred to, in view row order. Bare read.
 
-    A web plane that is editable, not removed and not a system plane. What
-    a ``cell.targets`` ask is answered with; the browser leaves the cell's
-    own plane out. Cost: O(web planes), a few reads each.
+    A plane with a view row (``Web.views``, one written by ``set_view``, a
+    spec's web options or a layout) that is editable, not removed and not a
+    system plane. What a ``cell.targets`` ask is answered with; the browser
+    leaves the cell's own plane out. Cost: O(view rows), a few reads each,
+    never the space's size.
     """
 
     def target(at: nu.Nu) -> nu.Bool:
         plane = nu.Str(at)
-        editable = nu.Bool(Web.planes[plane].editable.fallback(False))
-        system = nu.Bool(Space.planes[plane].system.fallback(False))
-        return editable.and_(nuspace.plane.exists(plane)).and_(system.not_())
+        editable = nu.Bool(nu.Dict(web.view(plane))["editable"])
+        row = Space.nodes[plane]
+        system = nu.Bool(row.system.fallback(False))
+        kind = (row.kind.fallback("") == "plane").and_(system.not_())
+        return kind.and_(editable).and_(nuspace.cell.exists(plane))
 
     def look(at: nu.Nu) -> nu.Dict:
         plane = nu.Str(at)
-        row = Space.planes[plane]
-        return nu.Dict.of(id=plane, title=row.name.fallback(""), icon=row.icon.fallback(""))
+        title = entry(parent_of(plane), plane).name.fallback("")
+        return nu.Dict.of(id=plane, title=title, icon=Space.nodes[plane].icon.fallback(""))
 
-    return nu.List(keys_of(Web.planes)).iter().filter(target).map(look).to_list()
+    return nu.List(keys_of(Web.views)).iter().filter(target).map(look).to_list()
 
 
 class _Climb(nu.Shape):
@@ -335,16 +340,16 @@ class _Climb(nu.Shape):
 def trail(plane: nu.StrArg, *, into: nu.Ref) -> nu.Nu:
     """The planes above ``plane``, top first, as ``{id, title}``, set into ``into``. Bare term.
 
-    Climbs ``parent`` slots up to root, root left out: ``[]`` for a top
-    level plane and for no plane. Never the sidebar's tree, which holds only
-    the branches a tab has open. Cost: O(depth), one read a level.
+    Climbs each plane's one parent up to root, root left out: ``[]`` for a
+    top level plane and for no plane. Never the sidebar's tree, which holds
+    only the branches a tab has open. Cost: O(depth), a few reads a level.
     """
     at, crumbs = _Climb.at, _Climb.crumbs
-    rows = Space.planes
-    crumb = nu.Dict.of(id=nu.Str(at), title=rows[at].name.fallback(""))
-    step = crumbs.set(nu.List.of(crumb) + nu.List(crumbs)) >> at.set(rows[at].parent.fallback(""))
+    above = parent_of(at)
+    crumb = nu.Dict.of(id=nu.Str(at), title=entry(above, at).name.fallback(""))
+    step = crumbs.set(nu.List.of(crumb) + nu.List(crumbs)) >> at.set(above)
     climb = nu.WhileDo((at != "").and_(at != ROOT), step)
-    start = rows[plane].parent.fallback("")
+    start = parent_of(plane)
     return nu.let(_Climb, climb >> into.set(nu.List(crumbs)), at=start, crumbs=nu.List.create())
 
 
@@ -401,9 +406,10 @@ def statuses(plane: nu.StrArg, run: nu.StrArg) -> nu.List:
 def _head(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
     """The pane's head, or why it has none, shipped again on what changes it.
 
-    Watched from ``Space.planes`` and ``Web.planes``, which always exist, so
-    a plane that lands after its pane opened, or comes back from removal, is
-    heard.
+    Watched on the plane's node and its parents' entries, and its view,
+    so a plane that lands after its pane opened, is renamed, or comes back
+    from removal, is heard. A removal higher up reships nothing until the
+    next change here (its runs stop; the pane says so then).
     """
 
     def show(held: nu.ObjectRef) -> nu.Nu:
@@ -413,7 +419,6 @@ def _head(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
             pane,
             title=nu.Str(got["title"]),
             icon=nu.Str(got["icon"]),
-            key=nu.Str(got["key"]),
             system=nu.Bool(got["system"]),
             editable=nu.Bool(got["editable"]),
             width=nu.Str(got["width"]),
@@ -421,12 +426,14 @@ def _head(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
         return nu.IfDo(why == "", shown, interactions.set_absent(pane, why))
 
     ship = nu.let(show, held=atomic(plane_head(plane)))
-    rows = Space.planes
-    fields = ("name", "icon", "key", "system", "removed_at")
-    changes = [atomic(rows.on_descendants_change(plane, f)) for f in fields]
-    # The web row's flags, not the whole row: a layout write never reships the head. A row
-    # lands with both flags written (``web.add``), so these hear it too.
-    changes.extend(atomic(Web.planes.on_descendants_change(plane, f)) for f in WEB_FLAGS)
+    changes = [
+        atomic(Space.nodes.on_child_change(plane)),
+        # The entry it sits in: its name and its removal stamp.
+        atomic(Space.entries.on_descendants_change("*", "children", plane)),
+        atomic(Space.entries.on_descendants_change("*", "children", plane, "*")),
+    ]
+    # The view's flags, not the whole row: a layout write never reships the head.
+    changes.extend(atomic(Web.views.on_descendants_change(plane, f)) for f in WEB_FLAGS)
     return arms.states("head", changes, ship)
 
 
@@ -447,8 +454,8 @@ def _cells(arms: Arms, pane: Ref, plane: nu.Str, specs: Sequence[CellSpec]) -> n
         return nu.let(send, cells=[])
 
     changes = [
-        atomic(Space.planes.on_descendants_change(plane, "version")),
-        atomic(Web.planes[plane].layout.on_change()),
+        atomic(Space.nodes.on_descendants_change(plane, "version")),
+        atomic(Web.views[plane].layout.on_change()),
     ]
     return arms.states("cells", changes, nu.let(ship, rows=[]))
 
@@ -465,8 +472,9 @@ def _trail(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
         return atomic(trail(plane, into=held)) >> interactions.set_trail(pane, nu.List(held))
 
     changes = [
-        atomic(Space.planes.on_descendants_change("*", "name")),
-        atomic(Space.planes.on_descendants_change("*", "parent")),
+        # A rename or a move writes an entry; a move also the planes' parent index.
+        atomic(Space.entries.on_descendants_change("*", "children", "*", "name")),
+        atomic(Space.indexes.by_node.on_descendants_change("*", "ids")),
     ]
     return arms.states("trail", changes, nu.let(ship, held=[]))
 
@@ -570,7 +578,7 @@ def _update(sid: nu.StrArg, cell: nu.Str, event: nu.Nu) -> nu.Nu:
 
         return nu.let(write, fabrics=Fabrics(source, plane, cell)) >> _rerun(sid, plane)
 
-    return nu.let(on, held=atomic(Space.cells[cell].plane.fallback("")))
+    return nu.let(on, held=atomic(parent_of(cell)))
 
 
 def _web_flags(plane: nu.Str, event: nu.Nu) -> nu.Nu:
@@ -581,7 +589,7 @@ def _web_flags(plane: nu.Str, event: nu.Nu) -> nu.Nu:
     )
     stray = nu.Int(nu.Count(unknown)) > 0
     given = {
-        flag: nu.IfDo(flags.contains(flag), web.set(plane, **{flag: read(flags[flag])}))
+        flag: nu.IfDo(flags.contains(flag), web.set_view(plane, **{flag: read(flags[flag])}))
         for flag, read in WEB_FLAGS.items()
     }
     writes = nu.Sequential(*given.values())
@@ -589,12 +597,23 @@ def _web_flags(plane: nu.Str, event: nu.Nu) -> nu.Nu:
     return nu.IfDo(stray, bad, atomic(writes))
 
 
+def _transfer(cell: nu.StrArg, plane: nu.StrArg, rows: nu.ListArg[dict]) -> nu.Nu:
+    """A cell dropped on another plane: ``cell.transfer``, then that plane's rows. Two commits.
+
+    Space then Web: a view write that fails leaves the cell transferred,
+    and the target's next ``layout.get`` puts it last. The old plane heals
+    on its own next get.
+    """
+    return atomic(nuspace.cell.transfer(cell, plane)) >> atomic(web.set_view(plane, layout=rows))
+
+
 def _layout_events(arms: Arms, pane: Ref, plane: nu.Str) -> list[nu.Nu]:
     """Browser to store: the pane's two layout events, each carrying whole rows.
 
     ``layout.set`` (every reorder, strip, column and resize on the plane, one
-    commit) and ``layout.transfer`` (a cell to another plane, then that
-    plane's rows, two commits). Each arm's term is a few nodes: every arm is
+    commit) and ``layout.transfer`` (a cell to another plane by
+    ``cell.transfer``, then that plane's rows by ``web.set_view``, two
+    commits, Space then Web). Each arm's term is a few nodes: every arm is
     compiled with the tab's term when web starts.
     """
     return [
@@ -608,7 +627,7 @@ def _layout_events(arms: Arms, pane: Ref, plane: nu.Str) -> list[nu.Nu]:
             interactions.on_transfer_layout(pane),
             # The rows read first: a malformed event transfers nothing.
             lambda ev: nu.let(
-                lambda rows: layout.transfer(
+                lambda rows: _transfer(
                     field_str(ev, "cell_id"), field_str(ev, "plane_id"), nu.List(rows)
                 ),
                 rows=field_dicts(ev, "rows"),
@@ -634,27 +653,17 @@ def _events(
         arms.event(
             "rename",
             interactions.on_rename_plane(pane),
-            lambda ev: atomic(nuspace.plane.rename(plane, field_str(ev, "title"))),
+            lambda ev: atomic(nuspace.cell.rename(plane, field_str(ev, "title"))),
         ),
         arms.event(
             "icon",
             interactions.on_set_icon(pane),
-            lambda ev: atomic(nuspace.plane.set_icon(plane, field_str(ev, "icon"))),
+            lambda ev: atomic(nuspace.cell.set_icon(plane, field_str(ev, "icon"))),
         ),
         arms.event(
             "delete",
             interactions.on_delete_plane(pane),
-            lambda _: atomic(nuspace.plane.remove(plane)),
-        ),
-        arms.event(
-            "plane_key",
-            interactions.on_set_plane_key(pane),
-            lambda ev: atomic(nuspace.plane.set_key(plane, field_str(ev, "key"))),
-        ),
-        arms.event(
-            "plane_remove_key",
-            interactions.on_remove_plane_key(pane),
-            lambda _: atomic(nuspace.plane.remove_key(plane)),
+            lambda _: atomic(nuspace.cell.remove(plane)),
         ),
         arms.event("web", interactions.on_set_web(pane), lambda ev: _web_flags(plane, ev)),
         arms.event(
@@ -714,16 +723,6 @@ def _events(
             "restart_cell",
             interactions.on_restart_cell(pane),
             lambda c, _: web.restart_cell(sid, c),
-        ),
-        on_cell(
-            "cell_key",
-            interactions.on_set_cell_key(pane),
-            lambda c, ev: atomic(nuspace.cell.set_key(c, field_str(ev, "key"))),
-        ),
-        on_cell(
-            "cell_remove_key",
-            interactions.on_remove_cell_key(pane),
-            lambda c, _: atomic(nuspace.cell.remove_key(c)),
         ),
     ]
 

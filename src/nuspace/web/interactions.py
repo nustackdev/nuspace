@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
 
 __all__ = [
+    "CELL_URL",
     "SESSION_ENV",
     "ErrorMessage",
     "ErrorType",
@@ -35,6 +36,7 @@ __all__ = [
     "Href",
     "IconName",
     "Session",
+    "path_url",
     "url",
 ]
 
@@ -80,16 +82,33 @@ def _session(envs: object) -> str:
 Session = nu.host(_session, name="Session")
 
 
+#: Where a cell's URL starts: ``/c/<path>``, or ``/c/~<id>`` for its permalink.
+CELL_URL = "/c/"
+
+
 def url(plane: str, params: Mapping | None = None) -> str:
-    """The plain python form of ``web.href``, for code that builds rows outside a term."""
+    """The plain python form of ``web.href``, a permalink ``/c/~<id>``, for rows built outside a term."""
     pairs = params if isinstance(params, Mapping) else {}
     search = nustd.ui.encode_query(dict(pairs))
-    # encodeURIComponent's set, so a plane id reads the same on both sides.
-    path = "/p/" + quote(str(plane), safe="!*'()")
+    # encodeURIComponent's set, so an id reads the same on both sides.
+    path = CELL_URL + "~" + quote(str(plane), safe="!*'()")
     return f"{path}?{search}" if search else path
 
 
-#: ``Href(plane, params)``: :func:`url` as a term. ``/p/<plane>``, or ``/p/<plane>?<params>``;
+def path_url(path: str, params: Mapping | None = None) -> str:
+    """A cell's URL by its path, ``/c/<path>``: each name encoded, the slashes kept. Plain python.
+
+    ``/`` (root) is ``/c/``. What the address bar shows; links use
+    :func:`url`, which survives renames.
+    """
+    pairs = params if isinstance(params, Mapping) else {}
+    search = nustd.ui.encode_query(dict(pairs))
+    names = [quote(n, safe="!*'()") for n in str(path).strip("/").split("/") if n]
+    where = CELL_URL + "/".join(names)
+    return f"{where}?{search}" if search else where
+
+
+#: ``Href(plane, params)``: :func:`url` as a term. ``/c/~<id>``, or ``/c/~<id>?<params>``;
 #: a None param drops its key.
 Href = nu.host(url, name="Href")
 

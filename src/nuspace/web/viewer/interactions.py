@@ -63,15 +63,11 @@ __all__ = [
     "on_move_cell",
     "on_open",
     "on_plane_info",
-    "on_remove_cell_key",
-    "on_remove_plane_key",
     "on_rename_plane",
     "on_restart_cell",
     "on_restart_plane",
-    "on_set_cell_key",
     "on_set_icon",
     "on_set_layout",
-    "on_set_plane_key",
     "on_set_web",
     "on_targets",
     "on_transfer_cell",
@@ -137,12 +133,11 @@ def set_head(
     *,
     title: StrArg,
     icon: StrArg,
-    key: StrArg,
     system: BoolArg,
     editable: BoolArg,
     width: StrArg,
 ) -> Nu:
-    """Replace how the pane heads its plane: its name, icon and key, and how it shows.
+    """Replace how the pane heads its plane: its name and icon, and how it shows.
 
     ``system`` is whether remove refuses the plane, so the pane offers no
     delete. ``editable`` and ``width`` are its web flags. Clears a
@@ -154,7 +149,6 @@ def set_head(
         "set_head",
         title=title,
         icon=icon,
-        key=key,
         system=system,
         editable=editable,
         width=width,
@@ -162,7 +156,7 @@ def set_head(
 
 
 def set_cells(pane: Ref, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
-    """Replace the pane's cells, in order, each ``{id, key, source, draws, classes}``, and the layout drawing them.
+    """Replace the pane's cells, in order, each ``{id, name, source, draws, classes}``, and the layout drawing them.
 
     ``layout`` is the rows, top to bottom, reconciled with the cells
     (:func:`nuspace.web.layout.get`): each ``{kind: "cell", cell}`` or
@@ -270,16 +264,6 @@ def on_delete_plane(pane: Ref) -> Changed:
     return event(pane, "plane.delete")
 
 
-def on_set_plane_key(pane: Ref) -> Changed:
-    """``{key}``. Sets or changes the plane's key."""
-    return event(pane, "plane.key")
-
-
-def on_remove_plane_key(pane: Ref) -> Changed:
-    """``{}``. Drops the plane's key, free for another plane."""
-    return event(pane, "plane.remove_key")
-
-
 def on_set_web(pane: Ref) -> Changed:
     """``{flags}``. Sets the plane's web flags given: ``editable``, ``width``."""
     return event(pane, "plane.web")
@@ -353,13 +337,3 @@ def on_transfer_layout(pane: Ref) -> Changed:
 def on_restart_cell(pane: Ref) -> Changed:
     """``{cell_id}``. Runs the cell again in this pane: a new cell run, or the pane's run when over."""
     return event(pane, "cell.restart")
-
-
-def on_set_cell_key(pane: Ref) -> Changed:
-    """``{cell_id, key}``. Sets or changes the cell's key."""
-    return event(pane, "cell.key")
-
-
-def on_remove_cell_key(pane: Ref) -> Changed:
-    """``{cell_id}``. Drops the cell's key, free for another cell."""
-    return event(pane, "cell.remove_key")

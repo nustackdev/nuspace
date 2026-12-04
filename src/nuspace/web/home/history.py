@@ -26,7 +26,7 @@ import nustd.ui
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import Space
 
-from ..ops import page
+from ..ops import plane_link
 from ..shapes import Web
 
 
@@ -38,16 +38,21 @@ TILES = 8
 
 
 def _live(held: nu.Nu, cap: int | None = None) -> nu.List:
-    """The ids of a Web list still in the space, in list order, the first ``cap`` of them."""
+    """The plane ids of the recents still in the space, in list order, the first ``cap`` of them.
+
+    A recent is a cell chain; its plane is the chain's last id, so a rename
+    or a move never loses it (its title and link follow the node).
+    """
     listed = nu.List(nu.If(held.exists(), nu.list(held), []))
-    kept = listed.iter().filter(lambda p: nuspace.plane.exists(nu.Str(p))).to_list()
+    ids = listed.iter().map(lambda c: nu.List(c)[-1])
+    kept = ids.filter(lambda p: nuspace.cell.exists(nu.Str(p))).to_list()
     return nu.List(kept) if cap is None else nu.List(nu.List(kept)[0:cap])
 
 
 def read() -> nu.Dict:
     """``{recent}``: the recents to draw, each page ``{id, title, icon, href}``. Bare read, bracket it."""
     recent = _live(Web.recents, TILES)
-    return nu.Dict.of(recent=recent.iter().map(lambda p: page(nu.Str(p))).to_list())
+    return nu.Dict.of(recent=recent.iter().map(lambda p: plane_link(nu.Str(p))).to_list())
 
 
 # --- The view ------------------------------------------------------------------------------
@@ -118,9 +123,9 @@ def shown() -> nu.List:
 def tiles(at: nu.Nu) -> nu.Nu:
     """One tile's arm: redraw it when its plane's name or icon changes. Event: a miss is only stale."""
     plane = nu.Str(at)
-    row = Space.planes[plane]
-    changes = nu.OnAny(row.name.on_change(), row.icon.on_change())
-    body = nu.let(lambda got: _tile(plane, got), got=atomic(page(plane)))
+    renamed = Space.entries.on_descendants_change("*", "children", plane, "name")
+    changes = nu.OnAny(renamed, Space.nodes[plane].icon.on_change())
+    body = nu.let(lambda got: _tile(plane, got), got=atomic(plane_link(plane)))
     return nu.ReactEvery(atomic(changes), body)
 
 
@@ -129,7 +134,7 @@ def _lists() -> nu.Nu:
     return nu.OnAny(
         Web.recents.on_change(),
         Web.recents.on_children_change(),
-        Space.indexes.removed.on_children_change(),
+        Space.removed.on_children_change(),
     )
 
 
