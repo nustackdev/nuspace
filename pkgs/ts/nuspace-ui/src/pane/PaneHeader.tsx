@@ -48,7 +48,7 @@ import {
 import { headerDragProps, type PaneAt } from "../desk/drag";
 import { planeIcon } from "../icon/parse";
 import type { Crumb, PlaneMeta } from "../plane/types";
-import { paneTrayer } from "../tray/open";
+import { paneTrayAgain, paneTrayer } from "../tray/open";
 import { PaneMenu } from "./PaneMenu";
 
 /** The parents a header shows: all of them up to two, else the top one, a fold, the nearest. */
@@ -138,6 +138,7 @@ export function PaneHeader({
 					onDelete={onDelete}
 					onRestart={onRestart}
 					onTray={paneTrayer(at, planeId)}
+					onTrayAgain={paneTrayAgain(at, planeId)}
 					onClose={onClose}
 					panePath={panePath}
 					onAskInfo={onAskInfo}

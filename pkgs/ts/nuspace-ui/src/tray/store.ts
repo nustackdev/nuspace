@@ -2,7 +2,8 @@
 // and the shown-planes report read.
 //
 // Per device, not per desk and not on the server: the whole stack state (the
-// mode included) and the params per plane live in localStorage, read once at
+// mode included), the params per tray and the plane of each tray opened again
+// live in localStorage, read once at
 // load and written on every change. A change in one browser tab reaches the
 // others through the storage event, so every tab of the device shows the
 // same tray. Storage that throws (private mode, disabled) leaves the tray
@@ -11,7 +12,7 @@
 // The decisions are ./model.ts, pure. This module only holds the current
 // state, writes it and tells subscribers, the way ../core/theme.ts does, and
 // runs the two rules that follow the stage and the space: a plane the stage
-// shows shuts its tray pane, locked (`useLockedTrays`), and a plane the space
+// shows shuts its first tray, locked (`useLockedTrays`), and a plane the space
 // no longer has leaves the tray (`useDropMissingTrays`). Both only ever shut
 // or drop, so two tabs applying them to one shared state settle at once.
 
@@ -31,8 +32,11 @@ import type { TrayPlane } from "../core/shown";
 import { usePlaneTree, usePlaneTreeLoaded } from "../sidebar/state";
 import {
 	addTray,
+	addTrayAgain,
+	mintTrayId,
 	openTrayPlanes,
 	parseTrays,
+	planeOfTray,
 	removeTray,
 	type StageMove,
 	serializeTrays,
@@ -109,20 +113,30 @@ export function trayPlane(link: Link): void {
 	else moveOut(move, link);
 }
 
-/** Close the tray of plane `id`, quietly: a close, an expand, a plane gone. */
-export function closeTrayPlane(id: string): void {
+/**
+ * Tray `link` again, as a pane of its own: "Open again in tray". The plane
+ * stays wherever it shows already (the stage, another tray), and this tray
+ * runs it apart, under a minted tray id (./model.ts `addTrayAgain`).
+ */
+export function trayAgain(link: Link): void {
+	if (!link.plane) return;
+	set(addTrayAgain(current, link, mintTrayId(current, link.plane)));
+}
+
+/** Close the tray `id` (its pane's id), quietly: a close, an expand, a plane gone. */
+export function closeTrayPane(id: string): void {
 	set(removeTray(current, id));
 }
 
-/** The link the tray of `plane` shows: the plane with its tray's params. */
-export function trayLink(plane: string): Link {
-	return { plane, params: current.params[plane] ?? {} };
+/** The link the tray `id` shows: its plane with its params. */
+export function trayLink(id: string): Link {
+	return { plane: planeOfTray(current, id), params: current.params[id] ?? {} };
 }
 
-/** Move the tray of `plane` onto the stage, solo: "Open full", on desktop and phone. */
-export function trayToFull(plane: string): void {
-	const link = trayLink(plane);
-	closeTrayPlane(plane);
+/** Move the tray `id` onto the stage, solo: "Open full", on desktop and phone. */
+export function trayToFull(id: string): void {
+	const link = trayLink(id);
+	closeTrayPane(id);
 	openPlane(link);
 }
 
@@ -166,15 +180,26 @@ export function useLockedTrays(): LockedTrays {
 }
 
 /**
- * The planes in the tray whose tray pane is open, with their params: the ones that
- * show a pane, for the shown-planes report (../core/shown.ts).
+ * The trays whose tray pane is open, with their planes and params: the ones
+ * that show a pane, for the shown-planes report (../core/shown.ts).
  */
 export function useOpenTrays(): TrayPlane[] {
 	const { trays, locked } = useLockedTrays();
-	return openTrayPlanes(trays, locked, touchDevice).map((plane) => ({
-		plane,
-		params: trays.params[plane] ?? {},
+	return openTrayPlanes(trays, locked, touchDevice).map((pane) => ({
+		pane,
+		plane: planeOfTray(trays, pane),
+		params: trays.params[pane] ?? {},
 	}));
+}
+
+/**
+ * Whether `plane` shows already: the stage shows it, or a tray holds it (open
+ * or shut). What offers "Open again in tray" (../menu/PlaneMenuItems.tsx).
+ */
+export function useShownAnywhere(plane: string): boolean {
+	const trays = useTrays();
+	const routes = useRoutes();
+	return routes.includes(plane) || trays.order.some((id) => planeOfTray(trays, id) === plane);
 }
 
 /**

@@ -56,7 +56,7 @@ import { inReadingOrder, plainLayout } from "../../plane/layout/model";
 import type { Notify, Ops } from "../../plane/ops";
 import type { CellSpec } from "../../plane/types";
 import { deletedCells } from "../../refs/toast";
-import { closeTrayPlane } from "../../tray/store";
+import { closeTrayPane } from "../../tray/store";
 import { Inspector } from "../../viewer/Inspector";
 import { openAddCell } from "../addCell";
 import { AddCellSheet } from "./AddCellSheet";
@@ -68,6 +68,7 @@ import { PlaneInfoSheet } from "./PlaneInfoSheet";
 
 export function MobilePlane({
 	stagePath,
+	paneId,
 	planeId,
 	cellSpecs,
 	active = true,
@@ -76,6 +77,8 @@ export function MobilePlane({
 }: {
 	/** The ViewerRef node: the panes and every cell's ui hang under it. */
 	stagePath: Path;
+	/** The pane's own id (../../pane/id.ts); the plane's pane when left out. A tray brings its own. */
+	paneId?: string;
 	planeId: string;
 	/** The registered Cells: what the + sheet lists. */
 	cellSpecs: CellSpec[];
@@ -87,8 +90,9 @@ export function MobilePlane({
 	inTray?: boolean;
 }) {
 	const stageKey = pathKey(stagePath);
+	const pane = paneId ?? paneIdOf(planeId);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
-	const path = useMemo(() => panePath(stagePath, paneIdOf(planeId)), [stageKey, planeId]);
+	const path = useMemo(() => panePath(stagePath, pane), [stageKey, pane]);
 	const head = usePaneHead(path);
 	const shipped = usePaneCells(path);
 	const shippedLayout = usePaneLayout(path);
@@ -138,9 +142,9 @@ export function MobilePlane({
 	}, [head]);
 	useEffect(() => {
 		if (absent !== "missing") return;
-		if (inTray) closeTrayPlane(planeId);
+		if (inTray) closeTrayPane(pane);
 		else if (had.current) leavePlanes([planeId], true);
-	}, [absent, planeId, inTray]);
+	}, [absent, planeId, pane, inTray]);
 
 	// What the server shipped: creates landed, and deletes done with.
 	const added = useRef<string | null>(null);
@@ -181,7 +185,7 @@ export function MobilePlane({
 		<section
 			className={`${mobileScreen} flex-col`}
 			aria-label={absent ? planeId : title}
-			data-pane={paneIdOf(planeId)}
+			data-pane={pane}
 			data-focused={active ? "" : undefined}
 			data-plane-screen=""
 		>
@@ -214,7 +218,7 @@ export function MobilePlane({
 								<MobileCell
 									key={cell.id}
 									cell={cell}
-									uiPath={cellUiPath(stagePath, paneIdOf(planeId), cell.id)}
+									uiPath={cellUiPath(stagePath, pane, cell.id)}
 									pressed={pressed?.id === cell.id}
 									editing={editing}
 									onOptions={() => {

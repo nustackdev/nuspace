@@ -5,8 +5,9 @@
 // in the bar, shows nothing. `planes.open` ships them all in one list of pane
 // ids, the stage first, then the open trays the stage does not show, each with
 // the plane it shows and the params it is shown with. The server ships exactly
-// those panes. A pane's id comes from its plane through the one seam
-// (../pane/id.ts), so a plane still shows once here.
+// those panes. A stage pane's id comes from its plane through the one seam
+// (../pane/id.ts); a tray brings its own (../tray/model.ts), so a plane opened
+// again in the tray shows in two panes, each with its own run.
 //
 // `useShownPlanes` runs the report: every time the list or a params changes,
 // and once on load, an empty list included, so the server stops shipping a
@@ -30,8 +31,8 @@ import { type Params, paramsOf, useRoutes } from "./router";
 import { settlePanes } from "./stage";
 import { notifyOp } from "./wire";
 
-/** A plane in the tray and the params it is shown with. */
-export type TrayPlane = { plane: string; params: Params };
+/** A tray: its pane's id, the plane it shows and the params it is shown with. */
+export type TrayPlane = { pane: string; plane: string; params: Params };
 
 /** What `planes.open` says. */
 export type ShownPlanes = ViewerOps["planes.open"];
@@ -49,15 +50,14 @@ export function shownPlanes(
 	const pane_ids: string[] = [];
 	const planes: Record<string, string> = {};
 	const params: Record<string, Params> = {};
-	const add = (plane: string, shownWith: Params) => {
-		const pane = paneIdOf(plane);
+	const add = (pane: string, plane: string, shownWith: Params) => {
 		if (pane in planes) return;
 		pane_ids.push(pane);
 		planes[pane] = plane;
 		params[pane] = shownWith;
 	};
-	for (const id of stage) add(id, stageParams[id] ?? {});
-	for (const f of trays) add(f.plane, f.params);
+	for (const id of stage) add(paneIdOf(id), id, stageParams[id] ?? {});
+	for (const f of trays) add(f.pane, f.plane, f.params);
 	return { pane_ids, planes, params };
 }
 

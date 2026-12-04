@@ -9,7 +9,8 @@
 // what a pane adds, less its "Copy plane ID". A group with nothing in it
 // takes no separator. "Open in tray" moves the pane into a tray
 // (../tray/open.ts), on every pane but one in the tray and the solo home
-// plane. "Restart
+// plane; "Open again in tray" leaves the pane and opens the plane in a tray of
+// its own, a second pane with its own run. "Restart
 // plane" runs it again, a fresh run for this pane; "Add plane inside" opens
 // the child in this pane; "Delete plane" shows when `onDelete` is given,
 // which it is not for a system Plane. A plane that has not landed (or is
@@ -71,6 +72,8 @@ export type PaneMenuProps = {
 	onRestart?: () => void;
 	/** Adds Open in tray: the pane moves into a tray. Left out in a tray. */
 	onTray?: () => void;
+	/** Adds Open again in tray: a second pane on the plane, in a tray of its own. */
+	onTrayAgain?: () => void;
 };
 
 /** The `...` on a pane's bar. */
@@ -193,6 +196,7 @@ export function PaneMenuItems({
 	onDelete,
 	onRestart,
 	onTray,
+	onTrayAgain,
 	copyId = true,
 }: PaneMenuProps & { parts: MenuParts; copyId?: boolean }) {
 	if (!meta) return null;
@@ -202,6 +206,7 @@ export function PaneMenuItems({
 			planeId={planeId}
 			copyId={copyId}
 			tray={onTray}
+			trayAgain={onTrayAgain}
 			add={() => openAddPlane({ parent: planeId, pane: planeId })}
 			restart={onRestart}
 			settings={PLANE_SETTINGS.map((s) => (

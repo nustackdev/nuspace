@@ -1,7 +1,8 @@
 // What `planes.open` reports: the stage's planes in order as panes with their
 // params, then the planes in the tray the stage does not show, with theirs. Without
-// trays it is the stage's list exactly, an empty one included. A pane's id is its
-// plane's (../pane/id.ts).
+// trays it is the stage's list exactly, an empty one included. A stage pane's id
+// is its plane's (../pane/id.ts); a tray brings its own, so a plane opened again
+// in the tray is a second pane.
 
 import { describe, expect, it } from "vitest";
 import { shownPlanes, type TrayPlane } from "./shown";
@@ -25,8 +26,8 @@ describe("shownPlanes", () => {
 
 	it("puts planes in the tray after the stage's, in tray order, with their params", () => {
 		const trays: TrayPlane[] = [
-			{ plane: "y", params: { tab: "2" } },
-			{ plane: "x", params: {} },
+			{ pane: "y", plane: "y", params: { tab: "2" } },
+			{ pane: "x", plane: "x", params: {} },
 		];
 		expect(shownPlanes(["a"], { a: {} }, trays)).toEqual({
 			pane_ids: ["a", "y", "x"],
@@ -36,7 +37,7 @@ describe("shownPlanes", () => {
 	});
 
 	it("reports a plane the stage also shows once, where the stage has it, with the stage's params", () => {
-		const trays = [{ plane: "a", params: { tab: "tray" } }];
+		const trays = [{ pane: "a", plane: "a", params: { tab: "tray" } }];
 		expect(shownPlanes(["a", "b"], { a: { tab: "main" }, b: {} }, trays)).toEqual({
 			pane_ids: ["a", "b"],
 			planes: { a: "a", b: "b" },
@@ -45,10 +46,22 @@ describe("shownPlanes", () => {
 	});
 
 	it("shows trays alone when the stage shows nothing", () => {
-		expect(shownPlanes([], {}, [{ plane: "x", params: {} }])).toEqual({
+		expect(shownPlanes([], {}, [{ pane: "x", plane: "x", params: {} }])).toEqual({
 			pane_ids: ["x"],
 			planes: { x: "x" },
 			params: { x: {} },
+		});
+	});
+
+	it("shows a plane opened again in the tray as a second pane, with its own params", () => {
+		const trays: TrayPlane[] = [
+			{ pane: "a", plane: "a", params: {} },
+			{ pane: "a_k2x9", plane: "a", params: { tab: "2" } },
+		];
+		expect(shownPlanes(["a"], { a: { tab: "1" } }, trays)).toEqual({
+			pane_ids: ["a", "a_k2x9"],
+			planes: { a: "a", a_k2x9: "a" },
+			params: { a: { tab: "1" }, a_k2x9: { tab: "2" } },
 		});
 	});
 });

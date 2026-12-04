@@ -7,9 +7,12 @@ import type { Route } from "../core/router";
 import type { Item } from "../desk/model";
 import {
 	addTray,
+	addTrayAgain,
+	mintTrayId,
 	NO_TRAYS,
 	openTrayPlanes,
 	parseTrays,
+	planeOfTray,
 	removeTray,
 	serializeTrays,
 	shutShown,
@@ -123,9 +126,58 @@ describe("trayPlanes", () => {
 	it("lists the trays in tab order with their params", () => {
 		const s = addTray(trays("a"), link("b", { t: "x" }));
 		expect(trayPlanes(s)).toEqual([
-			{ plane: "a", params: {} },
-			{ plane: "b", params: { t: "x" } },
+			{ pane: "a", plane: "a", params: {} },
+			{ pane: "b", plane: "b", params: { t: "x" } },
 		]);
+	});
+
+	it("lists a plane opened again under its own tray id", () => {
+		const s = addTrayAgain(trays("a"), link("a", { t: "2" }), "a_x1");
+		expect(trayPlanes(s)).toEqual([
+			{ pane: "a", plane: "a", params: {} },
+			{ pane: "a_x1", plane: "a", params: { t: "2" } },
+		]);
+	});
+});
+
+// -- Opening a plane again -----------------------------------------------------
+
+describe("addTrayAgain", () => {
+	it("opens a second tray on a plane in the tray, in front, the first kept", () => {
+		const s = addTrayAgain(trays("a"), link("a", { q: "1" }), "a_x1");
+		expect(s.order).toEqual(["a", "a_x1"]);
+		expect(s.front).toBe("a_x1");
+		expect(s.planes).toEqual({ a_x1: "a" });
+		expect(s.params).toEqual({ a: {}, a_x1: { q: "1" } });
+		expect(planeOfTray(s, "a_x1")).toBe("a");
+		expect(planeOfTray(s, "a")).toBe("a");
+	});
+
+	it("is a plain add under the plane's own id", () => {
+		expect(addTrayAgain(NO_TRAYS, link("a"), "a")).toEqual(addTray(NO_TRAYS, link("a")));
+	});
+
+	it("is never locked by the stage showing its plane", () => {
+		const s = shutShown(addTrayAgain(trays("a"), link("a"), "a_x1"), ["a"]);
+		expect(s.open).toEqual(["a_x1"]);
+		expect(openTrayPlanes(s, new Set(["a"]), false)).toEqual(["a_x1"]);
+	});
+
+	it("forgets the plane of a tray closed or evicted", () => {
+		const s = addTrayAgain(trays("a"), link("a"), "a_x1");
+		expect(removeTray(s, "a_x1").planes).toEqual({});
+		const full = addTray(addTray(addTray(s, link("b")), link("c")), link("d"));
+		expect(full.order).not.toContain("a_x1");
+		expect(full.planes).toEqual({});
+	});
+
+	it("mints an id apart from the plane's and every tray's", () => {
+		const s = addTrayAgain(trays("a"), link("a"), "a_0000");
+		const rolls = [0, 0.5];
+		const id = mintTrayId(s, "a", () => rolls.shift() ?? 0.5);
+		expect(id).toMatch(/^a_[a-z0-9]{4}$/);
+		expect(id).not.toBe("a_0000");
+		expect(rolls).toEqual([]);
 	});
 });
 
@@ -230,6 +282,12 @@ describe("withoutMissing", () => {
 		expect(s.params).not.toHaveProperty("b");
 	});
 
+	it("drops a plane's trays opened again too", () => {
+		const s = withoutMissing(addTrayAgain(trays("a", "b"), link("b"), "b_x1"), (id) => id === "a");
+		expect(s.order).toEqual(["a"]);
+		expect(s.planes).toEqual({});
+	});
+
 	it("is the same state when every plane is there", () => {
 		const s = trays("a");
 		expect(withoutMissing(s, () => true)).toBe(s);
@@ -251,6 +309,21 @@ describe("parseTrays", () => {
 			minimized: true,
 		});
 		expect(parseTrays(serializeTrays(s))).toEqual(s);
+	});
+
+	it("reads back a plane opened again", () => {
+		const s = addTrayAgain(trays("a"), link("a", { q: "2" }), "a_x1");
+		expect(parseTrays(serializeTrays(s))).toEqual(s);
+	});
+
+	it("drops a tray opened again whose plane is bad or its own id", () => {
+		const raw = JSON.stringify({
+			order: ["a", "a_x1", "a_x2", "b"],
+			planes: { a_x1: "a", a_x2: "", b: "b", zz: "a" },
+		});
+		const s = parseTrays(raw, 9);
+		expect(s.order).toEqual(["a", "a_x1"]);
+		expect(s.planes).toEqual({ a_x1: "a" });
 	});
 
 	it("reads back the side panel", () => {

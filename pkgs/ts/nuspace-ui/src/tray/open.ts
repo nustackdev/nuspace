@@ -8,13 +8,17 @@
 // (`closeItem`), or, on a solo plane, the stage goes home. Home's own plane has
 // nowhere to leave to, so it has no move, nor has a pane already in a tray.
 //
+// "Open again in tray" (`paneTrayAgain`) moves nothing: the pane stays and
+// the plane opens in a tray of its own beside it, a second pane with its own
+// run, with the params this pane shows.
+//
 // The decision (`paneTrayMove`) is pure; the rest only reads the route and
 // calls the router and the tray store.
 
 import { paramsOf, planeLinkOf } from "../core/router";
 import type { PaneAt } from "../desk/drag";
 import type { StageMove } from "./model";
-import { moveOut } from "./store";
+import { moveOut, trayAgain } from "./store";
 
 /**
  * The move that trays the pane at `at`, or null where it has none: a pane
@@ -32,4 +36,10 @@ export function paneTrayer(at: PaneAt, plane: string): (() => void) | undefined 
 	const move = paneTrayMove(at, plane, planeLinkOf("/")?.plane ?? "");
 	if (!move) return undefined;
 	return () => moveOut(move, { plane, params: paramsOf(plane) });
+}
+
+/** The "Open again in tray" action of the stage pane at `at` showing `plane`. A tray pane's is in its own menu. */
+export function paneTrayAgain(at: PaneAt, plane: string): (() => void) | undefined {
+	if (at.kind === "tray") return undefined;
+	return () => trayAgain({ plane, params: paramsOf(plane) });
 }

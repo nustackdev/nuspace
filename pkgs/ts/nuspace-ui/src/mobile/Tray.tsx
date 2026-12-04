@@ -38,13 +38,12 @@ import { useCellSpecs } from "../core/stage";
 import { mobileTrayBody } from "../design";
 import { planeMenu } from "../design/menu";
 import { planeIcon } from "../icon/parse";
-import { paneIdOf } from "../pane/id";
 import { panePath, usePaneHead } from "../pane/state";
 import { TITLE_FALLBACK } from "../pane/titles";
 import type { CellSpec } from "../plane/types";
 import { usePlaneTree } from "../sidebar/state";
 import type { TreeRow } from "../sidebar/types";
-import { OPEN_ON_STAGE, openTrayPlanes, TRAY_LABEL } from "../tray/model";
+import { OPEN_ON_STAGE, openTrayPlanes, planeOfTray, TRAY_LABEL } from "../tray/model";
 import {
 	setTrayState,
 	trayToFull,
@@ -70,17 +69,21 @@ export function MobileTray({ stagePath }: { stagePath: Path }) {
 
 	return (
 		<TrayStack label={TRAY_LABEL} state={trays} onStateChange={setTrayState}>
-			{trays.order.map((plane) => (
-				<TrayPlane
-					key={plane}
-					stagePath={stagePath}
-					plane={plane}
-					row={tree[plane]}
-					open={open.has(plane)}
-					locked={locked.has(plane)}
-					cellSpecs={cellSpecs}
-				/>
-			))}
+			{trays.order.map((id) => {
+				const plane = planeOfTray(trays, id);
+				return (
+					<TrayPlane
+						key={id}
+						stagePath={stagePath}
+						id={id}
+						plane={plane}
+						row={tree[plane]}
+						open={open.has(id)}
+						locked={locked.has(id)}
+						cellSpecs={cellSpecs}
+					/>
+				);
+			})}
 		</TrayStack>
 	);
 }
@@ -88,6 +91,7 @@ export function MobileTray({ stagePath }: { stagePath: Path }) {
 /** One tray: its tab off the space's tree, and while open the plane. */
 function TrayPlane({
 	stagePath,
+	id,
 	plane,
 	row,
 	open,
@@ -95,6 +99,8 @@ function TrayPlane({
 	cellSpecs,
 }: {
 	stagePath: Path;
+	/** The tray's id, its pane's id (../tray/model.ts). */
+	id: string;
 	plane: string;
 	row: TreeRow | undefined;
 	open: boolean;
@@ -103,18 +109,18 @@ function TrayPlane({
 }) {
 	const stageKey = pathKey(stagePath);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
-	const path = useMemo(() => panePath(stagePath, paneIdOf(plane)), [stageKey, plane]);
+	const path = useMemo(() => panePath(stagePath, id), [stageKey, id]);
 	const head = usePaneHead(path);
 	const title = row?.title || head?.title || TITLE_FALLBACK;
 	const glyph = row?.icon || head?.meta.icon;
 	const icon = useMemo(() => <IconMark icon={planeIcon(glyph)} />, [glyph]);
 
 	return (
-		<Tray id={plane} title={title} icon={icon} locked={locked ? OPEN_ON_STAGE : undefined}>
+		<Tray id={id} title={title} icon={icon} locked={locked ? OPEN_ON_STAGE : undefined}>
 			<TrayHeader>
 				<TrayActions>
 					<TrayMenu contentClassName={planeMenu}>
-						<DropdownMenuItem onSelect={() => trayToFull(plane)}>
+						<DropdownMenuItem onSelect={() => trayToFull(id)}>
 							<Maximize2 />
 							Open full
 						</DropdownMenuItem>
@@ -127,6 +133,7 @@ function TrayPlane({
 				<TrayContent className={mobileTrayBody}>
 					<MobilePlane
 						stagePath={stagePath}
+						paneId={id}
 						planeId={plane}
 						cellSpecs={cellSpecs}
 						active={false}

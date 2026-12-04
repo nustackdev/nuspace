@@ -17,11 +17,16 @@
 // in side and free the kit's slim one. Its more menu holds the two ways out,
 // "Open to the side" (into the current desk, or a new desk of two on a solo
 // plane) and "Open full" (the plane solo), both closing the tray pane first,
-// then the pane menu's plane items.
+// "Open again in tray" (a second tray on the same plane, this one kept), then
+// the pane menu's plane items.
 //
-// A plane the stage shows locks its tray pane (`useLockedTrays`): shut,
-// dimmed, "Open on stage" on its item, until the stage lets it go. A plane
-// the space no longer has leaves the tray.
+// Each tray is keyed by its pane's id (./model.ts): a plane's first tray by
+// the plane's id, a plane opened again by a minted one, so one plane can sit
+// in several trays and on the stage at once, each pane with its own run.
+//
+// A plane the stage shows locks its first tray pane (`useLockedTrays`): shut,
+// dimmed, "Open on stage" on its item, until the stage lets it go. A tray
+// opened again never locks. A plane the space no longer has leaves the tray.
 //
 // In side, the panel's width goes up to the shell (`onInset`), which pads the
 // stage's scrollers by it: the panel sits over the stage, whose layout stays.
@@ -43,7 +48,7 @@ import {
 	TrayMenu,
 	TrayStack,
 } from "@nustackdev/ui-kit";
-import { Maximize2, PanelRight } from "lucide-react";
+import { Maximize2, PanelRight, PictureInPicture2 } from "lucide-react";
 import { useMemo } from "react";
 import { useCellSpecs } from "../core/stage";
 import { trayBody } from "../design";
@@ -52,7 +57,6 @@ import type { PaneAt } from "../desk/drag";
 import { openToTheSide } from "../desk/open";
 import { planeIcon } from "../icon/parse";
 import { dropdownParts } from "../menu/parts";
-import { paneIdOf } from "../pane/id";
 import { Pane } from "../pane/Pane";
 import { PaneMenuItems, type PaneMenuProps } from "../pane/PaneMenu";
 import { panePath, usePaneHead } from "../pane/state";
@@ -60,10 +64,17 @@ import { TITLE_FALLBACK } from "../pane/titles";
 import type { CellSpec } from "../plane/types";
 import { usePlaneTree } from "../sidebar/state";
 import type { TreeRow } from "../sidebar/types";
-import { OPEN_ON_STAGE, openTrayPlanes, TRAY_LABEL } from "./model";
 import {
-	closeTrayPlane,
+	OPEN_AGAIN_IN_TRAY,
+	OPEN_ON_STAGE,
+	openTrayPlanes,
+	planeOfTray,
+	TRAY_LABEL,
+} from "./model";
+import {
+	closeTrayPane,
 	setTrayState,
+	trayAgain,
 	trayLink,
 	trayToFull,
 	useDropMissingTrays,
@@ -72,10 +83,10 @@ import {
 
 const TRAY: PaneAt = { kind: "tray" };
 
-/** Move the tray of `plane` onto the stage to the side of the focused pane. */
-export function trayToTheSide(plane: string): void {
-	const link = trayLink(plane);
-	closeTrayPlane(plane);
+/** Move the tray `id` onto the stage to the side of the focused pane. */
+export function trayToTheSide(id: string): void {
+	const link = trayLink(id);
+	closeTrayPane(id);
 	openToTheSide(link);
 }
 
@@ -106,17 +117,21 @@ export function TrayLayer({
 			onSideInsetChange={onInset}
 			inert={inert}
 		>
-			{trays.order.map((plane) => (
-				<TrayPane
-					key={plane}
-					stagePath={stagePath}
-					plane={plane}
-					row={tree[plane]}
-					open={open.has(plane)}
-					locked={locked.has(plane)}
-					cellSpecs={cellSpecs}
-				/>
-			))}
+			{trays.order.map((id) => {
+				const plane = planeOfTray(trays, id);
+				return (
+					<TrayPane
+						key={id}
+						stagePath={stagePath}
+						id={id}
+						plane={plane}
+						row={tree[plane]}
+						open={open.has(id)}
+						locked={locked.has(id)}
+						cellSpecs={cellSpecs}
+					/>
+				);
+			})}
 		</TrayStack>
 	);
 }
@@ -124,6 +139,7 @@ export function TrayLayer({
 /** One tray: its item off the tree, and while open the pane under the tray pane's header. */
 function TrayPane({
 	stagePath,
+	id,
 	plane,
 	row,
 	open,
@@ -131,6 +147,8 @@ function TrayPane({
 	cellSpecs,
 }: {
 	stagePath: Path;
+	/** The tray's id, its pane's id. */
+	id: string;
 	plane: string;
 	row: TreeRow | undefined;
 	open: boolean;
@@ -139,24 +157,24 @@ function TrayPane({
 }) {
 	const stageKey = pathKey(stagePath);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
-	const path = useMemo(() => panePath(stagePath, paneIdOf(plane)), [stageKey, plane]);
+	const path = useMemo(() => panePath(stagePath, id), [stageKey, id]);
 	const head = usePaneHead(path);
 	const title = row?.title || head?.title || TITLE_FALLBACK;
 	const glyph = row?.icon || head?.meta.icon;
 	const icon = useMemo(() => <IconMark icon={planeIcon(glyph)} />, [glyph]);
 
 	return (
-		<Tray id={plane} title={title} icon={icon} locked={locked ? OPEN_ON_STAGE : undefined}>
+		<Tray id={id} title={title} icon={icon} locked={locked ? OPEN_ON_STAGE : undefined}>
 			{open ? (
 				<TrayContent className={trayBody}>
 					<Pane
 						stagePath={stagePath}
 						at={TRAY}
-						paneId={paneIdOf(plane)}
+						paneId={id}
 						planeId={plane}
 						cellSpecs={cellSpecs}
 						focused
-						header={(menu) => <WindowHeader plane={plane} menu={menu} />}
+						header={(menu) => <WindowHeader id={id} menu={menu} />}
 					/>
 				</TrayContent>
 			) : null}
@@ -165,18 +183,22 @@ function TrayPane({
 }
 
 /** The tray pane's actions: its more menu (the ways out, then the plane's items) and close. */
-function WindowHeader({ plane, menu }: { plane: string; menu: PaneMenuProps }) {
+function WindowHeader({ id, menu }: { id: string; menu: PaneMenuProps }) {
 	return (
 		<TrayHeader>
 			<TrayActions>
 				<TrayMenu contentClassName={planeMenu}>
-					<DropdownMenuItem onSelect={() => trayToTheSide(plane)}>
+					<DropdownMenuItem onSelect={() => trayToTheSide(id)}>
 						<PanelRight />
 						Open to the side
 					</DropdownMenuItem>
-					<DropdownMenuItem onSelect={() => trayToFull(plane)}>
+					<DropdownMenuItem onSelect={() => trayToFull(id)}>
 						<Maximize2 />
 						Open full
+					</DropdownMenuItem>
+					<DropdownMenuItem onSelect={() => trayAgain(trayLink(id))}>
+						<PictureInPicture2 />
+						{OPEN_AGAIN_IN_TRAY}
 					</DropdownMenuItem>
 					{menu.meta ? (
 						<>

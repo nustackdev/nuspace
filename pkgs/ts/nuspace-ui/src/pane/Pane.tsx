@@ -59,7 +59,7 @@ import type { PlaneHandle } from "../plane/api";
 import type { Notify, Ops } from "../plane/ops";
 import type { AbsentReason, ActivePlane, CellSpec, LayoutRow, PaneHead } from "../plane/types";
 import { deletedPlane } from "../refs/toast";
-import { closeTrayPlane } from "../tray/store";
+import { closeTrayPane } from "../tray/store";
 import { Viewer } from "../viewer/Viewer";
 import type { PaneId } from "./id";
 import { GoHome, NotFoundBody } from "./NotFound";
@@ -104,11 +104,15 @@ export function deleteFromPane(notify: Notify, planeId: string, title: string): 
 	deletedPlane(planeId, title);
 }
 
-/** What closes the pane showing `planeId` at `at`: undefined on a solo plane. */
-export function closeOf(at: PaneAt, planeId: string): (() => void) | undefined {
+/** What closes the pane `paneId` showing `planeId` at `at`: undefined on a solo plane. */
+export function closeOf(
+	at: PaneAt,
+	planeId: string,
+	paneId: PaneId = planeId,
+): (() => void) | undefined {
 	if (at.kind === "strip") return () => closePane(at.desk, at.item, planeId);
 	if (at.kind === "plane") return () => closeItem(at.desk, at.item);
-	if (at.kind === "tray") return () => closeTrayPlane(planeId);
+	if (at.kind === "tray") return () => closeTrayPane(paneId);
 	return undefined;
 }
 
@@ -184,9 +188,9 @@ export function Pane({
 	}, [head]);
 	useEffect(() => {
 		if (!absent) return;
-		if (inTray) closeTrayPlane(planeId);
+		if (inTray) closeTrayPane(paneId);
 		else if (had.current) leavePlanes([planeId], true);
-	}, [absent, planeId, inTray]);
+	}, [absent, planeId, paneId, inTray]);
 
 	// Capture, so a click that a cell handles and stops still moves focus.
 	// Only a strip has focus to move; a tray is always focused.
@@ -194,7 +198,7 @@ export function Pane({
 	const claim = useCallback(() => {
 		if (deskId) focusPane(deskId, itemId, planeId);
 	}, [deskId, itemId, planeId]);
-	const close = closeOf(at, planeId);
+	const close = closeOf(at, planeId, paneId);
 	const title = paneTitle(planeId, head, absent);
 	const onDelete =
 		head && !head.system ? () => deleteFromPane(notify, planeId, head.title || planeId) : undefined;

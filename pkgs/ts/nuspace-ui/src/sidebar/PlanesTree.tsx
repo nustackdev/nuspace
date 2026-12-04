@@ -76,7 +76,7 @@ import { planeIcon, RECENT_ICONS } from "../icon/parse";
 import { PlaneMenuItems } from "../menu/PlaneMenuItems";
 import { contextParts, dropdownParts } from "../menu/parts";
 import { PLANE_ROW, useSidebarAim } from "../plane/layout/drag";
-import { trayPlane } from "../tray/store";
+import { trayAgain, trayPlane } from "../tray/store";
 import { NEW_INSIDE_KEYS, openAddPlane } from "./add";
 import { DropHint, DropLine } from "./DropMarks";
 import { DROP_ROW, DROP_TAIL, type Hint, refusedHint, useTreeDrag } from "./drag";
@@ -265,6 +265,7 @@ function PlaneRow({
 		planeId: id,
 		open: openRow,
 		tray: () => trayPlane({ plane: id, params: {} }),
+		trayAgain: () => trayAgain({ plane: id, params: {} }),
 		add: () => openAddPlane({ parent: id }),
 		rename: () => onRename(row),
 		changeIcon,
