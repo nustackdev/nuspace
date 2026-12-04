@@ -1,9 +1,8 @@
 """nav: the driver that runs what the panes show. One arm per open pane.
 
-For each pane in ``Conn.connections[sid].panes``, nav adds a plane run of
-its plane inside the tab's session (``plane_run.add`` with
-``envs=[["session", sid]]``) and records it in the pane
-(``Pane.plane_run``):
+For each pane in ``Conn.connections[sid].panes``, nav adds a run of its
+plane for the tab (``run.add`` with ``env={"web": {"sid": sid}}``) and
+records it in the pane (``Pane.plane_run``):
 
     pane opened        a plane run added, recorded in the pane
     restart asked      (a new ``Pane.restart`` token) the run stopped, a
@@ -17,7 +16,7 @@ its plane inside the tab's session (``plane_run.add`` with
 
 Level: an open pane wants one live run. A run a kernel ended without
 anyone asking (:data:`~nuspace.kernel.CLOSED` at a clean stop,
-:data:`~nuspace.kernel.LEFT_OVER` at the reap after a crash) is asked for
+``lost`` at the reap after a crash) is asked for
 again, and the next kernel to run starts it, so web never cares when the
 kernel restarts. A run that ended any other way waits for the restart
 token, so a plane that crashes never loops.
@@ -25,8 +24,8 @@ token, so a plane that crashes never loops.
 A pane on a plane that is not in the space or not on the web (one the
 viewer says is missing or headless) waits for that to change before its
 run: opening a plane in a browser never runs one that has no view. Cells
-added to a live run's plane get their first run from reload; a removed
-plane's runs are stopped by the kernel.
+added to a live run's plane start through its prog's reconcile; a removed
+plane's runs are stopped by the dispatcher.
 
 The stop wraps the start, so a pane closed mid start, a tab going and nav
 itself stopping all leave nothing live behind. A start that raises (the
@@ -42,12 +41,12 @@ from __future__ import annotations
 
 import nu
 import nuspace
-from nuspace.kernel import CLOSED, LEFT_OVER
+from nuspace.kernel import CLOSED
+from nuspace.shapes import EXIT_LOST
 from nuspace.ops.brackets import atomic
 from nuspace.utils import keys_of
 from nuspace.utils.policies import report, restarting
 
-from .interactions import SESSION_ENV
 from .shapes import Conn, Web
 
 
@@ -61,32 +60,33 @@ _RECHECK = {"after": nu.RECHECK_AFTER, "every": nu.RECHECK_EVERY}
 
 _tabs = Conn.connections
 
-_runs = nuspace.Space.exec.plane_runs
+_runs = nuspace.Space.runs
 
 
 def _gone(run: nu.Str) -> nu.Bool:
-    """Whether ``run`` was ended by a kernel and not by anyone asking: no row, or ``CLOSED``/``LEFT_OVER``.
+    """Whether ``run`` was ended by a kernel and not by anyone asking: no row, ``CLOSED`` or ``lost``.
 
     ``""`` (no run was added: its start failed) is never gone, so a failing
     start waits for the restart token.
     """
     row = _runs[run]
     error = row.error.fallback("")
-    by_kernel = row.ended_at.exists().and_((error == CLOSED).or_(error == LEFT_OVER))
+    lost = row.exit.fallback("") == EXIT_LOST
+    by_kernel = row.ended_at.exists().and_((error == CLOSED).or_(lost))
     return (run != "").and_(nu.Bool(nu.If(_runs.contains(run), by_kernel, True)))
 
 
 def stop_left() -> nu.Nu:
-    """Every live plane run nav asked for, stopped. One commit. Cost: O(live plane runs).
+    """Every live run nav asked for, stopped. One commit. Cost: O(live runs).
 
     Run as web starts, after Conn is cleared: no tab of a web before
     survives, so nothing should draw on one.
     """
-    live = keys_of(nuspace.Space.exec.indexes.live.plane_runs)
+    live = keys_of(nuspace.Space.run_indexes.live)
 
     def stopped(at: nu.Nu) -> nu.Nu:
         run = nu.Str(at)
-        return nu.IfDo(_runs[run].by.fallback("") == BY, nuspace.plane_run.stop(run))
+        return nu.IfDo(_runs[run].by.fallback("") == BY, nuspace.run.stop(run))
 
     return atomic(nu.ForEachDo(live, stopped))
 
@@ -99,7 +99,7 @@ def _turn(sid: nu.Str, plane: nu.Str, token: nu.Str) -> nu.Nu:
     """
     panes = _tabs[sid].panes
     asked = panes[plane].restart
-    envs = nu.List.of(nu.List.of(SESSION_ENV, sid))
+    env = nu.Dict.of(web=nu.Dict.of(sid=sid))
 
     # A plane made in the same breath lands its Space row, then its web row.
     shown = nuspace.plane.exists(plane).and_(Web.planes.contains(plane))
@@ -108,7 +108,7 @@ def _turn(sid: nu.Str, plane: nu.Str, token: nu.Str) -> nu.Nu:
 
     def held(made: nu.ObjectRef) -> nu.Nu:
         run = nu.Str(made)
-        start = on_web >> atomic(nuspace.plane_run.add(plane, by=BY, envs=envs, into=made))
+        start = on_web >> atomic(nuspace.run.add(plane, by=BY, env=env, into=made))
         # The pane may have closed meanwhile: never write a pane back into being.
         open_now = nu.If(panes.exists(), panes.contains(plane), False)
         remember = atomic(nu.IfDo(open_now, panes[plane].plane_run.set(run)))
@@ -117,7 +117,7 @@ def _turn(sid: nu.Str, plane: nu.Str, token: nu.Str) -> nu.Nu:
         changed = nu.OnAny(_tabs.on_child_change(sid), _runs[run].on_change())
         over = (asked.fallback("") != token).or_(_gone(run))
         moved = nu.WaitUntil(atomic(changed), atomic(over), **_RECHECK)
-        stop = nu.IfDo(run != "", atomic(nuspace.plane_run.stop(run)))
+        stop = nu.IfDo(run != "", atomic(nuspace.run.stop(run)))
         return nu.TryCatch(failed >> moved, finally_=stop)
 
     return nu.let(held, made="")

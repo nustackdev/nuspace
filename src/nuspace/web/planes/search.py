@@ -319,7 +319,7 @@ def search(
         steps = (
             atomic(plane >> made_cell)
             >> atomic(state.request.set(asked) >> state.started_at.set(nustd.time.time()))
-            >> atomic(nuspace.plane_run.add(pid, by=BY))
+            >> atomic(nuspace.run.add(pid, by=BY))
         )
         return steps if into is None else steps >> atomic(into.set(pid))
 

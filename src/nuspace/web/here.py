@@ -19,7 +19,7 @@ Safe for a worker to import: it pulls in no server.
 
 from __future__ import annotations
 
-from nuspace.places import Here
+from nuspace.places import here_container
 
 from .shell import Shell
 from .viewer.ref import PaneRef, pane_ref
@@ -37,4 +37,4 @@ def pane() -> PaneRef:
     Raises:
         LookupError: Run outside a cell run, where no Here is bound.
     """
-    return pane_ref(Shell.viewer, Here.plane)
+    return pane_ref(Shell.viewer, here_container())

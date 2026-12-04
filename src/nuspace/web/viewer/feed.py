@@ -150,8 +150,8 @@ WEB_FLAGS = {"editable": nu.Bool, "width": nu.Str}
 #: plane id, which is key chars only.
 _OPEN = ":"
 
-_live = Space.exec.indexes.live
-_history = Space.exec.indexes.history
+_live = Space.run_indexes.live
+_history = Space.run_indexes.history
 
 
 def _cell_ids(plane: nu.StrArg) -> nu.Nu:

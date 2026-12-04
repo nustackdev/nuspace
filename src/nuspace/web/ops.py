@@ -36,15 +36,16 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.ui
 from nuspace.errors import Exists, Missing, Refused
-from nuspace.ops import cell_run
+from nuspace.ops import execs
 from nuspace.ops.brackets import atomic
-from nuspace.places import Here
+from nuspace.places import Here, here_container
 from nuspace.shapes.node import ROOT, UNTITLED
 from nuspace.shapes.space import Space
 from nuspace.utils import MintId
-from nuspace.utils.checks import a_plane, live, node_known, refuse
+from nuspace.utils.checks import a_plane, live, node_known, node_live, refuse
+from nuspace.utils.tree import parent_of
 
-from .interactions import Href, IconName, Session
+from .interactions import Href, IconName
 from .shapes import RECENTS_CAP, ROLES, WIDTHS, Conn, Web
 
 
@@ -340,17 +341,13 @@ def restart_pane(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
 
 
 def restart_cell(sid: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
-    """Run one cell again in the tab's pane on its plane: a new cell run in the pane's live run.
+    """Run one cell again in the tab's pane on its plane: its exec restarted in the pane's live run.
 
-    The pane's plane run (the one nav keeps for it), when it is live:
-
-        started        the cell's newest cell run there is interrupted (a
-                         no-op when it ended; older ones were interrupted
-                         when they were replaced) and one new cell run of
-                         the cell is added, ``by`` web. The other cells
-                         run on, the plane run stays.
-        not started    nothing: the kernel starts every cell on its latest
-                         prog.
+    The pane's run (the one nav keeps for it), when it is live: the cell's
+    restart token is bumped (``nuspace.execs.restart``), so the plane's
+    prog cancels the cell's current attempt and starts a new one, ``by``
+    nobody but the prog; the other cells run on, the run stays. A run not
+    started yet starts every cell anyway.
 
     When the pane has no live run (none recorded yet, or it ended), it falls
     back to :func:`restart_pane`: nav runs the whole plane again. With none
@@ -360,28 +357,26 @@ def restart_cell(sid: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
     a run is asked for whatever nav is doing.
 
     A wrapper, not a bare op: it brackets itself, run it on its own. The
-    cell run is a Space commit, the fallback a Conn one, so the check and
-    the cell run land in one Space commit, and only when that one finds no
-    live run does the Conn commit follow. Cost: O(1), about 8 reads and 13
-    keys in one commit.
+    restart is a Space commit, the fallback a Conn one, so the check and
+    the restart land in one Space commit, and only when that one finds no
+    live run does the Conn commit follow. Cost: O(depth), a few reads and
+    3 keys in one commit.
 
     Raises:
         Missing: No cell with that id, or no pane on its plane in the tab.
         Removed: The cell is removed.
     """
-    plane = Space.cells[cell].plane
+    plane = parent_of(cell)
     run = nu.Str(_tabs[sid].panes[plane].plane_run.fallback(""))
-    row = Space.exec.plane_runs[run]
-    node = Space.exec.indexes.history.plane_to_plane_runs[plane].runs[run]
-    ids = node.cell_to_cell_runs[cell].ids
+    row = Space.runs[run]
     going = nu.Bool(nu.If(run == "", False, row.ended_at.exists().not_()))
-    again = nu.IfDo(ids.exists(), cell_run.interrupt(ids.last())) >> cell_run.add(run, cell, by=_BY)
+    again = execs.restart(run, cell)
 
     def decided(done: nu.ObjectRef) -> nu.Nu:
         in_run = (
-            live(Space.cells, cell, "cell")
+            node_live(cell)
             >> _pane_known(sid, plane)
-            >> nu.IfDo(going, nu.IfDo(row.started_at.exists(), again) >> done.set(True))
+            >> nu.IfDo(going, again >> done.set(True))
         )
         fallback = nu.IfDo(nu.Bool(done).not_(), atomic(restart_pane(sid, plane)))
         return atomic(in_run) >> fallback
@@ -436,8 +431,9 @@ def collapse(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
 
 
 def _sid() -> nu.Str:
-    """The tab the running cell's plane run draws on, ``""`` for a run on no tab."""
-    return nu.Str(Session(Space.exec.plane_runs[Here.plane_run].envs))
+    """The tab the running cell's run draws on, ``""`` for a run on no tab: ``env["web"]["sid"]``."""
+    web = nu.Dict(Here.env).get_item("web", {})
+    return nu.Str(nu.Dict(web).get_item("sid", ""))
 
 
 def params() -> nu.Dict:
@@ -451,7 +447,7 @@ def params() -> nu.Dict:
     Raises:
         LookupError: Read outside a cell run, where no Here is bound.
     """
-    return nu.Dict(_tabs[_sid()].panes[Here.plane].params.fallback({}))
+    return nu.Dict(_tabs[_sid()].panes[here_container()].params.fallback({}))
 
 
 def on_params() -> nu.Nu:
@@ -462,7 +458,7 @@ def on_params() -> nu.Nu:
     Raises:
         LookupError: Built into a term run outside a cell run.
     """
-    return _tabs[_sid()].panes[Here.plane].params.on_change()
+    return _tabs[_sid()].panes[here_container()].params.on_change()
 
 
 def href(plane: nu.StrArg, params: nu.DictArg[str, object] | None = None) -> nu.Str:

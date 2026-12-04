@@ -32,11 +32,11 @@ __all__ = [
 ]
 
 
-#: Every run ever, by plane. Read one plane's list at a time.
-HISTORY = Space.exec.indexes.history
+#: Every run ever, by node: ``HISTORY[node].ids``. Read one node's list at a time.
+HISTORY = Space.run_indexes.history
 
-#: What runs now.
-LIVE = Space.exec.indexes.live
+#: What runs now: every run asked for and not ended, by id.
+LIVE = Space.run_indexes.live
 
 
 def ids(held: nu.Nu) -> nu.List:

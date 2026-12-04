@@ -24,7 +24,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from nuspace.kernel.envs import Env, EnvFactory
-from nuspace.places import Here
+from nuspace.places import here_id
 
 from .interactions import SESSION_ENV
 from .session import piped_session
@@ -60,7 +60,7 @@ class SessionWrap:
 
     def __call__(self, body: nu.Nu) -> nu.Nu:
         """``body``, drawing on the tab."""
-        erase = cell_ui(Shell.viewer, Here.cell).erase()
+        erase = cell_ui(Shell.viewer, here_id()).erase()
         return piped_session(self.address, self.sid, erase >> body, uploads=self.uploads)
 
 
@@ -80,7 +80,7 @@ def session_env(address: Callable[[], str], uploads: str | None = None) -> EnvFa
     def factory(sid: str) -> Env:
         return Env(
             wrap=SessionWrap(address(), sid, uploads),
-            rewrite=CellRoot(Shell.viewer, Here.cell),
+            rewrite=CellRoot(Shell.viewer, here_id()),
             label=f"{SESSION_ENV}:{sid}",
         )
 
