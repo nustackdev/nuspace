@@ -18,7 +18,6 @@ from nu.lang import is_null
 from nuspace.errors import Exists, Missing, Refused
 from nuspace.ops.node import DEFAULT_ICON
 from nuspace.shapes import ROOT, Space
-from nuspace.specs import space_registry
 from nuspace.utils.tree import entry
 from nuspace.web.desks.model import (
     DESK_ID,
@@ -32,6 +31,7 @@ from nuspace.web.desks.model import (
 )
 from nuspace.web.home import NAME as HOME_NAME
 from nuspace.web.planes import install_favorites, install_roles
+from nuspace.web.specs import Specs, listing
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 
@@ -585,6 +585,10 @@ class FakeSession(WsSession):
 #: A tab compiles its whole term before the first frame: slow on a loaded machine.
 BOOT_TIMEOUT = 30.0
 
+#: The device's listing of the tests' specs, scanned once, as each tab is built from it.
+SPECS = Specs(packages=["testing"])
+nu.run(listing(SPECS))
+
 
 async def _until(check, timeout: float = 3.0) -> None:
     deadline = asyncio.get_running_loop().time() + timeout
@@ -595,13 +599,10 @@ async def _until(check, timeout: float = 3.0) -> None:
 
 def _tab(store, sid):
     from nuspace.web.device import connection
-    from nuspace.web.specs import Specs
 
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
-    specs = Specs()
-    specs.held = space_registry(extensions=["testing"])
-    task = asyncio.create_task(nu.arun(connection(nu.Str(sid), specs=specs), ctx))
+    task = asyncio.create_task(nu.arun(connection(nu.Str(sid), specs=SPECS), ctx))
     return session, task
 
 

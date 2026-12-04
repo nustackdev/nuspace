@@ -27,11 +27,6 @@ from nustd.ui import Session
 STATE = indexer.index()
 
 
-def _live_indexes():
-    """The old live indexes, for the Now tests S4b ports: read lazily so the module imports."""
-    return Space.exec.indexes.live
-
-
 #: A plane's prog: it runs no cell.
 PROG = "def out():\n    return nu.Noop()\n"
 
@@ -159,7 +154,19 @@ async def cell(store, p: str) -> str:
 
 
 async def run(store, p: str, **kwargs) -> str:
-    return await store.made(nuspace.atomic(nuspace.plane_run.add(p, into=MADE, **kwargs)))
+    return await store.made(nuspace.atomic(nuspace.run.add(p, into=MADE, **kwargs)))
+
+
+async def system_plane(store, p: str, name: str = "") -> str:
+    """A system plane ``p``, named ``name``, else after its id."""
+    await do(store, nuspace.plane.add(ROOT, PROG, id=p, name=name or p, system=True))
+    return p
+
+
+async def begin(store, r: str, p: str, c: str) -> str:
+    """An attempt of ``c``'s exec in run ``r`` begun, as ``cell_body`` begins one: its id."""
+    began = nuspace.execs.begin(r, c, [ROOT, p, c], version=1, ran="", into=MADE)
+    return await store.made(nuspace.atomic(began))
 
 
 # --- The cells ----------------------------------------------------------------------------
@@ -384,7 +391,8 @@ async def test_now_draws_ten_rows_then_an_honest_more(store):
     assert drawn[(*NOW, "head", "count")] == {"value": "13 plane runs"}
     row = _table(session)[0]
     assert row["by"] == "supervisor"
-    assert row["backend"] == "async, 0 workers"
+    # No backend column: placement is the prog's.
+    assert set(row) == {"run", "plane", "cells", "failed", "up", "by"}
     # Keyed by run: a run that ends takes its row with it, no erase of its own.
     assert len({r["run"] for r in _table(session)}) == now.ROWS
 
@@ -393,13 +401,18 @@ async def test_now_squares_count_every_cell_and_put_failures_first(store):
     p = await plane(store, name="Big")
     cells = [await cell(store, p) for _ in range(30)]
     r = await run(store, p)
+    # Not started yet: every cell is starting.
+    (row,) = _table(await _draw(store, now.draw()))
+    assert row["cells"]["counts"] == {"danger": 0, "info": 30, "ok": 0, "empty": 0}
+    await do(store, nuspace.run.start(r))
     for c in cells[:5]:
-        await do(store, nuspace.cell_run.add(r, c))
+        await begin(store, r, p, c)
     # A failure past the first cells still draws first: it is counted, not sampled.
-    await do(store, _live_indexes().plane_run_to_failed_cells[r].ids[cells[-1]].set(True))
+    last = await begin(store, r, p, cells[-1])
+    await do(store, nuspace.execs.end(r, cells[-1], last, "failed", "boom"))
     (row,) = _table(await _draw(store, now.draw()))
     counts = row["cells"]["counts"]
-    assert counts == {"danger": 1, "info": 5, "ok": 0, "empty": 24}
+    assert counts == {"danger": 1, "info": 0, "ok": 5, "empty": 24}
     assert sum(counts.values()) == 30
     assert row["failed"] == "1"
 
@@ -415,7 +428,7 @@ def test_now_says_who_asked(asked, system, said):
 async def test_now_names_a_cell_on_any_system_plane_by_that_plane(store):
     """No plane id is known by heart: a cell on a system plane asks as that plane's title."""
     mine = await plane(store, name="mine")
-    await do(store, nuspace.plane.add("watchers", name="Watchers", backend="async", system=True))
+    await system_plane(store, "watchers", "Watchers")
     asker = await cell(store, "watchers")
     other = await cell(store, mine)
     await run(store, mine, by=asker)
@@ -440,7 +453,7 @@ async def _system_space(store) -> None:
         await run(store, await plane(store, name=f"mine{i}"))
     for i in range(12):
         p = f"sys{i}"
-        await do(store, nuspace.plane.add(p, name=p, backend="async", system=True))
+        await system_plane(store, p)
         await run(store, p)
 
 
@@ -496,13 +509,16 @@ async def test_now_redraws_on_a_live_change_and_not_while_idle(store):
         assert await _quiet(session, 1.0) == idle
         r = await run(store, p)
         await _until(lambda: session.last((*NOW, "head", "count")) == {"value": "1 plane run"})
-        await do(store, nuspace.cell_run.add(r, c))
 
-        def starting() -> int:
+        def counted(tone: str) -> int:
             rows = _table(session)
-            return rows[0]["cells"]["counts"].get("info", 0) if rows else 0
+            return rows[0]["cells"]["counts"].get(tone, 0) if rows else 0
 
-        await _until(lambda: starting() == 1)
+        # Not started: its cell is starting; started with its exec live: running.
+        await _until(lambda: counted("info") == 1)
+        await do(store, nuspace.run.start(r))
+        await begin(store, r, p, c)
+        await _until(lambda: counted("ok") == 1 and counted("info") == 0)
         seen = await _quiet(session, 2.5)
         # A write it does not show wakes nothing.
         await do(store, Space.info.path.set("/elsewhere"))
@@ -522,8 +538,10 @@ async def collected(store, **kwargs) -> dict:
 
 async def ended(store, p: str, exit_: str = "ok") -> str:
     r = await run(store, p)
-    row = Space.exec.plane_runs[r]
-    await do(store, row.started_at.set(100.0) >> row.ended_at.set(200.0) >> row.exit.set(exit_))
+    await do(store, nuspace.run.start(r))
+    await do(store, nuspace.run.end(r, exit_))
+    row = Space.runs[r]
+    await do(store, row.started_at.set(100.0) >> row.ended_at.set(200.0))
     return r
 
 
@@ -624,7 +642,7 @@ def test_runs_shape_shows_at_most_the_last_hour():
 
 async def test_runs_and_now_leave_system_planes_out_but_count_their_runs_in_the_budget(store):
     mine = await plane(store, name="mine")
-    await do(store, nuspace.plane.add("sys", name="sys", backend="async", system=True))
+    await system_plane(store, "sys")
     await run(store, mine)
     for _ in range(5):
         await run(store, "sys")
@@ -672,7 +690,7 @@ async def test_runs_switch_sets_the_walk_not_a_filter_over_its_lanes(store):
     """On, system planes are lanes from the walk itself: up to the cap, never fewer lanes than off."""
     mine = [await plane(store, name=f"m{i}") for i in range(15)]
     for i in range(10):
-        await do(store, nuspace.plane.add(f"s{i}", name=f"s{i}", backend="async", system=True))
+        await system_plane(store, f"s{i}")
     for i in range(15):
         await run(store, mine[i])
         if i < 10:
@@ -691,7 +709,7 @@ async def test_runs_switch_sets_the_walk_not_a_filter_over_its_lanes(store):
 
 async def test_runs_flipping_the_switch_walks_again_and_never_flips_it_back(store):
     await run(store, await plane(store, name="mine"))
-    await do(store, nuspace.plane.add("sys", name="sys", backend="async", system=True))
+    await system_plane(store, "sys")
     await run(store, "sys")
 
     class Switched(_Recording):
@@ -744,7 +762,7 @@ class _Flip(_Recording):
 async def test_runs_toggling_the_switch_replaces_the_lanes_every_time(store):
     """On, off, on, off: each walk starts empty, so the lanes, count and note are replaced whole."""
     await run(store, await plane(store, name="mine"))
-    await do(store, nuspace.plane.add("sys", name="sys", backend="async", system=True))
+    await system_plane(store, "sys")
     await run(store, "sys")
     session = _Flip()
     task = asyncio.create_task(nu.arun(now.out(), store.ctx.bind(Session, session)))
@@ -765,7 +783,7 @@ async def test_runs_toggling_the_switch_replaces_the_lanes_every_time(store):
 async def test_runs_one_built_draw_walks_fresh_each_time(store):
     """The same built term, run again: the walk's plane list does not carry over."""
     await run(store, await plane(store, name="mine"))
-    await do(store, nuspace.plane.add("sys", name="sys", backend="async", system=True))
+    await system_plane(store, "sys")
     await run(store, "sys")
     term = now.recent()
     for on in (True, False, True, False):

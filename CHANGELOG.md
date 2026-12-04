@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Home, scroll, layout and desk tests follow pane ids, runs, execs and the live listing
 - Home history tiles and desk titles redraw again when a plane is renamed
 - Web device tests cover pane ids, the inspector, exec statuses and URL resolving
 - Cells made in a pane work again, and sidebar, heads and trails follow entry changes

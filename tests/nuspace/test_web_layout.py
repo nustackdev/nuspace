@@ -18,10 +18,10 @@ import nuspace
 import nuspace.web as web
 from nuspace.errors import Missing, Refused, Removed
 from nuspace.shapes import ROOT, Space
-from nuspace.specs import space_registry
 from nuspace.utils.tree import parent_of
 from nuspace.web.layout.model import reconcile, rows_problem
 from nuspace.web.shapes import Web
+from nuspace.web.specs import Specs, listing
 from nuspace.web.viewer.feed import _transfer
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
@@ -298,7 +298,8 @@ class FakeSession(WsSession):
         self._dispatch(Frame(OP_NOTIFY, ref=path, payload=payload))
 
     def pane(self, plane: str, op: str) -> list[dict]:
-        at = ("viewer", "panes", plane)
+        """The writes of ``op`` on the pane on ``plane`` (pane ``x<plane>``)."""
+        at = ("viewer", "panes", f"x{plane}")
         return [
             f.payload
             for f in self.frames
@@ -312,11 +313,16 @@ class FakeSession(WsSession):
 #: A tab compiles its whole term before the first frame: slow on a loaded machine.
 BOOT_TIMEOUT = 30.0
 
+#: The device's listing of the tests' specs, scanned once, as each tab is built from it.
+SPECS = Specs(packages=["testing"])
+nu.run(listing(SPECS))
+
 #: How long a pane is left to settle before its ships are counted.
 SETTLE = 0.3
 
-P1 = ("viewer", "panes", "p1", "ops")
-P2 = ("viewer", "panes", "p2", "ops")
+#: Where the panes on p1 and p2 hear their events: panes ``xp1`` and ``xp2``.
+P1 = ("viewer", "panes", "xp1", "ops")
+P2 = ("viewer", "panes", "xp2", "ops")
 
 
 async def _until(check, timeout: float = 3.0) -> None:
@@ -328,13 +334,10 @@ async def _until(check, timeout: float = 3.0) -> None:
 
 def _tab(store, sid):
     from nuspace.web.device import connection
-    from nuspace.web.specs import Specs
 
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
-    specs = Specs()
-    specs.held = space_registry(extensions=["testing"])
-    task = asyncio.create_task(nu.arun(connection(nu.Str(sid), specs=specs), ctx))
+    task = asyncio.create_task(nu.arun(connection(nu.Str(sid), specs=SPECS), ctx))
     return session, task
 
 
@@ -358,7 +361,11 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
 
     try:
         await _until(lambda: session.frames, BOOT_TIMEOUT)
-        session.notify(("viewer", "ops", "planes.open"), {"plane_ids": ["p1", "p2"], "params": {}})
+        panes = {"xp1": "p1", "xp2": "p2"}
+        session.notify(
+            ("viewer", "ops", "planes.open"),
+            {"pane_ids": list(panes), "planes": panes, "params": {}},
+        )
         await _until(lambda: session.pane("p1", "set_cells") and session.pane("p2", "set_cells"))
         # Cells and layout in one write; the open healed the slot.
         assert [c["id"] for c in last()["cells"]] == ["c1", "c2", "c3"]
@@ -374,6 +381,8 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
         session.notify((*P1, "layout.set"), {"rows": [cell("c3"), strip(["c1"], ["c2"])]})
         await _until(lambda: view() == ["c3", [["c1"], ["c2"]]])
         assert await settled() == shipped + 1
+        # A layout write never reships the head.
+        assert len(session.pane("p1", "set_head")) == heads
         assert await store.read(nuspace.plane.children("p1")) == ["c1", "c2", "c3"]
         # Stale rows are reconciled: c9 is no cell, c3 left out goes last.
         session.notify((*P1, "layout.set"), {"rows": [strip(["c1"], ["c2", "c9"])]})
@@ -406,8 +415,6 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
         )
         await _until(lambda: view("p2") == [[["c4"], ["d1"]]] and "c4" not in view())
         assert view() == [[["c1", "c5"], ["c3"]]]
-        # No layout write ever reshipped the head.
-        assert len(session.pane("p1", "set_head")) == heads
 
         # Refusals toast, the arm keeps listening.
         toasts = len(session.toasts())
