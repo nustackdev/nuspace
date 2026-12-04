@@ -2,7 +2,7 @@
 
 Write only, like the toaster: the browser keeps what it ships (every desk,
 every role, the title and icon of every plane on a desk) and draws nothing
-for it. The canvas, the sidebar and the router read that copy. Roles ride here too: ``/``, the nav section and
+for it. The stage, the sidebar and the router read that copy. Roles ride here too: ``/``, the nav section and
 the desks all resolve against them.
 """
 

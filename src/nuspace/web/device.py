@@ -30,8 +30,8 @@ included, runs under one guard: its error's type and message show on the
 tab (:meth:`~nuspace.web.utils.Arms.event`).
 
 **Undo.** A delete toast's Undo comes back on the tab's toaster
-(:func:`undo_feed`): the plane or the cells restored, in one commit. A
-restored cell lands last on its plane, not where it was.
+(:func:`undo_feed`): the plane or the cells restored, in one commit, each
+back where it was.
 
 **The server** (:func:`server`) is what web's driver
 (:func:`~nuspace.web.driver.driver`) runs beside nav. Every place it serves

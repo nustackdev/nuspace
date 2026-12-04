@@ -3,10 +3,10 @@
 //
 //   a pane's left / right edge, in a strip    "New column": the half of its
 //                                             column, the column's full height
-//   a pane's top / bottom half, in a strip    "Stack above" / "Stack below":
+//   a pane's top / bottom half, in a strip    "Place above" / "Place below":
 //                                             the half of the pane
 //   a plane item's or solo plane's edge       "Side by side": the half of it
-//   a plane item's or solo plane's half       "Stack above" / "Stack below"
+//   a plane item's or solo plane's half       "Place above" / "Place below"
 //
 // The labels are the drag table's (../desk/dnd.ts `dropDoes`), shared with
 // the sidebar. A refused target (`refused`, dnd `whyNot`) is drawn over the
