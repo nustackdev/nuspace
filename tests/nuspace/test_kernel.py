@@ -146,10 +146,10 @@ async def pid_of(k: Kernel, cell: str) -> int:
 # --- Runs ------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("backend", ["async", "mp"])
+@pytest.mark.parametrize("kind", ["async", "mp"])
 @module_loop
-async def test_a_plane_runs_and_ends_when_its_cells_are_done(space, backend):
-    p, (a, b) = await space.plane(SET_42, SET_42, backend=backend)
+async def test_a_plane_runs_and_ends_when_its_cells_are_done(space, kind):
+    p, (a, b) = await space.plane(SET_42, SET_42, core=kind)
     r = await space.start(p, by="test")
     row = await space.run_row(r, ended, SLOW)
     assert (row["exit"], row["error"], row["by"]) == (EXIT_OK, "", "test")
@@ -204,10 +204,10 @@ async def test_a_failing_plane_prog_fails_the_run(space):
     assert any("boom" in t for t in texts(row, "stderr"))
 
 
-@pytest.mark.parametrize("backend", ["async", "mp"])
+@pytest.mark.parametrize("kind", ["async", "mp"])
 @module_loop
-async def test_output_lands_on_the_exec(space, backend):
-    p, (c,) = await space.plane(FOREVER, backend=backend)
+async def test_output_lands_on_the_exec(space, kind):
+    p, (c,) = await space.plane(FOREVER, core=kind)
     r = await space.start(p)
     row = await space.run_row(r, lambda x: "tick" in texts(cell_of(x, c)), SLOW)
     assert texts(cell_of(row, c), "stdout")[:2] == ["built", "tick"]
@@ -215,10 +215,10 @@ async def test_output_lands_on_the_exec(space, backend):
     await space.run_row(r, ended, SLOW)
 
 
-@pytest.mark.parametrize("backend", ["async", "mp"])
+@pytest.mark.parametrize("kind", ["async", "mp"])
 @module_loop
-async def test_one_failing_cell_does_not_stop_its_siblings(space, backend):
-    p, (steady, bad, ok) = await space.plane(FOREVER, RAISES, SET_42, backend=backend)
+async def test_one_failing_cell_does_not_stop_its_siblings(space, kind):
+    p, (steady, bad, ok) = await space.plane(FOREVER, RAISES, SET_42, core=kind)
     r = await space.start(p)
     row = await space.run_row(
         r,
@@ -248,11 +248,11 @@ async def test_exec_interrupt_ends_the_exec_and_then_the_run(space):
     assert row["exit"] == EXIT_OK
 
 
-@pytest.mark.parametrize("backend", ["async", "mp"])
+@pytest.mark.parametrize("kind", ["async", "mp"])
 @module_loop
-async def test_a_prog_edit_reloads_only_that_cell(space, backend):
+async def test_a_prog_edit_reloads_only_that_cell(space, kind):
     """What the reload plane did: the edited cell restarts on its new prog, its sibling runs on."""
-    p, (c, other) = await space.plane(FOREVER, FOREVER, backend=backend)
+    p, (c, other) = await space.plane(FOREVER, FOREVER, core=kind)
     r = await space.start(p)
     row = await all_live(space, r, c, other)
     first, sibling = cell_of(row, c), cell_of(row, other)
@@ -453,10 +453,10 @@ async def test_device_rules_go_innermost_then_the_assemblys_in_declared_order(sp
     assert await space.read(tick(c).n) == 42
 
 
-@pytest.mark.parametrize("backend", ["async", "mp"])
+@pytest.mark.parametrize("kind", ["async", "mp"])
 @module_loop
-async def test_the_runs_env_reaches_every_child_wherever_it_runs(space, backend):
-    p, _ = await space.plane(backend=backend)
+async def test_the_runs_env_reaches_every_child_wherever_it_runs(space, kind):
+    p, _ = await space.plane(core=kind)
     a = await classed(space, p, READS_TAG, "tagged")
     q, _ = await space.plane(parent=p, prog=MP)
     b = await classed(space, q, READS_TAG, "tagged")
@@ -585,10 +585,10 @@ async def blocking(k: Kernel, cell: str) -> None:
     await k.until(lambda: k.read(state), lambda s: not is_null(s) and s.get("n") == 1, SLOW)
 
 
-@pytest.mark.parametrize("backend", ["async", "mp"])
+@pytest.mark.parametrize("kind", ["async", "mp"])
 @module_loop
-async def test_run_stop_kills_after_the_grace(space, backend):
-    p, (c,) = await space.plane(BLOCKS, backend=backend)
+async def test_run_stop_kills_after_the_grace(space, kind):
+    p, (c,) = await space.plane(BLOCKS, core=kind)
     r = await space.start(p)
     await live_cell(space, r, c)
     await blocking(space, c)
@@ -617,10 +617,10 @@ async def test_a_kill_at_moved_earlier_restarts_the_wait(space):
     assert (row["exit"], only_cell(row)["exit"]) == (EXIT_KILLED, EXIT_KILLED)
 
 
-@pytest.mark.parametrize("backend", ["async", "mp"])
+@pytest.mark.parametrize("kind", ["async", "mp"])
 @module_loop
-async def test_run_kill_tears_the_run_down(space, backend):
-    p, (a, b) = await space.plane(PID, PID, backend=backend)
+async def test_run_kill_tears_the_run_down(space, kind):
+    p, (a, b) = await space.plane(PID, PID, core=kind)
     r = await space.start(p)
     row = await all_live(space, r, a, b)
     pids = [row["carrier"]["pid"], await pid_of(space, a), await pid_of(space, b)]
@@ -638,7 +638,7 @@ async def test_run_kill_tears_the_run_down(space, backend):
 @module_loop
 async def test_interrupt_reaches_a_leaf_two_processes_down(space):
     """Kernel, the run's carrier, a child plane's carrier, its leaf's carrier: one interrupt."""
-    p, _ = await space.plane(backend="mp")
+    p, _ = await space.plane(core="mp")
     q, (leaf,) = await space.plane(PID, parent=p, prog=MP)
     r = await space.start(p)
     key = f"{q}/{leaf}"
@@ -656,7 +656,7 @@ async def test_interrupt_reaches_a_leaf_two_processes_down(space):
 @module_loop
 async def test_kill_reaches_a_leaf_two_processes_down(space):
     """A leaf that never listens, below a child plane: it dies with the run's carrier."""
-    p, _ = await space.plane(backend="mp")
+    p, _ = await space.plane(core="mp")
     q, (stuck, leaf) = await space.plane(BLOCKS, PID, parent=p, prog=MP)
     r = await space.start(p)
     key = f"{q}/{leaf}"
@@ -675,7 +675,7 @@ async def test_kill_reaches_a_leaf_two_processes_down(space):
 
 @module_loop
 async def test_mp_a_crash_ends_only_that_exec(space):
-    p, (steady, crash) = await space.plane(FOREVER, CRASHES, backend="mp")
+    p, (steady, crash) = await space.plane(FOREVER, CRASHES, core="mp")
     r = await space.start(p)
     row = await space.run_row(r, lambda x: ended(cell_of(x, crash)), SLOW)
     gone = cell_of(row, crash)
@@ -731,7 +731,7 @@ class Shared(nu.Shape):
 @module_loop
 async def test_two_processes_share_the_store_and_hear_each_others_writes(space):
     """Each carrier opens the stores itself: a write in one wakes a subscriber in the other."""
-    p, (listens, pings) = await space.plane(LISTENS, PINGS, backend="mp")
+    p, (listens, pings) = await space.plane(LISTENS, PINGS, core="mp")
     r = await space.start(p)
     row = await space.run_row(r, lambda x: ended(cell_of(x, listens)), SLOW)
     heard = cell_of(row, listens)
@@ -748,7 +748,7 @@ async def test_two_processes_share_the_store_and_hear_each_others_writes(space):
 @module_loop
 async def test_closing_leaves_no_processes(space):
     k = await opened("nuspace-closing", spares=1)
-    p, (c,) = await k.plane(PID, backend="mp")
+    p, (c,) = await k.plane(PID, core="mp")
     r = await k.start(p)
     await live_cell(k, r, c)
     pid = await pid_of(k, c)
@@ -901,7 +901,7 @@ async def test_a_kernel_gone_without_a_close_leaves_its_runs_to_the_next_reap(tm
     """The host's close skipped: the reopen reaps what was live, lost."""
     data = str(tmp_path / "space")
     k = await opened("nuspace-cancelled", data=data, spares=0)
-    p, (c,) = await k.plane(FOREVER, backend="mp")
+    p, (c,) = await k.plane(FOREVER, core="mp")
     r = await k.start(p)
     await live_cell(k, r, c)
     await k.close()

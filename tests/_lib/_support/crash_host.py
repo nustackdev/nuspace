@@ -20,8 +20,8 @@ from _support.kernel import PID, Kernel, Tick, live, opened
 async def _main(data: str, marker: str) -> None:
     k: Kernel = await opened("nuspace-crash", data=data, spares=0)
     runs, cells = [], []
-    for backend in ("async", "mp"):
-        p, cs = await k.plane(PID, PID, backend=backend)
+    for kind in ("async", "mp"):
+        p, cs = await k.plane(PID, PID, core=kind)
         runs.append(await k.start(p, by="crash"))
         cells += cs
     rows = [

@@ -71,7 +71,7 @@ def out():
     return nu.Race(nuspace.supervise(own_process), nuspace.until_no_live_runs())
 """
 
-#: The core progs by the name the old backends had.
+#: The core progs by their short names.
 CORE = {"async": ASYNC, "mp": MP}
 
 _HEAD = """
@@ -269,10 +269,10 @@ class Kernel:
         return await self.read(Space.run_indexes.extract())
 
     async def plane(
-        self, *progs: str, backend: str = "async", prog: str | None = None, parent: str = ROOT
+        self, *progs: str, core: str = "async", prog: str | None = None, parent: str = ROOT
     ) -> tuple[str, list[str]]:
-        """A plane with a core prog (``backend`` names it) and a cell per prog: its id and its cells' ids."""
-        src = CORE[backend] if prog is None else prog
+        """A plane with a core prog (``core`` names it: ``async`` or ``mp``) and a cell per prog: its id and its cells' ids."""
+        src = CORE[core] if prog is None else prog
         p = await self.made(nuspace.plane.add(parent, src, into=MADE))
         return p, [await self.made(nuspace.cell.add(p, c, into=MADE)) for c in progs]
 

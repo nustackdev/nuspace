@@ -99,13 +99,13 @@ PUTS = prog(
 )
 
 
-@pytest.mark.parametrize("backend", ["async", "mp"])
-async def test_a_cells_put_lands_in_the_store_the_host_reads(tmp_path, backend):
+@pytest.mark.parametrize("kind", ["async", "mp"])
+async def test_a_cells_put_lands_in_the_store_the_host_reads(tmp_path, kind):
     data = tmp_path / ".nuspace"
     spec = nustd.blob.lmdb(nuspace.Blobs, data / BLOBS_DIR)
     k = await opened(data=str(data), blobs=spec)
     try:
-        p, (c,) = await k.plane(PUTS, backend=backend)
+        p, (c,) = await k.plane(PUTS, core=kind)
         r = await k.start(p)
         row = await k.run_row(r, ended, 20.0)
         assert only_cell(row)["exit"] == EXIT_OK, only_cell(row)
