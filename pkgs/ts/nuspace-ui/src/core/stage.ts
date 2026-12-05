@@ -107,8 +107,7 @@ export function useCellSpecs(path: Path): CellSpec[] {
 				group: text("group"),
 				icon: text("icon"),
 				description: text("description"),
-				classes: names("classes"),
-				default_for: names("default_for"),
+				tags: names("tags"),
 			});
 		}
 		return out.length ? out : EMPTY_CELL_SPECS;

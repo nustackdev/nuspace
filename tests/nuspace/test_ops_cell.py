@@ -152,7 +152,7 @@ async def test_add_places_and_raises(plane):
         await do(store, nuspace.cell.add("p", "s", name=nu.Str("~x")))
     with pytest.raises(Refused, match="cell a is not a plane"):
         await do(store, nuspace.cell.add("a", "s"))
-    with pytest.raises(TypeError, match="prog or a spec"):
+    with pytest.raises(TypeError, match="prog"):
         nuspace.cell.add("p")
     await do(store, nuspace.cell.remove("q"))
     with pytest.raises(Removed):

@@ -1,16 +1,15 @@
 """``nuspace.specs``: the recipes planes and cells are made from, and what a package plugs in.
 
 - :mod:`.specs`: one spec per extension point, plain data.
-  :class:`PlaneSpec`, what ``+`` creates (with :class:`WebOptions` when it
-  shows on the web), :class:`CellSpec`, what ``/`` inserts, and
+  :class:`PlaneSpec`, what ``+`` creates, :class:`CellSpec`, what ``/``
+  inserts, each a named entry point to its install, and
   :class:`ContentSpec`, a content kind cells keep items of.
 - :mod:`.registry`: :class:`Extension`, a package's bundle of them, found
   through the ``nuspace.extensions`` entry point group and nowhere else,
   and the merged :class:`Registry` a space opens with. Any process finds an
   installed spec or content kind by its name (:func:`plane_spec`,
   :func:`cell_spec`, :func:`content_spec`).
-- :mod:`.ops`: making nodes from specs, behind ``nuspace.plane.add(spec=)``
-  and ``nuspace.cell.add(spec=)``; :func:`install`, a spec's install tree,
+- :mod:`.ops`: :func:`install`, the one way to make nodes from a spec,
   and :func:`autoseed`, run at a space's init.
 """
 
@@ -31,7 +30,7 @@ from .registry import (
     registered_name,
     short_name,
 )
-from .specs import CellSpec, ContentSpec, PlaneSpec, WebOptions
+from .specs import CellSpec, ContentSpec, PlaneSpec
 
 
 __all__ = [
@@ -42,7 +41,6 @@ __all__ = [
     "PlaneSpec",
     "Registry",
     "RegistryWarning",
-    "WebOptions",
     "autoseed",
     "cell_spec",
     "content_spec",

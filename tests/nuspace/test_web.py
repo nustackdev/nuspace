@@ -276,8 +276,22 @@ async def test_sidebar_walks_only_branches_under_shipped_rows(store):
 
 def test_registered_entries():
     assert registered_entries(PLANES) == [
-        {"name": "testing.plain", "label": "Plain", "group": "", "icon": "", "description": ""},
-        {"name": "testing.jobs", "label": "Jobs", "group": "", "icon": "list", "description": ""},
+        {
+            "name": "testing.plain",
+            "label": "Plain",
+            "group": "",
+            "icon": "",
+            "description": "",
+            "tags": [],
+        },
+        {
+            "name": "testing.jobs",
+            "label": "Jobs",
+            "group": "",
+            "icon": "list",
+            "description": "",
+            "tags": [],
+        },
     ]
 
 
@@ -288,7 +302,11 @@ async def test_viewer_head_and_cells(store):
     await plane(store, "p1", "Notes", icon="lucide:book")
     await do(store, web.set_view("p1", width="full"))
     await do(store, nuspace.cell.add("p1", "x = 1", id="c1", name="one", fabrics=["ui"]))
-    await do(store, nuspace.cell.add("p1", spec=TEXT, id="c2", name="two", fabrics=[]))
+    # The browser gets the node's classes, whoever gave them.
+    text = nuspace.cell.add(
+        "p1", TEXT_SRC, spec=TEXT, id="c2", name="two", classes=["prose"], fabrics=[]
+    )
+    await do(store, text)
     assert await store.read(plane_head("p1")) == {
         "absent": "",
         "title": "Notes",
@@ -298,7 +316,7 @@ async def test_viewer_head_and_cells(store):
         "width": "full",
         "viewer": "web",
     }
-    assert await store.read(plane_cells("p1", CELLS)) == [
+    assert await store.read(plane_cells("p1")) == [
         {
             "id": "c1",
             "name": "one",
@@ -364,10 +382,11 @@ async def test_transfer_targets_are_editable_view_planes_alive_and_not_system(st
     ]
 
 
-def test_slash_entries_ship_classes_and_one_default_per_class():
+def test_slash_entries_ship_tags():
     entries = slash_entries(CELLS)
     assert entries[0]["name"] == TEXT
-    assert entries[0]["classes"] == ["prose"] and entries[0]["default_for"] == ["prose"]
+    assert entries[0]["tags"] == ["default-for-prose"]
+    assert "classes" not in entries[0]
 
 
 async def run_of(store, cell, *, env=None, by=""):
@@ -477,7 +496,7 @@ async def test_viewer_plane_info_reads_the_row_and_the_panes_run(store):
 
 async def test_viewer_cell_info_reads_the_row_and_its_exec_in_the_pane(store):
     await plane(store, "p1")
-    await do(store, nuspace.cell.add("p1", spec=TEXT, id="c1", fabrics=["ui"]))
+    await do(store, nuspace.cell.add("p1", TEXT_SRC, spec=TEXT, id="c1", fabrics=["ui"]))
     await do(store, nuspace.cell.rename("c1", "intro"))
     pane = web.Conn.connections["s1"].panes["x1"]
 
@@ -662,8 +681,9 @@ async def test_tab_live(store):
         await _until(lambda: session.pane("xp1", "set_cells")[-1]["layout"] == top)
         made = next(c for c in cells() if c["id"] == "c2")
         assert made["source"] == TEXT_SRC and made["classes"] == ["prose"]
-        # Added from a tab, it draws there: ``web`` on its node, on top of the spec's.
-        assert await store.read(Space.nodes["c2"].classes) == ["prose", "web"]
+        # Its classes are its install's, as the browser gets them: the starter alone gets ``web`` here.
+        assert await store.read(Space.nodes["c2"].classes) == ["prose"]
+        assert await store.read(Space.nodes["c2"].spec) == TEXT
         # The starter program draws: the web viewer takes the plane.
         session.notify(on("cell.create"), {"cell_id": "c3", "name": "", "rows": []})
         await _until(lambda: cells()[-1]["id"] == "c3")

@@ -8,6 +8,7 @@ and are exercised here on planes. Every op is a bare term, run here inside
 
 from __future__ import annotations
 
+
 import pytest
 from _support.made import MADE
 
@@ -134,7 +135,7 @@ def test_add_refuses_bad_literals_at_build():
         plane(icon="book")
     with pytest.raises(TypeError, match="not both"):
         plane(before="a", after="b")
-    with pytest.raises(TypeError, match="prog or a spec"):
+    with pytest.raises(TypeError, match="prog"):
         nuspace.plane.add(ROOT)
 
 

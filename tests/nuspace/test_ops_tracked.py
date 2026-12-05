@@ -7,13 +7,14 @@ subtree goes along without a write, so without an event of its own.
 from __future__ import annotations
 
 import pytest
+from _support.specs import plane_install
 
 import nu
 import nuspace
 from nuspace import _telemetry
 from nuspace.errors import Exists
 from nuspace.ops import node
-from nuspace.specs import CellSpec, PlaneSpec
+from nuspace.specs import PlaneSpec
 
 
 ROOT = "root"
@@ -47,18 +48,16 @@ async def test_made_by_hand_is_told_plain(store, told):
 
 
 async def test_made_from_a_spec_is_told_as_spec(store, told):
-    notes = PlaneSpec("notes", "Notes", cells=(CellSpec("body", "Body", "src"),), prog="src")
-    await store.run(nuspace.plane.add(ROOT, spec=notes, id="a"))
-    await do(
-        store,
-        cell("a", "c1", origin="spec") >> nuspace.cell.add("a", spec=CellSpec("chart", "C", "s")),
-    )
-    assert sorted(told) == ["cell_created_spec"] * 3 + ["plane_created_spec"]
+    notes = PlaneSpec("notes", "Notes", install=plane_install(cells=(("body", "src"),)))
+    await store.run(nuspace.specs.install(notes, id="a", parent=ROOT))
+    await do(store, cell("a", "c1", origin="spec") >> cell("a", "c2", spec="x.chart"))
+    # The test install names no spec: only what records one is told as spec.
+    assert sorted(told) == ["cell_created"] + ["cell_created_spec"] * 2 + ["plane_created"]
 
 
 async def test_made_by_nuspace_is_told_as_system_over_spec(store, told):
     await do(store, plane("s", system=True) >> cell("s", "c", origin="system"))
-    await store.run(nuspace.plane.add(ROOT, spec=PlaneSpec("n", "N", prog="src"), origin="system"))
+    await do(store, plane("n", spec="x.n", origin="system"))
     assert sorted(told) == ["cell_created_system"] + ["plane_created_system"] * 2
 
 

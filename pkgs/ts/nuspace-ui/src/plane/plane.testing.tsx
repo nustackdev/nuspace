@@ -49,12 +49,12 @@ export const PANE = ["viewer", "panes", "p1"];
 /** A prose spec, installed but no class default. */
 export const PLAIN: CellSpec[] = [
 	{ name: "program", label: "Program" },
-	{ name: "text", label: "Text", classes: ["prose"] },
+	{ name: "text", label: "Text" },
 ];
 /** The same, with the text spec the prose default. */
 export const WITH_DEFAULT: CellSpec[] = [
 	{ name: "program", label: "Program" },
-	{ name: "text", label: "Text", classes: ["prose"], default_for: ["prose"] },
+	{ name: "text", label: "Text", tags: ["default-for-prose"] },
 ];
 
 export let host: HTMLDivElement;

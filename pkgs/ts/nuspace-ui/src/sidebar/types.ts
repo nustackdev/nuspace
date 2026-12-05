@@ -72,6 +72,8 @@ export type Registered = {
 	/** A lucide icon name, "" for the default. Any spelling ../icon/parse.ts reads. */
 	icon: string;
 	description: string;
+	/** Free strings the spec carries; the browser gives them meaning. */
+	tags?: string[];
 };
 
 /** Every Plane that draws, keyed by id. What the sidebar walks. */
@@ -219,6 +221,7 @@ export function coerceRegistered(raw: unknown): Registered[] {
 			group: String(r.group ?? ""),
 			icon: String(r.icon ?? ""),
 			description: String(r.description ?? ""),
+			tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
 		});
 	}
 	return out;

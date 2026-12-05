@@ -41,7 +41,6 @@ import nu
 import nuspace
 from nuspace.errors import Missing
 from nuspace.ops.brackets import atomic
-from nuspace.ops.node import free_name
 from nuspace.shapes.node import PLANE, ROOT
 from nuspace.shapes.space import Space
 from nuspace.specs import registered_name
@@ -174,10 +173,11 @@ def create(
     """Make ``plane_id`` from the registered PlaneSpec ``spec`` names, through its install tree.
 
     :func:`nuspace.specs.install` with the browser's placement: the id it
-    minted, the parent and the title, so a spec that dedups (a once per
-    space plane) decides in its own tree. Brackets itself. An empty
-    ``title`` takes the spec's label when free, else a generated name. The
-    empty plane is a spec of nuverse's now (nuspace ships no prog).
+    minted, the parent and the title typed, so a spec that dedups (a once
+    per space plane) decides in its own install. Brackets itself. An empty
+    ``title`` is no name wanted: the install names it, a generated name
+    when it does not. The empty plane is a spec of nuverse's (nuspace ships no
+    prog).
 
     Raises:
         Missing: No registered PlaneSpec of that name.
@@ -186,9 +186,7 @@ def create(
     name = nu.Str(spec)
 
     def made(found: PlaneSpec) -> nu.Nu:
-        under = node(parent_id)
-        called = nu.If(nu.Str(title) == "", free_name(under, found.label), title)
-        return install(found, id=plane_id, parent=under, name=nu.Str(called))
+        return install(found, id=plane_id, parent=node(parent_id), name=nu.Str(title))
 
     unknown = nu.Raise(nu.Str("no plane spec ") + name, exc_cls=Missing)
     return nu.SwitchDo(name, {key: made(found) for key, found in specs.items()}, default=unknown)

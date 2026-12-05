@@ -1,9 +1,8 @@
 """The viewer and its panes as nodes on the browser's tree.
 
 :class:`ViewerRef` is the desk area. It keeps only what every pane shares:
-``cell_specs``, the ``/`` menu's entries in order, each with its classes and
-the classes it is the default of, which is how the input line finds what
-typing creates. It is mounted with them when the shell boots (D19), since the
+``cell_specs``, the ``/`` menu's entries in order, each with its tags, which
+is how the input line finds what typing creates. It is mounted with them when the shell boots (D19), since the
 Cells are the host's registry and the shell is a static class. It hears
 ``planes.open``, the tab's layout, and every cell's own ui hangs under it at
 ``viewer/cells/<pane>/<cell>``.
@@ -45,29 +44,22 @@ __all__ = ["PaneRef", "PanesRef", "ViewerRef", "pane_ref", "slash_entries"]
 
 
 def slash_entries(cells: Iterable[CellSpec]) -> list[dict]:
-    """The ``/`` menu's entries, ``{name, label, group, icon, description, classes, default_for}`` in registry order.
+    """The ``/`` menu's entries, ``{name, label, group, icon, description, tags}`` in registry order.
 
-    ``classes`` are the spec's own. ``default_for`` is resolved here, so the
-    browser finds a class's default by looking, never by choosing: a class
-    two specs claim is listed only under the first in registry order.
+    The browser reads the tags: the first entry tagged
+    ``default-for-<class>`` is what typing creates for that class.
     """
-    claimed: set[str] = set()
-    entries = []
-    for s in cells:
-        default_for = [c for c in s.default_for if c not in claimed]
-        claimed.update(default_for)
-        entries.append(
-            {
-                "name": registered_name(s),
-                "label": s.label,
-                "group": s.group,
-                "icon": s.icon,
-                "description": s.description,
-                "classes": list(s.classes),
-                "default_for": default_for,
-            }
-        )
-    return entries
+    return [
+        {
+            "name": registered_name(s),
+            "label": s.label,
+            "group": s.group,
+            "icon": s.icon,
+            "description": s.description,
+            "tags": list(s.tags),
+        }
+        for s in cells
+    ]
 
 
 class ViewerRef(SpaceRef):

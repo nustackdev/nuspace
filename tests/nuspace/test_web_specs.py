@@ -19,7 +19,7 @@ def _package(root, name: str, label: str) -> None:
             f"""
             from nuspace.specs import Extension, PlaneSpec
 
-            EXT = Extension(planes=(PlaneSpec("one", {label!r}, prog="def out():\\n    return None\\n"),))
+            EXT = Extension(planes=(PlaneSpec("one", {label!r}, install=lambda spec, **placement: None),))
             """
         )
     )

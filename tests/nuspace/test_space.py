@@ -34,6 +34,7 @@ import pytest
 from _support.kernel import ASYNC, _Hold
 from _support.kernel_rules import Tagged
 from _support.made import MADE, MADE_STORE
+from _support.specs import cell_install, plane_install
 
 import nu
 import nuspace
@@ -85,7 +86,6 @@ from nuspace.specs import (
     PlaneSpec,
     Registry,
     RegistryWarning,
-    WebOptions,
     discover,
     registered_name,
     short_name,
@@ -101,11 +101,11 @@ if TYPE_CHECKING:
 
 
 def _plane(name: str, label: str = "") -> PlaneSpec:
-    return PlaneSpec(name, label or name, prog=ASYNC)
+    return PlaneSpec(name, label or name, install=plane_install(ASYNC))
 
 
 def _cell(name: str, source: str = "") -> CellSpec:
-    return CellSpec(name, name, source or name)
+    return CellSpec(name, name, description=source, install=cell_install(source or name))
 
 
 class _Point:
@@ -133,10 +133,11 @@ def _points(monkeypatch, points: list[_Point]) -> list[str]:
     return asked
 
 
-#: What a fake package's module starts with: the spec classes and a plane prog.
+#: What a fake package's module starts with: the spec classes and an install that makes nothing.
 _PACKAGE = (
+    "import nu\n"
     "from nuspace.specs import CellSpec, Extension, PlaneSpec\n"
-    "P = 'def out():\\n    return None\\n'\n"
+    "def I(spec, **placement):\n    return nu.Noop()\n"
 )
 
 
@@ -191,7 +192,7 @@ def test_merge_keeps_the_first_per_name_and_warns():
     assert "'a.text' from b ignored: a registered it first" in str(caught[1].message)
     assert list(reg.planes) == ["a.plain", "b.jobs"]
     assert reg.planes["a.plain"].label == "Mine"
-    assert reg.cells["a.text"].source == "a"
+    assert reg.cells["a.text"].description == "a"
     assert list(reg.cells) == ["a.text", "b.heading"]
 
 
@@ -227,8 +228,8 @@ def test_installed_planes_are_named_after_their_package(site):
     _installs(
         site,
         {
-            "tools": 'Extension((PlaneSpec("chat", "Tools", prog=P),), (CellSpec("text", "text", "text"),))',
-            "agents": 'Extension((PlaneSpec("chat", "Agents", prog=P),), (CellSpec("text", "text", "text"),))',
+            "tools": 'Extension((PlaneSpec("chat", "Tools", install=I),), (CellSpec("text", "text", install=I),))',
+            "agents": 'Extension((PlaneSpec("chat", "Agents", install=I),), (CellSpec("text", "text", install=I),))',
         },
     )
     with warnings.catch_warnings():
@@ -243,7 +244,7 @@ def test_installed_planes_are_named_after_their_package(site):
 
 def test_a_package_spec_knows_the_name_it_registers_under(site):
     """What code holding the package's own spec writes as made_by."""
-    ext = 'Extension((PlaneSpec("chat", "chat", prog=P),), (CellSpec("slider", "slider", "s"),))'
+    ext = 'Extension((PlaneSpec("chat", "chat", install=I),), (CellSpec("slider", "slider", install=I),))'
     _installs(site, {"tools": ext})
     own = importlib.import_module("fakeext_tools").EXT
     plane, cell = own.planes[0], own.cells[0]
@@ -259,8 +260,8 @@ def test_a_space_takes_the_packages_it_names(site):
     _installs(
         site,
         {
-            "tools": 'Extension((PlaneSpec("chat", "chat", prog=P),))',
-            "agents": 'Extension((PlaneSpec("crew", "crew", prog=P),), (CellSpec("text", "text", "text"),))',
+            "tools": 'Extension((PlaneSpec("chat", "chat", install=I),))',
+            "agents": 'Extension((PlaneSpec("crew", "crew", install=I),), (CellSpec("text", "text", install=I),))',
         },
     )
     with warnings.catch_warnings():
@@ -927,7 +928,7 @@ async def test_web_clears_conn_by_a_commit_while_a_worker_holds_its_file(tmp_pat
 # --- plane= --------------------------------------------------------------------------------
 
 
-_COUNTER = PlaneSpec("nudemos.counter", "Counter", cells=(_cell("count", "1"),), prog=ASYNC)
+_COUNTER = PlaneSpec("nudemos.counter", "Counter", install=plane_install(ASYNC, (("count", "1"),)))
 
 
 async def test_the_plane_opened_on_is_the_newest_of_its_spec_or_a_new_one(store):
@@ -948,19 +949,13 @@ async def test_a_plane_made_through_open_lands_its_web_row(tmp_path):
     """No web runs, but open binds web's stores: making a spec's plane writes its web row."""
     root = tmp_path / "space"
     await nu.arun(local.init(root))
-    spec = PlaneSpec(
-        "nudemos.board",
-        "Board",
-        cells=(_cell("count", "1"),),
-        web=WebOptions(width="board"),
-        prog=ASYNC,
-    )
+    spec = PlaneSpec("nudemos.board", "Board", install=plane_install(ASYNC, (("count", "1"),)))
     await nu.arun(local.open(root, body=nu.let(lambda p: plane_of(spec, p), p="")))
     made = Space.indexes.by_spec[registered_name(spec)].ids
     planes = await _aread(root, nu.list(made.keys()))
     assert len(planes) == 1
     assert planes[0] in await _aread(root, nu.list(Web.views.keys()))
-    assert await _aread(root, Web.views[planes[0]].width) == "board"
+    assert await _aread(root, Web.views[planes[0]].width) == "doc"
 
 
 @pytest.mark.parametrize("open_browser", [True, False])

@@ -25,7 +25,6 @@ from .node import children, on_change, on_children_change
 
 if TYPE_CHECKING:
     import nu
-    from nuspace.specs.specs import PlaneSpec
 
 
 __all__ = ["add", "children", "on_change", "on_children_change"]
@@ -33,9 +32,9 @@ __all__ = ["add", "children", "on_change", "on_children_change"]
 
 def add(
     parent: nu.StrArg | Cell,
-    prog: nu.StrArg | None = None,
+    prog: nu.StrArg,
     *,
-    spec: PlaneSpec | str | None = None,
+    spec: nu.StrArg = "",
     id: nu.StrArg | None = None,
     name: nu.StrArg | None = None,
     before: nu.StrArg | None = None,
@@ -54,24 +53,18 @@ def add(
     ``modified_at`` stamped and ``version`` +1. Told to telemetry. Cost:
     O(depth), about 25 keys.
 
-    ``spec=`` without ``prog`` makes it from a
-    :class:`~nuspace.specs.PlaneSpec` (or its registered name) instead: its
-    prog, its cells and child planes, a tree in one Space commit, then its
-    view. That form brackets itself (see :mod:`nuspace.specs.ops`): run it
-    on its own. ``spec="<name>"`` with ``prog`` only records the name: a
-    plane made by hand that says which spec it belongs to (``Node.spec``
-    and ``Space.indexes.by_spec``, what ``--with`` opens).
+    ``spec="<name>"`` records the name of the spec it belongs to
+    (``Node.spec`` and ``Space.indexes.by_spec``, what ``--with`` opens).
+    A plane made from a spec goes through :func:`nuspace.specs.install`.
 
     Args:
         parent: The plane it goes in, an id or a cell.
-        prog: Its program over its children. Mandatory, no default, unless
-            ``spec`` is given.
-        spec: The spec to make it from, or its registered name. With
-            ``prog``, a name to record, nothing looked up.
+        prog: Its program over its children. Mandatory, no default.
+        spec: The registered name of the spec it belongs to, recorded,
+            nothing looked up. ``""``: none.
         id: Its id, key chars. Minted when the op evaluates when absent.
         name: Its name in ``parent``, unique among its live entries.
-            Absent: a generated one (``happy-pink-zebra``); from a spec, the
-            spec's label when free.
+            Absent: a generated one (``happy-pink-zebra``).
         before: A child of ``parent`` to place it before.
         after: A child of ``parent`` to place it after. Neither: the end.
         icon: ``lucide:<name>`` or ``emoji:<char>``. ``""``: a default.
@@ -84,33 +77,13 @@ def add(
 
     Raises:
         Exists: The id is taken, or the name in ``parent``.
-        Missing: No parent or anchor with that id; no spec of that name, at build.
+        Missing: No parent or anchor with that id.
         Removed: The parent or the anchor is removed.
         Refused: The parent is a cell, an anchor elsewhere, an id that is
             not key chars, a name or an icon spelled wrong (a literal at build).
-        TypeError: Both ``before`` and ``after``; neither ``prog`` nor
-            ``spec``; ``prog`` with a spec object; at build.
+        TypeError: Both ``before`` and ``after``, at build.
     """
     container = parent.id if isinstance(parent, Cell) else parent
-    if prog is None and spec is None:
-        msg = "plane.add takes a prog or a spec=: a plane's prog is mandatory"
-        raise TypeError(msg)
-    if prog is not None and spec is not None and not isinstance(spec, str):
-        msg = "plane.add with a prog takes spec= as a name to record, not a spec"
-        raise TypeError(msg)
-    if prog is None:
-        from nuspace.specs.ops import add_plane  # the spec ops read this module
-
-        return add_plane(
-            spec,
-            id,
-            parent=container,
-            before=before,
-            after=after,
-            name=name,
-            into=into,
-            origin=origin,
-        )
     return node.add(
         PLANE,
         container,
@@ -122,7 +95,7 @@ def add(
         icon=icon,
         classes=classes,
         system=system,
-        spec="" if spec is None else spec,
+        spec=spec,
         meta=meta,
         into=into,
         origin=origin,

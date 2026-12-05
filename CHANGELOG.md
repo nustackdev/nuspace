@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Specs become named entry points to one install; classes ship from each cell's node
 - Fold system planes into the kernel, beside the code that seeds and boots them
 - Plane composition moves to nuverse; nuspace keeps only the kernel contract progs need
 - Cells added from a tab get the web class, so they draw there

@@ -42,7 +42,7 @@ def test_the_top_level_is_the_everyday_list():
 
 def test_op_terms_go_over_the_wire_to_a_worker():
     """Built in one process, a term runs in another: every interaction an op uses travels."""
-    spec = nuspace.specs.PlaneSpec("x", "X", prog="src")
+    spec = nuspace.specs.cell_spec("testing.text")
     terms = [
         nuspace.plane.add("root", "src", name="k"),
         nuspace.plane.add("root", "src"),
@@ -64,7 +64,7 @@ def test_op_terms_go_over_the_wire_to_a_worker():
         nuspace.cell.clear_state("c"),
         nuspace.at("../x").state(nu.Shape).extract(),
         nuspace.at.id("c").entity("testing.Note")["k"].extract(),
-        nuspace.plane.add("root", spec=spec),
+        nuspace.specs.install(spec, parent="p"),
     ]
     for term in terms:
         assert isinstance(wire.loads(wire.dumps(term)), nu.Nu)

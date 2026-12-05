@@ -4,7 +4,7 @@
 // msgpack payloads arrive untyped, so every field is narrowed here and nowhere
 // else. Everything downstream can assume these shapes.
 //
-// A cell carries its classes, the protocols it keeps, resolved Nu side. The
+// A cell carries its classes, the protocols it keeps, read off its node. The
 // core only routes by them (./intents.ts); what a class means is the sugar
 // layer's (./sugar), the one place that knows any.
 //
@@ -146,10 +146,9 @@ export type CellSpec = {
 	group?: string;
 	icon?: string;
 	description?: string;
-	/** The protocols its cells keep. */
-	classes?: string[];
-	/** The classes it is the default of, resolved Nu side: one spec each. */
-	default_for?: string[];
+	/** Free strings the spec carries. `default-for-<class>` marks what typing
+	 *  creates for that class (./intents.ts `defaultSpecOf`). */
+	tags?: string[];
 };
 
 /** `invalid` never compiled; `failed` ran and died. They read differently. */

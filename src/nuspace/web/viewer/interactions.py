@@ -305,8 +305,8 @@ def on_restart_plane(pane: Ref) -> Changed:
 def on_create_cell(pane: Ref) -> Changed:
     """``{cell_id, name, rows}``. Browser minted id.
 
-    ``name`` names a CellSpec: the cell stores its source and takes its
-    name. ``rows`` is the plane's layout with the new cell in place: the
+    ``name`` names a CellSpec, whose install makes the cell (``""`` or
+    unknown: the starter program). ``rows`` is the plane's layout with the new cell in place: the
     cell is added first, then the layout set. An id taken raises
     ``Exists``, and the browser tries once more with a fresh one.
     """

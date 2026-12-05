@@ -8,7 +8,13 @@ here and opens the space with ``extensions=["testing"]``.
 
 from __future__ import annotations
 
-from nuspace.specs import CellSpec, ContentSpec, PlaneSpec, WebOptions
+import nu
+import nuspace
+from nuspace.ops.node import free_name
+from nuspace.shapes import ROOT, Space
+from nuspace.specs import CellSpec, ContentSpec, PlaneSpec
+from nuspace.utils import MintId
+from nuspace.web import ops as web
 
 from .contents import NoteContent, PlainContent
 
@@ -75,23 +81,86 @@ def out():
 #: The prog a test plane runs: nothing. The core progs are nuverse's.
 PLANE_SRC = "def out():\n    return nu.Noop()\n"
 
+
+def plane_install(
+    prog: str = "",
+    cells: tuple[tuple[str, str], ...] = (),
+    *,
+    shown: bool = True,
+    own: str | None = None,
+):
+    """A test PlaneSpec's install: its plane and ``cells`` in one commit, then its view when ``shown``.
+
+    Placed under ``id`` in ``parent`` (root when absent), named the wanted
+    ``name``, else ``own`` when free, else a generated one. With no
+    placement, under root: once by ``own`` when given, else every time.
+    """
+    source = prog or PLANE_SRC
+
+    def install(spec, *, id=None, parent=None, name=None):
+        def tree(pid, up):
+            p, at = nu.Str(pid), nu.Str(up)
+            # Read in the commit: "" is no name wanted.
+            fallback = free_name(at) if own is None else free_name(at, own)
+            called = fallback if name is None else nu.If(nu.Str(name) == "", fallback, name)
+            adds = nuspace.plane.add(at, source, id=p, name=nu.Str(called))
+            for n, src in cells:
+                adds = adds >> nuspace.cell.add(p, src, name=n)
+            steps = nuspace.atomic(adds)
+            if shown:
+                steps = steps >> nuspace.atomic(web.set_view(p, editable=True, width="doc"))
+            return steps
+
+        if id is None and parent is None and name is None:
+            seeded = nu.let(tree, pid=MintId("p"), up=ROOT)
+            if own is None:
+                return seeded
+            free = Space.indexes.by_name[ROOT].ids.get_item(own, "") == ""
+            return nu.IfDo(nuspace.atomic(free), seeded)
+        at = ROOT if parent is None else parent
+        return nu.let(tree, pid=MintId("p") if id is None else id, up=at)
+
+    return install
+
+
+def cell_install(source: str, classes: tuple[str, ...] = ()):
+    """A test CellSpec's install: one cell in plane ``parent`` under ``id``, named ``name`` or its short name when free."""
+
+    def install(spec, *, id=None, parent=None, name=None):
+        short = free_name(parent, spec.name.rpartition(".")[2])
+        called = short if name is None else nu.If(nu.Str(name) == "", short, name)
+        return nuspace.atomic(
+            nuspace.cell.add(parent, source, id=id, name=nu.Str(called), classes=list(classes))
+        )
+
+    return install
+
+
 PLANES = (
-    PlaneSpec("plain", "Plain", web=WebOptions(), prog=PLANE_SRC),
-    PlaneSpec(
-        "jobs",
-        "Jobs",
-        icon="list",
-        cells=(CellSpec("list", "List", TEXT_SRC),),
-        web=WebOptions(),
-        prog=PLANE_SRC,
-    ),
+    PlaneSpec("plain", "Plain", install=plane_install()),
+    PlaneSpec("jobs", "Jobs", icon="list", install=plane_install(cells=(("list", TEXT_SRC),))),
 )
 
 CELLS = (
-    CellSpec("text", "Text", TEXT_SRC, classes=("prose",), default_for=("prose",)),
-    CellSpec("program", "Program", "def out():\n    return nu.Noop()\n"),
-    CellSpec("tail", "Tail", TAIL_SRC, description="Appends a line a second, the pane following."),
-    CellSpec("snap", "Snap", SNAP_SRC, description="Keeps a dropped image in the blob store."),
+    CellSpec(
+        "text",
+        "Text",
+        tags=("default-for-prose",),
+        install=cell_install(TEXT_SRC, ("prose",)),
+    ),
+    CellSpec("program", "Program", install=cell_install("def out():\n    return nu.Noop()\n")),
+    CellSpec(
+        "tail",
+        "Tail",
+        description="Appends a line a second, the pane following.",
+        install=cell_install(TAIL_SRC),
+    ),
+    CellSpec(
+        "snap",
+        "Snap",
+        description="Keeps a dropped image in the blob store.",
+        install=cell_install(SNAP_SRC),
+    ),
 )
 
 CONTENTS = (

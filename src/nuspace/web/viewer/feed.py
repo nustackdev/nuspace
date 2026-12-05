@@ -80,10 +80,9 @@ the same one its status reads. Nothing about it ships for a closed menu. A
 pane's ``plane.info`` (its ``...`` opening) is answered the same way with
 :func:`plane_info`: the plane's row and the plane run the pane follows.
 
-**A cell's classes are read off its spec, here.** Each shipped cell carries
-the classes of the installed CellSpec it was made from, and not the spec
-itself, so the browser binds behaviour to a class and never to who made a
-cell.
+**A cell's classes are its node's.** Each shipped cell carries
+``Node.classes``, what its install or its author gave it, and not its spec,
+so the browser binds behaviour to a class and never to who made a cell.
 """
 
 from __future__ import annotations
@@ -104,7 +103,7 @@ from nuspace.shapes import (
     Space,
 )
 from nuspace.shapes.node import CELL, ROOT
-from nuspace.specs import registered_name
+from nuspace.specs import install, registered_name
 from nuspace.utils import keys_of
 from nuspace.utils.tree import entry, parent_of
 from nuspace.web import layout
@@ -167,27 +166,24 @@ def _cell_ids(plane: nu.StrArg) -> nu.Nu:
 # --- What the browser is handed: bare reads ----------------------------------
 
 
-def plane_cells(plane: nu.StrArg, specs: Iterable[CellSpec] = ()) -> nu.List:
+def plane_cells(plane: nu.StrArg) -> nu.List:
     """A plane's cells as ``{id, name, source, draws, classes}``, in order. Bare read.
 
     ``name`` is its name in this plane. ``draws`` is whether its prog
-    draws (``"ui"`` among its fabrics). ``classes`` are those of the spec in
-    ``specs`` the cell was made from, ``[]`` when none matches. The cell's
-    name and spec stay home: the browser reads neither.
+    draws (``"ui"`` among its fabrics). ``classes`` are its node's. Its
+    spec stays home: the browser binds to classes, never to a spec.
     Cost: O(cells), a few reads each.
     """
-    classes = {registered_name(s): list(s.classes) for s in specs}
 
     def cell(at: nu.Nu) -> nu.Dict:
         cid = nu.Str(at)
         row = Space.nodes[cid]
-        made = nu.Str(row.spec.fallback(""))
         return nu.Dict.of(
             id=cid,
             name=entry(plane, cid).name.fallback(""),
             source=nu.str(row.prog.fallback("")),
             draws=nu.List(row.fabrics.fallback([])).contains("ui"),
-            classes=nu.Switch(made, classes, default=[]),
+            classes=row.classes.fallback([]),
         )
 
     return nu.List(_cell_ids(plane)).iter().map(cell).to_list()
@@ -483,7 +479,7 @@ def _head(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
     return arms.states("head", changes, ship)
 
 
-def _cells(arms: Arms, pane: Ref, plane: nu.Str, specs: Sequence[CellSpec]) -> nu.Nu:
+def _cells(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
     """The pane's cells and their layout, one commit, shipped again on every cell write or layout write.
 
     A cell write moves the plane's ``version``; a layout write is the
@@ -494,7 +490,7 @@ def _cells(arms: Arms, pane: Ref, plane: nu.Str, specs: Sequence[CellSpec]) -> n
 
     def ship(rows: nu.ObjectRef) -> nu.Nu:
         def send(cells: nu.ObjectRef) -> nu.Nu:
-            read = layout.get(plane, into=rows) >> cells.set(plane_cells(plane, specs))
+            read = layout.get(plane, into=rows) >> cells.set(plane_cells(plane))
             return atomic(read) >> interactions.set_cells(pane, nu.List(cells), nu.List(rows))
 
         return nu.let(send, cells=[])
@@ -619,28 +615,18 @@ def _create(
 ) -> nu.Nu:
     """A cell from the CellSpec ``name`` names, or the starter program for an unknown or empty one, then its rows.
 
-    Added from a tab, it draws there: it gets the ``web`` class (on top of
-    the spec's), so the ``.web`` rule wraps it when a pane runs it.
+    A spec's cell is its install's (:func:`nuspace.specs.install`): its
+    source, name and classes, ``web`` among them when it draws. The starter
+    cell gets ``web`` here, so the ``.web`` rule wraps it when a pane runs it.
 
-    The fabrics are worked out first, outside the commit. Then the cell is
-    added (one commit, an id taken raises ``Exists``), then the layout set
-    to ``rows``, the cell already in place (another). A pane whose run is
-    over runs again (:func:`_rerun`). ``rows`` is read before anything is
-    written, so a malformed event writes nothing.
+    The cell lands first (its own commits, an id taken raises ``Exists``),
+    then the layout is set to ``rows``, the cell already in place (another
+    commit). A pane whose run is over runs again (:func:`_rerun`). ``rows``
+    is read before anything is written, so a malformed event writes nothing.
     """
     from nuspace.web.rules import CLASS  # rules imports the shell, which imports this module
 
     name, cell = field_str(event, "name"), field_str(event, "cell_id")
-
-    def from_spec(spec: CellSpec) -> nu.Nu:
-        def made(fabrics: nu.ObjectRef) -> nu.Nu:
-            return atomic(
-                nuspace.cell.add(
-                    plane, spec=spec, id=cell, classes=[CLASS], fabrics=nu.Object(fabrics)
-                )
-            )
-
-        return nu.let(made, fabrics=Fabrics(spec.source, plane, cell))
 
     def starter(fabrics: nu.ObjectRef) -> nu.Nu:
         return atomic(
@@ -648,7 +634,7 @@ def _create(
             nuspace.cell.add(plane, PROGRAM, id=cell, classes=[CLASS], fabrics=nu.Object(fabrics))
         )
 
-    known = {registered_name(s): from_spec(s) for s in specs}
+    known = {registered_name(s): install(s, id=cell, parent=plane) for s in specs}
     made = nu.SwitchDo(name, known, default=nu.let(starter, fabrics=Fabrics(PROGRAM, plane, cell)))
 
     def placed_in(rows: nu.ObjectRef) -> nu.Nu:
@@ -842,7 +828,7 @@ def _pane(
     pane = pane_ref(viewer, pane_id)
     live = nu.ParallelAsync(
         _head(arms, pane, plane),
-        _cells(arms, pane, plane, specs),
+        _cells(arms, pane, plane),
         _status(arms, pane, sid, pane_id, plane),
         _inspected(arms, pane, sid, pane_id, plane, planes),
         _trail(arms, pane, plane),
@@ -865,8 +851,8 @@ def viewer_feed(
     Args:
         viewer: The shell's viewer ref, the panes' parent.
         sid: The tab, whose row must exist before this runs.
-        specs: The registered CellSpecs, what a created cell stores and the
-            classes a shipped cell carries.
+        specs: The registered CellSpecs, what ``/`` installs and a cell's
+            info names its spec by.
         toasts: The tab's toast ref, where a failed event shows.
         planes: The registered PlaneSpecs, what a plane's info names its kind by.
     """

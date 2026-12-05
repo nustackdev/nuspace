@@ -20,6 +20,7 @@ from types import SimpleNamespace
 
 import pytest
 from _support.contents import NoteContent
+from _support.specs import cell_install, plane_install
 from click.testing import CliRunner
 
 import nu
@@ -146,7 +147,7 @@ def entries(monkeypatch):
 
 
 def _plane(name: str, description: str = "") -> PlaneSpec:
-    return PlaneSpec(name, name.capitalize(), description=description, prog="src")
+    return PlaneSpec(name, name.capitalize(), description=description, install=plane_install())
 
 
 def _point(name: str, version: str, load):
@@ -167,7 +168,7 @@ def verse(monkeypatch):
             "1.2.0",
             lambda: Extension(
                 (_plane("chat", "Talk."), _plane("jobs")),
-                (CellSpec("text", "Text", "1"),),
+                (CellSpec("text", "Text", install=cell_install("1")),),
                 (ContentSpec(NoteContent, description="Notes."),),
             ),
         ),

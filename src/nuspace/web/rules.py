@@ -51,11 +51,11 @@ __all__ = ["CLASS", "NAMESPACE", "SELECTOR", "WebRule", "rules"]
 
 #: The class the web device's rule wraps: a cell that draws on a tab.
 #:
-#: Given at creation, never derived. Specs that make web planes tag their
-#: drawing cells with it (``CellSpec(classes=("web",))``); a cell added from
-#: a tab (the viewer's ``cell.create``) gets it; code adding a drawing cell
-#: without a spec passes ``classes=["web"]``. A cell without it runs
-#: headless, from a tab too.
+#: Given at creation, never derived. A spec's install gives it to the
+#: drawing cells it makes; the starter cell added from a tab (the viewer's
+#: ``cell.create`` with no spec) gets it; code adding a drawing cell by hand
+#: passes ``classes=["web"]``. A cell without it runs headless, from a tab
+#: too.
 CLASS = "web"
 
 #: The selector the web device's rule is declared under: cells of class ``web``.

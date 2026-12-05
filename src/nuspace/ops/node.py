@@ -349,9 +349,11 @@ def add(
         return nu.let(lambda found: write(nid, found, called), found=Fabrics(prog, container, nid))
 
     def named(nid: nu.StrArg) -> nu.Nu:
-        if name is not None:
+        if isinstance(name, str):
             return analysed(nid, name)
-        return nu.let(lambda called: analysed(nid, nu.Str(called)), called=free_name(container))
+        # A term is read once: a generated name must be the same everywhere it lands.
+        wanted = free_name(container) if name is None else name
+        return nu.let(lambda called: analysed(nid, nu.Str(called)), called=wanted)
 
     if id is None:
         return nu.let(lambda nid: named(nu.Str(nid)), nid=MintId("p" if kind == PLANE else "c"))

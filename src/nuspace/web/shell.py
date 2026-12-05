@@ -116,10 +116,10 @@ class Shell(nu.Shape):
 
         Args:
             cell_specs: The ``/`` menu's entries, the registered Cells as ``{name,
-                label, group, icon, description, classes, default_for}`` in order,
+                label, group, icon, description, tags}`` in order,
                 mounted on the viewer.
-            registered: The add plane popup's entries, ``{name, label, icon,
-                description}`` in order, mounted on the sidebar.
+            registered: The add plane popup's entries, ``{name, label, group,
+                icon, description, tags}`` in order, mounted on the sidebar.
         """
         viewer = {"cell_specs": [dict(s) for s in cell_specs or ()]}
         sidebar = {"registered": [dict(r) for r in registered or ()]}
