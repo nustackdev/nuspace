@@ -18,6 +18,8 @@ What the ops share, imported by module, not from here (they read
 
 - :mod:`.checks`: the checks an op makes before it writes, and two guarded
   writes.
+- :mod:`.fabrics`: :data:`~.fabrics.GetFabricsList`, the fabrics a built
+  term uses.
 - :mod:`.tree`: the walks node ops and places make, up to root and along a chain.
 
 Brackets are not here: every caller uses ``nuspace.atomic`` (one commit, or

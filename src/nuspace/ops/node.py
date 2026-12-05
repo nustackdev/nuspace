@@ -25,6 +25,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Literal
 
 import nu
+import nu.meta
 import nustd.time
 from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.places import Cell
@@ -44,11 +45,10 @@ from nuspace.utils.checks import (
     text,
     when,
 )
+from nuspace.utils.fabrics import GetFabricsList
 from nuspace.utils.names import NAME_TRIES, generated_name
 from nuspace.utils.tree import alive, entry, no_cycle, parent_of, parents, stamped, stamped_above
 from nustd.functools import reduce
-
-from .interactions import Fabrics
 
 
 if TYPE_CHECKING:
@@ -370,7 +370,14 @@ def add(
     def analysed(nid: nu.StrArg, called: nu.StrArg) -> nu.Nu:
         if fabrics is not None:
             return write(nid, fabrics, called)
-        return nu.let(lambda found: write(nid, found, called), found=Fabrics(prog, container, nid))
+        return nu.let(
+            lambda found: write(nid, found, called),
+            found=nu.TryCatch(
+                GetFabricsList(nu.MSource(prog).construct(scope={"plane": container, "cell": nid})),
+                errors=nu.meta.ConstructionError,
+                catch=nu.Literal([]),
+            ),
+        )
 
     def named(nid: nu.StrArg) -> nu.Nu:
         if isinstance(name, str) and name:
@@ -796,7 +803,14 @@ def set_prog(cell: CellArg, prog: nu.StrArg, *, fabrics: list[str] | nu.Nu | Non
         if fabrics is not None:
             return checked >> written(fabrics)
         scope = "" if container is None else container
-        return checked >> nu.let(written, used=Fabrics(prog, scope, node))
+        return checked >> nu.let(
+            written,
+            used=nu.TryCatch(
+                GetFabricsList(nu.MSource(prog).construct(scope={"plane": scope, "cell": node})),
+                errors=nu.meta.ConstructionError,
+                catch=nu.Literal([]),
+            ),
+        )
 
     return on(cell, body)
 

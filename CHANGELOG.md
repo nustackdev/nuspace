@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Cell fabrics come from the built term; source that fails to build uses none
 - Cell output is caught by nustd capture; tracebacks print to stderr like Python
 - Selectors replace rules: classes pick nu transforms applied as each prog loads
 - Narrow-window sidebar rail keeps its edge line; read-only planes drop the text caret

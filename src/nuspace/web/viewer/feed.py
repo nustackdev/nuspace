@@ -90,9 +90,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
+import nu.meta
 import nuspace
 from nuspace.ops.brackets import atomic
-from nuspace.ops.interactions import Fabrics
 from nuspace.shapes import (
     EXIT_CANCELLED,
     EXIT_FAILED,
@@ -105,6 +105,7 @@ from nuspace.shapes import (
 from nuspace.shapes.node import CELL, ROOT
 from nuspace.specs import registered_name
 from nuspace.utils import keys_of
+from nuspace.utils.fabrics import GetFabricsList
 from nuspace.utils.tree import entry, parent_of
 from nuspace.web import layout
 from nuspace.web import ops as web
@@ -632,7 +633,18 @@ def _create(
             for s in specs
         }
         return nu.SwitchDo(
-            name, known, default=nu.let(starter, fabrics=Fabrics(PROGRAM, plane, ""))
+            name,
+            known,
+            default=nu.let(
+                starter,
+                fabrics=nu.TryCatch(
+                    GetFabricsList(
+                        nu.MSource(PROGRAM).construct(scope={"plane": plane, "cell": ""})
+                    ),
+                    errors=nu.meta.ConstructionError,
+                    catch=nu.Literal([]),
+                ),
+            ),
         )
 
     def placed_in(rows: nu.ObjectRef) -> nu.Nu:
@@ -658,7 +670,14 @@ def _update(cell: nu.Str, event: nu.Nu) -> nu.Nu:
         def write(fabrics: nu.ObjectRef) -> nu.Nu:
             return atomic(nuspace.cell.set_prog(cell, source, fabrics=nu.Object(fabrics)))
 
-        return nu.let(write, fabrics=Fabrics(source, plane, cell))
+        return nu.let(
+            write,
+            fabrics=nu.TryCatch(
+                GetFabricsList(nu.MSource(source).construct(scope={"plane": plane, "cell": cell})),
+                errors=nu.meta.ConstructionError,
+                catch=nu.Literal([]),
+            ),
+        )
 
     return nu.let(on, held=atomic(parent_of(cell)))
 

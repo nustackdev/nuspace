@@ -112,7 +112,7 @@ def add(
         classes: What it is, the tags selectors match on.
         meta: The free dict, for programs. nuspace never reads it.
         fabrics: The fabrics the prog uses, worked out already, eg a ref
-            set from :class:`~nuspace.ops.interactions.Fabrics` with the
+            set from :data:`~nuspace.utils.fabrics.GetFabricsList` with the
             same prog, plane and id. Stored as given. Absent: worked out here.
         id_into: A ref set to its minted id, in the same commit.
         name_into: A ref set to its name, in the same commit.

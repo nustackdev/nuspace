@@ -11,8 +11,8 @@ from _support.made import MADE
 import nu
 import nuspace
 from nuspace.errors import Exists, Missing, Refused, Removed
-from nuspace.ops.interactions import Fabrics
 from nuspace.shapes import ROOT, Space
+from nuspace.utils.fabrics import GetFabricsList
 
 
 STORES = ("memory", "sqlite")
@@ -99,7 +99,7 @@ async def test_add_and_set_prog_store_fabrics_worked_out_already(plane):
     # Given fabrics are stored as they are: the prog is not built.
     await do(store, cell("p", "a", fabrics=["ui"]))
     assert await store.read(nodes["a"].fabrics) == ["ui"]
-    found = Fabrics(UI_SRC, "p", "b")
+    found = GetFabricsList(nu.MSource(UI_SRC).construct(scope={"plane": "p", "cell": "b"}))
     await do(store, fixed.cell("p", UI_SRC, id="b", name="b", fabrics=found))
     assert await store.read(nodes["b"].fabrics) == ["ui"]
     await do(store, nuspace.cell.set_prog("b", UI_SRC, fabrics=[]))
