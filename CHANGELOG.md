@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Plane composition moves to nuverse; nuspace keeps only the kernel contract progs need
 - Cells added from a tab get the web class, so they draw there
 - The inspector shows a plane's facts in a plain table from the kit
 - Watch tests wait for a pane to settle before counting what it resends

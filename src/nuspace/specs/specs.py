@@ -83,7 +83,7 @@ class PlaneSpec:
             minted, the plane asked under and the name typed. None: the
             default (:func:`~nuspace.specs.install`).
         prog: Keyword, required: the plane's program over its children
-            (eg nuverse's ``core.inproc-async``). No default.
+            (eg nuverse's ``parallel.async``). No default.
 
     Raises:
         ValueError: ``prog`` is empty.

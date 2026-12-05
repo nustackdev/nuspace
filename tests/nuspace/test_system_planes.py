@@ -1,4 +1,4 @@
-"""The system planes' drivers with real carriers, headless: init; and reloads.
+"""The system planes' drivers with real carriers, headless: init.
 
 One space for the module, opened the way a host opens one: the kernel up,
 ``/.init`` seeded, a parked system plane installed, ``opened_at`` stamped, a user plane booted, then
@@ -14,12 +14,10 @@ import time
 
 import pytest
 import pytest_asyncio
-from _support.kernel import SET_42, Kernel, cell_of, ended, live, opened, prog
-from _support.made import MADE
+from _support.kernel import ASYNC, SET_42, Kernel, ended, live, opened
 
 import nu
 import nuspace
-from nu.lang import is_null
 from nuspace import system
 from nuspace.shapes import EXIT_OK, Space, State
 from nuspace.system import init
@@ -37,13 +35,7 @@ PARKED = ".parked"
 PARK_PROG = "import nu\n\n\ndef out():\n    return nu.Park()\n"
 
 #: What a host's assembly runs at init: ``/.init``, then a system plane booted through it.
-INSTALLED = system.ensure() >> system.install(PARKED, (("park", PARK_PROG),))
-
-
-def version(v: str) -> str:
-    """Writes ``v`` to its state, then runs until stopped."""
-    set_v = f'nuspace.atomic(nuspace.at(".").state(Tick).s.set("{v}"))'
-    return prog(f"return {set_v} >> nu.ForeverDo(nu.Delay(0.05))")
+INSTALLED = system.ensure() >> system.install(PARKED, (("park", PARK_PROG),), prog=ASYNC)
 
 
 async def open_space(name: str, *, data: str | None = None) -> Kernel:
@@ -142,48 +134,3 @@ async def test_a_held_plane_is_left_to_whoever_holds_it(space):
     await space.do(init.boot(p))
     (row,) = await until_runs(space, p, lambda rs: rs and ended(rs[0]))
     assert row["by"] == init.BY
-
-
-# --- reloads: the prog's reconcile, keyed by prog version ----------------------------------
-
-
-@module_loop
-async def test_an_edit_reruns_a_rewritten_cell_and_a_new_cell_runs(space):
-    """What the reload plane did, now the plane prog's reconcile: same exec, a new attempt."""
-    p, (c,) = await space.plane(version("v1"))
-    r = await space.made(nuspace.run.add(p, by="test", into=MADE))
-    old = first_cell(await space.run_row(r, lambda x: live(first_cell(x)), SLOW))
-    await space.do(nuspace.cell.set_prog(c, version("v2"), fabrics=[]))
-    row = await space.run_row(
-        r, lambda x: first_cell(x).get("version") == 2 and live(first_cell(x)), SLOW
-    )
-    new = first_cell(row)
-    assert (new["key"], new["attempt"] != old["attempt"]) == (old["key"], True)
-    state = State.nodes[c].extract()
-    await space.until(lambda: space.read(state), lambda s: not is_null(s) and s.get("s") == "v2")
-    added = await space.made(nuspace.cell.add(p, SET_42, fabrics=[], into=MADE))
-    row = await space.run_row(r, lambda x: ended(cell_of(x, added)), SLOW)
-    assert cell_of(row, added)["exit"] == EXIT_OK
-    await space.do(nuspace.run.kill(r))
-    await space.run_row(r, ended, SLOW)
-
-
-@module_loop
-async def test_an_edit_runs_again_a_cell_whose_attempt_ended(space):
-    """A cell that drew and returned, in a run kept live by another, runs again on an edit."""
-    p, (keeps, once) = await space.plane(version("v1"), SET_42)
-    r = await space.made(nuspace.run.add(p, by="test", into=MADE))
-    row = await space.run_row(
-        r, lambda x: ended(cell_of(x, once)) and live(cell_of(x, keeps)), SLOW
-    )
-    kept = cell_of(row, keeps)["attempt"]
-    seven = prog("return nuspace.atomic(nuspace.at('.').state(Tick).n.set(7))")
-    await space.do(nuspace.cell.set_prog(once, seven, fabrics=[]))
-    row = await space.run_row(
-        r, lambda x: cell_of(x, once).get("version") == 2 and ended(cell_of(x, once)), SLOW
-    )
-    assert cell_of(row, once)["exit"] == EXIT_OK
-    assert cell_of(row, keeps)["attempt"] == kept
-    assert (await space.read(State.nodes[once].extract()))["n"] == 7
-    await space.do(nuspace.run.kill(r))
-    await space.run_row(r, ended, SLOW)

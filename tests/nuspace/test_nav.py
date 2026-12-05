@@ -280,19 +280,22 @@ async def test_a_pane_whose_start_fails_waits_for_its_next_restart(space):
 
 
 @module_loop
-async def test_a_cell_restart_in_a_live_run_runs_the_cell_again(space):
+async def test_a_cell_restart_in_a_live_run_asks_the_runs_prog_for_it(space):
+    """The restart lands on the pane's run as the cell's new token; its prog runs it again.
+
+    The test prog runs each cell once, so the rerun itself is nuverse's to
+    test (``test_core``: a restart runs one cell again).
+    """
     k = space
     p, (c, other) = await web_plane(k, FOREVER, FOREVER)
     await k.do(web.open_tab("rc"))
     await open_panes(k, "rc", a=p)
     run = await pane_run(k, "rc", "a")
-    old = await k.until(lambda: k.read(attempt(run, c)), bool, SLOW)
+    await k.until(lambda: k.read(attempt(run, c)), bool, SLOW)
     kept = await k.until(lambda: k.read(attempt(run, other)), bool, SLOW)
+    token = Space.execs[run].cells[c].token.fallback("")
     await k.run(web.restart_cell("rc", "a", c))
-    await k.until(lambda: k.read(attempt(run, c)), lambda at: at not in ("", old), SLOW)
-    await k.until(
-        lambda: k.read(Space.execs[run].live.contains(c)), lambda live: live is True, SLOW
-    )
+    assert await k.read(token) != ""
     # The run goes on, the other cell untouched, nav asked for nothing.
     assert await k.read(is_live(run)) is True
     assert await k.read(attempt(run, other)) == kept
@@ -469,6 +472,9 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
         )
         cell = await k.until(lambda: k.read(Space.nodes["c1"].extract()), bool, SLOW)
         assert cell["classes"] == ["web"] and cell["prog"] == PROGRAM
+        # The test prog runs each cell once (a cell added mid run starting in
+        # it is nuverse's parallel.async, tested there): restart the pane.
+        await k.do(web.restart_pane("dr1", "a"))
         await _until(lambda: tab.drawn("viewer", "cells", "a", "c1"))
         (frame,) = [f for f in tab.drawn("viewer", "cells", "a", "c1") if f.ref[-1] == "out"]
         assert frame.payload == {"value": "Hello, cell!"}

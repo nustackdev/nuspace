@@ -15,8 +15,10 @@ The top level holds the everyday names only:
 - blobs: ``nuspace.Blobs`` (the space's blob store) and ``nuspace.blobs``
   (where the web device serves it: ``nuspace.blobs.url(id)``).
 - brackets: ``nuspace.atomic``, ``nuspace.bracketed``.
-- composition, what a plane's prog is written with: ``nuspace.cell_body``,
-  ``nuspace.load``, ``nuspace.supervise``, ``nuspace.until_no_live_runs``.
+- the kernel contract a plane's prog builds on: ``nuspace.cell_body``
+  (binds ``Here``, writes the run's or exec's end) and ``nuspace.load``
+  (a node's prog, rules applied). How a plane runs its children is
+  nuverse's (its core progs).
 - ``nuspace.specs`` (PlaneSpec, CellSpec, the registry) and
   ``nuspace.errors`` (what an op raises).
 
@@ -28,7 +30,6 @@ Workers import this package: nothing here may pull in a server.
 
 from nuspace import errors, specs
 from nuspace.kernel.body import cell_body, load
-from nuspace.kernel.compose import supervise, until_no_live_runs
 from nuspace.ops import cell, execs, plane, run
 from nuspace.ops.brackets import atomic, bracketed
 from nuspace.places import Cell, CellPath, at
@@ -53,6 +54,4 @@ __all__ = [
     "plane",
     "run",
     "specs",
-    "supervise",
-    "until_no_live_runs",
 ]

@@ -7,7 +7,7 @@ Each folder holds its own ``shapes`` (its state, in its plane's state), its
 any device. :func:`ensure` seeds ``/.init`` and :func:`start` asks for its
 run: the kernel's driver calls both as it starts. Other system planes come
 from install trees (:func:`install`), which add them under root and boot
-them through ``/.init``: nuverse's (``nuverse.system.planes``: the
+them through ``/.init``: nuverse's (``nuverse.system_planes``: the
 supervisor, the reactions, the home indexer, the desk pruner), autoseed
 specs.
 

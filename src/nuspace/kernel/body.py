@@ -13,9 +13,9 @@
 
 The program is ``load(cell, env)``: the node's prog fetched from the store
 as it is now, the rules matching its classes applied, constructed where
-the body runs. The dispatcher runs a
-run's own body on the carrier it hosts the run on; a prog's ``supervise``
-runs a child's wherever its placement puts it. Its ids ride in as values,
+the body runs. The dispatcher runs a run's own body on the carrier it
+hosts the run on; a plane's prog runs a child's wherever it places it
+(nuverse's core progs: ``supervise``). Its ids ride in as values,
 so the body works in any process holding the stores.
 
 Two kinds of body, one wrap:

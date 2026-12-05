@@ -1,10 +1,7 @@
 """The kernel's own nu interactions. The driver and the body are composed of these and the ops.
 
 - :class:`RulesRef`, :class:`Ruled`: the rules bound, and a loaded program through them.
-- :class:`Merged`: an env with a parent's override on top.
-- :class:`Item`, :class:`ItemPart`, :class:`KeyBelow`: reconcile keys and exec keys.
 - :class:`Joined`, :class:`Parts`, :class:`Under`: a chain as one key and back, a chain's prefix.
-- :class:`LostText`: why a placement lost its cell.
 - :class:`Captured`: a bracket capturing a body's output, in the worker.
 - :class:`HasOut`, :class:`TakeOut`: the output not written yet.
 - :class:`ErrorText`: a caught error as text.
@@ -37,12 +34,7 @@ __all__ = [
     "Captured",
     "ErrorText",
     "HasOut",
-    "Item",
-    "ItemPart",
     "Joined",
-    "KeyBelow",
-    "LostText",
-    "Merged",
     "Parts",
     "Ruled",
     "RulesRef",
@@ -87,62 +79,6 @@ class _Pure(ScalarQuery):
         return athunk
 
 
-class Item(_Pure):
-    """A reconcile key for one child: ``"<id>|<prog_version>|<restart token>"``. Hashable, so arms key by it."""
-
-    def __init__(self, child: object, version: object, token: object) -> None:
-        super().__init__(child, version, token)
-
-    def _apply(self, child: object, version: object, token: object) -> object:
-        return f"{child}|{int(_value(version, 0))}|{_value(token, '')}"
-
-
-class ItemPart(_Pure):
-    """One part of an :class:`Item`: 0 the child's id, 1 its version (an int), 2 its token."""
-
-    def __init__(self, item: object, part: int) -> None:
-        super().__init__(item, part)
-
-    def _apply(self, item: object, part: object) -> object:
-        value = str(item).split("|")[int(part)]  # type: ignore[call-overload]
-        return int(value) if part == 1 else value
-
-
-class KeyBelow(_Pure):
-    """An exec's key: the ids of ``chain`` below the run's cell, then ``child``, joined by ``/``.
-
-    Args:
-        chain: The chain of the cell whose child it is (``Here.cell``).
-        depth: The length of the run's own chain.
-        child: The child's id.
-    """
-
-    def __init__(self, chain: object, depth: object, child: object) -> None:
-        super().__init__(chain, depth, child)
-
-    def _apply(self, chain: object, depth: object, child: object) -> object:
-        below = [*list(chain)[int(depth) :], str(child)]  # type: ignore[call-overload]
-        return "/".join(below)
-
-
-class LostText(_Pure):
-    """Why a placement lost its cell, as text: ``Worker exited: <code>`` for a process gone, else the error."""
-
-    def __init__(self, error: object) -> None:
-        super().__init__(error)
-
-    def _apply(self, error: object) -> object:
-        from nustd.pool import CarrierGone
-
-        exc = getattr(error, "exception", None)
-        if isinstance(exc, CarrierGone):
-            return f"Worker exited: {exc.exitcode}"
-        if exc is None:
-            return str(_value(error, ""))
-        text = str(exc)
-        return f"{type(exc).__name__}: {text}" if text else type(exc).__name__
-
-
 class Ruled(_Pure):
     """A loaded program through the rules matching its node's classes, first innermost.
 
@@ -176,17 +112,6 @@ class Ruled(_Pure):
             dict(held) if isinstance(held, dict) else {},
             list(_value(classes, [])),  # type: ignore[call-overload]
         )
-
-
-class Merged(_Pure):
-    """``env`` with ``override``'s namespaces on top: what a parent hands its children."""
-
-    def __init__(self, env: object, override: object) -> None:
-        super().__init__(env, override)
-
-    def _apply(self, env: object, override: object) -> object:
-        base, top = _value(env, {}), _value(override, {})
-        return {**dict(base), **dict(top)}  # type: ignore[call-overload]
 
 
 class Joined(_Pure):

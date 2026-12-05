@@ -1,8 +1,10 @@
 """``/.init``: the plane the kernel seeds and runs at boot; it starts the planes on its boot list.
 
-Its prog is fixed (:data:`PROG`): one process, its cells run in it, each
-supervised (``nuspace.supervise`` in process, ``until_no_live_runs``). Its
-one cell, ``main``, runs :func:`driver`. The kernel asks for ``/.init``'s
+Its prog is fixed (:data:`PROG`, :func:`run_main`): it takes its one
+cell, ``main``, and runs it through ``cell_body`` in its own process, and
+nothing more (no reconcile: an edit to ``main`` lands at the next run of
+``/.init``, a stop or an interrupt of ``main`` ends init's run). ``main``
+runs :func:`driver`. The kernel asks for ``/.init``'s
 run at boot (``nuspace.system.start``) and runs nothing else; init asks
 for the rest. A plane on the boot list (:class:`~.shapes.Boot`) gets one
 run ``by`` init in every open, unless it already ran in this open:
@@ -31,7 +33,9 @@ from __future__ import annotations
 
 import nu
 from nuspace import ops
+from nuspace.kernel.body import cell_body
 from nuspace.ops.brackets import atomic
+from nuspace.places import Here, here_id
 from nuspace.shapes import Space
 from nuspace.utils import keys_of
 from nuspace.utils.policies import report, restarting
@@ -40,21 +44,18 @@ from nuspace.utils.tree import alive
 from .shapes import NAME, boot_list, held_list
 
 
-__all__ = ["BY", "CELL", "MAIN", "PROG", "driver"]
+__all__ = ["BY", "CELL", "MAIN", "PROG", "driver", "run_main"]
 
 
 #: What the runs init asks for are recorded as ``by``.
 BY = "init"
 
-#: The plane's prog: its cells in its one process, each supervised, over once none is live.
+#: The plane's prog: its one cell run through ``cell_body``, in its one process.
 #: Fixed: the kernel writes it when it seeds ``/.init``.
 PROG = """\
-import nu
-import nuspace
+from nuspace.system.init import plane
 
-
-def out():
-    return nu.Race(nuspace.supervise(), nuspace.until_no_live_runs())
+out = plane.run_main()
 """
 
 #: Its one cell's name.
@@ -68,6 +69,29 @@ from nuspace.system.init import plane
 def out():
     return plane.driver()
 """
+
+
+def run_main() -> nu.Nu:
+    """``/.init``'s prog: its one cell through ``cell_body``, under init's run, to its end.
+
+    The cell is the plane's first child (``main``), run as an exec of the
+    run (its key is its id: the run's cell is ``/.init`` itself), on the
+    prog version and restart token it has now. Nothing more: no reconcile,
+    no other cell. Three point reads, then the cell's body.
+    """
+
+    def run(main: nu.ObjectRef, version: nu.ObjectRef, ran: nu.ObjectRef) -> nu.Nu:
+        child = nu.Str(main)
+        chain = nu.List(Here.cell) + nu.List.of(child)
+        return cell_body(chain, run=Here.run, env=Here.env, key=child, version=version, ran=ran)
+
+    def found(main: nu.ObjectRef) -> nu.Nu:
+        child = nu.Str(main)
+        version = atomic(Space.nodes[child].prog_version.fallback(0))
+        ran = atomic(Space.execs[Here.run].cells[child].token.fallback(""))
+        return nu.let(run, main=main, version=version, ran=ran)
+
+    return nu.let(found, main=atomic(nu.List(ops.node.children(here_id()))[0]))
 
 
 def _held(plane: nu.Str) -> nu.Bool:

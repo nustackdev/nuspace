@@ -4,8 +4,9 @@ An exec is one cell's execution inside a kernel-dispatched run, keyed by
 the chain below the run's cell (:func:`~nuspace.shapes.run.exec_key`): a
 plane's direct child is its own id, a grandchild ``<plane>/<cell>``. The
 kernel never dispatches or tracks one. ``cell_body`` writes it
-(:func:`begin`, :func:`end`), a prog's ``supervise`` settles one its
-placement lost (:func:`settle`), and the user or an op controls one:
+(:func:`begin`, :func:`end`), a plane's prog settles one its placement
+lost (:func:`settle`), and the user or an op controls one. A prog finds a
+child's key with :func:`key_below`.
 
 - :func:`restart` bumps its restart token: the prog's live reconcile is
   keyed by it, so just that cell runs again.
@@ -23,7 +24,7 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.time
-from nuspace.shapes.run import EXIT_FAILED, exec_key
+from nuspace.shapes.run import EXIT_FAILED, KEY_SEP, exec_key
 from nuspace.shapes.space import Space
 from nuspace.utils import MintId
 from nuspace.utils.checks import exit_known, row_known
@@ -37,6 +38,7 @@ __all__ = [
     "begin",
     "end",
     "interrupt",
+    "key_below",
     "key_of",
     "live",
     "restart",
@@ -50,6 +52,21 @@ def key_of(below: str | Sequence[str] | nu.Nu) -> nu.StrArg:
     if isinstance(below, nu.Nu):
         return below
     return exec_key(below)
+
+
+def key_below(chain: nu.ListArg, depth: nu.IntArg, child: nu.StrArg) -> nu.Str:
+    """The exec key of ``child`` of the cell at ``chain``, in a run whose own chain is ``depth`` long.
+
+    What a plane's prog keys its children's execs by: the chain below the
+    run's cell, then the child. Pure, no store read (``depth`` is
+    ``len(Space.runs[run].cell)``, read by the caller).
+
+    Args:
+        chain: The chain of the cell whose child it is, root first (``Here.cell``).
+        depth: The length of the run's own chain.
+        child: The child's id.
+    """
+    return nu.Str(KEY_SEP).join(nu.List(chain)[depth:] + nu.List.of(child))
 
 
 def _run_live(run: nu.StrArg) -> nu.Bool:

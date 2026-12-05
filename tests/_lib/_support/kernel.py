@@ -11,9 +11,11 @@ and no close, so a test closing it leaves what was live as a crash would.
 ``driver=True`` runs ``nuspace.kernel.driver`` instead, the whole life an
 assembly runs.
 
-Planes take a test copy of the two core progs (:data:`ASYNC`, every cell a
-task in the run's one process; :data:`MP`, every cell in a process of its
-own), the way nuverse's ``core.inproc-async`` and ``core.mp`` are written.
+Planes take one of two test progs over the kernel contract
+(:mod:`_support.once`: every child once, no reconcile): :data:`ASYNC`,
+every cell a task in the run's one process; :data:`MP`, every cell in a
+process of its own. The real composition (``parallel.async``,
+``parallel.multiproc``: reconcile, restarts, isolation) is nuverse's, tested there.
 
 The stores are opened here, not through an assembly: the kernel needs only
 them, the pool and :func:`nuspace.kernel.bound` around it.
@@ -50,28 +52,21 @@ if TYPE_CHECKING:
 
 # --- Programs ------------------------------------------------------------------
 
-#: A test copy of ``core.inproc-async``: the run's one process, every cell a task in it.
+#: Every cell once, a task in the run's one process.
 ASYNC = """
-import nu
-import nuspace
+from _support.once import once
 
-
-def out():
-    return nu.Race(nuspace.supervise(), nuspace.until_no_live_runs())
+out = once()
 """
 
-#: A test copy of ``core.mp``: every cell on a carrier of its own, below the run's.
+#: Every cell once, on a carrier of its own, below the run's.
 MP = """
-import nu
-import nuspace
-from nuspace.kernel import own_process
+from _support.once import once
 
-
-def out():
-    return nu.Race(nuspace.supervise(own_process), nuspace.until_no_live_runs())
+out = once(own=True)
 """
 
-#: The core progs by their short names.
+#: The test progs by their short names.
 CORE = {"async": ASYNC, "mp": MP}
 
 _HEAD = """

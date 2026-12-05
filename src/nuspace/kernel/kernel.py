@@ -46,10 +46,11 @@ from nuspace.utils import keys_of
 from nuspace.utils.policies import report
 from nuspace.utils.tree import chain_of, parents, stamped
 from nustd.functools import reduce
+from nustd.pool import CarrierGone
 from nustd.pool.pools import mp
 
 from .body import cell_body
-from .interactions import ErrorText, Joined, LostText, Parts, Under
+from .interactions import ErrorText, Joined, Parts, Under
 from .records import end_run
 from .rules import bound as _rules_bound
 
@@ -60,7 +61,7 @@ if TYPE_CHECKING:
     from .rules import Rule
 
 
-__all__ = ["ORPHAN", "POOL", "UNENDED", "bound", "loop"]
+__all__ = ["ORPHAN", "POOL", "UNENDED", "bound", "loop", "lost_text"]
 
 
 #: The kernel's pool: the assembly's mp pool, its carriers holding the stores.
@@ -76,6 +77,20 @@ UNENDED = "Run's body returned without writing its end"
 
 #: A run started by an arm that is gone, so nothing hosts it.
 ORPHAN = "Run lost its dispatcher arm"
+
+
+def lost_text(err: nu.Nu) -> nu.Str:
+    """Why a carrier lost its body, as text: ``Worker exited: <code>`` for a process gone, else the error.
+
+    ``err`` is what a ``TryCatch`` catch reads. The dispatcher ends a run
+    with it, a prog's placement an exec.
+    """
+    exc = nu.Object(nu.GetAttr(err, "exception", None))
+    name = nu.Str(nu.GetAttr(nu.Type(exc), "__name__"))
+    text = nu.Str(nu.ToStr(exc))
+    gone = "Worker exited: " + nu.Str(nu.ToStr(nu.GetAttr(exc, "exitcode", None)))
+    named = nu.If(text, name + ": " + text, name)
+    return nu.Str(nu.If(nu.IsInstance(exc, CarrierGone), gone, nu.If(exc.is_(None), err, named)))
 
 
 # --- containment -----------------------------------------------------------------
@@ -153,7 +168,7 @@ def _host(run: nu.Str, carrier: nu.Nu) -> nu.Nu:
     row = Space.runs[run]
 
     def lost(err: nu.Nu) -> nu.Nu:
-        return atomic(end_run(run, EXIT_FAILED, LostText(err)))
+        return atomic(end_run(run, EXIT_FAILED, lost_text(err)))
 
     teleported = POOL.teleport(_run_body, carrier, run=run, env=atomic(row.env.fallback({})))
     unended = nu.IfDo(

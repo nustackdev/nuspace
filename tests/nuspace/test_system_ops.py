@@ -43,7 +43,7 @@ async def cells_of(store, name: str) -> list[str]:
 
 async def installed(store) -> None:
     """``/.init`` seeded, then a system plane installed through it (nuverse's are installed by autoseed)."""
-    await store.run(system.ensure() >> system.install(PARKED, (("park", PARK_PROG),)))
+    await store.run(system.ensure() >> system.install(PARKED, (("park", PARK_PROG),), prog=PROG))
 
 
 async def park(store) -> str:
@@ -92,7 +92,7 @@ async def test_install_trees_add_their_plane_once_and_boot_it(store):
     assert all(pid.startswith("p_") for pid in ids.values())
     for pid in ids.values():
         node = await store.read(Space.nodes[pid].extract())
-        assert (node["system"], node["prog"]) == (True, init.PROG)
+        assert (node["system"], node["prog"]) == (True, PROG)
     assert await store.read(Space.nodes[await park(store)].prog) == PARK_PROG
     assert set(await store.read(nu.list(init.boot_list().keys()))) == set(ids.values())
     # Safe to run again.
