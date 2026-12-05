@@ -80,6 +80,25 @@ export function useFocusRouting(
 		[editorOf, patch, settle],
 	);
 
+	/** Requests parked under a create's token now name the cell it made. */
+	const rekey = useCallback(
+		(token: string, cellId: string) => {
+			const ready = editorOf(cellId) !== null;
+			patch((e) =>
+				e.requests.some((r) => r.cellId === token)
+					? {
+							requests: e.requests.map((r) =>
+								r.cellId === token
+									? { ...r, cellId, ready: r.ready || (r.to === "document" && ready) }
+									: r,
+							),
+						}
+					: {},
+			);
+		},
+		[editorOf, patch],
+	);
+
 	/** Drop requests for good, hooks and all. */
 	const drop = useCallback(
 		(gone: (r: FocusReq) => boolean) => {
@@ -360,6 +379,7 @@ export function useFocusRouting(
 
 	return {
 		request,
+		rekey,
 		drop,
 		release,
 		registered,

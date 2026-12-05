@@ -111,6 +111,8 @@ def init_space() -> nu.Nu:
         >> indexes.by_node.init(nu.Dict.create())
         >> indexes.by_name.init(nu.Dict.create())
         >> indexes.by_spec.init(nu.Dict.create())
+        >> indexes.planes.init(nu.Dict.create())
+        >> indexes.cells.init(nu.Dict.create())
         >> Space.removed.init(nu.Dict.create())
         >> Space.runs.init(nu.Dict.create())
         >> Space.execs.init(nu.Dict.create())

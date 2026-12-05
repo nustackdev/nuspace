@@ -11,6 +11,7 @@ from __future__ import annotations
 import pickle
 
 import pytest
+from _support import fixed
 from _support.contents import NoteContent
 from virtuals.container import container_ops
 
@@ -49,11 +50,11 @@ async def space(store):
     """``/team`` (id ``p``) with cells ``summary`` (``c1``) and ``notes`` (``c2``), and ``/team/sub``."""
     await do(
         store,
-        nuspace.plane.add(ROOT, "s", id="p", name="team")
-        >> nuspace.cell.add("p", "s", id="c1", name="summary")
-        >> nuspace.cell.add("p", "s", id="c2", name="notes")
-        >> nuspace.plane.add("p", "s", id="q", name="sub")
-        >> nuspace.cell.add("q", "s", id="c3", name="deep"),
+        fixed.plane(ROOT, "s", id="p", name="team")
+        >> fixed.cell("p", "s", id="c1", name="summary")
+        >> fixed.cell("p", "s", id="c2", name="notes")
+        >> fixed.plane("p", "s", id="q", name="sub")
+        >> fixed.cell("q", "s", id="c3", name="deep"),
     )
     return store
 
@@ -248,16 +249,16 @@ async def test_no_op_reads_more_as_the_space_grows(store, monkeypatch):
         mid = f"{tag}mid"
         await do(
             store,
-            nuspace.plane.add(ROOT, "s", id=top, name=top)
-            >> nuspace.plane.add(top, "s", id=mid, name="mid")
+            fixed.plane(ROOT, "s", id=top, name=top)
+            >> fixed.plane(top, "s", id=mid, name="mid")
             >> nu.Sequential(
-                *(nuspace.cell.add(mid, "s", id=f"{tag}c{i}", name=f"c{i}") for i in range(width))
+                *(fixed.cell(mid, "s", id=f"{tag}c{i}", name=f"c{i}") for i in range(width))
             ),
         )
         rows = []
         mine = f"{tag}c0"
         for term in (
-            nuspace.cell.add(mid, "s", id=f"{tag}new", name="new"),
+            fixed.cell(mid, "s", id=f"{tag}new", name="new"),
             nuspace.cell.rename(mine, "r"),
             nuspace.cell.move(mine, after=f"{tag}c1"),
             nuspace.cell.link(mine, top),

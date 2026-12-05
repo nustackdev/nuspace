@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 
 import pytest
+from _support import fixed
 
 import nu
 import nuspace
@@ -38,7 +39,7 @@ async def do(store, term):
 async def plane(store, pid, *, parent=ROOT, **kw):
     """A plane ``pid`` under ``parent``, named after its id unless told otherwise."""
     kw.setdefault("name", pid)
-    await do(store, nuspace.plane.add(parent, PROG, id=pid, **kw))
+    await do(store, fixed.plane(parent, PROG, id=pid, **kw))
     return pid
 
 
@@ -60,7 +61,7 @@ async def test_set_view_raises_for_a_missing_removed_or_cell(store):
     with pytest.raises(Removed):
         await do(store, web.set_view("p2", width="board"))
     await plane(store, "p3")
-    await do(store, nuspace.cell.add("p3", "x = 1", id="c1", fabrics=[]))
+    await do(store, fixed.cell("p3", "x = 1", id="c1", fabrics=[]))
     with pytest.raises(Refused):
         await do(store, web.set_view("c1", width="board"))
 
@@ -133,7 +134,7 @@ async def test_visit_raises_for_missing_removed_a_cell_or_root(store):
     with pytest.raises(Removed):
         await do(store, web.visit("gone"))
     await plane(store, "a")
-    await do(store, nuspace.cell.add("a", "x = 1", id="c1", fabrics=[]))
+    await do(store, fixed.cell("a", "x = 1", id="c1", fabrics=[]))
     with pytest.raises(Refused):
         await do(store, web.visit("c1"))
     with pytest.raises((Refused, Missing)):
@@ -150,7 +151,12 @@ def shown(**panes: str) -> tuple[list[str], dict[str, str]]:
 
 async def test_open_and_close_tab(store):
     await do(store, web.open_tab("t1"))
-    assert await store.read(tabs["t1"].extract()) == {"order": [], "panes": {}, "expanded": {}}
+    assert await store.read(tabs["t1"].extract()) == {
+        "order": [],
+        "panes": {},
+        "expanded": {},
+        "created": {},
+    }
     with pytest.raises(Exists):
         await do(store, web.open_tab("t1"))
     await do(store, web.close_tab("t1"))
@@ -246,7 +252,12 @@ async def test_set_panes_raises(store):
     with pytest.raises(Refused):
         await do(store, web.set_panes("t", *shown(pa="")))
     # Nothing landed: each raise aborted its commit.
-    assert await store.read(tabs["t"].extract()) == {"order": [], "panes": {}, "expanded": {}}
+    assert await store.read(tabs["t"].extract()) == {
+        "order": [],
+        "panes": {},
+        "expanded": {},
+        "created": {},
+    }
 
 
 async def test_pane_ops_raise_without_the_pane(store):
@@ -285,7 +296,7 @@ async def pane_on(
     """
     await plane(store, "a")
     for c in ("c1", "c2"):
-        await do(store, nuspace.cell.add("a", "x = 1", id=c, fabrics=[]))
+        await do(store, fixed.cell("a", "x = 1", id=c, fabrics=[]))
     await do(store, web.open_tab("t"))
     await do(store, web.set_panes("t", *shown(pa="a")))
     if run:
@@ -382,7 +393,7 @@ async def test_restart_cell_restarts_in_its_own_pane_only(store):
 async def test_restart_cell_raises(store):
     await pane_on(store)
     await plane(store, "b")
-    await do(store, nuspace.cell.add("b", "x = 1", id="cb", fabrics=[]))
+    await do(store, fixed.cell("b", "x = 1", id="cb", fabrics=[]))
     with pytest.raises(Missing):
         await store.run(web.restart_cell("t", "pa", "ghost"))
     with pytest.raises(Missing):
@@ -549,7 +560,12 @@ async def test_link_draws_title_and_icon(store):
     assert got[("k",)] == {"href": "/c/~b", "label": "b"}
     page = web.link(nustd.ui.PageLinkRef("n"), "a", description="Daily")
     got = await _drawn(store, page)
-    assert got[("n",)] == {"href": "/c/~a", "title": "Movies", "icon": "🎬", "description": "Daily"}
+    assert got[("n",)] == {
+        "href": "/c/~a",
+        "title": "Movies",
+        "icon": "emoji:🎬",
+        "description": "Daily",
+    }
     with pytest.raises(TypeError):
         web.link(nustd.ui.TextRef("t"), "a")
 
@@ -564,9 +580,18 @@ async def test_link_to_a_plane_not_there_still_draws(store):
 async def test_plane_link_is_a_link_cell_value(store):
     await plane(store, "a", name="Movies", icon="emoji:🎬")
     got = await store.read(web.plane_link("a", {"id": 1}))
-    assert got == {"id": "a", "title": "Movies", "icon": "🎬", "href": "/c/~a?id=1"}
+    assert got == {"id": "a", "title": "Movies", "icon": "emoji:🎬", "href": "/c/~a?id=1"}
+    # No icon of its own: the gricon of its id's tail, as the sidebar draws it.
+    await plane(store, "quiet-breeze-k3XaPq")
+    got = await store.read(web.plane_link("quiet-breeze-k3XaPq"))
+    assert got["icon"] == "gricon:k3XaPq"
     got = await store.read(web.plane_link("nowhere"))
-    assert got == {"id": "nowhere", "title": "Untitled", "icon": "", "href": "/c/~nowhere"}
+    assert got == {
+        "id": "nowhere",
+        "title": "Untitled",
+        "icon": "gricon:nowhere",
+        "href": "/c/~nowhere",
+    }
 
 
 async def test_root_is_never_a_pane(store):

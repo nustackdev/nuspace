@@ -50,9 +50,8 @@ export function AddPlaneSheet({
 		const req = request;
 		closeAddPlane();
 		if (!req) return;
-		const planeId = createPlane(notify, entry, req.parent);
 		if (inside) expand(inside);
-		leaveThen(() => openPlane(planeId));
+		createPlane(notify, entry, req.parent, (planeId) => leaveThen(() => openPlane(planeId)));
 	};
 
 	const row = (entry: Registered) => (

@@ -22,6 +22,7 @@ import {
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, vi } from "vitest";
+import { applyToastWrite } from "../refs/toast";
 import type { PlaneHandle } from "./api";
 import type { TitleIntent } from "./intents";
 import { readingOrder } from "./layout/model";
@@ -277,10 +278,18 @@ export const ops = () => notify.mock.calls.map(([op, args]) => [op, args.cell_id
  */
 export function createdAt(args: Record<string, unknown>): Record<string, unknown> {
 	const order = readingOrder((args.rows as LayoutRow[] | undefined) ?? []);
-	const at = order.indexOf(String(args.cell_id));
+	const at = order.indexOf(String(args.token));
 	if (at > 0) return { ...args, after: order[at - 1] };
 	if (at === 0 && order.length > 1) return { ...args, before: order[1] };
 	return args;
+}
+
+let answered = 0;
+
+/** The server's answer to a create: `created` under its token with a new id, returned. */
+export function answer(args: Record<string, unknown>, id = `made-${++answered}`): string {
+	act(() => applyToastWrite({ op: "created", token: args.token, id, name: id }));
+	return id;
 }
 
 export const title = (i: TitleIntent) => {

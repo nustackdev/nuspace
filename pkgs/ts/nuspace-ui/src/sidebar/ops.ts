@@ -22,12 +22,13 @@
 /** Every op the sidebar sends, with its argument shape. */
 export type Ops = {
 	/**
-	 * `plane_id` is minted here. `parent_id` is a Plane id, or `ROOT_ID` for
-	 * the top. `spec` names the registered Plane to make it from (the empty
-	 * one is `nuverse.empty`), and `title` is what it is called: "" lets the server name it
-	 * (the spec's label when free under the parent, else a generated name).
+	 * `token` is a throwaway: the made plane comes back under it as `created`
+	 * on the toast ref (../plane/create.ts). `parent_id` is a Plane id, or
+	 * `ROOT_ID` for the top. `spec` names the registered Plane to make it from
+	 * (the empty one is `nuverse.empty`), and `title` is its name: "" lets the
+	 * server name it.
 	 */
-	"plane.create": { plane_id: string; parent_id: string; spec: string; title: string };
+	"plane.create": { token: string; parent_id: string; spec: string; title: string };
 	"plane.rename": { plane_id: string; title: string };
 	/** Takes every Cell on the Plane with it, and every Plane below it. */
 	"plane.delete": { plane_id: string };

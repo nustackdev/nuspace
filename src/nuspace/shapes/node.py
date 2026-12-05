@@ -61,10 +61,10 @@ UNTITLED = "Untitled"
 class Node(nu.Shape):
     """One node at ``Space.nodes[id]``: everything a cell is except its name.
 
-    Identity: the id is the row's key and never changes; ids are time
-    ordered (``p_<12 hex ms>_...`` for a plane, ``c_...`` for a cell), so
-    key order is creation order. ``kind`` is :data:`PLANE` or :data:`CELL`,
-    fixed at creation.
+    Identity: the id is the row's key and never changes: a slug minted by
+    the add (``quiet-breeze-k3XaPq``), whatever the kind. Key order means
+    nothing; creation order is ``Space.indexes.planes`` and ``.cells``.
+    ``kind`` is :data:`PLANE` or :data:`CELL`, fixed at creation.
 
     ``prog`` is its source: a cell's program, a plane's program over its
     children (mandatory for a plane). ``fabrics`` lists the fabrics the

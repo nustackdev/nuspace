@@ -33,6 +33,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
+import nustd.kv
 import nustd.ui
 from nuspace.utils.policies import isolated, report
 from nustd.ui.core import Changed, Ref, SectionRef, Write
@@ -183,6 +184,13 @@ class CellRoot:
 # --- Arms ----------------------------------------------------------------------
 
 
+class _Made(nu.Shape):
+    """What a create from the browser made, handed back by its add or install."""
+
+    id = nu.ObjectRef.slot()
+    name = nu.ObjectRef.slot()
+
+
 class Arms:
     """Arm factory for one feed: its label, and the tab's toast ref its event arms report to.
 
@@ -232,6 +240,33 @@ class Arms:
             body: Builds what runs per event from the event's ref.
         """
         return self.guard(nu.ReactEvery(change, lambda ev: self.toasted(body(ev), name)), name)
+
+    def created(
+        self,
+        sid: nu.StrArg,
+        token: nu.StrArg,
+        make: Callable[[nu.Ref, nu.Ref], nu.Nu],
+        then: Callable[[nu.Str], nu.Nu] | None = None,
+    ) -> nu.Nu:
+        """A create the browser sent with ``token``: ``make(id_into, name_into)``, then the tab told.
+
+        The browser never mints ids. ``make`` is the add or the install, its
+        refs in memory; ``then(id)`` runs next (eg the layout with the new
+        cell in place). What it made is kept on the tab,
+        ``Conn.connections[sid].created[token]``, and written to the toast
+        ref as ``{op: "created", token, id, name}``, which the browser's
+        create hook reads to focus, navigate or open it.
+        """
+        from .ops import created  # ops reads this module
+
+        id, name = nu.Str(_Made.id), nu.Str(_Made.name)
+        steps = make(_Made.id, _Made.name)
+        if then is not None:
+            steps = steps >> then(id)
+        steps = steps >> nustd.kv.atomic(created(sid, token, id, name))
+        if self.toasts is not None:
+            steps = steps >> write(self.toasts, "created", token=token, id=id, name=name)
+        return nu.let(_Made, steps, id="", name="")
 
     def plane_event(self, name: str, change: nu.Nu, op: Callable[[nu.Str, nu.Nu], nu.Nu]) -> nu.Nu:
         """:meth:`event` for an op on a plane: ``op(plane_id, event)``. No ``plane_id`` raises."""

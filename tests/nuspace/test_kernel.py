@@ -34,6 +34,7 @@ from pathlib import Path
 
 import pytest
 import pytest_asyncio
+from _support import fixed
 from _support.kernel import (
     ASYNC,
     BLOCKS,
@@ -326,7 +327,7 @@ def trail(cell: str) -> nu.Nu:
 
 async def classed(space, plane: str, prog: str, *classes: str) -> str:
     """A cell of ``plane`` with ``classes``: its id."""
-    return await space.made(nuspace.cell.add(plane, prog, classes=list(classes), into=MADE))
+    return await space.made(nuspace.cell.add(plane, prog, classes=list(classes), id_into=MADE))
 
 
 @module_loop
@@ -594,9 +595,9 @@ async def test_closing_leaves_no_processes(space):
 async def _plane(store) -> None:
     await store.run(
         nuspace.atomic(
-            nuspace.plane.add(ROOT, ASYNC, id="p", name="p")
-            >> nuspace.cell.add("p", SET_42, id="c1", name="c1", fabrics=[])
-            >> nuspace.cell.add("p", SET_42, id="c2", name="c2", fabrics=[])
+            fixed.plane(ROOT, ASYNC, id="p", name="p")
+            >> fixed.cell("p", SET_42, id="c1", name="c1", fabrics=[])
+            >> fixed.cell("p", SET_42, id="c2", name="c2", fabrics=[])
         )
     )
 

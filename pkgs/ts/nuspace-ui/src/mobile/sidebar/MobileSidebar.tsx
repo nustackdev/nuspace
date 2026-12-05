@@ -387,8 +387,7 @@ function Specs({
 	const { busy, reload } = useSpecsReload(registered, notify);
 	if (!groups.length) return null;
 	const make = (entry: Registered) => {
-		const planeId = createPlane(notify, entry);
-		leaveThen(() => openPlane(planeId));
+		createPlane(notify, entry, undefined, (planeId) => leaveThen(() => openPlane(planeId)));
 	};
 	return (
 		<MobileSection

@@ -58,11 +58,17 @@ class Indexes(nu.Shape):
       transfer, restore and link is one get.
     - ``by_spec[spec].ids[node]``: the nodes made from a spec, oldest first.
       ``.last()`` is the newest, one seek (what ``--with`` opens).
+    - ``planes[node]``, ``cells[node]``: every plane and every cell ever
+      added, in creation order, appended by the add (root is in neither).
+      Paged both ways: ``keys(after=)`` oldest first, ``reversed_keys(before=)``
+      newest first. Append only: nodes are stamped, never deleted.
     """
 
     by_node = nustd.kv.DictRef.slot(LogIds)
     by_name = nustd.kv.DictRef.slot(Ids)
     by_spec = nustd.kv.DictRef.slot(LogIds)
+    planes = nustd.kv.LogDictRef.slot(bool)
+    cells = nustd.kv.LogDictRef.slot(bool)
 
 
 class Removal(nu.Shape):

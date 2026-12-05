@@ -124,9 +124,9 @@ async def space():
 
 async def web_plane(k: Kernel, *progs: str, classes: tuple[str, ...] = ()) -> tuple[str, list[str]]:
     """A plane the web viewer draws: core prog, a cell per prog, each with the ``ui`` fabric."""
-    p = await k.made(nuspace.plane.add(ROOT, ASYNC, into=MADE))
+    p = await k.made(nuspace.plane.add(ROOT, ASYNC, id_into=MADE))
     cells = [
-        await k.made(nuspace.cell.add(p, c, fabrics=["ui"], classes=list(classes), into=MADE))
+        await k.made(nuspace.cell.add(p, c, fabrics=["ui"], classes=list(classes), id_into=MADE))
         for c in progs
     ]
     return p, cells
@@ -459,7 +459,7 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
         nu.arun(connection(nu.Str("dr1"), specs=specs), k.ctx.bind(Session, tab))
     )
     try:
-        p = await k.made(nuspace.plane.add(ROOT, ASYNC, into=MADE))
+        p = await k.made(nuspace.plane.add(ROOT, ASYNC, id_into=MADE))
         await k.until(lambda: k.read(web.Conn.connections.contains("dr1")), bool, SLOW)
         tab.notify(
             ("viewer", "ops", "planes.open"), {"pane_ids": ["a"], "planes": {"a": p}, "params": {}}
@@ -468,15 +468,17 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
         await _until(lambda: tab.shipped("a", "set_cells"))
         tab.notify(
             ("viewer", "panes", "a", "ops", "cell.create"),
-            {"cell_id": "c1", "name": "", "rows": []},
+            {"token": "t1", "name": "", "rows": []},
         )
-        cell = await k.until(lambda: k.read(Space.nodes["c1"].extract()), bool, SLOW)
+        # The cell's id is the add's: the plane's one child.
+        (c1,) = await k.until(lambda: k.read(nuspace.plane.children(p)), bool, SLOW)
+        cell = await k.read(Space.nodes[c1].extract())
         assert cell["classes"] == ["web"] and cell["prog"] == PROGRAM
         # The test prog runs each cell once (a cell added mid run starting in
         # it is nuverse's parallel.async, tested there): restart the pane.
         await k.do(web.restart_pane("dr1", "a"))
-        await _until(lambda: tab.drawn("viewer", "cells", "a", "c1"))
-        (frame,) = [f for f in tab.drawn("viewer", "cells", "a", "c1") if f.ref[-1] == "out"]
+        await _until(lambda: tab.drawn("viewer", "cells", "a", c1))
+        (frame,) = [f for f in tab.drawn("viewer", "cells", "a", c1) if f.ref[-1] == "out"]
         assert frame.payload == {"value": "Hello, cell!"}
     finally:
         task.cancel()

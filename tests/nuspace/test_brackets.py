@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from _support import fixed
 
 import nu
 import nuspace
@@ -33,8 +34,7 @@ async def test_bracketed_brackets_each_step_on_its_store(store):
     """A flow writing Space then State: one commit each, the State write reading Space."""
     await store.run(
         nuspace.atomic(
-            nuspace.plane.add("root", "s", id="p", name="p")
-            >> nuspace.cell.add("p", "s", id="c1", name="c1")
+            fixed.plane("root", "s", id="p", name="p") >> fixed.cell("p", "s", id="c1", name="c1")
         )
     )
     mine = nuspace.at(".").state(Counter).value

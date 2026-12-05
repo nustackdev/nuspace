@@ -100,10 +100,10 @@ async def test_init_runs_its_boot_list_once_per_open(space):
 
 
 @module_loop
-async def test_system_planes_have_minted_ids_and_dot_names(space):
+async def test_system_planes_have_slug_ids_and_dot_names(space):
+    assert await space.read(of(init.NAME)) == init.INIT_ID
     for name in (init.NAME, PARKED):
         pid = await space.read(of(name))
-        assert pid.startswith("p_")
         assert await space.read(nuspace.cell.title(pid)) == name
         assert await space.read(Space.nodes[pid].system) is True
 

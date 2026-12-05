@@ -37,7 +37,7 @@ def test_the_top_level_is_the_everyday_list():
     assert nuspace.at is places.at
     assert nuspace.Cell is places.Cell
     assert nuspace.CellPath is places.CellPath
-    assert nuspace.specs.install is nuspace.specs.ops.install
+    assert not hasattr(nuspace.specs, "install")
 
 
 def test_op_terms_go_over_the_wire_to_a_worker():
@@ -64,7 +64,7 @@ def test_op_terms_go_over_the_wire_to_a_worker():
         nuspace.cell.clear_state("c"),
         nuspace.at("../x").state(nu.Shape).extract(),
         nuspace.at.id("c").entity("testing.Note")["k"].extract(),
-        nuspace.specs.install(spec, parent="p"),
+        spec.install(spec, parent="p", name=None, id_into=None, name_into=None),
     ]
     for term in terms:
         assert isinstance(wire.loads(wire.dumps(term)), nu.Nu)

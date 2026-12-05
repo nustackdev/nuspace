@@ -13,13 +13,14 @@ Namespaced, never re-exported at the top: ``nuspace.kernel.init.boot(...)``.
 
 from .ops import boot, hold, release, unboot
 from .plane import BY, CELL, MAIN, PROG, driver, run_main
-from .planes import START_BY, ensure, install, plane_named, start
+from .planes import INIT_ID, START_BY, ensure, install, plane_named, start
 from .shapes import NAME, PATH, Boot, boot_list, held_list
 
 
 __all__ = [
     "BY",
     "CELL",
+    "INIT_ID",
     "MAIN",
     "NAME",
     "PATH",

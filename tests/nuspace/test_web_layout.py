@@ -11,13 +11,14 @@ import asyncio
 import copy
 
 import pytest
+from _support import fixed
 from _support.made import MADE
 
 import nu
 import nuspace
 import nuspace.web as web
 from nuspace.errors import Missing, Refused, Removed
-from nuspace.shapes import ROOT, Space
+from nuspace.shapes import ROOT
 from nuspace.utils.tree import parent_of
 from nuspace.web.layout.model import reconcile, rows_problem
 from nuspace.web.shapes import Web
@@ -61,9 +62,9 @@ PROG = "def out():\n    return nu.Noop()\n"
 
 async def plane(store, pid: str, *cells: str, **kw) -> None:
     """A plane under root named after its id, with ``cells``."""
-    await do(store, nuspace.plane.add(ROOT, PROG, id=pid, name=pid, **kw))
+    await do(store, fixed.plane(ROOT, PROG, id=pid, name=pid, **kw))
     for c in cells:
-        await do(store, nuspace.cell.add(pid, "x = 1", id=c, fabrics=[]))
+        await do(store, fixed.cell(pid, "x = 1", id=c, fabrics=[]))
 
 
 async def get(store, pid: str = "p1") -> list[dict]:
@@ -194,7 +195,7 @@ async def test_get_reconciles_and_writes_only_when_it_changed(store):
     assert await get(store) == [cell("c1"), cell("c2")]
     assert [list(r) for r in await stored(store)] == [["cell", "kind"], ["cell", "kind"]]
     # A cell made with the core op lands last on the next get, one removed goes.
-    await do(store, nuspace.cell.add("p1", "x = 1", id="c3", before="c1", fabrics=[]))
+    await do(store, fixed.cell("p1", "x = 1", id="c3", before="c1", fabrics=[]))
     await do(store, nuspace.cell.remove("c1"))
     assert await get(store) == [cell("c2"), cell("c3")]
     assert await stored(store) == [cell("c2"), cell("c3")]
@@ -307,6 +308,13 @@ class FakeSession(WsSession):
         ]
 
     def toasts(self) -> list[dict]:
+        return [p for p in self._on_toast() if p.get("op") == "show"]
+
+    def created(self) -> list[dict]:
+        """What creates this tab sent made: ``{op, token, id, name}``, oldest first."""
+        return [p for p in self._on_toast() if p.get("op") == "created"]
+
+    def _on_toast(self) -> list[dict]:
         return [f.payload for f in self.frames if f.ref == ("toast",) and f.payload]
 
 
@@ -390,7 +398,7 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
         shipped = await settled()
 
         # A core cell add: the version reships, get heals (the cell last), the heal reships.
-        await do(store, nuspace.cell.add("p1", "x = 1", id="c4", fabrics=[]))
+        await do(store, fixed.cell("p1", "x = 1", id="c4", fabrics=[]))
         await _until(lambda: view() == [[["c1"], ["c2"]], "c3", "c4"])
         assert await settled() <= shipped + 2
         shipped = await settled()
@@ -399,14 +407,14 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
         await do(store, nuspace.cell.remove("c2"))
         await _until(lambda: view() == ["c1", "c3", "c4"])
 
-        # cell.create: the browser's id and its rows, the cell under c1 in a column.
-        rows = [strip(["c1", "c5"], ["c3"]), cell("c4")]
-        session.notify((*P1, "cell.create"), {"cell_id": "c5", "name": "", "rows": rows})
-        await _until(lambda: view() == [[["c1", "c5"], ["c3"]], "c4"])
-        # An id taken: Exists, nothing else written.
-        session.notify((*P1, "cell.create"), {"cell_id": "c5", "name": "", "rows": []})
-        await _until(lambda: len(session.toasts()) == 1)
-        assert session.toasts()[-1]["type"] == "Exists"
+        # cell.create: the browser's token where the cell goes in its rows, under c1 in a column.
+        rows = [strip(["c1", "t1"], ["c3"]), cell("c4")]
+        session.notify((*P1, "cell.create"), {"token": "t1", "name": "", "rows": rows})
+        await _until(lambda: len(session.created()) == 1)
+        made = session.created()[-1]
+        c5 = made["id"]
+        assert (made["token"], made["name"]) == ("t1", c5)
+        await _until(lambda: view() == [[["c1", c5], ["c3"]], "c4"])
 
         # layout.transfer: to the other pane, beside its cell, a strip made there.
         session.notify(
@@ -414,7 +422,7 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
             {"cell_id": "c4", "plane_id": "p2", "rows": [strip(["c4"], ["d1"])]},
         )
         await _until(lambda: view("p2") == [[["c4"], ["d1"]]] and "c4" not in view())
-        assert view() == [[["c1", "c5"], ["c3"]]]
+        assert view() == [[["c1", c5], ["c3"]]]
 
         # Refusals toast, the arm keeps listening.
         toasts = len(session.toasts())
@@ -423,17 +431,17 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
             ("layout.set", {}, "ValueError"),
             ("layout.transfer", {"cell_id": "c1", "plane_id": "nope", "rows": []}, "Missing"),
             ("layout.transfer", {"cell_id": "c1", "plane_id": "p2"}, "ValueError"),
-            ("cell.create", {"cell_id": "c6", "name": ""}, "ValueError"),
+            ("cell.create", {"token": "t2", "name": ""}, "ValueError"),
         ]
         for n, (op, payload, kind) in enumerate(refused, start=toasts + 1):
             session.notify((*P1, op), payload)
             await _until(lambda n=n: len(session.toasts()) == n)
             assert session.toasts()[-1]["type"] == kind, (op, session.toasts()[-1])
         # The malformed create and transfer wrote nothing.
-        assert not await store.read(Space.nodes.contains("c6"))
+        assert len(session.created()) == 1
         assert await store.read(parent_of("c1")) == "p1"
         session.notify((*P1, "layout.set"), {"rows": [cell("c3")]})
-        await _until(lambda: view() == ["c3", "c1", "c5"])
+        await _until(lambda: view() == ["c3", "c1", c5])
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)

@@ -30,11 +30,10 @@ from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.places import Cell
 from nuspace.shapes.node import CELL, PLANE, ROOT, UNTITLED
 from nuspace.shapes.space import Space
-from nuspace.utils import Iterate, MintId, Require, anchor_of, keys_of, place
+from nuspace.utils import Iterate, Require, anchor_of, keys_of, place
 from nuspace.utils.checks import (
     a_plane,
     anchored,
-    id_spelled,
     kind_of,
     name_free,
     name_spelled,
@@ -212,27 +211,28 @@ def _not_root(node: nu.StrArg, container: nu.StrArg | None, doing: str) -> nu.Nu
     return not_root(node, doing)
 
 
-def free_name(container: nu.StrArg, wanted: nu.StrArg | None = None) -> nu.Str:
-    """A name free in ``container``: ``wanted`` when it is free, else a generated one.
+def free_name(container: nu.StrArg, wanted: nu.StrArg) -> nu.Str:
+    """``wanted`` when it is free in ``container``, else ``""``: no name, so the add names it by its id. One get."""
+    names = Space.indexes.by_name[container].ids
+    return nu.Str(nu.If(names.get_item(wanted, "") == "", wanted, ""))
 
-    Generated: ``quiet-breeze-k3Xa``, generated again while taken. One get
-    per try, at most :data:`NAME_TRIES` tries.
+
+def _minted() -> nu.Str:
+    """A fresh slug no node holds: drawn again while taken. One point read per try.
 
     Raises:
         Exists: Every try was taken.
     """
-    names = Space.indexes.by_name[container].ids
-    generated = Iterate(
-        generated_name(),
-        lambda n: generated_name(),
-        lambda n: names.get_item(n, "") == "",
-        limit=NAME_TRIES,
-        exc_cls=Exists,
-        msg=f"no free generated name after {NAME_TRIES} tries",
+    return nu.Str(
+        Iterate(
+            generated_name(),
+            lambda n: generated_name(),
+            lambda n: Space.nodes.contains(n).not_(),
+            limit=NAME_TRIES,
+            exc_cls=Exists,
+            msg=f"no free id after {NAME_TRIES} tries",
+        )
     )
-    if wanted is None:
-        return nu.Str(generated)
-    return nu.Str(nu.If(names.get_item(wanted, "") == "", wanted, generated))
 
 
 def _placed(
@@ -262,7 +262,6 @@ def add(
     container: nu.StrArg,
     prog: nu.StrArg,
     *,
-    id: nu.StrArg | None = None,
     name: nu.StrArg | None = None,
     before: nu.StrArg | None = None,
     after: nu.StrArg | None = None,
@@ -272,38 +271,46 @@ def add(
     spec: nu.StrArg = "",
     meta: dict[str, Any] | nu.Nu | None = None,
     fabrics: list[str] | nu.Nu | None = None,
-    into: nu.Ref | None = None,
+    id_into: nu.Ref | None = None,
+    name_into: nu.Ref | None = None,
     origin: Literal["", "spec", "system"] = "",
+    _id: str | None = None,
 ) -> nu.Nu:
-    """Create a node of ``kind`` in plane ``container``. Create only: an id taken raises.
+    """Create a node of ``kind`` in plane ``container``, under a minted id. Hands the id and name back by ref.
+
+    The id is a slug (``quiet-breeze-k3XaPq``) minted here, never changed:
+    drawn again while ``Space.nodes`` holds it, a few tries at most. The
+    name is ``name``, else the id.
 
     One commit: the node (its prog, the fabrics worked out from it,
     ``prog_version`` 1, ``version`` 0), for a plane its empty entry list and
     name index, the entry in ``container`` (before or after a sibling, else
     at the end) with its name in ``by_name``, the container in the node's
-    ``by_node``, the id in ``by_spec[spec]`` when given, the container's
-    ``modified_at`` stamped and ``version`` +1. Told to telemetry. Cost:
-    O(depth) for the container check, about 25 keys written.
+    ``by_node``, the id appended to ``indexes.planes`` or ``indexes.cells``,
+    the id in ``by_spec[spec]`` when given, the container's ``modified_at``
+    stamped and ``version`` +1. Told to telemetry. Cost: O(depth) for the
+    container check, about 25 keys written.
 
     See :func:`nuspace.plane.add` and :func:`nuspace.cell.add` for the args.
+    ``_id`` is the kernel's: a fixed id (``/.init``), never a caller's.
 
     Raises:
-        Exists: The id is taken, or the name in ``container``.
+        Exists: No free id after a few tries, or the name is taken in ``container``.
         Missing: No container or anchor with that id.
         Removed: The container or the anchor is removed.
-        Refused: The container is a cell, an anchor elsewhere, an id that
-            is not key chars, a name or an icon spelled wrong (a literal at
-            build).
+        Refused: The container is a cell, an anchor elsewhere, a name or an
+            icon spelled wrong (a literal at build).
         TypeError: Both ``before`` and ``after``, classes spelled wrong, at build.
     """
     anchor = anchor_of(before, after)
     _icon_spelled(icon)
-    if name is not None:
+    if isinstance(name, str) and name:
         name_spelled(name)
     held_classes = _classes(classes)
-    if isinstance(id, str) and id == ROOT:
-        msg = f"{kind} id {id!r} is root's"
+    if _id == ROOT:
+        msg = f"{kind} id {_id!r} is root's"
         raise Refused(msg)
+    created = Space.indexes.planes if kind == PLANE else Space.indexes.cells
 
     def write(nid: nu.StrArg, used: list[str] | nu.Nu, called: nu.StrArg) -> nu.Nu:
         nodes = Space.nodes
@@ -333,23 +340,28 @@ def add(
             return fields
 
         writes = (
-            id_spelled(nid, kind)
-            >> refuse(nodes.contains(nid), Exists, kind, " ", nid, " exists")
+            refuse(nodes.contains(nid), Exists, kind, " ", nid, " exists")
             >> a_plane(container)
             >> anchored(container, anchor, nid)
             >> (nu.Noop() if isinstance(called, str) else name_spelled(called))
             >> name_free(container, called)
             >> nu.let(made, now=nustd.time.time())
             >> _placed(container, nid, called, before=before, after=after)
+            >> created.set_item(nid, True)
             >> _touched(container)
             >> when(spec, Space.indexes.by_spec[spec].ids.set_item(nid, True))
         )
-        writes = writes if into is None else writes >> into.set(nid)
+        if id_into is not None:
+            writes = writes >> id_into.set(nid)
+        if name_into is not None:
+            writes = writes >> name_into.set(called)
         return writes >> told
 
-    from nuspace._telemetry.usage import created  # importing nuspace reaches no telemetry
+    from nuspace._telemetry.usage import (
+        created as told_created,  # importing nuspace reaches no telemetry
+    )
 
-    told = created(
+    told = told_created(
         kind,
         system=True if origin == "system" else system,
         spec="spec" if origin == "spec" else spec,
@@ -361,15 +373,19 @@ def add(
         return nu.let(lambda found: write(nid, found, called), found=Fabrics(prog, container, nid))
 
     def named(nid: nu.StrArg) -> nu.Nu:
-        if isinstance(name, str):
+        if isinstance(name, str) and name:
             return analysed(nid, name)
-        # A term is read once: a generated name must be the same everywhere it lands.
-        wanted = free_name(container) if name is None else name
-        return nu.let(lambda called: analysed(nid, nu.Str(called)), called=wanted)
+        if name is None or isinstance(name, str):
+            return analysed(nid, nid)
+        # A term is read once: the name lands in several places. "" is no name: the id.
+        return nu.let(
+            lambda called: analysed(nid, nu.Str(called)),
+            called=nu.If(nu.Str(name) == "", nid, name),
+        )
 
-    if id is None:
-        return nu.let(lambda nid: named(nu.Str(nid)), nid=MintId("p" if kind == PLANE else "c"))
-    return named(id)
+    if _id is not None:
+        return named(_id)
+    return nu.let(lambda nid: named(nu.Str(nid)), nid=_minted())
 
 
 def link(

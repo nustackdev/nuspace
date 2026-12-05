@@ -1,10 +1,11 @@
-"""Generated names: their shape, the word lists, a free one in a plane."""
+"""Generated slugs: their shape, the word lists, the ids adds mint from them, free names."""
 
 from __future__ import annotations
 
 import re
 
 import pytest
+from _support import fixed
 
 import nu
 import nuspace
@@ -13,10 +14,11 @@ from nuspace.errors import Exists
 from nuspace.ops.node import free_name
 from nuspace.shapes import ROOT
 from nuspace.utils.checks import name_spelled
-from nuspace.utils.names import ADJECTIVES, NAME_TRIES, NOUNS, generated_name
+from nuspace.utils.names import ADJECTIVES, BASE57, NAME_TRIES, NOUNS, generated_name
 
 
-SHAPE = re.compile(r"[a-z]+-[a-z]+-[0-9A-Za-z]{4}")
+#: ``adjective-noun-xxxxxx``, the tail base57: no 0, I, O, l, o.
+SHAPE = re.compile(r"[a-z]+-[a-z]+-[1-9A-HJ-NP-Za-km-z]{6}")
 
 #: Words that name a color: never an adjective, the tail is the color.
 COLORS = frozenset(
@@ -60,14 +62,20 @@ def test_no_adjective_is_a_color():
     assert not COLORS & set(ADJECTIVES)
 
 
-async def test_free_name_generates_one_free_in_the_plane(store):
-    name = await store.read(nuspace.atomic(free_name(ROOT)))
-    assert SHAPE.fullmatch(name)
+def test_the_tail_alphabet_has_no_look_alikes():
+    assert len(set(BASE57)) == 57
+    assert not set("0IOlo") & set(BASE57)
 
 
-async def test_free_name_gives_up_after_the_cap_when_every_try_is_taken(store, monkeypatch):
-    taken = "quiet-breeze-k3Xa"
-    await store.run(nuspace.atomic(nuspace.plane.add(ROOT, "s", name=taken)))
+async def test_free_name_is_the_wanted_name_when_free_else_none(store):
+    assert await store.read(nuspace.atomic(free_name(ROOT, "notes"))) == "notes"
+    await store.run(nuspace.atomic(nuspace.plane.add(ROOT, "s", name="notes")))
+    assert await store.read(nuspace.atomic(free_name(ROOT, "notes"))) == ""
+
+
+async def test_an_add_gives_up_after_the_cap_when_every_id_drawn_is_taken(store, monkeypatch):
+    taken = "quiet-breeze-k3XaPq"
+    await store.run(nuspace.atomic(fixed.plane(ROOT, "s", id=taken)))
     monkeypatch.setattr(nuspace.ops.node, "generated_name", lambda: nu.Str(taken))
-    with pytest.raises(Exists, match=f"after {NAME_TRIES} tries"):
-        await store.read(nuspace.atomic(free_name(ROOT)))
+    with pytest.raises(Exists, match=f"no free id after {NAME_TRIES} tries"):
+        await store.run(nuspace.atomic(nuspace.plane.add(ROOT, "s")))

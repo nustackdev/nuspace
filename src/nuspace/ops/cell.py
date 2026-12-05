@@ -73,17 +73,17 @@ def add(
     prog: nu.StrArg,
     *,
     spec: nu.StrArg = "",
-    id: nu.StrArg | None = None,
     name: nu.StrArg | None = None,
     before: nu.StrArg | None = None,
     after: nu.StrArg | None = None,
     classes: tuple[str, ...] | list[str] | nu.Nu = (),
     meta: dict[str, Any] | nu.Nu | None = None,
     fabrics: list[str] | nu.Nu | None = None,
-    into: nu.Ref | None = None,
+    id_into: nu.Ref | None = None,
+    name_into: nu.Ref | None = None,
     origin: Literal["", "spec", "system"] = "",
 ) -> nu.Nu:
-    """Create a cell in a plane. Create only: an id taken raises. Does not run it.
+    """Create a cell in a plane. Its id is minted, a slug (``quiet-breeze-k3XaPq``). Does not run it.
 
     One commit: the node (its prog, the fabrics worked out from it,
     ``prog_version`` 1, classes, meta), its entry in the plane (before or
@@ -93,7 +93,7 @@ def add(
 
     ``spec="<name>"`` records the name of the spec it belongs to
     (``Node.spec``, ``Space.indexes.by_spec``). A cell made from a spec
-    goes through :func:`nuspace.specs.install`.
+    goes through the spec's own install.
 
     Working out the fabrics builds the prog in this process (its module
     code runs). A caller that brackets more than this op, or retries it,
@@ -105,9 +105,8 @@ def add(
         prog: Its source.
         spec: The registered name of the spec it belongs to, recorded,
             nothing looked up. ``""``: none.
-        id: Its id, key chars. Minted when the op evaluates when absent.
         name: Its name in the plane, unique among the plane's live entries.
-            Absent: a generated one (``quiet-breeze-k3Xa``).
+            None or ``""``: its id.
         before: A cell of the plane to place it before.
         after: A cell of the plane to place it after. Neither: the end.
         classes: What it is, the tags rules match on.
@@ -115,17 +114,17 @@ def add(
         fabrics: The fabrics the prog uses, worked out already, eg a ref
             set from :class:`~nuspace.ops.interactions.Fabrics` with the
             same prog, plane and id. Stored as given. Absent: worked out here.
-        into: A ref set to the id in the same commit, for a minted one.
+        id_into: A ref set to its minted id, in the same commit.
+        name_into: A ref set to its name, in the same commit.
         origin: What made it, for telemetry only, stored nowhere: ``system``
             for what nuspace seeds itself, ``spec`` for a spec's install.
             ``""``: by hand.
 
     Raises:
-        Exists: The id is taken, or the name in the plane.
+        Exists: The name is taken in the plane.
         Missing: No plane or anchor with that id.
         Removed: The plane or the anchor is removed.
-        Refused: The plane is a cell, an anchor elsewhere, an id that is not
-            key chars, a name spelled wrong (a literal at build).
+        Refused: The plane is a cell, an anchor elsewhere, a name spelled wrong (a literal at build).
         TypeError: Both ``before`` and ``after``, at build.
     """
     container = plane.id if isinstance(plane, Cell) else plane
@@ -133,7 +132,6 @@ def add(
         CELL,
         container,
         prog,
-        id=id,
         name=name,
         before=before,
         after=after,
@@ -141,6 +139,7 @@ def add(
         spec=spec,
         meta=meta,
         fabrics=fabrics,
-        into=into,
+        id_into=id_into,
+        name_into=name_into,
         origin=origin,
     )

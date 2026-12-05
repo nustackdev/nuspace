@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import nu
 import nuspace
+from _support import fixed
 from nuspace.shapes import ROOT
 from nuspace.web import ops as web
 from nuspace.web.shapes import Web
@@ -32,7 +33,7 @@ def install_roles() -> nu.Nu:
     for role, (pid, name) in ROLE_PLANES.items():
         unset = Web.roles[role].fallback("") == ""
         made = nuspace.atomic(
-            nuspace.plane.add(ROOT, PROG, id=pid, name=name, system=True, origin="system")
+            fixed.plane(ROOT, PROG, id=pid, name=name, system=True, origin="system")
         )
         shown = nuspace.atomic(web.set_view(pid, editable=True) >> web.set_role(role, pid))
         steps.append(nu.IfDo(nuspace.atomic(unset), made >> shown))

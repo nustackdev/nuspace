@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
+from _support import fixed
 from _support.made import MADE
 
 import nu
@@ -24,7 +27,7 @@ UI_SRC = "import nustd.ui\n\n\ndef out(cell):\n    return nustd.ui.StatRef(cell)
 def cell(plane, id, **kw):
     """``nuspace.cell.add`` with a prog that builds nothing, named after its id unless told otherwise."""
     kw.setdefault("name", id)
-    return nuspace.cell.add(plane, "s", id=id, **kw)
+    return fixed.cell(plane, "s", id=id, **kw)
 
 
 async def do(store, term):
@@ -43,8 +46,7 @@ async def version(store, p="p"):
 async def plane(store):
     await do(
         store,
-        nuspace.plane.add(ROOT, "s", id="p", name="p")
-        >> nuspace.plane.add(ROOT, "s", id="q", name="q"),
+        fixed.plane(ROOT, "s", id="p", name="p") >> fixed.plane(ROOT, "s", id="q", name="q"),
     )
     return store
 
@@ -59,11 +61,11 @@ async def test_add_writes_the_node_its_entry_and_counts_on_the_plane(plane):
                 name="Note",
                 classes=["prose"],
                 meta={"a": 1},
-                into=MADE,
+                id_into=MADE,
             )
         )
     )
-    assert c.startswith("c_")
+    assert re.fullmatch(r"[a-z]+-[a-z]+-[1-9A-HJ-NP-Za-km-z]{6}", c), c
     row = await store.read(nodes[c].extract())
     assert {
         k: row[k] for k in ("kind", "prog_version", "version", "classes", "spec", "meta", "fabrics")
@@ -86,8 +88,8 @@ async def test_add_writes_the_node_its_entry_and_counts_on_the_plane(plane):
 
 async def test_add_works_out_the_fabrics_from_the_prog(plane):
     store = plane
-    await do(store, nuspace.cell.add("p", UI_SRC, id="u", name="u"))
-    await do(store, nuspace.cell.add("p", "not python (", id="bad", name="bad"))
+    await do(store, fixed.cell("p", UI_SRC, id="u", name="u"))
+    await do(store, fixed.cell("p", "not python (", id="bad", name="bad"))
     assert await store.read(nodes["u"].fabrics) == ["ui"]
     assert await store.read(nodes["bad"].fabrics) == []
 
@@ -98,7 +100,7 @@ async def test_add_and_set_prog_store_fabrics_worked_out_already(plane):
     await do(store, cell("p", "a", fabrics=["ui"]))
     assert await store.read(nodes["a"].fabrics) == ["ui"]
     found = Fabrics(UI_SRC, "p", "b")
-    await do(store, nuspace.cell.add("p", UI_SRC, id="b", name="b", fabrics=found))
+    await do(store, fixed.cell("p", UI_SRC, id="b", name="b", fabrics=found))
     assert await store.read(nodes["b"].fabrics) == ["ui"]
     await do(store, nuspace.cell.set_prog("b", UI_SRC, fabrics=[]))
     row = await store.read(nodes["b"].extract())
@@ -120,17 +122,6 @@ async def test_names_keep_case_and_are_unique_per_plane_only(plane):
     assert await store.read(names["p"].ids.extract()) == {"Sum_2": "a", "total": "b"}
     with pytest.raises(Refused, match="names"):
         nuspace.cell.rename("a", "sum/2")
-
-
-async def test_add_takes_only_key_chars_ids(plane):
-    store = plane
-    for bad in ("a b", "a/b", "a.b", ""):
-        with pytest.raises(Refused, match="cell ids are key chars"):
-            cell("p", bad, name="x")
-    with pytest.raises(Refused, match="cell ids are key chars"):
-        await do(store, cell("p", nu.Str("a b"), name="x", fabrics=[]))
-    await do(store, cell("p", "My-cell_2", fabrics=[]))
-    assert await listed(store) == ["My-cell_2"]
 
 
 async def test_add_places_and_raises(plane):
@@ -161,7 +152,7 @@ async def test_add_places_and_raises(plane):
 
 async def test_add_with_no_name_generates_one_free_in_the_plane(plane):
     store = plane
-    c = await store.made(nuspace.atomic(nuspace.cell.add("p", "s", into=MADE)))
+    c = await store.made(nuspace.atomic(nuspace.cell.add("p", "s", id_into=MADE)))
     name = await store.read(Space.entries["p"].children[c].name)
     assert len(name.split("-")) == 3
     assert await store.read(names["p"].ids[name]) == c
@@ -237,7 +228,7 @@ async def test_move_is_allowed_on_a_system_plane(plane):
     store = plane
     await do(
         store,
-        nuspace.plane.add(ROOT, "s", id="sys", name="sys", system=True)
+        fixed.plane(ROOT, "s", id="sys", name="sys", system=True)
         >> cell("sys", "a")
         >> cell("sys", "b"),
     )
@@ -287,8 +278,8 @@ async def test_transfer_stamps_the_cell_and_both_planes(plane):
     store = plane
     await do(
         store,
-        nuspace.plane.add(ROOT, "s", id="r", name="r")
-        >> nuspace.cell.add("p", UI_SRC, id="a", name="ka", classes=["prose"]),
+        fixed.plane(ROOT, "s", id="r", name="r")
+        >> fixed.cell("p", UI_SRC, id="a", name="ka", classes=["prose"]),
     )
     before = await store.read(nodes["a"].extract())
     await unstamped(store, "a", "p", "q", "r")
@@ -306,7 +297,7 @@ async def test_transfer_raises(plane):
     store = plane
     await do(
         store,
-        nuspace.plane.add(ROOT, "s", id="sys", name="sys", system=True)
+        fixed.plane(ROOT, "s", id="sys", name="sys", system=True)
         >> cell("p", "a")
         >> cell("p", "b")
         >> cell("q", "x")
@@ -336,7 +327,7 @@ async def test_transfer_raises(plane):
         await do(store, nuspace.cell.transfer("a", "q"))
     with pytest.raises(Refused, match="cell x is not a plane"):
         await do(store, nuspace.cell.transfer("a", "x"))
-    await do(store, nuspace.plane.add(ROOT, "s", id="r", name="r") >> nuspace.cell.remove("r"))
+    await do(store, fixed.plane(ROOT, "s", id="r", name="r") >> nuspace.cell.remove("r"))
     with pytest.raises(Removed):
         await do(store, nuspace.cell.transfer("a", "r"))
     await do(store, nuspace.cell.remove("b"))
@@ -479,7 +470,7 @@ async def test_link_puts_a_cell_in_one_more_plane(plane):
     assert await store.read(nu.list(Space.indexes.by_node["a"].ids.keys())) == ["p", "q"]
     assert await store.read(nuspace.at("/p/teaser").id) == "a"
     assert await store.read(nuspace.at("/q/teaser").id) == "a"
-    await do(store, nuspace.plane.add(ROOT, "s", id="r", name="r"))
+    await do(store, fixed.plane(ROOT, "s", id="r", name="r"))
     await do(store, nuspace.cell.link(nuspace.at("/q/teaser"), "r", name="t2"))
     assert await store.read(nuspace.at("/r/t2").chain_term) == [ROOT, "r", "a"]
 
@@ -517,9 +508,7 @@ async def test_transferring_a_linked_cell_moves_only_the_entry_reached(plane):
     store = plane
     await do(
         store,
-        nuspace.plane.add(ROOT, "s", id="r", name="r")
-        >> cell("p", "a")
-        >> nuspace.cell.link("a", "q"),
+        fixed.plane(ROOT, "s", id="r", name="r") >> cell("p", "a") >> nuspace.cell.link("a", "q"),
     )
     await do(store, nuspace.cell.transfer(nuspace.at("/q/a"), "r"))
     assert await store.read(nu.list(Space.indexes.by_node["a"].ids.keys())) == ["p", "r"]
@@ -535,7 +524,7 @@ async def test_link_refuses(plane):
         store,
         cell("p", "a")
         >> cell("q", "n", name="a")
-        >> nuspace.plane.add("p", "s", id="k", name="k")
+        >> fixed.plane("p", "s", id="k", name="k")
         >> cell("p", "gone")
         >> nuspace.cell.remove("gone"),
     )
@@ -570,7 +559,7 @@ async def test_ops_by_path_act_on_the_entry_reached(plane):
 
 
 async def test_add_with_a_prog_records_a_spec_name_given(store):
-    await do(store, nuspace.plane.add(ROOT, "s", id="p"))
-    await do(store, nuspace.cell.add("p", "x = 1", id="c", spec="mine.counter", fabrics=[]))
+    await do(store, fixed.plane(ROOT, "s", id="p"))
+    await do(store, fixed.cell("p", "x = 1", id="c", spec="mine.counter", fabrics=[]))
     assert await store.read(Space.nodes["c"].spec) == "mine.counter"
     assert await store.read(nu.list(Space.indexes.by_spec["mine.counter"].ids.keys())) == ["c"]

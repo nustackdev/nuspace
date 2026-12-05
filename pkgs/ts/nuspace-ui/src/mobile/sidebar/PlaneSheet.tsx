@@ -84,7 +84,8 @@ export function PlaneSheet({
 					<RenameForm
 						title={row.title}
 						onSave={(next) => {
-							if (next !== row.title) notify("plane.rename", { plane_id: pressed.id, title: next });
+							if (next && next !== row.title)
+								notify("plane.rename", { plane_id: pressed.id, title: next });
 							close();
 						}}
 					/>

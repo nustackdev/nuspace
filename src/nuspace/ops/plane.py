@@ -35,7 +35,6 @@ def add(
     prog: nu.StrArg,
     *,
     spec: nu.StrArg = "",
-    id: nu.StrArg | None = None,
     name: nu.StrArg | None = None,
     before: nu.StrArg | None = None,
     after: nu.StrArg | None = None,
@@ -43,10 +42,11 @@ def add(
     classes: tuple[str, ...] | list[str] | nu.Nu = (),
     system: nu.BoolArg = False,
     meta: dict[str, Any] | nu.Nu | None = None,
-    into: nu.Ref | None = None,
+    id_into: nu.Ref | None = None,
+    name_into: nu.Ref | None = None,
     origin: Literal["", "spec", "system"] = "",
 ) -> nu.Nu:
-    """Create a plane, with no children, in ``parent``. Create only: an id taken raises.
+    """Create a plane, with no children, in ``parent``. Its id is minted, a slug (``quiet-breeze-k3XaPq``).
 
     One commit: the node (its prog, the fabrics worked out from it, its
     empty entry list), its entry in ``parent`` under its name, the parent's
@@ -55,32 +55,32 @@ def add(
 
     ``spec="<name>"`` records the name of the spec it belongs to
     (``Node.spec`` and ``Space.indexes.by_spec``, what ``--with`` opens).
-    A plane made from a spec goes through :func:`nuspace.specs.install`.
+    A plane made from a spec goes through the spec's own install.
 
     Args:
         parent: The plane it goes in, an id or a cell.
         prog: Its program over its children. Mandatory, no default.
         spec: The registered name of the spec it belongs to, recorded,
             nothing looked up. ``""``: none.
-        id: Its id, key chars. Minted when the op evaluates when absent.
         name: Its name in ``parent``, unique among its live entries.
-            Absent: a generated one (``quiet-breeze-k3Xa``).
+            None or ``""``: its id.
         before: A child of ``parent`` to place it before.
         after: A child of ``parent`` to place it after. Neither: the end.
         icon: ``lucide:<name>``, ``emoji:<char>`` or ``gricon:<seed>``. ``""``: a default.
         classes: What it is, the tags rules match on.
         system: Protected: remove and transfer refuse it.
         meta: The free dict, for programs. nuspace never reads it.
-        into: A ref set to the id once made, for a minted one.
+        id_into: A ref set to its minted id, in the same commit.
+        name_into: A ref set to its name, in the same commit.
         origin: What made it, for telemetry only: ``system`` for an install
             tree, ``spec`` for a spec's planes. ``""``: by hand.
 
     Raises:
-        Exists: The id is taken, or the name in ``parent``.
+        Exists: The name is taken in ``parent``.
         Missing: No parent or anchor with that id.
         Removed: The parent or the anchor is removed.
-        Refused: The parent is a cell, an anchor elsewhere, an id that is
-            not key chars, a name or an icon spelled wrong (a literal at build).
+        Refused: The parent is a cell, an anchor elsewhere, a name or an icon
+            spelled wrong (a literal at build).
         TypeError: Both ``before`` and ``after``, at build.
     """
     container = parent.id if isinstance(parent, Cell) else parent
@@ -88,7 +88,6 @@ def add(
         PLANE,
         container,
         prog,
-        id=id,
         name=name,
         before=before,
         after=after,
@@ -97,6 +96,7 @@ def add(
         system=system,
         spec=spec,
         meta=meta,
-        into=into,
+        id_into=id_into,
+        name_into=name_into,
         origin=origin,
     )

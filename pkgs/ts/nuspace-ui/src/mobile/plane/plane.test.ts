@@ -1,8 +1,8 @@
 // The plane screen's logic: what a cell's options offer, where Add cell adds
 // a cell, and what the add sheet lists.
 
-import { describe, expect, it } from "vitest";
-import { retriedCreate } from "../../plane/create";
+import { describe, expect, it, vi } from "vitest";
+import { created } from "../../plane/create";
 import { inReadingOrder } from "../../plane/layout/model";
 import type { CellSpec, LayoutRow } from "../../plane/types";
 import { addCellGroups, appendCell, appendRows, cellActions, planeInfoActions } from "./model";
@@ -53,26 +53,26 @@ describe("appendRows", () => {
 });
 
 describe("appendCell", () => {
-	it("sends one create with the cell last, and once more under a fresh id when taken", () => {
-		const sent: { op: string; args: { cell_id: string; name: string; rows: LayoutRow[] } }[] = [];
+	it("sends one create with its token last, and hears the made id once", () => {
+		const sent: { op: string; args: { token: string; name: string; rows: LayoutRow[] } }[] = [];
 		const notify = ((op: string, args: never) => sent.push({ op, args })) as never;
 		const layout: LayoutRow[] = [{ kind: "cell", cell: "a" }];
-		const id = appendCell(notify, layout, "nuverse.prose");
+		const then = vi.fn();
+		appendCell(notify, layout, "nuverse.prose", then);
 		expect(sent).toHaveLength(1);
 		expect(sent[0].op).toBe("cell.create");
+		const token = sent[0].args.token;
 		expect(sent[0].args).toEqual({
-			cell_id: id,
+			token,
 			name: "nuverse.prose",
 			rows: [
 				{ kind: "cell", cell: "a" },
-				{ kind: "cell", cell: id },
+				{ kind: "cell", cell: token },
 			],
 		});
-		expect(retriedCreate("Exists", `cell ${id} exists`)).toBe(true);
-		expect(sent).toHaveLength(2);
-		const again = sent[1].args.cell_id;
-		expect(again).not.toBe(id);
-		expect(sent[1].args.rows.at(-1)).toEqual({ kind: "cell", cell: again });
+		created(token, "brave-otter-a1b2c3", "brave-otter-a1b2c3");
+		created(token, "brave-otter-a1b2c3", "brave-otter-a1b2c3");
+		expect(then).toHaveBeenCalledExactlyOnceWith("brave-otter-a1b2c3", "brave-otter-a1b2c3");
 	});
 });
 

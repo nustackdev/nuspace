@@ -268,8 +268,8 @@ class Kernel:
     ) -> tuple[str, list[str]]:
         """A plane with a core prog (``core`` names it: ``async`` or ``mp``) and a cell per prog: its id and its cells' ids."""
         src = CORE[core] if prog is None else prog
-        p = await self.made(nuspace.plane.add(parent, src, into=MADE))
-        return p, [await self.made(nuspace.cell.add(p, c, into=MADE)) for c in progs]
+        p = await self.made(nuspace.plane.add(parent, src, id_into=MADE))
+        return p, [await self.made(nuspace.cell.add(p, c, id_into=MADE)) for c in progs]
 
     async def start(self, cell: str, **kwargs: object) -> str:
         """A run of ``cell`` asked for: its id."""

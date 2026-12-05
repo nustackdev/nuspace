@@ -15,9 +15,9 @@
 // Escape; what it lists and in what order is ../menu/rank.ts. Where the new Plane hangs and which pane it opens in is
 // the request (./add.ts); what it is made from is the row picked.
 //
-// The id is minted here, so the new Plane is routed to at once and the pane
-// waits for it (nav holds a route until its Plane exists). Its row is revealed
-// under its parent; renaming it is the user's call.
+// The server mints the new Plane's id; it is routed to once that comes back
+// (./add.ts `createPlane`). Its row is revealed under its parent; renaming
+// it is the user's call.
 
 import {
 	CommandEmpty,
@@ -90,13 +90,14 @@ export function AddPlane({
 		setQuery("");
 		setLit("");
 		if (!req) return;
-		const planeId = createPlane(notify, entry, req.parent);
 		if (req.parent && req.parent !== ROOT_ID) reveal(req.parent);
-		// From a pane: a link followed there (in place on a desk item). From a
-		// desk: pinned at its end and opened. Else solo.
-		if (req.pane) navigate({ plane: planeId, params: {} }, req.pane);
-		else if (req.desk) pinToDesk(req.desk, planeId);
-		else openPlane(planeId);
+		// Once made. From a pane: a link followed there (in place on a desk
+		// item). From a desk: pinned at its end and opened. Else solo.
+		createPlane(notify, entry, req.parent, (planeId) => {
+			if (req.pane) navigate({ plane: planeId, params: {} }, req.pane);
+			else if (req.desk) pinToDesk(req.desk, planeId);
+			else openPlane(planeId);
+		});
 	};
 
 	return (

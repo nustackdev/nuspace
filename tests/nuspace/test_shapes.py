@@ -120,7 +120,7 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
     }
     assert slots(Children) == {"children"}
     assert slots(Entry) == {"name", "removed_at"}
-    assert slots(Indexes) == {"by_node", "by_name", "by_spec"}
+    assert slots(Indexes) == {"by_node", "by_name", "by_spec", "planes", "cells"}
     assert slots(Removal) == {"container", "node"}
     ran = {"exit", "error", "out", "started_at", "interrupt_at", "ended_at"}
     assert slots(Run) == ran | {
@@ -139,7 +139,7 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
     assert slots(Web) == {"views", "recents", "desks", "desks_seeded", "roles"}
     assert slots(Desk) == {"name", "entries"}
     assert slots(View) == {"editable", "width", "layout"}
-    assert slots(Tab) == {"order", "panes", "expanded"}
+    assert slots(Tab) == {"order", "panes", "expanded", "created"}
     assert slots(Pane) == {"plane", "params", "run", "restart", "opened"}
 
 
@@ -165,6 +165,8 @@ def test_every_collection_gets_the_view_that_fits_how_it_is_read():
         # append-only paged lists
         "by_node": (Space.indexes.by_node["c"].ids, kv.LogDictRef),
         "by_spec": (Space.indexes.by_spec["s"].ids, kv.LogDictRef),
+        "planes": (Space.indexes.planes, kv.LogDictRef),
+        "cells": (Space.indexes.cells, kv.LogDictRef),
         "removed": (Space.removed, kv.LogDictRef),
         "a node's runs": (HISTORY["p"].ids, kv.LogDictRef),
         # live sets and folds: dicts of bool

@@ -44,7 +44,6 @@ from nuspace.ops.brackets import atomic
 from nuspace.shapes.node import PLANE, ROOT
 from nuspace.shapes.space import Space
 from nuspace.specs import registered_name
-from nuspace.specs.ops import install
 from nuspace.utils import keys_of
 from nuspace.utils.tree import entry, parent_of
 from nuspace.web import ops as web
@@ -168,16 +167,21 @@ def rows(sid: nu.StrArg, *, into: nu.Ref) -> nu.Nu:
 
 
 def create(
-    planes: Sequence[PlaneSpec], spec: nu.Nu, plane_id: nu.Nu, parent_id: nu.Nu, title: nu.Nu
+    planes: Sequence[PlaneSpec],
+    spec: nu.Nu,
+    parent_id: nu.Nu,
+    title: nu.Nu,
+    id_into: nu.Ref,
+    name_into: nu.Ref,
 ) -> nu.Nu:
-    """Make ``plane_id`` from the registered PlaneSpec ``spec`` names, through its install tree.
+    """A plane from the registered PlaneSpec ``spec`` names, through its install, in ``parent_id``.
 
-    :func:`nuspace.specs.install` with the browser's placement: the id it
-    minted, the parent and the title typed, so a spec that dedups (a once
-    per space plane) decides in its own install. Brackets itself. An empty
-    ``title`` is no name wanted: the install names it, a generated name
-    when it does not. The empty plane is a spec of nuverse's (nuspace ships no
-    prog).
+    The spec's install with the browser's placement: the parent and the
+    title typed, so a spec that dedups (a once per space plane) decides in
+    its own install. Brackets itself. An empty ``title`` is no name wanted:
+    the install names it, its id when it does not. ``id_into`` and
+    ``name_into`` are set to what it made. The empty plane is a spec of
+    nuverse's (nuspace ships no prog).
 
     Raises:
         Missing: No registered PlaneSpec of that name.
@@ -186,7 +190,13 @@ def create(
     name = nu.Str(spec)
 
     def made(found: PlaneSpec) -> nu.Nu:
-        return install(found, id=plane_id, parent=node(parent_id), name=nu.Str(title))
+        return found.install(
+            found,
+            parent=node(parent_id),
+            name=nu.Str(title),
+            id_into=id_into,
+            name_into=name_into,
+        )
 
     unknown = nu.Raise(nu.Str("no plane spec ") + name, exc_cls=Missing)
     return nu.SwitchDo(name, {key: made(found) for key, found in specs.items()}, default=unknown)
@@ -256,9 +266,15 @@ def sidebar_feed(
         ]
     )
 
-    def made(plane: nu.Str, event: nu.Nu) -> nu.Nu:
+    def made(event: nu.Nu) -> nu.Nu:
         spec, parent = field_str(event, "spec"), field_str(event, "parent_id")
-        return create(planes, spec, plane, parent, field_str(event, "title"))
+        return arms.created(
+            sid,
+            field_str(event, "token"),
+            lambda id_into, name_into: create(
+                planes, spec, parent, field_str(event, "title"), id_into, name_into
+            ),
+        )
 
     def moved(plane: nu.Str, event: nu.Nu) -> nu.Nu:
         under = node(field_str(event, "parent_id"))
@@ -266,7 +282,7 @@ def sidebar_feed(
 
     return nu.ParallelAsync(
         arms.states("tree", _changes(sid), _ship(sidebar, sid)),
-        arms.plane_event("create", interactions.on_create_plane(sidebar), made),
+        arms.event("create", interactions.on_create_plane(sidebar), made),
         arms.plane_event(
             "rename",
             interactions.on_rename_plane(sidebar),

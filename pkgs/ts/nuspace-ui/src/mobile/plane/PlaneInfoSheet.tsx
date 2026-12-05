@@ -102,7 +102,7 @@ export function PlaneInfoSheet({
 	};
 	const rename = (next: string) => {
 		onClose();
-		if (next === (head?.title ?? "")) return;
+		if (!next || next === (head?.title ?? "")) return;
 		patchPaneTitle(path, next);
 		notifyOp<Ops, "plane.rename">(path, "plane.rename", { title: next });
 	};

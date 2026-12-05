@@ -266,8 +266,8 @@ class Content(Generic[S]):
     def find(cls, **question: Any) -> nu.Nu:  # noqa: ANN401
         """Every item of the kind :meth:`match` holds for, at every node. A bare read.
 
-        Node by node, in id order (minted ids put cells first, then planes,
-        then root, the space's own), as a search walks them. The keywords
+        Node by node, in id order (ids are slugs: the order means nothing),
+        as a search walks them. The keywords
         are :meth:`match`'s; one left out stays ``UNSET``, so asked nothing,
         every item ``match`` lets through is found. Its caller brackets it,
         eg ``nuspace.atomic(...)``.
@@ -295,7 +295,7 @@ class Content(Generic[S]):
 
 
 def holders(kind: type[Content[Any]]) -> nu.List:
-    """The ids of the nodes holding items of ``kind``, in id order. A bare read, one kind's index."""
+    """The ids of the nodes holding items of ``kind``, in id order (no meaning: ids are slugs). A bare read, one kind's index."""
     return keys_of(State.entities_by_kind[kind_name(kind)].nodes)
 
 

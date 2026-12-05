@@ -9,8 +9,8 @@
 
 import { isMac } from "@nustackdev/ui-kit";
 import { useEffect, useSyncExternalStore } from "react";
-import { mintId } from "../core/ids";
 import { focusedRoute } from "../core/router";
+import { createToken, onCreated } from "../plane/create";
 import type { Notify } from "./ops";
 import { type Registered, ROOT_ID } from "./types";
 
@@ -108,20 +108,20 @@ export function takeFresh(planeId: string): boolean {
 }
 
 /**
- * Make a Plane from `entry` under `parent` and return its id. The id is
- * minted here, so the caller can route to it at once: nav holds a route
- * until its Plane exists. It goes with no title: names are unique per
- * parent, so the server names it, the spec's label when free there, else a
- * generated name.
+ * Make a Plane from `entry` under `parent`; `then` gets its id once the
+ * server made it, to route there. It goes with no title: the server names
+ * it.
  */
-export function createPlane(notify: Notify, entry: Registered, parent: string = ROOT_ID): string {
-	const planeId = mintId("p");
-	fresh.add(planeId);
-	notify("plane.create", {
-		plane_id: planeId,
-		parent_id: parent || ROOT_ID,
-		spec: entry.name,
-		title: "",
+export function createPlane(
+	notify: Notify,
+	entry: Registered,
+	parent: string = ROOT_ID,
+	then: (id: string) => void = () => {},
+): void {
+	const token = createToken();
+	onCreated(token, (id) => {
+		fresh.add(id);
+		then(id);
 	});
-	return planeId;
+	notify("plane.create", { token, parent_id: parent || ROOT_ID, spec: entry.name, title: "" });
 }

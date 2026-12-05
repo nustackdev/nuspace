@@ -31,11 +31,14 @@ if TYPE_CHECKING:
 
 __all__ = [
     "KEY_CHARS",
+    "NAME_CHARS",
     "InKeyChars",
+    "InNameChars",
     "Iterate",
     "MintId",
     "Require",
     "in_key_chars",
+    "in_name_chars",
     "mint_ordered_id",
 ]
 
@@ -45,6 +48,15 @@ _ORDER_COUNTER = itertools.count()
 #: A key's spelling, the key chars: letters of either case, digits, ``_`` and ``-``,
 #: one at least. No ``/``. Keys are case-sensitive: ``Notes`` and ``notes`` are two keys.
 KEY_CHARS = re.compile(r"[A-Za-z0-9_-]+")
+
+
+#: A name's spelling, slug-safe: :data:`KEY_CHARS` and ``.``. ``.`` and ``..`` are refused apart.
+NAME_CHARS = re.compile(r"[A-Za-z0-9_.-]+")
+
+
+def in_name_chars(name: object) -> bool:
+    """Whether ``name`` is a str spelled in name chars (:data:`NAME_CHARS`)."""
+    return isinstance(name, str) and NAME_CHARS.fullmatch(name) is not None
 
 
 def mint_ordered_id(prefix: str) -> str:
@@ -125,6 +137,22 @@ class InKeyChars(ScalarQuery):
 
         async def athunk(rt: Runtime) -> object:
             return in_key_chars(await key(rt))
+
+        return athunk
+
+
+class InNameChars(ScalarQuery):
+    """Whether a name is spelled in name chars (:func:`in_name_chars`). False for NULL."""
+
+    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        (name,) = children
+        return lambda rt: in_name_chars(name(rt))
+
+    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        (name,) = children
+
+        async def athunk(rt: Runtime) -> object:
+            return in_name_chars(await name(rt))
 
         return athunk
 

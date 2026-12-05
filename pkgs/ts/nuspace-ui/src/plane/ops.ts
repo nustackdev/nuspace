@@ -18,12 +18,10 @@
 // matching `nuspace.ops` call reads. Add an interaction on one side and this
 // file is where the other side fails to compile.
 //
-// ## Ids are minted here
+// ## Ids come from the server
 //
-// `cell.create` carries the id of the Cell being made. That makes a create
-// a pure function of its event on the server, and lets the caret aim at a
-// known id rather than guess at one from a position. Use `mintId` from
-// ../core/ids; do not invent a second scheme.
+// `cell.create` carries a throwaway token, never an id. The server mints the
+// Cell's id and answers under the token (./create.ts).
 //
 // ## The layout
 //
@@ -70,12 +68,13 @@ export type Ops = {
 	 */
 	"plane.web": { flags: Record<string, boolean | string> };
 	"cell.create": {
-		cell_id: string;
+		/** Throwaway: what the made cell comes back under (./create.ts). */
+		token: string;
 		/** The Cell it is made from. The server stores that Cell's
 		 *  program, or the starter program when no Cell has this name. */
 		name: string;
-		/** The plane's layout with the new cell in place. The cell is added
-		 *  first, then the layout set. An id taken is `Exists` (../plane/create.ts). */
+		/** The plane's layout with the token where the new cell sits. The
+		 *  cell is added first, then the layout set with its id for the token. */
 		rows: LayoutRow[];
 	};
 	/** Replaces the stored program. Nothing else about the cell moves. A cell

@@ -28,7 +28,7 @@ from nuspace.shapes.node import CELL, PLANE, ROOT
 from nuspace.shapes.run import EXITS
 from nuspace.shapes.space import Space
 
-from .interactions import InKeyChars, in_key_chars
+from .interactions import InNameChars, in_name_chars
 
 
 if TYPE_CHECKING:
@@ -39,7 +39,6 @@ __all__ = [
     "a_plane",
     "anchored",
     "exit_known",
-    "id_spelled",
     "kind_of",
     "live",
     "name_free",
@@ -89,25 +88,6 @@ def live(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
     return row_known(rows, id, what) >> refuse(
         rows[id].removed_at.exists(), Removed, what, " ", id, " is removed"
     )
-
-
-def id_spelled(id: nu.StrArg, what: str) -> nu.Nu:
-    """A caller given ``id`` is key chars, as keys are: ids are slugs.
-
-    An id lands in urls and paths (``/c/~<id>``), so it holds only what
-    reads the same everywhere. Minted ids (``p_<hex>_<hex>_<hex>``) and
-    root's pass. A literal id is checked at build, a term
-    when it evaluates.
-
-    Raises:
-        Refused: The id is empty or not key chars.
-    """
-    spelled = f"{what} ids are key chars: letters, digits, _ and -"
-    if isinstance(id, str):
-        if not in_key_chars(id):
-            raise Refused(f"{what} id {id!r}: {spelled}")
-        return nu.Noop()
-    return refuse(nu.Bool(InKeyChars(id)).not_(), Refused, what, " id ", id, ": ", spelled)
 
 
 def not_ended(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
@@ -186,21 +166,22 @@ def a_plane(id: nu.StrArg) -> nu.Nu:
 
 
 def name_spelled(name: nu.StrArg) -> nu.Nu:
-    """``name`` is a name a cell can take: not empty, no ``/``, no ``~`` first, not ``.`` or ``..``.
+    """``name`` is slug-safe: letters, digits, ``_``, ``-`` and ``.`` only, and not ``.`` or ``..``.
 
-    A leading ``.`` is an ordinary name (hidden in the sidebar only). A
-    literal is checked at build, a term when it evaluates.
+    A leading ``.`` is an ordinary name (hidden in the sidebar only). No
+    spaces, ``/`` or ``~``: a name is a path segment. A literal is checked at
+    build, a term when it evaluates.
 
     Raises:
         Refused: The name is spelled otherwise.
     """
-    rule = "names are not empty, hold no /, never start with ~ and are not . or .."
+    rule = "names are letters, digits, _, - and . only, and not . or .."
     if isinstance(name, str):
-        if name in ("", ".", "..") or "/" in name or name.startswith("~"):
+        if name in (".", "..") or not in_name_chars(name):
             raise Refused(f"name {name!r}: {rule}")
         return nu.Noop()
     n = nu.Str(name)
-    bad = (n == "").or_(n == ".").or_(n == "..").or_(n.contains("/")).or_(n.startswith("~"))
+    bad = (n == ".").or_(n == "..").or_(nu.Bool(InNameChars(n)).not_())
     return refuse(bad, Refused, "name ", n, ": ", rule)
 
 

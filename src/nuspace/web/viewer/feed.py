@@ -103,11 +103,12 @@ from nuspace.shapes import (
     Space,
 )
 from nuspace.shapes.node import CELL, ROOT
-from nuspace.specs import install, registered_name
+from nuspace.specs import registered_name
 from nuspace.utils import keys_of
 from nuspace.utils.tree import entry, parent_of
 from nuspace.web import layout
 from nuspace.web import ops as web
+from nuspace.web.layout.model import LayoutSwapped
 from nuspace.web.shapes import VIEWER_INSPECTOR, Conn, Web
 from nuspace.web.utils import Arms, field_dict, field_dicts, field_str, placed
 from nuspace.web.viewer import interactions
@@ -611,34 +612,56 @@ def _rerun(sid: nu.StrArg, pane: nu.StrArg) -> nu.Nu:
 
 
 def _create(
-    specs: Sequence[CellSpec], sid: nu.StrArg, pane: nu.Str, plane: nu.Str, event: nu.Nu
+    arms: Arms, specs: Sequence[CellSpec], sid: nu.StrArg, pane: nu.Str, plane: nu.Str, event: nu.Nu
 ) -> nu.Nu:
     """A cell from the CellSpec ``name`` names, or the starter program for an unknown or empty one, then its rows.
 
-    A spec's cell is its install's (:func:`nuspace.specs.install`): its
-    source, name and classes, ``web`` among them when it draws. The starter
-    cell gets ``web`` here, so the ``.web`` rule wraps it when a pane runs it.
+    A spec's cell is its install's: its source, name and classes, ``web``
+    among them when it draws. The starter cell gets ``web`` here, so the
+    ``.web`` rule wraps it when a pane runs it.
 
-    The cell lands first (its own commits, an id taken raises ``Exists``),
-    then the layout is set to ``rows``, the cell already in place (another
-    commit). A pane whose run is over runs again (:func:`_rerun`). ``rows``
-    is read before anything is written, so a malformed event writes nothing.
+    The browser sends a throwaway ``token``, never an id, and its ``rows``
+    hold the token where the new cell sits. The cell lands first (its own
+    commits), then the layout is set to ``rows``, the token read as the id
+    it got (another commit), then the tab is told what was made
+    (:meth:`~nuspace.web.utils.Arms.created`). A pane whose run is over
+    runs again (:func:`_rerun`). ``rows`` is read before anything is
+    written, so a malformed event writes nothing.
     """
     from nuspace.web.rules import CLASS  # rules imports the shell, which imports this module
 
-    name, cell = field_str(event, "name"), field_str(event, "cell_id")
+    name, token = field_str(event, "name"), field_str(event, "token")
 
-    def starter(fabrics: nu.ObjectRef) -> nu.Nu:
-        return atomic(
-            # ``name`` names a spec, not the cell: the starter cell gets a generated name.
-            nuspace.cell.add(plane, PROGRAM, id=cell, classes=[CLASS], fabrics=nu.Object(fabrics))
+    def made(id_into: nu.Ref, name_into: nu.Ref) -> nu.Nu:
+        def starter(fabrics: nu.ObjectRef) -> nu.Nu:
+            return atomic(
+                # ``name`` names a spec, not the cell: the starter cell is named by its id.
+                nuspace.cell.add(
+                    plane,
+                    PROGRAM,
+                    classes=[CLASS],
+                    fabrics=nu.Object(fabrics),
+                    id_into=id_into,
+                    name_into=name_into,
+                )
+            )
+
+        known = {
+            registered_name(s): s.install(
+                s, parent=plane, name=None, id_into=id_into, name_into=name_into
+            )
+            for s in specs
+        }
+        return nu.SwitchDo(
+            name, known, default=nu.let(starter, fabrics=Fabrics(PROGRAM, plane, ""))
         )
 
-    known = {registered_name(s): install(s, id=cell, parent=plane) for s in specs}
-    made = nu.SwitchDo(name, known, default=nu.let(starter, fabrics=Fabrics(PROGRAM, plane, cell)))
-
     def placed_in(rows: nu.ObjectRef) -> nu.Nu:
-        return made >> atomic(layout.set(plane, nu.List(rows))) >> _rerun(sid, pane)
+        def laid(cell: nu.Str) -> nu.Nu:
+            swapped = nu.List(LayoutSwapped(nu.List(rows), token, cell))
+            return atomic(layout.set(plane, swapped)) >> _rerun(sid, pane)
+
+        return arms.created(sid, token, made, laid)
 
     return nu.let(placed_in, rows=field_dicts(event, "rows"))
 
@@ -755,7 +778,7 @@ def _events(
         arms.event(
             "create",
             interactions.on_create_cell(pane),
-            lambda ev: _create(specs, sid, pane_id, plane, ev),
+            lambda ev: _create(arms, specs, sid, pane_id, plane, ev),
         ),
         on_cell(
             "update", interactions.on_update_cell(pane), lambda c, ev: _update(sid, pane_id, c, ev)

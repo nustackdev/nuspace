@@ -8,7 +8,8 @@ A plane or cell spec is a named entry point and nothing more: its fields
 describe it (for the picker, the ``/`` menu, a device), and its ``install``
 makes whatever it stands for. The nodes, their names, classes, progs, child
 planes and web views are the install's, never the spec's.
-:func:`nuspace.specs.install` is the one way in. A content kind's behaviors
+The install is the one way in, called directly:
+``spec.install(spec, parent=, name=, id_into=, name_into=)``. A content kind's behaviors
 live on its class (:class:`~nuspace.shapes.content.Content`); its spec says
 how a space presents it.
 """
@@ -55,13 +56,15 @@ class PlaneSpec:
         tags: Free strings for devices and ui. nuspace never reads them.
         autoseed: Installed at a space's init, never at open.
         install: Keyword, required. The nu tree that makes it, called
-            ``install(spec, id=, parent=, name=)``. With a placement (from
-            ``+``, ``--with``, code) it makes its plane under ``id`` in
-            ``parent``, named ``name``. With none (seeding) it places and
-            dedups as it likes. The name is the install's alone: ``name``
-            is one the caller really wants (typed); None or ``""`` is none,
-            a generated name unless the install names its own.
-            It brackets itself.
+            ``install(spec, parent=, name=, id_into=, name_into=)``. With a
+            ``parent`` (from ``+``, ``--with``, code) it makes its plane
+            there, named ``name``, and sets ``id_into`` and ``name_into``
+            (refs, either None) to the plane's id and name. With no parent
+            (seeding) it places and dedups as it likes. The name is the
+            install's alone: ``name`` is one the caller really wants
+            (typed); None or ``""`` is none: the install's own, else the
+            id. It records the spec on the node (``spec=`` on the add), by
+            convention. It brackets itself.
 
     Raises:
         TypeError: ``tags`` is a bare string.
@@ -102,11 +105,12 @@ class CellSpec:
         description: One line on what a cell made from it is for.
         tags: Free strings for devices and ui, eg ``default-for-prose``.
             nuspace never reads them.
-        install: Keyword, required. The nu tree that makes one cell under
-            ``id`` in plane ``parent``, called ``install(spec, id=,
-            parent=, name=)``. ``name`` is one the caller really wants;
-            None or ``""`` is none: a generated one, or the install's own. It brackets
-            itself.
+        install: Keyword, required. The nu tree that makes one cell in
+            plane ``parent``, called ``install(spec, parent=, name=,
+            id_into=, name_into=)``, setting those refs to the cell's id and
+            name. ``name`` is one the caller really wants; None or ``""``
+            is none: the install's own, else the id. It records the spec on
+            the cell, by convention. It brackets itself.
 
     Raises:
         TypeError: ``tags`` is a bare string.

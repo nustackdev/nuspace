@@ -6,6 +6,8 @@ No kernel: what the ops write is read back. The drivers run in
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from _support.made import MADE
 
@@ -27,7 +29,7 @@ PARK_PROG = "import nu\n\n\ndef out():\n    return nu.Park()\n"
 
 
 async def made_plane(store, **kwargs) -> str:
-    return await store.made(nuspace.atomic(nuspace.plane.add(ROOT, PROG, into=MADE, **kwargs)))
+    return await store.made(nuspace.atomic(nuspace.plane.add(ROOT, PROG, id_into=MADE, **kwargs)))
 
 
 async def named(store, name: str) -> str:
@@ -60,8 +62,8 @@ async def removed(store, cell: str) -> bool:
 async def test_ensure_seeds_init_once_and_nothing_else(store):
     await store.run(init.ensure())
     init_id = await named(store, init.NAME)
-    # A minted id, like any plane's: code finds it by path.
-    assert init_id.startswith("p_")
+    # The kernel's fixed id; code finds it by path.
+    assert init_id == init.INIT_ID
     # The kernel seeds nothing else: no supervisor, no reactions, no reload.
     names = Space.indexes.by_name[ROOT].ids
     assert init_id in await store.read(nuspace.plane.children(ROOT))
@@ -70,7 +72,7 @@ async def test_ensure_seeds_init_once_and_nothing_else(store):
     node = await store.read(Space.nodes[init_id].extract())
     assert (node["system"], node["kind"], node["prog"]) == (True, "plane", init.PROG)
     (main,) = await cells_of(store, init.NAME)
-    assert main.startswith("c_")
+    assert re.fullmatch(r"[a-z]+-[a-z]+-[1-9A-HJ-NP-Za-km-z]{6}", main)
     assert await store.read(nuspace.cell.title(main)) == init.MAIN
     assert await store.read(Space.nodes[main].prog) == init.CELL
     assert await store.read(nuspace.at(init.PATH).id) == init_id
@@ -88,7 +90,7 @@ async def test_ensure_seeds_init_once_and_nothing_else(store):
 async def test_install_trees_add_their_plane_once_and_boot_it(store):
     await installed(store)
     ids = {name: await named(store, name) for name in (PARKED,)}
-    assert all(pid.startswith("p_") for pid in ids.values())
+    assert all(re.fullmatch(r"[a-z]+-[a-z]+-[1-9A-HJ-NP-Za-km-z]{6}", pid) for pid in ids.values())
     for pid in ids.values():
         node = await store.read(Space.nodes[pid].extract())
         assert (node["system"], node["prog"]) == (True, PROG)

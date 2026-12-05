@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 
 import pytest
+from _support import fixed
 from _support.made import MADE
 
 import nu
@@ -29,12 +30,15 @@ names = Space.indexes.by_name
 #: A prog no build runs: not python, so it uses no fabric.
 SRC = "s"
 
+#: A minted id: ``adjective-noun-xxxxxx``, the tail base57.
+SLUG = r"[a-z]+-[a-z]+-[1-9A-HJ-NP-Za-km-z]{6}"
+
 
 def plane(id=None, parent=ROOT, **kw):
     """``nuspace.plane.add`` with a prog, named after its id unless told otherwise."""
     if id is not None:
         kw.setdefault("name", id)
-    return nuspace.plane.add(parent, SRC, id=id, **kw)
+    return fixed.plane(parent, SRC, id=id, **kw)
 
 
 async def do(store, term):
@@ -55,11 +59,11 @@ async def test_add_writes_the_node_its_entry_and_its_indexes(store):
                 icon="lucide:book",
                 classes=["board"],
                 meta={"tone": "calm"},
-                into=MADE,
+                id_into=MADE,
             )
         )
     )
-    assert p.startswith("p_")
+    assert re.fullmatch(SLUG, p), p
     row = await store.read(nodes[p].extract())
     assert {
         k: row[k] for k in ("kind", "icon", "classes", "version", "prog_version", "spec", "fabrics")
@@ -116,7 +120,7 @@ async def test_add_raises_on_a_parent_or_anchor_that_is_not_there(store):
     with pytest.raises(Refused, match="plane y is not on plane root"):
         await do(store, plane("b", after="y"))
     # A cell holds nothing.
-    await do(store, nuspace.cell.add("c", SRC, id="leaf", name="leaf"))
+    await do(store, fixed.cell("c", SRC, id="leaf", name="leaf"))
     with pytest.raises(Refused, match="cell leaf is not a plane"):
         await do(store, plane("b", parent="leaf"))
 
@@ -125,7 +129,7 @@ def test_add_refuses_bad_literals_at_build():
     with pytest.raises(Refused, match="root's"):
         plane(ROOT)
     with pytest.raises(Refused, match="names"):
-        plane(name="")
+        plane(name="a b")
     with pytest.raises(Refused, match="names"):
         plane(name="a/b")
     with pytest.raises(Refused, match="names"):
@@ -144,23 +148,28 @@ async def test_add_refuses_a_name_term_spelled_wrong(store):
     with pytest.raises(Refused, match="names"):
         await do(store, plane("a", name=nu.Str("a/b")))
     with pytest.raises(Refused, match="names"):
-        await do(store, plane("a", name=nu.Str("")))
-    await do(store, plane("b", name=nu.Str("My notes, 2")))
-    assert await store.read(names[ROOT].ids["My notes, 2"]) == "b"
+        await do(store, plane("a", name=nu.Str("My notes")))
+    await do(store, plane("b", name=nu.Str("My-notes_2.v")))
+    assert await store.read(names[ROOT].ids["My-notes_2.v"]) == "b"
+    # "" is no name: the id.
+    await do(store, plane("d", name=nu.Str("")))
+    assert await store.read(names[ROOT].ids["d"]) == "d"
     # A leading dot is an ordinary name.
     await do(store, plane("c", name=".hidden"))
     assert await store.read(names[ROOT].ids[".hidden"]) == "c"
 
 
-async def test_add_takes_only_key_chars_ids(store):
-    # Ids are slugs: a literal at build, a term when it runs.
-    for bad in ("a b", "a/b", "a.b", "ü"):
-        with pytest.raises(Refused, match="plane ids are key chars"):
-            plane(bad, name="x")
-    with pytest.raises(Refused, match="plane ids are key chars"):
-        await do(store, plane(nu.Str("a b"), name="x"))
-    await do(store, plane("My-plane_2") >> plane(nu.Str("settings"), name="settings"))
-    assert await store.read(nodes.contains("My-plane_2")) is True
+async def test_add_mints_a_slug_and_appends_it_to_the_creation_order(store):
+    made = []
+    for _ in range(3):
+        made.append(await store.made(nuspace.atomic(nuspace.plane.add(ROOT, SRC, id_into=MADE))))
+    assert all(re.fullmatch(SLUG, p) for p in made), made
+    planes = Space.indexes.planes
+    assert await store.read(nu.list(planes.keys())) == made
+    assert await store.read(nu.list(planes.reversed_keys(limit=2))) == made[::-1][:2]
+    # Root is in neither index; a cell goes in the other.
+    c = await store.made(nuspace.atomic(nuspace.cell.add(made[0], SRC, id_into=MADE)))
+    assert await store.read(nu.list(Space.indexes.cells.keys())) == [c]
 
 
 async def test_names_keep_case_and_are_unique_per_plane_only(store):
@@ -173,18 +182,21 @@ async def test_names_keep_case_and_are_unique_per_plane_only(store):
     assert await store.read(names["a"].ids.extract()) == {"Notes": "c"}
 
 
-async def test_add_with_no_name_generates_one_free_in_the_plane(store):
-    made = [await store.made(nuspace.atomic(nuspace.plane.add(ROOT, SRC, into=MADE)))]
-    made.append(await store.made(nuspace.atomic(nuspace.plane.add(ROOT, SRC, into=MADE))))
+async def test_add_with_no_name_is_named_by_its_id(store):
+    made = [await store.made(nuspace.atomic(nuspace.plane.add(ROOT, SRC, id_into=MADE)))]
+    made.append(await store.made(nuspace.atomic(nuspace.plane.add(ROOT, SRC, id_into=MADE))))
     called = [await store.read(Space.entries[ROOT].children[p].name) for p in made]
-    for name in called:
-        assert re.fullmatch(r"[a-z]+-[a-z]+-[0-9A-Za-z]{4}", name), name
-    assert called[0] != called[1]
-    assert await store.read(names[ROOT].ids.extract()) == dict(zip(called, made, strict=True))
+    assert called == made
+    assert await store.read(names[ROOT].ids.extract()) == {p: p for p in made}
+
+
+async def test_add_hands_back_its_name(store):
+    term = nuspace.plane.add(ROOT, SRC, name="notes", name_into=MADE)
+    assert await store.made(nuspace.atomic(term)) == "notes"
 
 
 async def test_add_mints_at_evaluation(store):
-    term = nuspace.atomic(nuspace.plane.add(ROOT, SRC, into=MADE))
+    term = nuspace.atomic(nuspace.plane.add(ROOT, SRC, id_into=MADE))
     first, second = await store.made(term), await store.made(term)
     assert first != second
     assert await children(store) == [first, second]
@@ -196,8 +208,8 @@ async def test_remove_stamps_the_entry_and_takes_the_subtree_along(store):
         plane("a")
         >> plane("b", parent="a")
         >> plane("c", parent="b")
-        >> nuspace.cell.add("a", SRC, id="ca", name="ca")
-        >> nuspace.cell.add("c", SRC, id="cc", name="cc"),
+        >> fixed.cell("a", SRC, id="ca", name="ca")
+        >> fixed.cell("c", SRC, id="cc", name="cc"),
     )
     await do(store, nuspace.cell.remove("cc"))
     await do(store, nuspace.cell.remove("a"))
@@ -313,7 +325,7 @@ async def test_transfer_reparents_with_both_sides_in_one_commit(store):
         >> plane("x", parent="b")
         >> plane("y", parent="b")
         >> plane("k", parent="a")
-        >> nuspace.cell.add("a", SRC, id="c", name="c"),
+        >> fixed.cell("a", SRC, id="c", name="c"),
     )
     await do(store, nuspace.cell.transfer("a", "b", before="y"))
     assert await children(store) == ["b"]
@@ -450,7 +462,7 @@ async def test_exists_and_title_read_the_entry(store):
 
 
 async def test_on_change_fires_on_a_cell_write_and_on_children_change_on_a_child(store):
-    await do(store, plane("a") >> nuspace.cell.add("a", SRC, id="c1", name="c1"))
+    await do(store, plane("a") >> fixed.cell("a", SRC, id="c1", name="c1"))
 
     async def fired(watch, write):
         """The watch sees ``write``: its first notification ends the race, before the timeout."""
@@ -478,8 +490,8 @@ async def test_restore_brings_back_the_subtree_where_it_was(store):
         plane("a")
         >> plane("b", parent="a")
         >> plane("z")
-        >> nuspace.cell.add("a", SRC, id="ca", name="ca")
-        >> nuspace.cell.add("b", SRC, id="cb", name="cb"),
+        >> fixed.cell("a", SRC, id="ca", name="ca")
+        >> fixed.cell("b", SRC, id="cb", name="cb"),
     )
     await do(store, nuspace.cell.remove("cb"))
     await do(store, nuspace.cell.remove("a"))
@@ -500,7 +512,7 @@ async def test_restore_refuses_and_writes_nothing(store):
         plane("a")
         >> plane("b", parent="a")
         >> plane("c", parent="b")
-        >> nuspace.cell.add("c", SRC, id="cc", name="cc"),
+        >> fixed.cell("c", SRC, id="cc", name="cc"),
     )
     with pytest.raises(Missing):
         await do(store, nuspace.cell.restore("nope"))

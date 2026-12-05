@@ -37,6 +37,7 @@ __all__ = [
     "WIDTH",
     "WIDTHS",
     "Conn",
+    "Created",
     "Desk",
     "Pane",
     "Tab",
@@ -152,18 +153,28 @@ class Pane(nu.Shape):
     opened = nustd.kv.StrRef.slot()
 
 
+class Created(nu.Shape):
+    """What a create the tab sent made: ``Conn.connections[sid].created[token]``."""
+
+    id = nustd.kv.StrRef.slot()
+    name = nustd.kv.StrRef.slot()
+
+
 class Tab(nu.Shape):
     """One browser tab: ``Conn.connections[sid]``.
 
     ``order`` is its panes' ids left to right, rewritten whole as the
     browser sends it. ``panes`` holds each open pane's data by pane id, so
     nav and params write one pane without touching the order. ``expanded``
-    is the plane ids whose sidebar branch is open in this tab.
+    is the plane ids whose sidebar branch is open in this tab. ``created``
+    is what each create the tab sent made, by the throwaway token the
+    browser sent it with: the browser never mints ids.
     """
 
     order = nustd.kv.ListRef.slot(str)
     panes = nustd.kv.DictRef.slot(Pane)
     expanded = nustd.kv.DictRef.slot(bool)
+    created = nustd.kv.DictRef.slot(Created)
 
 
 class Conn(nu.Shape):

@@ -4,8 +4,8 @@
 // It draws nothing of its own. A `show` write is one failed interaction (a
 // click, an edit, a move the server refused), its error's type as the title
 // and its message under it, shown in the kit's toaster, which the shell
-// mounts once (../shell/Shell.tsx). A create whose id was taken is tried
-// again instead of toasted (../plane/create.ts).
+// mounts once (../shell/Shell.tsx). A `created` write answers a create sent
+// with a token: it goes to what waits on that token (../plane/create.ts).
 //
 // The other way: a delete toasts here in the browser, with an Undo that goes
 // back on this node's path. The node lives as long as the tab, so the Undo
@@ -15,7 +15,7 @@
 import { type NodeEntry, toast } from "@nustackdev/ui-kit";
 import { typePath } from "../core/regions";
 import { notifyOp } from "../core/wire";
-import { retriedCreate } from "../plane/create";
+import { created } from "../plane/create";
 
 /** Every op the toaster sends: the Undos of a delete. */
 export type Ops = {
@@ -24,11 +24,15 @@ export type Ops = {
 	"cell.restore": { cell_ids: string[] };
 };
 
-/** Show one `show` payload as a toast. Pure apart from the toast, so it is testable. */
+/** Show one `show` payload as a toast, or hand a `created` one on. Testable. */
 export function applyToastWrite(payload: unknown): void {
 	const p = (payload ?? {}) as Record<string, unknown>;
-	if (String(p.op ?? "") !== "show") return;
-	if (retriedCreate(String(p.type ?? ""), String(p.message ?? ""))) return;
+	const op = String(p.op ?? "");
+	if (op === "created") {
+		created(String(p.token ?? ""), String(p.id ?? ""), String(p.name ?? ""));
+		return;
+	}
+	if (op !== "show") return;
 	toast({ tone: "danger", title: String(p.type ?? "Error"), description: String(p.message ?? "") });
 }
 

@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from _support import fixed
 from _support.kernel import ASYNC, _Hold
 from _support.kernel_rules import Tagged
 from _support.made import MADE, MADE_STORE
@@ -873,7 +874,7 @@ async def test_web_clears_conn_by_a_commit_while_a_worker_holds_its_file(tmp_pat
     await _awrite(root, CONN_STORE, Conn.connections["old-tab"].order.set(["p"]))
 
     def asked(run: nu.ObjectRef) -> nu.Nu:
-        made = nuspace.plane.add(ROOT_ID, ASYNC, id="p1")
+        made = fixed.plane(ROOT_ID, ASYNC, id="p1")
         return made >> nuspace.run.add("p1", by="nav", into=run)
 
     await _awrite(root, stores.SPACE_STORE, nu.let(asked, run=""))
@@ -1031,7 +1032,7 @@ def _asked(root: Path, plane: str) -> str:
     """A plane made and a run of it asked for through ``local.open``, one commit. The run's id."""
 
     def asked(run: nu.ObjectRef) -> nu.Nu:
-        made = nuspace.plane.add(ROOT_ID, ASYNC, id=plane, name="Mine")
+        made = fixed.plane(ROOT_ID, ASYNC, id=plane, name="Mine")
         return made >> nuspace.run.add(plane, into=run)
 
     _open(root, nuspace.atomic(nu.let(asked, run="")))
@@ -1053,7 +1054,7 @@ def test_open_refuses_where_there_is_no_space(tmp_path):
 def test_open_with_nothing_up_writes_and_leaves_nothing_up(tmp_path):
     root = tmp_path / "space"
     _make(root)
-    _open(root, nuspace.atomic(nuspace.plane.add(ROOT_ID, ASYNC, id="p_mine", name="Mine")))
+    _open(root, nuspace.atomic(fixed.plane(ROOT_ID, ASYNC, id="p_mine", name="Mine")))
     assert _read(root, Space.entries[ROOT_ID].children["p_mine"].name) == "Mine"
     valkey = data_dir(root) / VALKEY_DIR
     # Nobody listens with no kernel up: open started no server, published nothing.
@@ -1348,7 +1349,7 @@ async def test_web_hears_again_once_a_stopped_kernel_is_back(tmp_path):
             assert not wtask.done(), "web went down with the kernel"
             ctx, done, task = await _kernel(root)
             try:
-                made = nuspace.plane.add(ROOT_ID, ASYNC, id="p_back", name="Back")
+                made = fixed.plane(ROOT_ID, ASYNC, id="p_back", name="Back")
                 await nu.arun(nuspace.atomic(made), wctx)
                 asked = nu.let(lambda r: nuspace.run.add("p_back", into=r) >> nu.Noop(), r="")
                 await nu.arun(nuspace.atomic(asked), wctx)

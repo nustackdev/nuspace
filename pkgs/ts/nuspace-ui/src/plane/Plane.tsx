@@ -166,6 +166,7 @@ export function Plane({
 
 	const {
 		request,
+		rekey,
 		drop,
 		release,
 		registered,
@@ -182,6 +183,7 @@ export function Plane({
 	} = useFocusRouting(model, { onTitle });
 	const { commitSource, create, remove, withdraw, reorder, moveSelected } = useStructure(model, {
 		request,
+		rekey,
 		drop,
 		focus,
 		select,

@@ -303,12 +303,13 @@ def on_restart_plane(pane: Ref) -> Changed:
 
 
 def on_create_cell(pane: Ref) -> Changed:
-    """``{cell_id, name, rows}``. Browser minted id.
+    """``{token, name, rows}``. ``token`` is the browser's, never an id.
 
     ``name`` names a CellSpec, whose install makes the cell (``""`` or
-    unknown: the starter program). ``rows`` is the plane's layout with the new cell in place: the
-    cell is added first, then the layout set. An id taken raises
-    ``Exists``, and the browser tries once more with a fresh one.
+    unknown: the starter program). ``rows`` is the plane's layout with the
+    token where the new cell sits: the cell is added first, then the layout
+    set with the token read as its id. What was made comes back on the
+    tab's toast ref as ``created`` under the token.
     """
     return event(pane, "cell.create")
 

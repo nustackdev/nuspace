@@ -21,9 +21,9 @@ missing). The reveal opens the sidebar branches above a new
 pane's plane for this tab, so the tree reships with its row in reach: the
 browser never climbs a tree that holds only open branches.
 The cells of every pane leaving the list are erased as drawn first, one
-frame per pane, so nothing of a closed pane stays on screen. The browser mints a new plane's
-id and opens it while its create is in flight, so the arm waits a moment
-for a plane new to the list before it asks.
+frame per pane, so nothing of a closed pane stays on screen. The browser opens a new plane
+as soon as its create comes back, so the arm waits a moment for a plane
+new to the list before it asks.
 
 **A failed interaction toasts.** Every browser event, ``planes.open``
 included, runs under one guard: its error's type and message show on the

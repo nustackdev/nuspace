@@ -12,8 +12,7 @@ import nu
 import nuspace
 from nuspace.ops.node import free_name
 from nuspace.shapes import ROOT, Space
-from nuspace.specs import CellSpec, ContentSpec, PlaneSpec
-from nuspace.utils import MintId
+from nuspace.specs import CellSpec, ContentSpec, PlaneSpec, registered_name
 from nuspace.web import ops as web
 
 from .contents import NoteContent, PlainContent
@@ -91,49 +90,79 @@ def plane_install(
 ):
     """A test PlaneSpec's install: its plane and ``cells`` in one commit, then its view when ``shown``.
 
-    Placed under ``id`` in ``parent`` (root when absent), named the wanted
-    ``name``, else ``own`` when free, else a generated one. With no
-    placement, under root: once by ``own`` when given, else every time.
+    Placed in ``parent`` (root when absent), named the wanted ``name``,
+    else ``own`` when free, else its id. With no placement, under root:
+    once by ``own`` when given, else every time.
     """
     source = prog or PLANE_SRC
 
-    def install(spec, *, id=None, parent=None, name=None):
-        def tree(pid, up):
-            p, at = nu.Str(pid), nu.Str(up)
-            # Read in the commit: "" is no name wanted.
-            fallback = free_name(at) if own is None else free_name(at, own)
-            called = fallback if name is None else nu.If(nu.Str(name) == "", fallback, name)
-            adds = nuspace.plane.add(at, source, id=p, name=nu.Str(called))
+    def install(spec, *, parent=None, name=None, id_into=None, name_into=None):
+        def run(up):
+            return nu.let(
+                _Made,
+                _body(up),
+                id="",
+            )
+
+        def _body(up):
+            pid = _Made.id
+            at = nu.Str(up)
+            fallback = "" if own is None else free_name(at, own)
+            called = nu.Str(fallback if name is None else nu.If(nu.Str(name) == "", fallback, name))
+            adds = nuspace.plane.add(
+                at,
+                source,
+                name=called,
+                spec=registered_name(spec),
+                id_into=pid,
+                name_into=name_into,
+            )
             for n, src in cells:
-                adds = adds >> nuspace.cell.add(p, src, name=n)
+                adds = adds >> nuspace.cell.add(nu.Str(pid), src, name=n)
             steps = nuspace.atomic(adds)
             if shown:
-                steps = steps >> nuspace.atomic(web.set_view(p, editable=True, width="doc"))
+                steps = steps >> nuspace.atomic(
+                    web.set_view(nu.Str(pid), editable=True, width="doc")
+                )
+            if id_into is not None:
+                steps = steps >> nuspace.atomic(id_into.set(nu.Str(pid)))
             return steps
 
-        if id is None and parent is None and name is None:
-            seeded = nu.let(tree, pid=MintId("p"), up=ROOT)
+        if parent is None:
             if own is None:
-                return seeded
+                return run(ROOT)
             free = Space.indexes.by_name[ROOT].ids.get_item(own, "") == ""
-            return nu.IfDo(nuspace.atomic(free), seeded)
-        at = ROOT if parent is None else parent
-        return nu.let(tree, pid=MintId("p") if id is None else id, up=at)
+            return nu.IfDo(nuspace.atomic(free), run(ROOT))
+        return nu.let(lambda up: run(nu.Str(up)), up=parent)
 
     return install
 
 
 def cell_install(source: str, classes: tuple[str, ...] = ()):
-    """A test CellSpec's install: one cell in plane ``parent`` under ``id``, named ``name`` or its short name when free."""
+    """A test CellSpec's install: one cell in plane ``parent``, named ``name``, else its short name when free, else its id."""
 
-    def install(spec, *, id=None, parent=None, name=None):
+    def install(spec, *, parent=None, name=None, id_into=None, name_into=None):
         short = free_name(parent, spec.name.rpartition(".")[2])
         called = short if name is None else nu.If(nu.Str(name) == "", short, name)
         return nuspace.atomic(
-            nuspace.cell.add(parent, source, id=id, name=nu.Str(called), classes=list(classes))
+            nuspace.cell.add(
+                parent,
+                source,
+                name=nu.Str(called),
+                classes=list(classes),
+                spec=registered_name(spec),
+                id_into=id_into,
+                name_into=name_into,
+            )
         )
 
     return install
+
+
+class _Made(nu.Shape):
+    """The id a test plane install's add hands back, for its cells and its view."""
+
+    id = nu.ObjectRef.slot()
 
 
 PLANES = (

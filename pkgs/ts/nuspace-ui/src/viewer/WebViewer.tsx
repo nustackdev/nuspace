@@ -37,7 +37,8 @@ export function WebViewer({
 		if (headRef.current) focusTitle(headRef.current, at);
 	}, []);
 	const planeId = plane.plane_id;
-	const untitled = plane.title === "";
+	// No name given, the server names a plane by its id.
+	const untitled = plane.title === "" || plane.title === planeId;
 	useEffect(() => {
 		if (takeFresh(planeId) && untitled && headRef.current) toTitle("start");
 	}, [planeId, untitled, toTitle]);

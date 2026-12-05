@@ -51,7 +51,6 @@ import {
 import { ABSENT_TEXT, TITLE_FALLBACK } from "../../pane/titles";
 import { ViewerSkeleton } from "../../pane/ViewerSkeleton";
 import { cellUiPath } from "../../plane/cell/address";
-import { createLanded } from "../../plane/create";
 import { inReadingOrder, plainLayout } from "../../plane/layout/model";
 import type { Notify, Ops } from "../../plane/ops";
 import type { CellSpec } from "../../plane/types";
@@ -146,22 +145,23 @@ export function MobilePlane({
 		else if (had.current) leavePlanes([planeId], true);
 	}, [absent, planeId, pane, inTray]);
 
-	// What the server shipped: creates landed, and deletes done with.
+	// The cell just added comes into view once both its id and the cell are here.
 	const added = useRef<string | null>(null);
+	const reveal = useCallback(() => {
+		const id = added.current;
+		const el = id ? content.current?.querySelector(`[data-cell="${CSS.escape(id)}"]`) : null;
+		if (!el) return;
+		added.current = null;
+		el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+	}, []);
+
+	// What the server shipped: deletes done with, an added cell in view.
 	useEffect(() => {
 		if (!shipped) return;
 		const live = new Set(shipped.map((c) => c.id));
-		for (const id of live) createLanded(id);
 		setLeaving((ids) => (ids.some((id) => !live.has(id)) ? ids.filter((id) => live.has(id)) : ids));
-		// The cell just added comes into view as it lands.
-		const id = added.current;
-		if (id && live.has(id)) {
-			added.current = null;
-			content.current
-				?.querySelector(`[data-cell="${CSS.escape(id)}"]`)
-				?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-		}
-	}, [shipped]);
+		reveal();
+	}, [shipped, reveal]);
 
 	// Only the plane on screen is edited: a desk's other pages stay as they are.
 	const editing = useEditing() === planeId && active;
@@ -171,7 +171,10 @@ export function MobilePlane({
 	const byId = useMemo(() => new Map((shipped ?? []).map((c) => [c.id, c])), [shipped]);
 
 	const onAdd = (spec: CellSpec) => {
-		added.current = appendCell(notify, layout, spec.name);
+		appendCell(notify, layout, spec.name, (id) => {
+			added.current = id;
+			reveal();
+		});
 	};
 	const onDelete = (id: string) => {
 		notify("cell.delete", { cell_id: id });

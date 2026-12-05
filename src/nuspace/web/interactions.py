@@ -3,7 +3,7 @@
 - :data:`ErrorType`, :data:`ErrorMessage`: a caught error's type name and
   its message, what a toast says.
 - :func:`url`, :data:`Href`: a pane's URL, encoded the way the browser does, plain and as a term.
-- :data:`IconName`: a stored icon as a page link takes it.
+- :data:`LinkIcon`: a node's icon as a page link takes it, the gricon of its id for none.
 - :class:`EventField`: one field off a browser event, strict.
 
 Safe for a worker to import: nothing here pulls in a server.
@@ -32,9 +32,10 @@ __all__ = [
     "ErrorType",
     "EventField",
     "Href",
-    "IconName",
+    "LinkIcon",
     "UrlParts",
     "path_url",
+    "seed_of",
     "url",
 ]
 
@@ -114,18 +115,23 @@ UrlParts = nu.host(_url_parts, name="UrlParts")
 Href = nu.host(url, name="Href")
 
 
-def _icon_name(icon: object) -> str:
-    # A stored icon is ``lucide:<name>``, ``emoji:<char>`` or ``gricon:<seed>``;
-    # a page link takes the bare name or the character. It draws anything else
-    # as text, so a gricon goes as none.
+def seed_of(id: str) -> str:
+    """The gricon seed of an id: its last ``-`` or ``_`` segment, the whole id when that is empty. The UI's ``seedOf``."""
+    cut = max(id.rfind("-"), id.rfind("_"))
+    return id[cut + 1 :] or id
+
+
+def _link_icon(icon: object, id: object) -> str:
+    # A page link draws all three schemes: the node's own icon, a bare one read
+    # as lucide, or with none the gricon of its id, as the sidebar draws it.
     text = "" if icon is None else str(icon)
-    if text.startswith("gricon:"):
-        return ""
-    return text.partition(":")[2] if ":" in text else text
+    if text:
+        return text if ":" in text else f"lucide:{text}"
+    return f"gricon:{seed_of('' if id is None else str(id))}"
 
 
-#: ``IconName(icon)``: a stored icon as a page link takes it, its prefix dropped.
-IconName = nu.host(_icon_name, name="IconName")
+#: ``LinkIcon(icon, id)``: a node's icon as a page link takes it, a full scheme string.
+LinkIcon = nu.host(_link_icon, name="LinkIcon")
 
 
 # --- Events ----------------------------------------------------------------------------

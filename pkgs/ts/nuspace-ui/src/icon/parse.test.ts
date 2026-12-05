@@ -1,36 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { nodeIcon, seedOf, specIcon } from "./parse";
+import { nodeGricon, seedOf, specGricon } from "./parse";
 
-describe("node icon", () => {
-	it("shows the node's own icon when it reads", () => {
-		expect(nodeIcon("emoji:🌱", "p_1")).toEqual({ kind: "emoji", char: "🌱" });
-		expect(nodeIcon("lucide:cpu", "p_1")).toEqual({ kind: "lucide", name: "cpu" });
-		expect(nodeIcon("hash", "p_1")).toEqual({ kind: "lucide", name: "hash" });
-		expect(nodeIcon("FileText", "p_1")).toEqual({ kind: "lucide", name: "file-text" });
-		expect(nodeIcon("gricon:abc", "p_1")).toEqual({ kind: "gricon", seed: "abc" });
-	});
-
-	it("falls back to the gricon of its id tail", () => {
-		expect(nodeIcon("", "p_7f2a")).toEqual({ kind: "gricon", seed: "7f2a" });
-		expect(nodeIcon(undefined, "c_9")).toEqual({ kind: "gricon", seed: "9" });
-		expect(nodeIcon("lucide:gone", "quiet-breeze-k3Xa9P")).toEqual({
-			kind: "gricon",
-			seed: "k3Xa9P",
-		});
+describe("node gricon", () => {
+	it("seeds a node by its id's 6-char tail", () => {
+		expect(nodeGricon("quiet-breeze-k3Xa9P")).toBe("gricon:k3Xa9P");
+		expect(nodeGricon("brave-otter-a1b2c3")).toBe("gricon:a1b2c3");
+		expect(nodeGricon("root")).toBe("gricon:root");
+		expect(nodeGricon("init")).toBe("gricon:init");
 	});
 
 	it("seeds a spec by its whole name", () => {
-		expect(specIcon("", "nuverse.web-page")).toEqual({ kind: "gricon", seed: "nuverse.web-page" });
-		expect(specIcon("lucide:cpu", "x")).toEqual({ kind: "lucide", name: "cpu" });
+		expect(specGricon("nuverse.web-page")).toBe("gricon:nuverse.web-page");
 	});
 });
 
 describe("seedOf", () => {
 	it("takes the part after the last _ or -", () => {
-		expect(seedOf("p_7f2a")).toBe("7f2a");
-		expect(seedOf("c_a_b")).toBe("b");
 		expect(seedOf("quiet-breeze-k3Xa9P")).toBe("k3Xa9P");
+		expect(seedOf("a_b-c")).toBe("c");
 		expect(seedOf("root")).toBe("root");
-		expect(seedOf("p_")).toBe("p_");
+		expect(seedOf("x-")).toBe("x-");
 	});
 });

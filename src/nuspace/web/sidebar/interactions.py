@@ -5,8 +5,9 @@
   an ``op`` key.
 
 Nothing here reads or writes a store. Which op an event runs is
-:mod:`.feed`. Ids are minted by the browser: ``plane.create`` carries the id
-of the plane being created.
+:mod:`.feed`. The browser never mints ids: ``plane.create`` carries a
+throwaway token, and what it made comes back on the tab's toast ref as
+``created`` under that token.
 """
 
 from __future__ import annotations
@@ -82,7 +83,7 @@ def set_registered(sidebar: Ref, entries: ListArg[dict]) -> Nu:
 
 
 def on_create_plane(sidebar: Ref) -> Changed:
-    """``{plane_id, parent_id, spec, title}``. The browser minted ``plane_id``.
+    """``{token, parent_id, spec, title}``. ``token`` is the browser's, what the made plane comes back under.
 
     ``spec`` names the registered PlaneSpec to create, ``""`` for the empty
     plane; ``parent_id`` is a plane id or :data:`ROOT_ID`.

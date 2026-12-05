@@ -21,6 +21,7 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from _support import fixed
 from _support.roles import install_roles
 
 import nu
@@ -106,10 +107,10 @@ async def tab(store):
 
     await store.run(install_roles())
     await store.run(ensure_favorites())
-    await do(store, nuspace.plane.add(ROOT, PROG, id="top", name="Top"))
+    await do(store, fixed.plane(ROOT, PROG, id="top", name="Top"))
     for pid in ("pa", "pb"):
-        await do(store, nuspace.plane.add("top", PROG, id=pid, name=pid.upper()))
-        await do(store, nuspace.cell.add(pid, "x = 1", id=f"c_{pid}", name=f"one_{pid}"))
+        await do(store, fixed.plane("top", PROG, id=pid, name=pid.upper()))
+        await do(store, fixed.cell(pid, "x = 1", id=f"c_{pid}", name=f"one_{pid}"))
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
     task = asyncio.create_task(nu.arun(connection(nu.Str("s1"), specs=SPECS), ctx))
@@ -166,7 +167,7 @@ async def _settled(session, pane: str, check) -> None:
 
 async def test_a_cell_added_in_one_plane_reships_nothing_of_the_other(store, tab):
     before = tab.counts("xb")
-    await do(store, nuspace.cell.add("pa", "y = 1", id="c_new", name="two"))
+    await do(store, fixed.cell("pa", "y = 1", id="c_new", name="two"))
     await _settled(tab, "xa", lambda cells: [c["id"] for c in cells] == ["c_pa", "c_new"])
     assert tab.counts("xb") == before
 
@@ -179,7 +180,7 @@ async def test_a_cell_edited_in_one_plane_reships_nothing_of_the_other(store, ta
 
 
 async def test_a_cell_moved_in_one_plane_reships_nothing_of_the_other(store, tab):
-    await do(store, nuspace.cell.add("pa", "y = 1", id="c_new", name="two"))
+    await do(store, fixed.cell("pa", "y = 1", id="c_new", name="two"))
     await _settled(tab, "xa", lambda cells: len(cells) == 2)
     before = tab.counts("xb")
     trees = len(tab.writes("set_tree"))
@@ -191,7 +192,7 @@ async def test_a_cell_moved_in_one_plane_reships_nothing_of_the_other(store, tab
 
 
 async def test_a_reorder_of_planes_reships_the_tree(store, tab):
-    await do(store, nuspace.plane.add(ROOT, PROG, id="z1", name="Z1"))
+    await do(store, fixed.plane(ROOT, PROG, id="z1", name="Z1"))
     await _until(lambda: _roots(tab)[-2:] == ["top", "z1"])
     await do(store, nuspace.cell.move("z1", before="top"))
     await _until(lambda: _roots(tab)[-2:] == ["z1", "top"])

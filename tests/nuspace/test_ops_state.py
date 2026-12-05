@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from _support import fixed
 from _support.contents import NoteContent
 
 import nu
@@ -30,9 +31,9 @@ async def kept(store):
     """Plane ``/p`` with cells ``c1``, ``c2``; each node and root holding a slot and a note."""
     await do(
         store,
-        nuspace.plane.add(ROOT, "s", id="p", name="p")
-        >> nuspace.cell.add("p", "s", id="c1", name="c1")
-        >> nuspace.cell.add("p", "s", id="c2", name="c2"),
+        fixed.plane(ROOT, "s", id="p", name="p")
+        >> fixed.cell("p", "s", id="c1", name="c1")
+        >> fixed.cell("p", "s", id="c2", name="c2"),
     )
     writes = [
         at("/").state(Counter).value.set(9),

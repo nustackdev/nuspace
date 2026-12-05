@@ -160,7 +160,9 @@ describe("Title", () => {
 		expect(title().textContent).toBe("Plans today");
 		expect(document.activeElement).toBe(title());
 		act(() => title().blur());
-		expect(onCommit).toHaveBeenCalledExactlyOnceWith("Plans today");
+		// A name is a slug: the space a dash, shown as committed.
+		expect(onCommit).toHaveBeenCalledExactlyOnceWith("Plans-today");
+		expect(title().textContent).toBe("Plans-today");
 	});
 
 	it("blurs on Enter at the end when the plane has nowhere to take it", () => {

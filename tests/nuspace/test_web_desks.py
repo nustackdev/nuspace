@@ -10,6 +10,7 @@ import asyncio
 import copy
 
 import pytest
+from _support import fixed
 from _support.roles import install_roles
 
 import nu
@@ -91,7 +92,7 @@ PROG = "def out():\n    return nu.Noop()\n"
 def plane(pid: str, parent: str = ROOT, **kw):
     """``nuspace.plane.add`` of plane ``pid`` under ``parent``, named after its id unless told otherwise."""
     kw.setdefault("name", pid)
-    return nuspace.plane.add(parent, PROG, id=pid, **kw)
+    return fixed.plane(parent, PROG, id=pid, **kw)
 
 
 async def install(store):
@@ -525,6 +526,13 @@ class FakeSession(WsSession):
         ]
 
     def toasts(self) -> list[dict]:
+        return [p for p in self._on_toast() if p.get("op") == "show"]
+
+    def created(self) -> list[dict]:
+        """What creates this tab sent made: ``{op, token, id, name}``, oldest first."""
+        return [p for p in self._on_toast() if p.get("op") == "created"]
+
+    def _on_toast(self) -> list[dict]:
         return [f.payload for f in self.frames if f.ref == ("toast",) and f.payload]
 
 
@@ -639,13 +647,13 @@ async def test_two_tabs_get_desks_and_roles_live(store):
 async def test_titles_cover_the_planes_on_a_desk_originals_and_recents(store):
     from nuspace.web.desks.feed import titles
 
-    await do(store, plane("p1", name="Train run 42", icon="lucide:flame"))
-    await do(store, plane("p4", name="Train run 43"))
+    await do(store, plane("p1", name="Train-run-42", icon="lucide:flame"))
+    await do(store, plane("p4", name="Train-run-43"))
     await do(store, plane("kid", parent="p1", name="Logs"))
-    await do(store, plane("p9", name="Not on a desk"))
+    await do(store, plane("p9", name="Not-on-a-desk"))
     await do(store, plane("p3", name="Gone"))
     await do(store, nuspace.cell.remove("p3"))
-    await do(store, plane("r1", name="Only a recent"))
+    await do(store, plane("r1", name="Only-a-recent"))
     # p2 has no node: left out, as the removed p3. p4 is only a plane item's recent,
     # r1 only a pane's: both in.
     strip = _broken(("columns", 0, "panes", 0, "original", "plane"), "kid")
@@ -654,10 +662,10 @@ async def test_titles_cover_the_planes_on_a_desk_originals_and_recents(store):
         store, desk={"name": "x", "items": [{"id": "k3x9ab", **PLANE}, {"id": "q7m2zz", **strip}]}
     )
     assert await store.read(titles()) == {
-        "p1": {"title": "Train run 42", "icon": "lucide:flame"},
-        "p4": {"title": "Train run 43", "icon": DEFAULT_ICON},
+        "p1": {"title": "Train-run-42", "icon": "lucide:flame"},
+        "p4": {"title": "Train-run-43", "icon": DEFAULT_ICON},
         "kid": {"title": "Logs", "icon": DEFAULT_ICON},
-        "r1": {"title": "Only a recent", "icon": DEFAULT_ICON},
+        "r1": {"title": "Only-a-recent", "icon": DEFAULT_ICON},
     }
 
 

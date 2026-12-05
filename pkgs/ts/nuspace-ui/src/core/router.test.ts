@@ -231,7 +231,7 @@ describe("url shapes", () => {
 		const e = (path: string) => ({ path, query: {} });
 		const page = (path: string) => ({ kind: "missing", what: "url", id: path });
 		// Plane ids: key chars, minted, a system plane's name, an id given in code.
-		for (const ok of ["/c/~p_01a1cb96cbab_0006_3f2d", "/c/~home_indexer", "/c/~My-plane_2"]) {
+		for (const ok of ["/c/~quiet-breeze-k3Xa9P", "/c/~home_indexer", "/c/~My-plane_2"]) {
 			expect(resolve(e(ok), desks, roles).kind).toBe("solo");
 		}
 		for (const bad of ["/c/~a%20b", "/c/~a.b", "/c/~%E2%9C%93", `/c/~${"x".repeat(129)}`]) {

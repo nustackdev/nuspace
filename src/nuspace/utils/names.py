@@ -1,11 +1,12 @@
-"""Generated names: ``adjective-noun-xxxx``, eg ``quiet-breeze-k3Xa``.
+"""Generated slugs: ``adjective-noun-xxxxxx``, eg ``quiet-breeze-k3XaPq``. What a node's id is.
 
 Two word lists kept in code, about 1k each: short, common, lowercase ascii
 words. No color words among the adjectives: the tail is the color. The tail
-is 4 base62 chars, random, and seeds the gricon the UI draws for it (its
-colors are the gricon's own).
+is 6 base57 chars (no look-alikes), random, and seeds the gricon the UI
+draws for the node. About 3.6e16 slugs: a clash is unlikely, and the add
+checks for one anyway.
 
-- :func:`generated_name`: a fresh name, as a nu term. Plain nu on ``nustd.random``.
+- :func:`generated_name`: a fresh slug, as a nu term. Plain nu on ``nustd.random``.
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ from nustd.random import choice
 
 __all__ = [
     "ADJECTIVES",
-    "BASE62",
+    "BASE57",
     "NAME_TRIES",
     "NOUNS",
     "TAIL_LEN",
@@ -24,13 +25,13 @@ __all__ = [
 ]
 
 
-#: The tail's alphabet, in value order: ``0`` is 0, ``z`` is 61.
-BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+#: The tail's alphabet: ``0-9A-Za-z`` less the look-alikes ``0 I O l o``, in value order.
+BASE57 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz"
 
-#: Chars in a tail: 62**4, 14,776,336 values.
-TAIL_LEN = 4
+#: Chars in a tail: 57**6, about 3.4e10 values.
+TAIL_LEN = 6
 
-#: Tries at a free name before giving up. With about 10**13 names, more than one is rare.
+#: Tries at a free slug before giving up. With about 3.6e16 slugs, more than one is rare.
 NAME_TRIES = 5
 
 #: Moods, textures, qualities. No color words.
@@ -201,8 +202,8 @@ zither
 
 
 def generated_name() -> nu.Str:
-    """A fresh ``adjective-noun-xxxx`` name, drawn each time it evaluates. Not checked for clashes."""
-    tail = nu.Str(choice(BASE62))
+    """A fresh ``adjective-noun-xxxxxx`` slug, drawn each time it evaluates. Not checked for clashes."""
+    tail = nu.Str(choice(BASE57))
     for _ in range(TAIL_LEN - 1):
-        tail = tail + nu.Str(choice(BASE62))
+        tail = tail + nu.Str(choice(BASE57))
     return nu.Str(choice(ADJECTIVES)) + "-" + nu.Str(choice(NOUNS)) + "-" + tail

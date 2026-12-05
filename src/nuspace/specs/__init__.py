@@ -9,12 +9,12 @@
   and the merged :class:`Registry` a space opens with. Any process finds an
   installed spec or content kind by its name (:func:`plane_spec`,
   :func:`cell_spec`, :func:`content_spec`).
-- :mod:`.ops`: :func:`install`, the one way to make nodes from a spec,
-  and :func:`autoseed`, run at a space's init.
+- :mod:`.ops`: :func:`autoseed`, run at a space's init. A spec's own
+  ``install`` is how nodes are made from it, called directly.
 """
 
 # Last: the ops import nuspace.ops, which reads the registry above.
-from .ops import autoseed, install
+from .ops import autoseed
 from .registry import (
     GROUP,
     Extension,
@@ -46,7 +46,6 @@ __all__ = [
     "content_spec",
     "content_specs",
     "discover",
-    "install",
     "kind_name",
     "plane_spec",
     "qualified",

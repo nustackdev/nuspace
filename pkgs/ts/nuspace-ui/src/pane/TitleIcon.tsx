@@ -42,7 +42,7 @@ export function TitleIcon({
 				<TooltipTrigger asChild>
 					<PopoverTrigger asChild>
 						<button type="button" aria-label="Change icon" className={docPlaneIcon}>
-							<NodeIcon icon={value} id={id} size="lg" />
+							<NodeIcon icon={value} id={id} size="2xl" />
 						</button>
 					</PopoverTrigger>
 				</TooltipTrigger>

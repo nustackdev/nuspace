@@ -4,8 +4,7 @@
 // and its sheets only draw them.
 
 import { copyText } from "../../core/clipboard";
-import { mintId } from "../../core/ids";
-import { awaitCreate } from "../../plane/create";
+import { createToken, onCreated } from "../../plane/create";
 import { slashPackages } from "../../plane/input/slash";
 import type { Notify } from "../../plane/ops";
 import type { CellSpec, LayoutRow } from "../../plane/types";
@@ -56,17 +55,18 @@ export function appendRows(layout: readonly LayoutRow[], cell: string): LayoutRo
 
 /**
  * Add a cell made from the Cell named `spec` at the end of the plane, "" for
- * the empty program. The id is minted here, as on desktop, and an id taken is
- * tried once more under a fresh one (../../plane/create.ts). Returns the id.
+ * the empty program. `then` gets its id once the server made it
+ * (../../plane/create.ts).
  */
-export function appendCell(notify: Notify, layout: readonly LayoutRow[], spec: string): string {
-	const id = mintId("c");
-	notify("cell.create", { cell_id: id, name: spec, rows: appendRows(layout, id) });
-	awaitCreate(id, () => {
-		const again = mintId("c");
-		notify("cell.create", { cell_id: again, name: spec, rows: appendRows(layout, again) });
-	});
-	return id;
+export function appendCell(
+	notify: Notify,
+	layout: readonly LayoutRow[],
+	spec: string,
+	then: (id: string) => void = () => {},
+): void {
+	const token = createToken();
+	onCreated(token, then);
+	notify("cell.create", { token, name: spec, rows: appendRows(layout, token) });
 }
 
 /** One block of the + sheet: a package's title (none for the top rows), then its sections. */

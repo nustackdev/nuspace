@@ -11,6 +11,8 @@ separately here.
 
 ## Unreleased
 
+- Node ids are minted slugs, names are slug-safe, and the browser never mints ids
+- Node icons draw through the kit icon, generated gricon included, wherever they appear
 - Nodes and specs without an icon show a generated gricon instead of a page
 - Generated names read adjective-noun plus a four-character tail that doubles as color
 - Specs become named entry points to one install; classes ship from each cell's node

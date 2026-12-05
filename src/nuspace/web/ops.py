@@ -47,7 +47,7 @@ from nuspace.utils.checks import a_plane, node_known, node_live, not_root, refus
 from nuspace.utils.tree import alive, chain_of, entry, parent_of, path_of
 from nustd.functools import reduce
 
-from .interactions import Href, IconName, UrlParts
+from .interactions import Href, LinkIcon, UrlParts
 from .shapes import (
     RECENTS_CAP,
     ROLES,
@@ -67,6 +67,7 @@ if TYPE_CHECKING:
 __all__ = [
     "close_tab",
     "collapse",
+    "created",
     "expand",
     "href",
     "link",
@@ -283,7 +284,7 @@ def set_role(role: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
 
 
 def open_tab(sid: nu.StrArg) -> nu.Nu:
-    """A browser tab connected: its ``Conn.connections[sid]`` row, no panes. Cost: O(1), 4 keys.
+    """A browser tab connected: its ``Conn.connections[sid]`` row, no panes. Cost: O(1), 5 keys.
 
     Raises:
         Exists: A tab with that id is open.
@@ -294,7 +295,14 @@ def open_tab(sid: nu.StrArg) -> nu.Nu:
         >> row.order.set(nu.List.create())
         >> row.panes.set(nu.Dict.create())
         >> row.expanded.set(nu.Dict.create())
+        >> row.created.set(nu.Dict.create())
     )
+
+
+def created(sid: nu.StrArg, token: nu.StrArg, id: nu.StrArg, name: nu.StrArg) -> nu.Nu:
+    """What a create sent with ``token`` made, kept on the tab: ``created[token] = {id, name}``. O(1)."""
+    made = _tabs[sid].created[token]
+    return made.id.set(id) >> made.name.set(name)
 
 
 def close_tab(sid: nu.StrArg) -> nu.Nu:
@@ -588,14 +596,15 @@ def plane_link(plane: nu.StrArg, params: nu.DictArg[str, object] | None = None) 
     The value a ``PageLinkRef`` table cell takes, and what :func:`link`
     draws; ``href`` is its permalink (:func:`href`). The title is the
     plane's name (its canonical entry's), else ``Untitled``; the icon is its
-    ``icon``. Reads Space: bracket it with ``nuspace.atomic``. Cost:
+    ``icon`` as a full scheme string, ``gricon:<seed of its id>`` when it
+    has none. Reads Space: bracket it with ``nuspace.atomic``. Cost:
     O(links), a few reads.
     """
     name = entry(parent_of(plane), plane).name.fallback("")
     return nu.Dict.of(
         id=plane,
         title=nu.Str(nu.If(name == "", UNTITLED, name)),
-        icon=nu.Str(IconName(Space.nodes[plane].icon.fallback(""))),
+        icon=nu.Str(LinkIcon(Space.nodes[plane].icon.fallback(""), plane)),
         href=href(plane, params),
     )
 
@@ -614,7 +623,7 @@ def link(
     when given) or a ``LinkRef`` (href, and the title as its label). The
     href is the plane's permalink, so the link survives renames. The
     title is the plane's name, else ``Untitled``, so a link to a plane not in
-    the space still draws; the icon is its ``icon``. ``label`` stands
+    the space still draws; the icon is its ``icon``, its gricon for none. ``label`` stands
     in for the title. Reads Space: bracket it with ``nuspace.atomic``.
     Cost: O(1), 3 reads.
 

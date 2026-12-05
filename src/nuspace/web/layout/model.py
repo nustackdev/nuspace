@@ -4,6 +4,8 @@
   ``""`` when it is. What :func:`~.ops.set` checks before it writes.
 - :func:`reconcile` (:data:`LayoutReconcile`): a layout kept to the plane's
   cells. It only reconciles: no op logic lives here.
+- :func:`swapped` (:data:`LayoutSwapped`): a layout with one cell id
+  swapped for another, eg a create's token for the id it made.
 
 Both pure: new values only, their inputs untouched, no randomness, the same
 input the same output.
@@ -23,10 +25,12 @@ __all__ = [
     "KIND_CELL",
     "KIND_STRIP",
     "LayoutReconcile",
+    "LayoutSwapped",
     "RowsProblem",
     "reconcile",
     "row_cells",
     "rows_problem",
+    "swapped",
 ]
 
 
@@ -166,3 +170,32 @@ def reconcile(rows: object, cells: object) -> list[dict]:
 
 #: ``LayoutReconcile(rows, cells)``: :func:`reconcile`, what :func:`~.ops.get` and :func:`~.ops.set` run.
 LayoutReconcile = nu.host(reconcile, name="LayoutReconcile")
+
+
+def swapped(rows: object, old: object, new: object) -> object:
+    """``rows`` with cell ``old`` read as ``new`` wherever it sits. Anything off the shape is left as it is."""
+    if not isinstance(rows, list):
+        return rows
+
+    def cell(c: object) -> object:
+        return new if c == old else c
+
+    out: list[object] = []
+    for row in rows:
+        if isinstance(row, Mapping) and row.get("kind") == KIND_CELL:
+            out.append({**row, "cell": cell(row.get("cell"))})
+        elif isinstance(row, Mapping) and isinstance(row.get("columns"), list):
+            columns = [
+                {**c, "cells": [cell(x) for x in c["cells"]]}
+                if isinstance(c, Mapping) and isinstance(c.get("cells"), list)
+                else c
+                for c in row["columns"]
+            ]
+            out.append({**row, "columns": columns})
+        else:
+            out.append(row)
+    return out
+
+
+#: ``LayoutSwapped(rows, old, new)``: :func:`swapped`, a create's token for the id it made.
+LayoutSwapped = nu.host(swapped, name="LayoutSwapped")

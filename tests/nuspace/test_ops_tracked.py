@@ -7,6 +7,7 @@ subtree goes along without a write, so without an event of its own.
 from __future__ import annotations
 
 import pytest
+from _support import fixed
 from _support.specs import plane_install
 
 import nu
@@ -21,11 +22,11 @@ ROOT = "root"
 
 
 def plane(id, parent=ROOT, **kw):
-    return nuspace.plane.add(parent, "src", id=id, name=id, **kw)
+    return fixed.plane(parent, "src", id=id, name=id, **kw)
 
 
 def cell(p, id, **kw):
-    return nuspace.cell.add(p, "src", id=id, name=id, **kw)
+    return fixed.cell(p, "src", id=id, name=id, **kw)
 
 
 @pytest.fixture
@@ -49,10 +50,10 @@ async def test_made_by_hand_is_told_plain(store, told):
 
 async def test_made_from_a_spec_is_told_as_spec(store, told):
     notes = PlaneSpec("notes", "Notes", install=plane_install(cells=(("body", "src"),)))
-    await store.run(nuspace.specs.install(notes, id="a", parent=ROOT))
-    await do(store, cell("a", "c1", origin="spec") >> cell("a", "c2", spec="x.chart"))
-    # The test install names no spec: only what records one is told as spec.
-    assert sorted(told) == ["cell_created"] + ["cell_created_spec"] * 2 + ["plane_created"]
+    a = await store.installed(notes, parent=ROOT)
+    await do(store, cell(a, "c1", origin="spec") >> cell(a, "c2", spec="x.chart"))
+    # The install records its spec on the plane, not on its cells.
+    assert sorted(told) == ["cell_created"] + ["cell_created_spec"] * 2 + ["plane_created_spec"]
 
 
 async def test_made_by_nuspace_is_told_as_system_over_spec(store, told):
@@ -65,8 +66,10 @@ async def test_args_known_only_when_run_pick_the_event_then(store, told):
     await do(
         store,
         plane("s", system=nu.Bool(True))
-        >> node.add("plane", ROOT, "src", id="a", name="a", spec=nu.Str("pkg.notes"))
-        >> node.add("plane", ROOT, "src", id="b", name="b", system=nu.Bool(False), spec=nu.Str("")),
+        >> node.add("plane", ROOT, "src", _id="a", name="a", spec=nu.Str("pkg.notes"))
+        >> node.add(
+            "plane", ROOT, "src", _id="b", name="b", system=nu.Bool(False), spec=nu.Str("")
+        ),
     )
     assert sorted(told) == ["plane_created", "plane_created_spec", "plane_created_system"]
 

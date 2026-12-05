@@ -77,7 +77,7 @@ export function Inspector({
 					<div className={docTitleRow}>
 						<div className={docTitleLine}>
 							<span className={inspectorIcon} aria-hidden="true">
-								<NodeIcon icon={plane.meta.icon} id={plane.plane_id} size="lg" />
+								<NodeIcon icon={plane.meta.icon} id={plane.plane_id} size="2xl" />
 							</span>
 							<h1 className={inspectorTitle}>{plane.title || TITLE_FALLBACK}</h1>
 						</div>

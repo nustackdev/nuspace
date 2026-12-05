@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { navigate, openItem, openPlane } from "../core/router";
 import { dropOn } from "../desk/dnd";
+import { created } from "../plane/create";
 import { AddPlane } from "./AddPlane";
 import { closeAddPlane, openAddPlane } from "./add";
 import { ROOT_ID } from "./types";
@@ -82,12 +83,15 @@ describe("AddPlane", () => {
 		const [op, args] = notify.mock.calls[0];
 		expect(op).toBe("plane.create");
 		expect(args).toEqual({
-			plane_id: expect.any(String),
+			token: expect.any(String),
 			parent_id: ROOT_ID,
 			spec: "nuverse.jobs",
 			title: "",
 		});
-		expect(openPlane).toHaveBeenCalledWith(args.plane_id);
+		// Opened once the server answers with the id it made.
+		expect(openPlane).not.toHaveBeenCalled();
+		created(args.token, "calm-heron-x7y8z9", "calm-heron-x7y8z9");
+		expect(openPlane).toHaveBeenCalledWith("calm-heron-x7y8z9");
 		expect(navigate).not.toHaveBeenCalled();
 		expect(document.querySelector('[cmdk-item=""]')).toBeNull();
 	});
@@ -96,7 +100,8 @@ describe("AddPlane", () => {
 		act(() => openAddPlane({ parent: "p1", pane: "p1" }));
 		act(() => item("Jobs")?.click());
 		const [, args] = notify.mock.calls[0];
-		expect(navigate).toHaveBeenCalledWith({ plane: args.plane_id, params: {} }, "p1");
+		act(() => created(args.token, "made", "made"));
+		expect(navigate).toHaveBeenCalledWith({ plane: "made", params: {} }, "p1");
 		expect(openPlane).not.toHaveBeenCalled();
 	});
 
@@ -105,8 +110,9 @@ describe("AddPlane", () => {
 		act(() => item("Jobs")?.click());
 		const [, args] = notify.mock.calls[0];
 		expect(args.parent_id).toBe(ROOT_ID);
+		act(() => created(args.token, "made", "made"));
 		expect(dropOn).toHaveBeenCalledWith(
-			{ kind: "plane", link: { plane: args.plane_id, params: {} } },
+			{ kind: "plane", link: { plane: "made", params: {} } },
 			{ kind: "end", desk: "d1" },
 		);
 		expect(openItem).toHaveBeenCalledWith("d1", "i1");

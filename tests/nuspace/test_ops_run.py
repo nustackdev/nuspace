@@ -10,6 +10,7 @@ run, a cell run is an exec, workers are gone (carriers belong to pools).
 from __future__ import annotations
 
 import pytest
+from _support import fixed
 from _support.made import MADE
 
 import nu
@@ -51,11 +52,11 @@ async def plane(store):
     """A plane ``p`` with cells ``c1``, ``c2``, and a plane ``q`` with ``q1``."""
     await do(
         store,
-        nuspace.plane.add(ROOT, PROG, id="p", name="p")
-        >> nuspace.plane.add(ROOT, PROG, id="q", name="q")
-        >> nuspace.cell.add("p", "s", id="c1", name="c1")
-        >> nuspace.cell.add("p", "s", id="c2", name="c2")
-        >> nuspace.cell.add("q", "s", id="q1", name="q1"),
+        fixed.plane(ROOT, PROG, id="p", name="p")
+        >> fixed.plane(ROOT, PROG, id="q", name="q")
+        >> fixed.cell("p", "s", id="c1", name="c1")
+        >> fixed.cell("p", "s", id="c2", name="c2")
+        >> fixed.cell("q", "s", id="q1", name="q1"),
     )
     return store
 
@@ -99,7 +100,7 @@ async def test_add_raises_on_a_cell_that_cannot_run(plane):
         await do(store, nuspace.run.add("nope"))
     with pytest.raises(Refused, match="root does not run"):
         await do(store, nuspace.run.add(ROOT))
-    await do(store, nuspace.plane.add(ROOT, PROG, id="gone", name="gone"))
+    await do(store, fixed.plane(ROOT, PROG, id="gone", name="gone"))
     await do(store, nuspace.cell.remove("gone"))
     with pytest.raises(Removed):
         await do(store, nuspace.run.add("gone"))

@@ -101,7 +101,7 @@ export function Specs({
 	notify: Notify;
 }) {
 	const { focusKey } = useSidebarNav();
-	const make = (entry: Registered) => openPlane(createPlane(notify, entry));
+	const make = (entry: Registered) => createPlane(notify, entry, undefined, openPlane);
 
 	return lines.map(({ key, group, entry }) => {
 		const gKey = groupKey(group.pkg);

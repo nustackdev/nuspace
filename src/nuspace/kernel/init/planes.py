@@ -22,7 +22,7 @@ import nu
 from nuspace import ops
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import ROOT, Space
-from nuspace.utils import MintId
+from nuspace.shapes.node import PLANE
 
 from . import ops as _ops
 from . import plane as _plane
@@ -33,11 +33,20 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
-__all__ = ["START_BY", "ensure", "install", "plane_named", "start"]
+__all__ = ["INIT_ID", "START_BY", "ensure", "install", "plane_named", "start"]
 
+
+#: ``/.init``'s id, fixed: the kernel's, never minted.
+INIT_ID = "init"
 
 #: What ``/.init``'s own run is recorded as ``by`` when :func:`start` asks for it.
 START_BY = "host"
+
+
+class _Plane(nu.Shape):
+    """The id a system plane's add hands back, for its cells' adds."""
+
+    id = nu.ObjectRef.slot()
 
 
 def plane_named(name: str) -> nu.Str:
@@ -46,19 +55,33 @@ def plane_named(name: str) -> nu.Str:
     return nu.Str(nu.If(names.exists(), names.get_item(name, ""), ""))
 
 
-def _made(name: str, cells: Sequence[tuple[str, str]], *, prog: str, spec: str = "") -> nu.Nu:
-    """A system plane under root and its cells, minted ids, when root has no child of that name. One commit."""
+def _made(
+    name: str,
+    cells: Sequence[tuple[str, str]],
+    *,
+    prog: str,
+    spec: str = "",
+    fixed: str | None = None,
+) -> nu.Nu:
+    """A system plane under root and its cells, when root has no child of that name. One commit.
 
-    def made(minted: nu.ObjectRef) -> nu.Nu:
-        plane = nu.Str(minted)
-        adds = ops.plane.add(
-            ROOT, prog, id=plane, name=name, system=True, spec=spec, origin="system"
-        )
-        for cell, source in cells:
-            adds = adds >> ops.cell.add(plane, source, name=cell, fabrics=[], origin="system")
-        return adds
-
-    return atomic(nu.IfDo(plane_named(name) == "", nu.let(made, minted=MintId("p"))))
+    Its id is minted, or ``fixed`` (``/.init``'s, the kernel's private path).
+    """
+    held = _Plane.id
+    adds = ops.node.add(
+        PLANE,
+        ROOT,
+        prog,
+        name=name,
+        system=True,
+        spec=spec,
+        origin="system",
+        id_into=held,
+        _id=fixed,
+    )
+    for cell, source in cells:
+        adds = adds >> ops.cell.add(nu.Str(held), source, name=cell, fabrics=[], origin="system")
+    return atomic(nu.IfDo(plane_named(name) == "", nu.let(_Plane, adds, id="")))
 
 
 def ensure() -> nu.Nu:
@@ -68,7 +91,7 @@ def ensure() -> nu.Nu:
     left exactly as it is, the boot list included (it is data somebody may
     have edited). One commit, then one State commit.
     """
-    made = _made(NAME, ((_plane.MAIN, _plane.CELL),), prog=_plane.PROG)
+    made = _made(NAME, ((_plane.MAIN, _plane.CELL),), prog=_plane.PROG, fixed=INIT_ID)
     return made >> atomic(boot_list().init({}) >> held_list().init({}))
 
 
