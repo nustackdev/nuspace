@@ -30,7 +30,7 @@ from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.places import Cell
 from nuspace.shapes.node import CELL, PLANE, ROOT, UNTITLED
 from nuspace.shapes.space import Space
-from nuspace.utils import Iterate, MintId, MintName, Require, anchor_of, keys_of, place
+from nuspace.utils import Iterate, MintId, Require, anchor_of, keys_of, place
 from nuspace.utils.checks import (
     a_plane,
     anchored,
@@ -45,6 +45,7 @@ from nuspace.utils.checks import (
     text,
     when,
 )
+from nuspace.utils.names import NAME_TRIES, generated_name
 from nuspace.utils.tree import alive, entry, no_cycle, parent_of, parents, stamped, stamped_above
 from nustd.functools import reduce
 
@@ -211,11 +212,21 @@ def _not_root(node: nu.StrArg, container: nu.StrArg | None, doing: str) -> nu.Nu
 def free_name(container: nu.StrArg, wanted: nu.StrArg | None = None) -> nu.Str:
     """A name free in ``container``: ``wanted`` when it is free, else a generated one.
 
-    Generated: ``happy-pink-zebra``, generated again while taken. One get
-    per try.
+    Generated: ``quiet-breeze-k3Xa``, generated again while taken. One get
+    per try, at most :data:`NAME_TRIES` tries.
+
+    Raises:
+        Exists: Every try was taken.
     """
     names = Space.indexes.by_name[container].ids
-    generated = Iterate(MintName(), lambda n: MintName(), lambda n: names.get_item(n, "") == "")
+    generated = Iterate(
+        generated_name(),
+        lambda n: generated_name(),
+        lambda n: names.get_item(n, "") == "",
+        limit=NAME_TRIES,
+        exc_cls=Exists,
+        msg=f"no free generated name after {NAME_TRIES} tries",
+    )
     if wanted is None:
         return nu.Str(generated)
     return nu.Str(nu.If(names.get_item(wanted, "") == "", wanted, generated))

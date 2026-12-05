@@ -64,7 +64,7 @@ def add(
             nothing looked up. ``""``: none.
         id: Its id, key chars. Minted when the op evaluates when absent.
         name: Its name in ``parent``, unique among its live entries.
-            Absent: a generated one (``happy-pink-zebra``).
+            Absent: a generated one (``quiet-breeze-k3Xa``).
         before: A child of ``parent`` to place it before.
         after: A child of ``parent`` to place it after. Neither: the end.
         icon: ``lucide:<name>`` or ``emoji:<char>``. ``""``: a default.

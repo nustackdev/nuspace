@@ -6,7 +6,6 @@
   query form of ``IfDo(check, Raise)``, for a read that must yield.
 - :class:`Iterate`: a value stepped until a condition holds, as a query:
   a walk of unknown length (up a tree, along a chain) that yields its end.
-- :class:`MintName`: a fresh generated name, ``happy-pink-zebra``.
 
 Each is hand written rather than ``nu.host``, so a term holding it pickles.
 """
@@ -14,7 +13,6 @@ Each is hand written rather than ``nu.host``, so a term holding it pickles.
 from __future__ import annotations
 
 import itertools
-import random
 import re
 import time
 import uuid
@@ -36,10 +34,8 @@ __all__ = [
     "InKeyChars",
     "Iterate",
     "MintId",
-    "MintName",
     "Require",
     "in_key_chars",
-    "mint_name",
     "mint_ordered_id",
 ]
 
@@ -190,24 +186,38 @@ class Iterate(ScalarQuery):
         initial: The starting value, any term.
         step: ``lambda value: next_value``.
         until: ``lambda value: Bool``. NULL counts as not holding.
-        limit: The most steps taken; past it, a raise. A guard against a
-            walk that never ends, which a sound store never takes.
+        limit: The most values checked; past it, a raise. A guard against a
+            walk that never ends, which a sound store never takes, or a cap
+            on retries.
+        exc_cls: What it raises past ``limit``.
+        msg: The raise's message. Absent: a generic one naming ``limit``.
 
     Raises:
-        RuntimeError: ``until`` did not hold within ``limit`` steps.
+        RuntimeError: ``until`` did not hold within ``limit`` steps, or
+            ``exc_cls`` when given.
     """
 
     def __init__(
-        self, initial: object, step: object, until: object, *, limit: int = 10_000
+        self,
+        initial: object,
+        step: object,
+        until: object,
+        *,
+        limit: int = 10_000,
+        exc_cls: type[BaseException] = RuntimeError,
+        msg: str | None = None,
     ) -> None:
         body, self._step = Binding.of_lambda("Iterate", step, 1)
         done, self._until = Binding.of_lambda("Iterate", until, 1)
         self._limit = limit
+        self._exc_cls = exc_cls
+        self._msg = msg or f"Iterate: no end within {limit} steps"
         super().__init__(initial, body, done)
 
     def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
         initial, step, until = children
         sb, ub, limit = self._step, self._until, self._limit
+        exc_cls, msg = self._exc_cls, self._msg
 
         def thunk(rt: Runtime) -> object:
             value = initial(rt)
@@ -215,13 +225,14 @@ class Iterate(ScalarQuery):
                 if until(rt.on(ub.push(rt.ctx, value))) is True:
                     return value
                 value = step(rt.on(sb.push(rt.ctx, value)))
-            raise RuntimeError(f"Iterate: no end within {limit} steps")
+            raise exc_cls(msg)
 
         return thunk
 
     def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
         initial, step, until = children
         sb, ub, limit = self._step, self._until, self._limit
+        exc_cls, msg = self._exc_cls, self._msg
 
         async def athunk(rt: Runtime) -> object:
             value = await initial(rt)
@@ -229,178 +240,6 @@ class Iterate(ScalarQuery):
                 if await until(rt.on(ub.push(rt.ctx, value))) is True:
                     return value
                 value = await step(rt.on(sb.push(rt.ctx, value)))
-            raise RuntimeError(f"Iterate: no end within {limit} steps")
-
-        return athunk
-
-
-_MOODS = (
-    "able",
-    "bold",
-    "brave",
-    "bright",
-    "busy",
-    "calm",
-    "clever",
-    "cosy",
-    "crisp",
-    "curious",
-    "daring",
-    "eager",
-    "fair",
-    "fancy",
-    "fond",
-    "gentle",
-    "glad",
-    "grand",
-    "happy",
-    "humble",
-    "jolly",
-    "keen",
-    "kind",
-    "lively",
-    "lucky",
-    "merry",
-    "mighty",
-    "neat",
-    "nimble",
-    "noble",
-    "plucky",
-    "polite",
-    "proud",
-    "quick",
-    "quiet",
-    "rapid",
-    "sharp",
-    "shy",
-    "sleek",
-    "smart",
-    "snug",
-    "steady",
-    "sunny",
-    "swift",
-    "tidy",
-    "witty",
-    "wise",
-    "zesty",
-)
-_COLORS = (
-    "amber",
-    "azure",
-    "beige",
-    "black",
-    "blue",
-    "bronze",
-    "coral",
-    "cream",
-    "cyan",
-    "gold",
-    "green",
-    "grey",
-    "indigo",
-    "ivory",
-    "jade",
-    "lilac",
-    "lime",
-    "mint",
-    "navy",
-    "ochre",
-    "olive",
-    "orange",
-    "pink",
-    "plum",
-    "red",
-    "rose",
-    "ruby",
-    "sand",
-    "silver",
-    "teal",
-    "violet",
-    "white",
-)
-_ANIMALS = (
-    "badger",
-    "bat",
-    "bear",
-    "beaver",
-    "bison",
-    "camel",
-    "cat",
-    "crane",
-    "crow",
-    "deer",
-    "dingo",
-    "dog",
-    "dove",
-    "eagle",
-    "eel",
-    "elk",
-    "falcon",
-    "ferret",
-    "finch",
-    "fox",
-    "gecko",
-    "goat",
-    "goose",
-    "hare",
-    "hawk",
-    "heron",
-    "ibis",
-    "koala",
-    "lemur",
-    "lion",
-    "llama",
-    "lynx",
-    "marten",
-    "mole",
-    "moose",
-    "newt",
-    "otter",
-    "owl",
-    "panda",
-    "puffin",
-    "quail",
-    "raven",
-    "robin",
-    "seal",
-    "shrew",
-    "sloth",
-    "swan",
-    "tapir",
-    "tiger",
-    "toad",
-    "trout",
-    "viper",
-    "walrus",
-    "wolf",
-    "wombat",
-    "yak",
-    "zebra",
-)
-
-_RANDOM = random.SystemRandom()
-
-
-def mint_name() -> str:
-    """A generated name like ``happy-pink-zebra``: lowercase words and dashes, never a ``.`` or ``~`` first."""
-    return "-".join(_RANDOM.choice(words) for words in (_MOODS, _COLORS, _ANIMALS))
-
-
-class MintName(ScalarQuery):
-    """A fresh :func:`mint_name`, minted each time it is evaluated. Not checked for clashes.
-
-    Yields:
-        The name, a str.
-    """
-
-    def __init__(self) -> None:
-        super().__init__()
-
-    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        return lambda rt: mint_name()
-
-    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        async def athunk(rt: Runtime) -> object:
-            return mint_name()
+            raise exc_cls(msg)
 
         return athunk

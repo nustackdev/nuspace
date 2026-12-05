@@ -8,6 +8,7 @@ and are exercised here on planes. Every op is a bare term, run here inside
 
 from __future__ import annotations
 
+import re
 
 import pytest
 from _support.made import MADE
@@ -177,10 +178,7 @@ async def test_add_with_no_name_generates_one_free_in_the_plane(store):
     made.append(await store.made(nuspace.atomic(nuspace.plane.add(ROOT, SRC, into=MADE))))
     called = [await store.read(Space.entries[ROOT].children[p].name) for p in made]
     for name in called:
-        words = name.split("-")
-        assert len(words) == 3, name
-        assert name == name.lower()
-        assert not name.startswith((".", "~"))
+        assert re.fullmatch(r"[a-z]+-[a-z]+-[0-9A-Za-z]{4}", name), name
     assert called[0] != called[1]
     assert await store.read(names[ROOT].ids.extract()) == dict(zip(called, made, strict=True))
 

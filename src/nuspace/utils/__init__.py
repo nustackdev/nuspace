@@ -3,10 +3,12 @@
 Generic nu-level definitions kept out of the files that use them, many
 waiting to move into nu itself, so this package should shrink over time:
 
-- :mod:`.interactions`: :class:`MintId` (run time ids), :class:`MintName`
-  (generated names), :class:`InKeyChars` (id spelling), :class:`Require` (a
-  value or a raise, for reads that refuse), :class:`Iterate` (a value
-  stepped until a condition holds, a walk as a query).
+- :mod:`.interactions`: :class:`MintId` (run time ids), :class:`InKeyChars`
+  (id spelling), :class:`Require` (a value or a raise, for reads that
+  refuse), :class:`Iterate` (a value stepped until a condition holds, a walk
+  as a query).
+- :mod:`.names`: :func:`~.names.generated_name`, ``quiet-breeze-k3Xa``, and
+  :func:`~.names.color_of`, the color its tail decodes to.
 - :mod:`.placement`: putting an id before or after an anchor, or at the end.
 - :mod:`.reads`: :func:`keys_of`, a mapping's keys or ``[]`` when absent.
 - :mod:`.typed`: :class:`Typed`, :class:`TypedItems`, a ref read through a
@@ -30,10 +32,8 @@ from .interactions import (
     InKeyChars,
     Iterate,
     MintId,
-    MintName,
     Require,
     in_key_chars,
-    mint_name,
     mint_ordered_id,
 )
 from .placement import anchor_of, place
@@ -46,14 +46,12 @@ __all__ = [
     "InKeyChars",
     "Iterate",
     "MintId",
-    "MintName",
     "Require",
     "Typed",
     "TypedItems",
     "anchor_of",
     "in_key_chars",
     "keys_of",
-    "mint_name",
     "mint_ordered_id",
     "place",
 ]

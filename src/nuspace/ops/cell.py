@@ -107,7 +107,7 @@ def add(
             nothing looked up. ``""``: none.
         id: Its id, key chars. Minted when the op evaluates when absent.
         name: Its name in the plane, unique among the plane's live entries.
-            Absent: a generated one (``happy-pink-zebra``).
+            Absent: a generated one (``quiet-breeze-k3Xa``).
         before: A cell of the plane to place it before.
         after: A cell of the plane to place it after. Neither: the end.
         classes: What it is, the tags rules match on.
