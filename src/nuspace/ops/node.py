@@ -86,11 +86,12 @@ __all__ = [
 #: What an op takes for the cell it acts on: a handle, or a node id.
 CellArg = Cell | str | nu.Nu
 
-#: The prefixes an icon is spelled with, a lucide name or an emoji after it.
-ICON_PREFIXES = ("lucide:", "emoji:")
+#: The prefixes an icon is spelled with: a lucide name, an emoji, or a gricon seed after it.
+#: A bare lucide name (no prefix) is refused here: writes spell the prefix.
+ICON_PREFIXES = ("lucide:", "emoji:", "gricon:")
 
-#: The icon a plane is made with when none is given.
-DEFAULT_ICON = "lucide:file-text"
+#: No icon stored: the UI draws the gricon of the node's id.
+DEFAULT_ICON = ""
 
 
 def on(cell: CellArg, body: Callable[[nu.StrArg, nu.StrArg | None], nu.Nu]) -> nu.Nu:
@@ -132,7 +133,9 @@ def _icon_spelled(icon: nu.StrArg) -> None:
         return
     prefix, _, rest = icon.partition(":")
     if f"{prefix}:" not in ICON_PREFIXES or not rest:
-        msg = f"icon {icon!r}: spell it lucide:<name> or emoji:<char>, or '' for none"
+        msg = (
+            f"icon {icon!r}: spell it lucide:<name>, emoji:<char> or gricon:<seed>, or '' for none"
+        )
         raise Refused(msg)
 
 
@@ -301,8 +304,6 @@ def add(
     if isinstance(id, str) and id == ROOT:
         msg = f"{kind} id {id!r} is root's"
         raise Refused(msg)
-    if kind == PLANE and isinstance(icon, str) and not icon:
-        icon = DEFAULT_ICON
 
     def write(nid: nu.StrArg, used: list[str] | nu.Nu, called: nu.StrArg) -> nu.Nu:
         nodes = Space.nodes
@@ -799,7 +800,7 @@ def set_meta(cell: CellArg, fields: dict[str, Any] | nu.Nu) -> nu.Nu:
 
 
 def set_icon(cell: CellArg, icon: nu.StrArg) -> nu.Nu:
-    """Set a node's icon: ``lucide:<name>``, ``emoji:<char>`` or ``""``. Cost: O(depth).
+    """Set a node's icon: ``lucide:<name>``, ``emoji:<char>``, ``gricon:<seed>`` or ``""``. Cost: O(depth).
 
     Raises:
         Missing: No node with that id.

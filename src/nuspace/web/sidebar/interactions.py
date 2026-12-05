@@ -109,7 +109,7 @@ def on_move_plane(sidebar: Ref) -> Changed:
 
 
 def on_set_icon(sidebar: Ref) -> Changed:
-    """``{plane_id, icon}``. ``icon`` is ``lucide:<name>``, ``emoji:<char>`` or ``""``."""
+    """``{plane_id, icon}``. ``icon`` is ``lucide:<name>``, ``emoji:<char>``, ``gricon:<seed>`` or ``""``."""
     return event(sidebar, "plane.icon")
 
 

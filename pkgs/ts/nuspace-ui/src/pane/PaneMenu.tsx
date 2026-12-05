@@ -113,7 +113,11 @@ export function PaneMenu({
 			<DropdownMenuContent align="end" className={planeMenu}>
 				{meta && panePath ? (
 					<>
-						<PlaneInfoBlock panePath={panePath} icon={String(meta.icon ?? "")} />
+						<PlaneInfoBlock
+							panePath={panePath}
+							planeId={props.planeId}
+							icon={String(meta.icon ?? "")}
+						/>
 						<DropdownMenuSeparator />
 						<DropdownMenuItem onSelect={copyId.onSelect} aria-label="Copy plane ID">
 							{copyId.copied ? <Check /> : <Hash />}

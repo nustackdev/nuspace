@@ -8,6 +8,7 @@
 
 import type { Path } from "@nustackdev/ui-core";
 import { DropdownMenuDetail, DropdownMenuDetails, DropdownMenuLabel } from "@nustackdev/ui-kit";
+import { NodeIcon } from "../icon/NodeIcon";
 import { At, InfoHead, InfoLoading, RunDetails } from "../plane/InfoParts";
 import { runState } from "../plane/info";
 import { usePlaneInfo } from "./state";
@@ -16,12 +17,20 @@ import { usePlaneInfo } from "./state";
 const PLANE = "Plane";
 
 /** The pane's plane's facts, for the top of its menu. */
-export function PlaneInfoBlock({ panePath, icon }: { panePath: Path; icon: string }) {
+export function PlaneInfoBlock({
+	panePath,
+	planeId,
+	icon,
+}: {
+	panePath: Path;
+	planeId: string;
+	icon: string;
+}) {
 	const info = usePlaneInfo(panePath);
 	return (
 		<>
 			<InfoHead
-				icon={icon}
+				icon={<NodeIcon icon={icon} id={planeId} />}
 				title={info ? info.label || PLANE : null}
 				state={info ? runState(info.run) : null}
 			/>

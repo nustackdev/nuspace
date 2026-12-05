@@ -205,7 +205,7 @@ describe("the plane's facts", () => {
 		expect(onClose).toHaveBeenCalledOnce();
 	});
 
-	it("changes the icon in the kit picker, Remove putting the default back", () => {
+	it("changes the icon in the kit picker, Remove clearing it for the gricon", () => {
 		land(HEAD);
 		const onClose = vi.fn();
 		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={onClose} />);
@@ -217,7 +217,7 @@ describe("the plane's facts", () => {
 		) as HTMLElement;
 		act(() => remove.click());
 		expect(notifyOp).toHaveBeenCalledWith(panePath(VIEWER, PLANE), "plane.icon", {
-			icon: "lucide:file-text",
+			icon: "",
 		});
 		expect(onClose).toHaveBeenCalledOnce();
 	});

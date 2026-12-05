@@ -55,7 +55,7 @@ export function WebViewer({
 			<header className={docTitleHead(width)}>
 				<div className={docTitleRow}>
 					<div className={docTitleLine}>
-						<TitleIcon value={plane.meta.icon} onChange={onIcon} />
+						<TitleIcon value={plane.meta.icon} id={planeId} onChange={onIcon} />
 						<Title
 							value={plane.title}
 							placeholder={TITLE_FALLBACK}

@@ -65,8 +65,7 @@ import {
 	mobileSidebarScreen,
 	sidebarReloadIcon,
 } from "../../design";
-import { PlaneIcon } from "../../icon/PlaneIcon";
-import { planeIcon } from "../../icon/parse";
+import { NodeIcon } from "../../icon/NodeIcon";
 import { createPlane, openAddPlane } from "../../sidebar/add";
 import { deskLabel, folderKey, setFolded, useFolds } from "../../sidebar/folders";
 import { rolePlanes } from "../../sidebar/nav";
@@ -309,7 +308,11 @@ function DeskItemRow({
 	if (item.kind === "plane") {
 		const look = lookOf(looks, planes[0] ?? "");
 		return (
-			<MobileRow {...common} icon={<PlaneIcon icon={planeIcon(look.icon)} />} label={look.title} />
+			<MobileRow
+				{...common}
+				icon={<NodeIcon icon={look.icon} id={planes[0] ?? ""} />}
+				label={look.title}
+			/>
 		);
 	}
 	const shown = planes.map((p) => lookOf(looks, p));
@@ -319,7 +322,7 @@ function DeskItemRow({
 			{...common}
 			{...{ [PANE_ATTR]: pane || undefined }}
 			aria-label={titles.join(", ")}
-			icon={<StripIcon icons={shown.map((l) => l.icon)} />}
+			icon={<StripIcon planes={shown.map((l, i) => ({ id: planes[i] ?? "", icon: l.icon }))} />}
 			label={<StripLabel titles={titles} />}
 		/>
 	);
@@ -346,7 +349,7 @@ function PlaneRow({
 				selected={selected}
 				depth={row.depth}
 				main={{ href: hrefFor(row.id), current: selected }}
-				icon={<PlaneIcon icon={planeIcon(row.icon)} />}
+				icon={<NodeIcon icon={row.icon} id={row.id} />}
 				label={row.title}
 				trail={
 					<RowFold
@@ -423,7 +426,7 @@ function Specs({
 										as="button"
 										depth={1}
 										onClick={() => make(entry)}
-										icon={<PlaneIcon icon={planeIcon(entry.icon)} />}
+										icon={<NodeIcon icon={entry.icon} spec={entry.name} />}
 										label={entry.label}
 									/>
 								))

@@ -69,7 +69,7 @@ export type Registered = {
 	label: string;
 	/** The picker heading it sits under, "" for none. */
 	group: string;
-	/** A lucide icon name, "" for the default. Any spelling ../icon/parse.ts reads. */
+	/** Any spelling ../icon/parse.ts reads, "" for its gricon. */
 	icon: string;
 	description: string;
 	/** Free strings the spec carries; the browser gives them meaning. */

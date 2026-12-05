@@ -283,7 +283,7 @@ def on_rename_plane(pane: Ref) -> Changed:
 
 
 def on_set_icon(pane: Ref) -> Changed:
-    """``{icon}``: ``lucide:<name>``, ``emoji:<char>`` or ``""``."""
+    """``{icon}``: ``lucide:<name>``, ``emoji:<char>``, ``gricon:<seed>`` or ``""``."""
     return event(pane, "plane.icon")
 
 

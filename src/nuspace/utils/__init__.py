@@ -7,8 +7,7 @@ waiting to move into nu itself, so this package should shrink over time:
   (id spelling), :class:`Require` (a value or a raise, for reads that
   refuse), :class:`Iterate` (a value stepped until a condition holds, a walk
   as a query).
-- :mod:`.names`: :func:`~.names.generated_name`, ``quiet-breeze-k3Xa``, and
-  :func:`~.names.color_of`, the color its tail decodes to.
+- :mod:`.names`: :func:`~.names.generated_name`, ``quiet-breeze-k3Xa``.
 - :mod:`.placement`: putting an id before or after an anchor, or at the end.
 - :mod:`.reads`: :func:`keys_of`, a mapping's keys or ``[]`` when absent.
 - :mod:`.typed`: :class:`Typed`, :class:`TypedItems`, a ref read through a

@@ -116,7 +116,7 @@ describe("tree row icon and chevron slot", () => {
 		render(["a"]);
 		for (const key of ["a", "a1", "b"]) {
 			const lane = rowOf(key)?.firstElementChild;
-			expect(lane?.querySelector(":scope > svg")).not.toBeNull();
+			expect(lane?.querySelector(':scope > [data-slot="icon-mark"]')).not.toBeNull();
 			expect(lane?.querySelector(":scope > button")).not.toBeNull();
 		}
 		expect(chevronOf("a")?.getAttribute("aria-label")).toBe("Collapse");
@@ -131,7 +131,8 @@ describe("tree row icon and chevron slot", () => {
 		const lane = rowOf("b")?.firstElementChild;
 		// At opacity 0 the icon paints above the chevron, so it must never
 		// take the pointer, or it eats the chevron's click.
-		expect(lane?.querySelector("svg")?.getAttribute("class")).toContain("pointer-events-none");
+		const icon = lane?.querySelector('[data-slot="icon-mark"]');
+		expect(icon?.getAttribute("class")).toContain("pointer-events-none");
 		expect(chevronOf("b")?.className).toMatch(/(^| )opacity-0( |$)/);
 		expect(chevronOf("b")?.className).toContain("group-hover/row:opacity-100");
 	});

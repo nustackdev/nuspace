@@ -23,7 +23,6 @@ import {
 	Code,
 	EmptyState,
 	Heading,
-	IconMark,
 	Skeleton,
 	Table,
 	TableBody,
@@ -45,7 +44,7 @@ import {
 	inspectorSectionBody,
 	inspectorTitle,
 } from "../design";
-import { planeIcon } from "../icon/parse";
+import { NodeIcon } from "../icon/NodeIcon";
 import { usePlaneInfo } from "../pane/state";
 import { TITLE_FALLBACK } from "../pane/titles";
 import { At } from "../plane/InfoParts";
@@ -78,7 +77,7 @@ export function Inspector({
 					<div className={docTitleRow}>
 						<div className={docTitleLine}>
 							<span className={inspectorIcon} aria-hidden="true">
-								<IconMark icon={planeIcon(plane.meta.icon)} size="lg" />
+								<NodeIcon icon={plane.meta.icon} id={plane.plane_id} size="lg" />
 							</span>
 							<h1 className={inspectorTitle}>{plane.title || TITLE_FALLBACK}</h1>
 						</div>

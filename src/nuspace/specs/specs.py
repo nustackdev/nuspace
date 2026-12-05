@@ -48,8 +48,9 @@ class PlaneSpec:
         group: The picker heading it sits under, ``""`` for none. Groups show
             in the order their first PlaneSpec registers; the ungrouped come
             last.
-        icon: A lucide icon name, ``""`` for none. ``"lucide:<name>"`` and
-            ``"emoji:<char>"`` work too.
+        icon: A lucide icon name, ``""`` for none (the UI draws a gricon of
+            the spec's name). ``"lucide:<name>"``, ``"emoji:<char>"`` and
+            ``"gricon:<seed>"`` work too.
         description: One line for the picker.
         tags: Free strings for devices and ui. nuspace never reads them.
         autoseed: Installed at a space's init, never at open.

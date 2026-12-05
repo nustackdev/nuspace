@@ -27,7 +27,6 @@ import {
 	BreadcrumbPage,
 	BreadcrumbSeparator,
 	IconButton,
-	IconMark,
 	OverflowTooltip,
 } from "@nustackdev/ui-kit";
 import { X } from "lucide-react";
@@ -46,7 +45,7 @@ import {
 	paneHeaderTitle,
 } from "../design";
 import { headerDragProps, type PaneAt } from "../desk/drag";
-import { planeIcon } from "../icon/parse";
+import { NodeIcon } from "../icon/NodeIcon";
 import type { Crumb, PlaneMeta } from "../plane/types";
 import { paneTrayAgain, paneTrayer } from "../tray/open";
 import { PaneMenu } from "./PaneMenu";
@@ -96,7 +95,7 @@ export function PaneHeader({
 	return (
 		<header className={paneHeader} data-pane-header={planeId} {...headerDragProps(at, planeId)}>
 			<span data-drag-icon hidden>
-				<IconMark icon={planeIcon(meta?.icon)} />
+				<NodeIcon icon={meta?.icon} id={planeId} />
 			</span>
 			<Breadcrumb className={paneCrumbs}>
 				<BreadcrumbList className={paneCrumbList}>

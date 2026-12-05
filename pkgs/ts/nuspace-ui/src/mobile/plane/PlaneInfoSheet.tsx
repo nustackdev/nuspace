@@ -33,7 +33,6 @@ import {
 	Button,
 	DropdownMenuDetail,
 	DropdownMenuDetails,
-	formatIcon,
 	IconPicker,
 	pathKey,
 } from "@nustackdev/ui-kit";
@@ -41,7 +40,7 @@ import { FilePlus, Pencil, RotateCcw, SmilePlus, SquarePen, Trash2 } from "lucid
 import type * as React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { notifyOp } from "../../core/wire";
-import { DEFAULT_ICON, RECENT_ICONS } from "../../icon/parse";
+import { RECENT_ICONS } from "../../icon/parse";
 import { paneIdOf } from "../../pane/id";
 import { PlaneInfoBlock } from "../../pane/PlaneInfoBlock";
 import {
@@ -122,7 +121,7 @@ export function PlaneInfoSheet({
 			>
 				{!head ? null : step === "info" ? (
 					<>
-						<PlaneInfoBlock panePath={path} icon={String(icon ?? "")} />
+						<PlaneInfoBlock panePath={path} planeId={planeId} icon={String(icon ?? "")} />
 						<DropdownMenuDetails>
 							<DropdownMenuDetail label="ID" mono>
 								{planeId}
@@ -145,7 +144,7 @@ export function PlaneInfoSheet({
 					<IconPicker
 						value={typeof icon === "string" ? icon : ""}
 						onPick={setIcon}
-						onRemove={() => setIcon(formatIcon(DEFAULT_ICON))}
+						onRemove={() => setIcon("")}
 						recentKey={RECENT_ICONS}
 					/>
 				) : (

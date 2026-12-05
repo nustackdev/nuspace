@@ -25,7 +25,7 @@
 // node rather than inside it, so it reads that node's tree by its path.
 
 import type { Path } from "@nustackdev/ui-core";
-import { cn, IconButton, IconMark, ScrollArea, Shortcut } from "@nustackdev/ui-kit";
+import { cn, IconButton, ScrollArea, Shortcut } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { useMemo } from "react";
 import { type Roles, useDeskOrder, useDesks, useRoles } from "../core/desks";
@@ -42,7 +42,7 @@ import {
 	sidebarScrollViewport,
 	sidebarTooltipHint,
 } from "../design";
-import { planeIcon } from "../icon/parse";
+import { NodeIcon } from "../icon/NodeIcon";
 import { focusSidebarToggle, setSidebarCollapsed } from "./collapse";
 import { deskLabel } from "./folders";
 import { NAV_ITEMS, rolePlanes } from "./nav";
@@ -115,7 +115,7 @@ export function SidebarRail({ sidebar }: { sidebar: Path | null }) {
 							label={row.title || "Untitled"}
 							selected={top === row.id}
 						>
-							<IconMark icon={planeIcon(row.icon)} />
+							<NodeIcon icon={row.icon} id={row.id} />
 						</RailLink>
 					))}
 				</nav>

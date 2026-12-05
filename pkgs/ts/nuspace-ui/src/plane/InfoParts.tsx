@@ -12,11 +12,11 @@ import {
 	DropdownMenuLabel,
 	formatAbsolute,
 	formatRelativeTime,
-	IconMark,
 	RelativeTime,
 	Skeleton,
 	StatusDot,
 } from "@nustackdev/ui-kit";
+import type { ReactNode } from "react";
 import { CELL_STATUS } from "../design";
 import type { RunInfo } from "./info";
 import type { CellState } from "./types";
@@ -27,8 +27,8 @@ export function InfoHead({
 	title,
 	state,
 }: {
-	/** Spelled as a plane's icon, "" for none. */
-	icon: string;
+	/** The node's icon, drawn (../icon/NodeIcon.tsx). */
+	icon: ReactNode;
 	title: string | null;
 	/** Null while not known: no dot. */
 	state: CellState | null;
@@ -36,7 +36,7 @@ export function InfoHead({
 	const token = state ? CELL_STATUS[state] : null;
 	return (
 		<DropdownMenuLabel className="flex items-center gap-2 text-text-primary">
-			<IconMark icon={icon} size="sm" />
+			{icon}
 			<span className="min-w-0 flex-1 truncate">
 				{title ?? <Skeleton shape="text" className="h-3 w-16" />}
 			</span>

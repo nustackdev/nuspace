@@ -37,7 +37,7 @@ export type Ops = {
 	 * Plane's own subtree.
 	 */
 	"plane.move": { plane_id: string; parent_id: string } & Anchor;
-	/** `icon` is a stored spelling (../icon/parse.ts), "" for the default. */
+	/** `icon` is a stored spelling (../icon/parse.ts), "" for the gricon. */
 	"plane.icon": { plane_id: string; icon: string };
 	/** The sidebar opened a branch: the server ships its children. The tree is lazy. */
 	"plane.expand": { plane_id: string };

@@ -11,6 +11,7 @@
 
 import type { Path } from "@nustackdev/ui-core";
 import { DropdownMenuDetail, DropdownMenuDetails, DropdownMenuLabel } from "@nustackdev/ui-kit";
+import { NodeIcon } from "../../icon/NodeIcon";
 import { useCellInfo } from "../../pane/state";
 import { At, InfoHead, InfoLoading, RunDetails } from "../InfoParts";
 import type { CellState } from "../types";
@@ -35,7 +36,11 @@ export function CellInfoBlock({
 	const info = useCellInfo(panePath, cellId);
 	return (
 		<>
-			<InfoHead icon={info?.icon ?? ""} title={info ? info.label || PROGRAM : null} state={state} />
+			<InfoHead
+				icon={<NodeIcon icon={info?.icon} id={cellId} />}
+				title={info ? info.label || PROGRAM : null}
+				state={state}
+			/>
 			{info ? (
 				<>
 					<DropdownMenuDetails>

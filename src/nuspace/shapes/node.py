@@ -76,8 +76,8 @@ class Node(nu.Shape):
     children watches one key.
 
     ``classes`` tag what it is, for rules. ``system`` protects it: remove
-    and transfer refuse it. ``icon`` is ``lucide:<name>``, ``emoji:<char>``
-    or ``""``. ``spec`` names the spec it was made from, ``""`` for none.
+    and transfer refuse it. ``icon`` is ``lucide:<name>``, ``emoji:<char>``,
+    ``gricon:<seed>`` or ``""`` (the UI draws the gricon of the id). ``spec`` names the spec it was made from, ``""`` for none.
     ``meta`` is free for programs; nuspace never reads it.
 
     Lifecycle: ``created_at`` is written once, ``modified_at`` on writes to

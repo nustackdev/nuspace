@@ -2,11 +2,10 @@
 
 Two word lists kept in code, about 1k each: short, common, lowercase ascii
 words. No color words among the adjectives: the tail is the color. The tail
-is 4 base62 chars, random, and decodes to a color (:func:`color_of`) the UI
-can show as a dot or a default accent.
+is 4 base62 chars, random, and seeds the gricon the UI draws for it (its
+colors are the gricon's own).
 
 - :func:`generated_name`: a fresh name, as a nu term. Plain nu on ``nustd.random``.
-- :func:`color_of`: the color a name's tail decodes to, ``#rrggbb``.
 """
 
 from __future__ import annotations
@@ -21,7 +20,6 @@ __all__ = [
     "NAME_TRIES",
     "NOUNS",
     "TAIL_LEN",
-    "color_of",
     "generated_name",
 ]
 
@@ -31,8 +29,6 @@ BASE62 = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
 
 #: Chars in a tail: 62**4, 14,776,336 values.
 TAIL_LEN = 4
-
-_TAILS = len(BASE62) ** TAIL_LEN
 
 #: Tries at a free name before giving up. With about 10**13 names, more than one is rare.
 NAME_TRIES = 5
@@ -210,22 +206,3 @@ def generated_name() -> nu.Str:
     for _ in range(TAIL_LEN - 1):
         tail = tail + nu.Str(choice(BASE62))
     return nu.Str(choice(ADJECTIVES)) + "-" + nu.Str(choice(NOUNS)) + "-" + tail
-
-
-def color_of(name: str) -> str:
-    """The color ``name``'s tail decodes to, ``#rrggbb``.
-
-    The tail's base62 value, 0 to 62**4 - 1, scaled into 24-bit RGB:
-    ``0000`` is ``#000000``, ``zzzz`` is ``#ffffff``.
-
-    Raises:
-        ValueError: The name does not end in a base62 tail.
-    """
-    tail = name[-TAIL_LEN:]
-    if len(tail) != TAIL_LEN or any(c not in BASE62 for c in tail):
-        msg = f"name {name!r} has no base62 tail"
-        raise ValueError(msg)
-    value = 0
-    for c in tail:
-        value = value * len(BASE62) + BASE62.index(c)
-    return f"#{value * 0xFFFFFF // (_TAILS - 1):06x}"

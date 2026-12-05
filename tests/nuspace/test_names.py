@@ -1,4 +1,4 @@
-"""Generated names: their shape, the word lists, the tail's color, a free one in a plane."""
+"""Generated names: their shape, the word lists, a free one in a plane."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ from nuspace.errors import Exists
 from nuspace.ops.node import free_name
 from nuspace.shapes import ROOT
 from nuspace.utils.checks import name_spelled
-from nuspace.utils.names import ADJECTIVES, NAME_TRIES, NOUNS, color_of, generated_name
+from nuspace.utils.names import ADJECTIVES, NAME_TRIES, NOUNS, generated_name
 
 
 SHAPE = re.compile(r"[a-z]+-[a-z]+-[0-9A-Za-z]{4}")
@@ -58,17 +58,6 @@ def test_word_lists_are_slug_safe_unique_and_about_1k(words):
 
 def test_no_adjective_is_a_color():
     assert not COLORS & set(ADJECTIVES)
-
-
-def test_color_of_decodes_the_tail():
-    assert color_of("a-b-0000") == "#000000"
-    assert color_of("a-b-zzzz") == "#ffffff"
-    name = mint()
-    assert color_of(name) == color_of(name)
-    assert re.fullmatch(r"#[0-9a-f]{6}", color_of(name))
-    assert color_of("a-b-0001") != color_of("a-b-0002")
-    with pytest.raises(ValueError, match="tail"):
-        color_of("a-b-zz!z")
 
 
 async def test_free_name_generates_one_free_in_the_plane(store):

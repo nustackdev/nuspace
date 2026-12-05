@@ -31,7 +31,7 @@ import { useEffect, useRef, useState } from "react";
 import { knownDesks, navigate, openItem, openPlane } from "../core/router";
 import { menuItem, menuPackage } from "../design";
 import { dropOn } from "../desk/dnd";
-import { DEFAULT_ICON } from "../icon/parse";
+import { NodeIcon } from "../icon/NodeIcon";
 import { MenuEntry, MenuKeys, PackageEntry } from "../menu/Entry";
 import { type MenuPackage, menuPackages, menuPinned, menuScore } from "../menu/rank";
 import { closeAddPlane, createPlane, useAddRequest } from "./add";
@@ -155,8 +155,7 @@ export function AddPlane({
 											className={menuItem}
 										>
 											<MenuEntry
-												icon={entry.icon}
-												fallback={DEFAULT_ICON}
+												icon={<NodeIcon icon={entry.icon} spec={entry.name} />}
 												label={entry.label}
 												description={entry.description}
 												query={query}

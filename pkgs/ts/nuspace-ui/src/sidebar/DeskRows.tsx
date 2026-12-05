@@ -16,7 +16,7 @@
 // An item row drags its item, a pane row its pane. Selection is the
 // Sidebar's (./folders.ts `selectedKey`).
 
-import { IconButton, IconMark } from "@nustackdev/ui-kit";
+import { IconButton } from "@nustackdev/ui-kit";
 import { ChevronRight, Columns3, RotateCcw, Rows3, Save, X } from "lucide-react";
 import type * as React from "react";
 import { lookOf, type PlaneLook } from "../core/looks";
@@ -39,7 +39,7 @@ import {
 import { writeItem, writePane } from "../desk/dnd";
 import type { Links } from "../desk/model";
 import { shown } from "../desk/model";
-import { planeIcon } from "../icon/parse";
+import { NodeIcon } from "../icon/NodeIcon";
 import { useSidebarNav } from "./focus";
 import {
 	arrowMove,
@@ -296,11 +296,15 @@ function LinkRow({
 							draggable={false}
 							onMouseDown={(e) => e.preventDefault()}
 						>
-							<IconMark icon={planeIcon(original.icon)} className={sidebarIcon(false)} />
+							<NodeIcon
+								icon={original.icon}
+								id={links.original.plane}
+								className={sidebarIcon(false)}
+							/>
 						</a>
 					</IconButton>
 				) : (
-					<IconMark icon={planeIcon(look.icon)} className={sidebarIcon(false)} />
+					<NodeIcon icon={look.icon} id={now.plane} className={sidebarIcon(false)} />
 				)
 			}
 			trailing={{

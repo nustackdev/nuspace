@@ -380,6 +380,14 @@ async def test_edits_move_plane_version_and_set_prog_moves_prog_version(plane):
             await do(store, op)
 
 
+def test_set_icon_takes_the_three_schemes_and_refuses_others_at_build():
+    for icon in ("lucide:star", "emoji:🌱", "gricon:k3Xa9P", ""):
+        nuspace.cell.set_icon("a", icon)
+    for icon in ("star", "gricon:", "mdi:home"):
+        with pytest.raises(Refused, match="gricon:<seed>"):
+            nuspace.cell.set_icon("a", icon)
+
+
 async def test_exists_and_title(plane):
     store = plane
     await do(store, cell("p", "a") >> cell("p", "b", name="Bee"))

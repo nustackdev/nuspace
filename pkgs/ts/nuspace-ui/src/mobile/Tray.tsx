@@ -20,7 +20,6 @@
 import type { Path } from "@nustackdev/ui-core";
 import {
 	DropdownMenuItem,
-	IconMark,
 	pathKey,
 	Tray,
 	TrayActions,
@@ -37,7 +36,7 @@ import { useTypePath } from "../core/regions";
 import { useCellSpecs } from "../core/stage";
 import { mobileTrayBody } from "../design";
 import { planeMenu } from "../design/menu";
-import { planeIcon } from "../icon/parse";
+import { NodeIcon } from "../icon/NodeIcon";
 import { panePath, usePaneHead } from "../pane/state";
 import { TITLE_FALLBACK } from "../pane/titles";
 import type { CellSpec } from "../plane/types";
@@ -113,7 +112,7 @@ function TrayPlane({
 	const head = usePaneHead(path);
 	const title = row?.title || head?.title || TITLE_FALLBACK;
 	const glyph = row?.icon || head?.meta.icon;
-	const icon = useMemo(() => <IconMark icon={planeIcon(glyph)} />, [glyph]);
+	const icon = useMemo(() => <NodeIcon icon={glyph} id={plane} />, [glyph, plane]);
 
 	return (
 		<Tray id={id} title={title} icon={icon} locked={locked ? OPEN_ON_STAGE : undefined}>

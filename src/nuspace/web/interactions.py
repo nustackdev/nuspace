@@ -115,9 +115,12 @@ Href = nu.host(url, name="Href")
 
 
 def _icon_name(icon: object) -> str:
-    # A stored icon is ``lucide:<name>`` or ``emoji:<char>``; a page link
-    # takes the bare name or the character.
+    # A stored icon is ``lucide:<name>``, ``emoji:<char>`` or ``gricon:<seed>``;
+    # a page link takes the bare name or the character. It draws anything else
+    # as text, so a gricon goes as none.
     text = "" if icon is None else str(icon)
+    if text.startswith("gricon:"):
+        return ""
     return text.partition(":")[2] if ":" in text else text
 
 

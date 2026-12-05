@@ -38,7 +38,6 @@ import type { Path } from "@nustackdev/ui-core";
 import {
 	DropdownMenuItem,
 	DropdownMenuSeparator,
-	IconMark,
 	pathKey,
 	Tray,
 	TrayActions,
@@ -55,7 +54,7 @@ import { trayBody } from "../design";
 import { planeMenu } from "../design/menu";
 import type { PaneAt } from "../desk/drag";
 import { openToTheSide } from "../desk/open";
-import { planeIcon } from "../icon/parse";
+import { NodeIcon } from "../icon/NodeIcon";
 import { dropdownParts } from "../menu/parts";
 import { Pane } from "../pane/Pane";
 import { PaneMenuItems, type PaneMenuProps } from "../pane/PaneMenu";
@@ -161,7 +160,7 @@ function TrayPane({
 	const head = usePaneHead(path);
 	const title = row?.title || head?.title || TITLE_FALLBACK;
 	const glyph = row?.icon || head?.meta.icon;
-	const icon = useMemo(() => <IconMark icon={planeIcon(glyph)} />, [glyph]);
+	const icon = useMemo(() => <NodeIcon icon={glyph} id={plane} />, [glyph, plane]);
 
 	return (
 		<Tray id={id} title={title} icon={icon} locked={locked ? OPEN_ON_STAGE : undefined}>

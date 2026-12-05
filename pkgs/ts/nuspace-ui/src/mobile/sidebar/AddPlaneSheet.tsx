@@ -11,8 +11,7 @@ import { BottomSheet, BottomSheetContent, BottomSheetItem } from "@nustackdev/ui
 import { Fragment } from "react";
 import { openPlane } from "../../core/router";
 import { mobileSheetGroup, mobileSheetLabel, mobileSheetNote } from "../../design";
-import { PlaneIcon } from "../../icon/PlaneIcon";
-import { DEFAULT_ICON, planeIcon } from "../../icon/parse";
+import { NodeIcon } from "../../icon/NodeIcon";
 import { closeAddPlane, createPlane, useAddRequest } from "../../sidebar/add";
 import type { Notify } from "../../sidebar/ops";
 import { EMPTY_SPEC, type Registered, ROOT_ID } from "../../sidebar/types";
@@ -58,7 +57,7 @@ export function AddPlaneSheet({
 
 	const row = (entry: Registered) => (
 		<BottomSheetItem key={entry.name} onClick={() => pick(entry)} data-spec={entry.name}>
-			<PlaneIcon icon={entry.icon ? planeIcon(entry.icon) : DEFAULT_ICON} />
+			<NodeIcon icon={entry.icon} spec={entry.name} />
 			<span className={mobileSheetLabel}>{entry.label}</span>
 		</BottomSheetItem>
 	);

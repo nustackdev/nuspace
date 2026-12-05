@@ -67,7 +67,7 @@ def add(
             Absent: a generated one (``quiet-breeze-k3Xa``).
         before: A child of ``parent`` to place it before.
         after: A child of ``parent`` to place it after. Neither: the end.
-        icon: ``lucide:<name>`` or ``emoji:<char>``. ``""``: a default.
+        icon: ``lucide:<name>``, ``emoji:<char>`` or ``gricon:<seed>``. ``""``: a default.
         classes: What it is, the tags rules match on.
         system: Protected: remove and transfer refuse it.
         meta: The free dict, for programs. nuspace never reads it.

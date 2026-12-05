@@ -22,7 +22,7 @@ import { getNode, type Path } from "@nustackdev/ui-core";
 import { useTree } from "@nustackdev/ui-kit";
 import { useEffect } from "react";
 import { useFocusedRoute, useRoute } from "../core/router";
-import { planeIcon } from "../icon/parse";
+import { parseIcon } from "../icon/parse";
 import { paneIdOf } from "../pane/id";
 import { TITLE_FALLBACK } from "../pane/Pane";
 import { panePath } from "../pane/state";
@@ -48,10 +48,11 @@ export const DEFAULT_TAB: Tab = { title: DEFAULT_TITLE, emoji: null };
  */
 export function tabOf(plane: { title: string; icon: unknown } | null): Tab {
 	if (!plane) return DEFAULT_TAB;
-	const icon = planeIcon(plane.icon);
+	// Only an emoji paints the favicon: a glyph or a gricon keeps the logo.
+	const icon = parseIcon(plane.icon);
 	return {
 		title: plane.title || TITLE_FALLBACK,
-		emoji: icon.kind === "emoji" ? icon.char : null,
+		emoji: icon?.kind === "emoji" ? icon.char : null,
 	};
 }
 

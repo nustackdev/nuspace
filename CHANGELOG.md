@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Nodes and specs without an icon show a generated gricon instead of a page
 - Generated names read adjective-noun plus a four-character tail that doubles as color
 - Specs become named entry points to one install; classes ship from each cell's node
 - Fold system planes into the kernel, beside the code that seeds and boots them

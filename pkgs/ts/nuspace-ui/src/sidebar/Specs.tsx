@@ -23,11 +23,11 @@
 // package already imported still needs one. Dot-named specs (service planes)
 // never show here or in the Add plane popup (./types.ts `coerceRegistered`).
 
-import { IconMark, Tooltip, TooltipContent, TooltipTrigger } from "@nustackdev/ui-kit";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@nustackdev/ui-kit";
 import { ChevronRight, Package, RotateCw } from "lucide-react";
 import { openPlane } from "../core/router";
 import { sidebarIcon, sidebarLaneChevron, sidebarReloadIcon, sidebarTooltipWide } from "../design";
-import { planeIcon } from "../icon/parse";
+import { NodeIcon } from "../icon/NodeIcon";
 import { createPlane } from "./add";
 import { useSidebarNav } from "./focus";
 import type { Notify } from "./ops";
@@ -149,7 +149,7 @@ export function Specs({
 						focusKey(gKey);
 					}
 				}}
-				icon={<IconMark icon={planeIcon(entry.icon)} className={sidebarIcon(false)} />}
+				icon={<NodeIcon icon={entry.icon} spec={entry.name} className={sidebarIcon(false)} />}
 			/>
 		);
 		// Off the sidebar's right edge, anchored on the whole row.

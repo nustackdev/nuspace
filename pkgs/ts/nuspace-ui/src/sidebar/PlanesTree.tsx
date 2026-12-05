@@ -42,7 +42,6 @@ import {
 	DropdownMenuTrigger,
 	EmptyState,
 	IconButton,
-	IconMark,
 	IconPickerContent,
 	Popover,
 	PopoverAnchor,
@@ -72,7 +71,8 @@ import {
 	sidebarTooltipHint,
 	sidebarTwisty,
 } from "../design";
-import { planeIcon, RECENT_ICONS } from "../icon/parse";
+import { NodeIcon } from "../icon/NodeIcon";
+import { RECENT_ICONS } from "../icon/parse";
 import { PlaneMenuItems } from "../menu/PlaneMenuItems";
 import { contextParts, dropdownParts } from "../menu/parts";
 import { PLANE_ROW, useSidebarAim } from "../plane/layout/drag";
@@ -312,7 +312,7 @@ function PlaneRow({
 				<>
 					<Popover open={picking} onOpenChange={setPicking}>
 						<PopoverAnchor asChild>
-							<IconMark icon={planeIcon(row.icon)} className={sidebarIcon(!dragging)} />
+							<NodeIcon icon={row.icon} id={row.id} className={sidebarIcon(!dragging)} />
 						</PopoverAnchor>
 						<IconPickerContent
 							value={row.icon}
