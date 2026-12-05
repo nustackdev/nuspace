@@ -1,35 +1,43 @@
-"""nav: the driver that runs what the panes show. One arm per open pane.
+"""nav: the driver that runs what the panes show, as a kernel runs a process. One arm per open pane.
 
 For each pane in ``Conn.connections[sid].panes`` that draws through the web
 viewer, nav adds a run of its plane for the pane (``run.add`` with
 ``env={"web": {"sid": sid, "pane": pane}}``) and records it in the pane
 (``Pane.run``):
 
-    pane opened        a run added, recorded in the pane
-    restart asked      (a new ``Pane.restart`` token) the run stopped, a
-                         fresh one added
-    run gone           (ended by a kernel's close or reap, or no row) a
-                         fresh one added
-    pane closed        its run stopped
-    tab closed         every pane's run stopped
-    run over           nothing: a run that failed or finished stays so, its
-                         drawn output stays. Restarting is the supervisor's job
+    pane opened         a run added, recorded in the pane
+    pane closed         its run stopped (interrupted, killed past the grace)
+    tab navigated away  the panes it no longer lists: their runs stopped
+    tab closed or lost  every pane's run stopped (the device closes the tab
+                          on every way out, a dropped connection included)
+    run reaped          (ended by a kernel's close or reap, or no row) a
+                          fresh one added
+    restart asked       (a new ``Pane.restart`` token: "Restart plane", or a
+                          cell restart with no live run) the run stopped, a
+                          fresh one added
+    run over            nothing: a run that failed or was stopped stays so,
+                          its drawn output stays, until a restart is asked
+
+A web plane's prog serves (nuverse's ``parallel.serve.*``): its run never
+ends on its own, an empty plane's included, and its reconcile starts a
+cell added or edited by anyone, from any tab or op. So nav never watches
+a run's cells and never restarts a run because it ended: the pane holds
+the run for as long as it is open, and closing the pane ends it.
 
 A pane is its own: two panes on one plane are two runs, each drawing in
 its own pane (the ``.web`` rule roots the ui under ``env["web"]["pane"]``).
 
 Level: an open pane wants one live run. A run a kernel ended without
 anyone asking (:data:`~nuspace.kernel.CLOSED` at a clean stop,
-``lost`` at the reap after a crash) is asked for
-again, and the next kernel to run starts it, so web never cares when the
-kernel restarts. A run that ended any other way waits for the restart
-token, so a plane that crashes never loops.
+``lost`` at the reap after a crash) is asked for again, and the next
+kernel to run starts it, so web never cares when the kernel restarts. A
+run that ended any other way waits for the restart token, so a plane that
+crashes never loops.
 
 Only web-viewer panes own a run. A pane on a plane that is not in the
 space, or one the inspector draws (no cell of it draws:
 :func:`~nuspace.web.ops.viewer_of`), waits for that to change before its
-run: opening a plane in a browser never runs one that has no ui. Cells
-added to a live run's plane start through its prog's reconcile; a removed
+run: opening a plane in a browser never runs one that has no ui. A removed
 plane's runs are stopped by the dispatcher.
 
 The stop wraps the start, so a pane closed mid start, a tab going and nav

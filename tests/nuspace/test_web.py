@@ -1026,55 +1026,6 @@ async def test_a_pane_closed_and_reopened_at_once_is_shipped_again(store):
         await _closed(task)
 
 
-async def test_a_cell_made_or_edited_in_a_finished_pane_restarts_that_pane_only(store):
-    """nav starts runs only on open or a restart token: the device asks for one when the pane's run is over."""
-    await plane(store, "p1", "Notes")
-    await do(store, fixed.cell("p1", "x = 1", id="c1", fabrics=["ui"]))
-    session, task = await _tab(store)
-    panes = web.Conn.connections["s1"].panes
-    pane, other = panes["xp1"], panes["other"]
-
-    async def until_source(source):
-        async def read():
-            return (await store.read(plane_cells("p1")))[0]["source"]
-
-        deadline = asyncio.get_running_loop().time() + SLOW
-        while await read() != source:
-            assert asyncio.get_running_loop().time() < deadline, "timed out"
-            await asyncio.sleep(0.02)
-
-    try:
-        session.notify(OPEN, opened("p1", other="p1"))
-        await _until_store(store, panes.contains("xp1").and_(panes.contains("other")), SLOW)
-
-        # No run recorded yet: nav is starting one, nothing asked.
-        session.notify((*PANE, "cell.update"), {"cell_id": "c1", "source": "x = 2"})
-        await until_source("x = 2")
-        # A live run in each pane: the prog's reconcile reruns the cell, nothing asked.
-        for row, name in ((pane, "xp1"), (other, "other")):
-            env = {"web": {"sid": "s1", "pane": name}}
-            run = await store.made(nuspace.atomic(nuspace.run.add("p1", env=env, into=MADE)))
-            await do(store, row.run.set(run))
-            await do(store, nuspace.run.start(run))
-        session.notify((*PANE, "cell.update"), {"cell_id": "c1", "source": "x = 3"})
-        await until_source("x = 3")
-        await asyncio.sleep(0.2)
-        assert await store.read(pane.restart) == ""
-
-        # This pane's run is over: an edit restarts this pane, and so does a new cell.
-        await do(store, nuspace.run.end(await store.read(pane.run), EXIT_OK))
-        session.notify((*PANE, "cell.update"), {"cell_id": "c1", "source": "x = 4"})
-        await _until_store(store, pane.restart != "", SLOW)
-        first = await store.read(pane.restart)
-        session.notify((*PANE, "cell.create"), {"token": "t1", "name": "", "rows": []})
-        await _until_store(store, pane.restart != first, SLOW)
-        # The other pane's run is live: never asked.
-        assert await store.read(other.restart) == ""
-        assert session.toasts() == []
-    finally:
-        await _closed(task)
-
-
 async def test_undo_on_the_toaster_restores_a_plane_and_cells(store):
     """The Undo of a delete toast rides the toaster: plane or cells back, a refusal toasts."""
     await plane(store, "p1", "One")

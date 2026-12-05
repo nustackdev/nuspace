@@ -219,7 +219,8 @@ def restart(run: nu.StrArg, key: nu.StrArg) -> nu.Nu:
     cell's current attempt, if any, and starts a new one; the other cells
     run on. On a cell that has not run in the run yet, it starts as it
     would anyway. Writes the exec's control only; nothing checks the run:
-    a pane falls back to a new run itself when its run is over.
+    a web pane's restart falls back to a new run when its run is over
+    (:func:`nuspace.web.restart_cell`).
     """
     row = Space.execs[run].cells[key]
     asked = Space.execs[run].asked_at.set(nustd.time.time())

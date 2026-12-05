@@ -416,9 +416,8 @@ def restart_cell(sid: nu.StrArg, pane: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
     When the pane has no live run (none recorded yet, or it ended), it falls
     back to :func:`restart_pane`: nav runs the whole plane again. With none
     recorded yet that means nav stops the run it is starting and adds a
-    fresh one: one extra start, harmless. Unlike the device's rerun on an
-    edit, which leaves that case to nav, the user asked for a run here, so
-    a run is asked for whatever nav is doing.
+    fresh one: one extra start, harmless. The user asked for a run here,
+    so a run is asked for whatever nav is doing.
 
     A wrapper, not a bare op: it brackets itself, run it on its own. The
     restart is a Space commit, the fallback a Conn one, so the check and

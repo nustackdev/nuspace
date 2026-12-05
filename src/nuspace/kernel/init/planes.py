@@ -10,8 +10,8 @@ indexer, the desk pruner).
 A system plane is ``system`` (remove and transfer refuse it), dot-named
 (the sidebar hides it) and holds cells whose progs are short shims: the
 code lives in the package that installs it, the store holds the shim.
-Its tree gives its prog (nuverse's give ``parallel.async``); ``/.init``'s
-own fits one cell only.
+Its tree gives its prog (nuverse's give ``parallel.serve.async`` or
+``parallel.once.async``); ``/.init``'s own fits one cell only.
 """
 
 from __future__ import annotations
@@ -111,7 +111,7 @@ def install(
     Args:
         name: Its name under root, dot-named so the sidebar hides it.
         cells: ``(name, prog)`` per cell.
-        prog: Its prog, mandatory as for every plane (eg nuverse's ``parallel.async``).
+        prog: Its prog, mandatory as for every plane (eg nuverse's ``parallel.serve.async``).
         boot: Put it on ``/.init``'s boot list, so it runs in every open.
         spec: The registered name of the spec it is made from, recorded on
             its node (``Node.spec``). None when absent.

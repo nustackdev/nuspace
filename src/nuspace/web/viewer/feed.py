@@ -589,30 +589,8 @@ def _inspected(
 # --- Events ----------------------------------------------------------------------
 
 
-def _rerun(sid: nu.StrArg, pane: nu.StrArg) -> nu.Nu:
-    """The tab's pane runs again when its run is over, so a cell made or edited there runs.
-
-    nav starts a run only when a pane opens or its restart token moves, so
-    the device asks for one itself (:func:`~nuspace.web.restart_pane`)
-    once the pane's run ended. A live run is its prog's: the reconcile
-    starts a new cell and restarts an edited one. No run recorded yet is
-    nav's: it is starting one (or the pane is an inspector's, which runs
-    nothing). The pane gone, nothing. One Conn commit, reading Space.
-
-    It decides in its own commit, after the cell's: an edit landing after the
-    last cell ended but before the kernel writes the run's end is read as
-    live, so the prog never sees the edit and the cell waits for a manual
-    restart. A narrow window, accepted with this design.
-    """
-    panes = Conn.connections[sid].panes
-    run = nu.Str(panes[pane].run.fallback(""))
-    ended = nu.If(run == "", False, Space.runs[run].ended_at.exists())
-    over = panes.contains(pane).and_(ended)
-    return atomic(nu.IfDo(over, web.restart_pane(sid, pane)))
-
-
 def _create(
-    arms: Arms, specs: Sequence[CellSpec], sid: nu.StrArg, pane: nu.Str, plane: nu.Str, event: nu.Nu
+    arms: Arms, specs: Sequence[CellSpec], sid: nu.StrArg, plane: nu.Str, event: nu.Nu
 ) -> nu.Nu:
     """A cell from the CellSpec ``name`` names, or the starter program for an unknown or empty one, then its rows.
 
@@ -624,8 +602,8 @@ def _create(
     hold the token where the new cell sits. The cell lands first (its own
     commits), then the layout is set to ``rows``, the token read as the id
     it got (another commit), then the tab is told what was made
-    (:meth:`~nuspace.web.utils.Arms.created`). A pane whose run is over
-    runs again (:func:`_rerun`). ``rows`` is read before anything is
+    (:meth:`~nuspace.web.utils.Arms.created`). The pane's live run starts
+    it through its prog's reconcile. ``rows`` is read before anything is
     written, so a malformed event writes nothing.
     """
     from nuspace.web.rules import CLASS  # rules imports the shell, which imports this module
@@ -659,17 +637,17 @@ def _create(
     def placed_in(rows: nu.ObjectRef) -> nu.Nu:
         def laid(cell: nu.Str) -> nu.Nu:
             swapped = nu.List(LayoutSwapped(nu.List(rows), token, cell))
-            return atomic(layout.set(plane, swapped)) >> _rerun(sid, pane)
+            return atomic(layout.set(plane, swapped))
 
         return arms.created(sid, token, made, laid)
 
     return nu.let(placed_in, rows=field_dicts(event, "rows"))
 
 
-def _update(sid: nu.StrArg, pane: nu.Str, cell: nu.Str, event: nu.Nu) -> nu.Nu:
+def _update(cell: nu.Str, event: nu.Nu) -> nu.Nu:
     """A cell's prog replaced, its fabrics worked out first, outside the commit.
 
-    A pane whose run is over runs again (:func:`_rerun`).
+    The pane's live run restarts it through its prog's reconcile.
     """
     source = field_str(event, "source")
 
@@ -679,7 +657,7 @@ def _update(sid: nu.StrArg, pane: nu.Str, cell: nu.Str, event: nu.Nu) -> nu.Nu:
         def write(fabrics: nu.ObjectRef) -> nu.Nu:
             return atomic(nuspace.cell.set_prog(cell, source, fabrics=nu.Object(fabrics)))
 
-        return nu.let(write, fabrics=Fabrics(source, plane, cell)) >> _rerun(sid, pane)
+        return nu.let(write, fabrics=Fabrics(source, plane, cell))
 
     return nu.let(on, held=atomic(parent_of(cell)))
 
@@ -778,11 +756,9 @@ def _events(
         arms.event(
             "create",
             interactions.on_create_cell(pane),
-            lambda ev: _create(arms, specs, sid, pane_id, plane, ev),
+            lambda ev: _create(arms, specs, sid, plane, ev),
         ),
-        on_cell(
-            "update", interactions.on_update_cell(pane), lambda c, ev: _update(sid, pane_id, c, ev)
-        ),
+        on_cell("update", interactions.on_update_cell(pane), lambda c, ev: _update(c, ev)),
         on_cell(
             "delete_cell",
             interactions.on_delete_cell(pane),

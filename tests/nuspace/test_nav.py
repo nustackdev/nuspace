@@ -34,6 +34,7 @@ from _support.kernel import (
     workers_named,
 )
 from _support.made import MADE, MADE_STORE
+from nuverse.progs.parallel import serve
 
 import nu
 import nuspace
@@ -459,7 +460,7 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
         nu.arun(connection(nu.Str("dr1"), specs=specs), k.ctx.bind(Session, tab))
     )
     try:
-        p = await k.made(nuspace.plane.add(ROOT, ASYNC, id_into=MADE))
+        p = await k.made(nuspace.plane.add(ROOT, serve.async_.SOURCE, id_into=MADE))
         await k.until(lambda: k.read(web.Conn.connections.contains("dr1")), bool, SLOW)
         tab.notify(
             ("viewer", "ops", "planes.open"), {"pane_ids": ["a"], "planes": {"a": p}, "params": {}}
@@ -474,9 +475,7 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
         (c1,) = await k.until(lambda: k.read(nuspace.plane.children(p)), bool, SLOW)
         cell = await k.read(Space.nodes[c1].extract())
         assert cell["classes"] == ["web"] and cell["prog"] == PROGRAM
-        # The test prog runs each cell once (a cell added mid run starting in
-        # it is nuverse's parallel.async, tested there): restart the pane.
-        await k.do(web.restart_pane("dr1", "a"))
+        # The pane's run serves: the cell starts in it, nothing restarted.
         await _until(lambda: tab.drawn("viewer", "cells", "a", c1))
         (frame,) = [f for f in tab.drawn("viewer", "cells", "a", c1) if f.ref[-1] == "out"]
         assert frame.payload == {"value": "Hello, cell!"}
@@ -485,6 +484,28 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
         await asyncio.gather(task, return_exceptions=True)
         held.unlink(missing_ok=True)
         await pipe.acleanup()
+
+
+@module_loop
+async def test_an_empty_serve_plane_runs_a_cell_someone_else_adds(space):
+    """An empty plane open in a pane: its run waits live, a cell added by an op runs, the close interrupts it."""
+    k = space
+    p = await k.made(nuspace.plane.add(ROOT, serve.async_.SOURCE, id_into=MADE))
+    await k.do(web.open_tab("e1"))
+    await open_panes(k, "e1", a=p)
+    run = await pane_run(k, "e1", "a")
+    await _started(k, run)
+    await asyncio.sleep(0.5)
+    assert await k.read(is_live(run)) is True
+    # Not from this tab: an op anywhere adds the first cell.
+    c = await k.made(nuspace.cell.add(p, SET_42, fabrics=["ui"], id_into=MADE))
+    exit_ = Space.execs[run].cells[c].exit.fallback("")
+    assert await k.until(lambda: k.read(exit_), bool, SLOW) == "ok"
+    assert await k.read(is_live(run)) is True
+    assert await k.read(runs_of(p)) == [run]
+    await open_panes(k, "e1")
+    assert (await ended(k, run))["exit"] == "interrupted"
+    await k.do(web.close_tab("e1"))
 
 
 @module_loop

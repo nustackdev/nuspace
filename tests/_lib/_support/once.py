@@ -49,8 +49,8 @@ def once(*, own: bool = False) -> nu.Nu:
     """Every live child of the running plane once, at once; over when every one is.
 
     Args:
-        own: Each child on a carrier of its own (``parallel.multiproc``'s placement),
-            else every child a task here (``parallel.async``'s).
+        own: Each child on a carrier of its own (``parallel.once.multiproc``'s placement),
+            else every child a task here (``parallel.once.async``'s).
     """
 
     def child(c: nu.ObjectRef, depth: nu.ObjectRef) -> nu.Nu:

@@ -14,8 +14,8 @@ assembly runs.
 Planes take one of two test progs over the kernel contract
 (:mod:`_support.once`: every child once, no reconcile): :data:`ASYNC`,
 every cell a task in the run's one process; :data:`MP`, every cell in a
-process of its own. The real composition (``parallel.async``,
-``parallel.multiproc``: reconcile, restarts, isolation) is nuverse's, tested there.
+process of its own. The real composition (``parallel.serve.*``,
+``parallel.once.*``: reconcile, restarts, isolation) is nuverse's, tested there.
 
 The stores are opened here, not through an assembly: the kernel needs only
 them, the pool and :func:`nuspace.kernel.bound` around it.
