@@ -4,11 +4,11 @@
 
     let(Here: cell, run, env)
       [an exec: its attempt begun, execs.begin]
-      With(Captured)                          its output, told apart per body
+      Capture                                 its output, told apart per body (nustd.capture)
         TryCatch(
           Race(program, interrupt watch, out flusher)
           the end: ok, or interrupted when an interrupt was asked
-        catch: failed, with the error and its traceback in the output
+        catch: its traceback printed to stderr, then failed with the error
         finally (an exec): cancelled where it stood, ended interrupted)
 
 The program is ``load(cell, env)``: the node's prog fetched from the store
@@ -43,10 +43,10 @@ from nuspace import ops
 from nuspace.ops.brackets import atomic
 from nuspace.places import Here
 from nuspace.selector import selected
-from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_OK, Space
+from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_OK, OUT_CAP, Space
 from nuspace.utils.tree import entry, stamped
+from nustd.capture import Capture, OutputRef
 
-from .out import Captured, has_out, take_out
 from .records import Traceback, end_run, error_text
 
 
@@ -61,6 +61,9 @@ __all__ = ["FLUSH_SECONDS", "cell_body", "load"]
 FLUSH_SECONDS = 1.0
 
 _RECHECK = {"after": nu.RECHECK_AFTER, "every": nu.RECHECK_EVERY}
+
+#: The output the body's capture caught and has not written yet.
+_CAUGHT = OutputRef()
 
 
 class _Ending(nu.Shape):
@@ -105,22 +108,27 @@ def load(cell: nu.ListArg, env: Mapping[str, object] | nu.Nu | None = None) -> n
 
 def _flush(out: nu.Nu) -> nu.Nu:
     """Append waiting output to ``out``, if there is any. One commit."""
-    return nu.IfDo(has_out(), nu.let(lambda taken: atomic(out.extend(taken)), taken=take_out()))
+    taken = _CAUGHT.take()
+    return nu.IfDo(_CAUGHT.pending(), nu.let(lambda t: atomic(out.extend(t)), t=taken))
 
 
-def _finish(
-    end: nu.Nu, out: nu.Nu, *, error: nu.Nu | None = None, extra: nu.Nu | str = ""
-) -> nu.Nu:
+def _finish(end: nu.Nu, out: nu.Nu, *, error: nu.Nu | None = None) -> nu.Nu:
     """The last write: the output left, then ``end``. One commit, its own guard inside.
 
     The output and the error text are worked out before the commit, so a
     retry on conflict takes nothing twice.
     """
     commit = atomic(out.extend(_Ending.out) >> end)
-    fields: dict[str, object] = {"out": take_out(extra, final=True)}
+    fields: dict[str, object] = {"out": _CAUGHT.take(final=True)}
     if error is not None:
         fields["why"] = error
     return nu.let(_Ending, commit, **fields)
+
+
+def _failed(err: nu.Nu, end: nu.Nu, out: nu.Nu) -> nu.Nu:
+    """The traceback printed to stderr, as Python prints an uncaught one, then the last write."""
+    shown = nu.print(Traceback(err), file=nu.STDERR, end="")
+    return shown >> _finish(end, out, error=error_text(err))
 
 
 def _run_body(run: nu.Str, cell: nu.Nu, env: nu.Nu) -> nu.Nu:
@@ -139,13 +147,7 @@ def _run_body(run: nu.Str, cell: nu.Nu, env: nu.Nu) -> nu.Nu:
     done = nu.Race(program, interrupted, nu.ForeverDo(nu.Delay(FLUSH_SECONDS) >> _flush(row.out)))
     finished = done >> _finish(ending(exit), row.out)
     return nu.TryCatch(
-        finished,
-        catch=lambda err: _finish(
-            ending(EXIT_FAILED, _Ending.why),
-            row.out,
-            error=error_text(err),
-            extra=Traceback(err),
-        ),
+        finished, catch=lambda err: _failed(err, ending(EXIT_FAILED, _Ending.why), row.out)
     )
 
 
@@ -210,12 +212,7 @@ def _exec_body(
     finished = nu.Race(program, interrupted, flusher) >> _finish(ending(exit), row.out)
     caught = nu.TryCatch(
         finished,
-        catch=lambda err: _finish(
-            ending(EXIT_FAILED, _Ending.why),
-            row.out,
-            error=error_text(err),
-            extra=Traceback(err),
-        ),
+        catch=lambda err: _failed(err, ending(EXIT_FAILED, _Ending.why), row.out),
         # Cancelled where it stood: by its plane's reconcile (a restart, an
         # edit, a stop, a removal, a move), it ends interrupted. Torn down
         # with its process or its run (a kill, a close, a crash), it is
@@ -223,7 +220,7 @@ def _exec_body(
         finally_=atomic(nu.IfDo(mine.and_(_unwanted(run, key)), ending(EXIT_INTERRUPTED))),
     )
     begin = atomic(ops.execs.begin(run, key, cell, version=version, ran=ran, into=_Attempt.id))
-    held = begin >> nu.IfDo(attempt != "", nu.With(Captured(), body=caught))
+    held = begin >> nu.IfDo(attempt != "", Capture(OUT_CAP, body=caught))
     return nu.let(_Attempt, held, id="")
 
 
@@ -254,7 +251,7 @@ def cell_body(
     held = nu.Dict({} if env is None else env)
     r = nu.Str(run)
     if key is None:
-        body = nu.With(Captured(), body=_run_body(r, Here.cell, Here.env))
+        body = Capture(OUT_CAP, body=_run_body(r, Here.cell, Here.env))
     else:
         body = _exec_body(r, Here.cell, Here.env, nu.Str(key), version, ran)
     return nu.let(Here, body, cell=nu.List(cell), run=r, env=held)

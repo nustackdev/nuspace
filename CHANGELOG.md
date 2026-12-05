@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Cell output is caught by nustd capture; tracebacks print to stderr like Python
 - Selectors replace rules: classes pick nu transforms applied as each prog loads
 - Narrow-window sidebar rail keeps its edge line; read-only planes drop the text caret
 - Pane runs now live until the pane closes, so cells added by anyone run

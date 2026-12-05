@@ -34,8 +34,7 @@ built-in wrap of every run and exec, where ``Here`` is bound),
 
 - :mod:`.driver`: :func:`seed` and :func:`driver`.
 - :mod:`.dispatch`: the dispatcher's loop, one arm per live run, and :func:`bound`.
-- :mod:`.body`: :func:`cell_body` and :func:`load`.
-- :mod:`.out`: a body's stdout and stderr, captured where it runs.
+- :mod:`.body`: :func:`cell_body` and :func:`load`, each body's output caught by ``nustd.capture``.
 - :mod:`.records`: the guarded end writes, the live sets (:func:`seed_live`), error text.
 - :mod:`.reap`: at start, what an earlier kernel started and left live, ended lost.
 - :mod:`.close`: at a clean close, what this kernel started and left live, ended interrupted.
