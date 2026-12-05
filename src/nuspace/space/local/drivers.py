@@ -32,7 +32,7 @@ Every absolute path a driver hands on (a store's file, a log, the
 notification server's dir) is asked of the data dir's mount when the term
 runs. What leaves this process, or a nustd preset fixes when its tree is
 built, is made from those values where it opens (``nu.Literal(factory=...)``):
-the cell workers' context, the rules, web's upload area and the backend
+the cell workers' context, the selectors, web's upload area and the backend
 its blob routes serve.
 
 ``infra``::
@@ -50,8 +50,8 @@ its blob routes serve.
 
     path, telemetry       Space.info.path; the open told to telemetry
     worker pool           spare workers, each mounting the data dir and
-                          binding the same stores, blobs and rules
-    rules                 web's .web rule (reading session.addr at every
+                          binding the same stores, blobs and selectors
+    selectors             web's .web entry (reading session.addr at every
                           load) first, then the assembly's, in order
     race                  the kernel's driver (reap, stamp, system planes,
                           loop, finally close), and the body when given
@@ -83,7 +83,7 @@ import nuspace.web
 import nustd.fs
 from nuspace import kernel as _kernel
 from nuspace._telemetry.usage import opened
-from nuspace.kernel import rule_list
+from nuspace.selector import ordered as _ordered
 from nustd.webbrowser import tab_opened
 
 from ..blocks.logs import logged_to
@@ -107,7 +107,7 @@ from .layout import (
 )
 from .opening import ROOTS, bracketed, fresh, path_set
 from .plane import found, plane_of
-from .session import free_address, web_rules
+from .session import free_address, web_selectors
 
 
 if TYPE_CHECKING:
@@ -115,7 +115,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from nu.context import Provide
-    from nuspace.kernel import Rule
+    from nuspace.selector import Entry
     from nuspace.specs import PlaneSpec
     from nustd.blob import BlobBackend
 
@@ -123,14 +123,16 @@ if TYPE_CHECKING:
 __all__ = ["infra", "kernel", "web"]
 
 
-def rules_of(address: str, uploads: str, rules: Mapping[str, Rule]) -> tuple[tuple[str, Rule], ...]:
-    """Every rule a local space's progs load with: each device type's first, then the assembly's.
+def selectors_of(
+    address: str, uploads: str, selectors: Mapping[str, Entry]
+) -> tuple[tuple[str, Entry], ...]:
+    """Every selector entry a local space's progs load with: each device type's first, then the assembly's.
 
-    Local knows one device type, web: its ``.web`` rule reads ``address``
+    Local knows one device type, web: its ``.web`` entry reads ``address``
     (the file web holds its session address in) at every load. Made where
     the kernel opens, from local's mount of the data dir.
     """
-    return rule_list([web_rules(address, uploads)], rules)
+    return _ordered([web_selectors(address, uploads)], selectors)
 
 
 def infra(
@@ -163,24 +165,24 @@ def infra(
     return fresh(path, lambda root: entered(root, told(DATA.mkdir(*DIRS) >> served)))
 
 
-def workers_on(data: str, blobs: nu.Nu, rules: tuple[tuple[str, Rule], ...] = ()) -> nu.Nu:
+def workers_on(data: str, blobs: nu.Nu, selectors: tuple[tuple[str, Entry], ...] = ()) -> nu.Nu:
     """What a cell worker enters: local's mount of the data dir at ``data``, then :func:`worker_context`.
 
     Called where the kernel's pool opens, ``data`` the data dir's
     ``where()`` there, so the bracket shipped holds it as a plain value and
-    every path under it is asked of the worker's own mount. ``rules`` as
-    :func:`rules_of` made them there: a prog loads with them in any carrier.
+    every path under it is asked of the worker's own mount. ``selectors`` as
+    :func:`selectors_of` made them there: a prog loads with them in any carrier.
     """
     return nu.With(
         nustd.fs.mount(data, tag=DATA, create=False),
-        worker_context(binding.stores(ROOTS), blobs, rules=rules),
+        worker_context(binding.stores(ROOTS), blobs, selectors=selectors),
     )
 
 
 def kernel(
     path: str | os.PathLike[str] | nu.Nu,
     *,
-    rules: Mapping[str, Rule] | None = None,
+    selectors: Mapping[str, Entry] | None = None,
     spares: int = DEFAULT_SPARES,
     name: str = DEFAULT_NAME,
     blobs: Provide | None = None,
@@ -200,10 +202,10 @@ def kernel(
     Args:
         path: The space's root, initialized (``local.init``); its data in
             ``.nuspace/``. A path, or a term yielding one.
-        rules: The assembly's rules, by selector (``{".gpu": on_gpu}``), on
-            top of the devices' own in declared order: what to do with a
-            class when a prog loads (:mod:`nuspace.kernel.rules`). Each must
-            pickle: it reaches every carrier.
+        selectors: The assembly's selector map (``{".gpu": (on_gpu,)}``), on
+            top of the devices' own in declared order: the transforms a
+            class gets when a prog loads (:mod:`nuspace.selector`). It
+            reaches every carrier through cloudpickle.
         spares: Idle workers to keep up.
         name: Process name prefix for workers.
         blobs: The blob store (``nuspace.Blobs``): a ``nustd.blob`` spec,
@@ -212,23 +214,23 @@ def kernel(
         body: Nu run beside the kernel. The kernel closes when it returns.
 
     Raises:
-        ValueError: A rule selector v1 does not take (one class, ``.web``), at build.
-        TypeError: A rule that is not callable, at build.
+        ValueError: A selector this version does not take (one class, ``.web``), at build.
+        TypeError: An entry that is neither transforms nor a function, at build.
         Refused: A space not initialized, an older store format, another
             assembly's space, no infra running on it, or a kernel of this
             space running already.
     """
-    own = dict(rules or {})
-    rule_list((), own)  # refused at build, not at open
+    own = dict(selectors or {})
+    _ordered((), own)  # refused at build, not at open
     blobs = binding.blobs() if blobs is None else blobs
     ordered = nu.Literal(
-        factory=rules_of,
+        factory=selectors_of,
         address=DATA.where(SESSION_ADDR),
         uploads=DATA.where(UPLOADS_DIR),
-        rules=nu.Literal(own),
+        selectors=nu.Literal(own),
     )
     pool_init = nu.Literal(
-        factory=workers_on, data=DATA.where(), blobs=nu.Literal(blobs), rules=ordered
+        factory=workers_on, data=DATA.where(), blobs=nu.Literal(blobs), selectors=ordered
     )
     driver = _kernel.driver()
     running = nu.With(
@@ -367,7 +369,7 @@ def web(
         log_level="warning",
         session_address=address,
     )
-    served = nu.Eval(
+    served = nu.MEval(
         nu.Literal(factory=driver, upload_root=DATA.where(UPLOADS_DIR), blobs=blob_backend)
     )
     beside = []

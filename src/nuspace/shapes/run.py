@@ -122,7 +122,7 @@ class Run(nu.Shape):
     one is the node), so relative paths and ``..`` follow the way it was
     reached. ``version`` is the node's ``prog_version`` when it was asked
     for. ``by`` says who asked (a pane, ``/.init``, an agent, a test).
-    ``env`` is a plain dict like environment variables, read by rules.
+    ``env`` is a plain dict like environment variables, read by selector entries.
     ``carrier`` is the pool handle the dispatcher hosts it on (reap, kill).
 
     Lifecycle, one slot per step. Asked for, written by ops: ``created_at``,

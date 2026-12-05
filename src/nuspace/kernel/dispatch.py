@@ -41,6 +41,7 @@ import nu
 import nustd.time
 from nuspace import ops
 from nuspace.ops.brackets import atomic
+from nuspace.selector import bound as _selectors_bound
 from nuspace.shapes import EXIT_FAILED, EXIT_KILLED, Space
 from nuspace.utils import keys_of
 from nuspace.utils.policies import report
@@ -51,13 +52,12 @@ from nustd.pool.pools import mp
 
 from .body import cell_body
 from .records import end_run, error_text
-from .rules import bound as _rules_bound
 
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from .rules import Rule
+    from nuspace.selector import Entry
 
 
 __all__ = ["ORPHAN", "POOL", "UNENDED", "bound", "loop", "lost_text"]
@@ -293,14 +293,15 @@ def loop() -> nu.Nu:
     )
 
 
-def bound(rules: Sequence[tuple[str, Rule]] | nu.Nu = ()) -> nu.Provide:
-    """What the kernel needs bound around it: the rules, in ``load``'s order. Inside the stores and the pool.
+def bound(selectors: Sequence[tuple[str, Entry]] | nu.Nu = ()) -> nu.Provide:
+    """What the kernel needs bound around it: the selectors, in ``load``'s order. Inside the stores and the pool.
 
-    The same rules go into every carrier's context, where progs load
-    (:func:`~.rules.bound`): the assembly hands them to both.
+    The same selectors go into every carrier's context, where progs load
+    (:func:`nuspace.selector.bound`): the assembly hands them to both.
 
     Args:
-        rules: ``(class, rule)`` pairs as :func:`~.rules.rule_list` gives
-            them, or a term yielding them where the bracket opens.
+        selectors: ``(class, entry)`` pairs as
+            :func:`nuspace.selector.ordered` gives them, or a term yielding
+            them where the bracket opens.
     """
-    return _rules_bound(rules)
+    return _selectors_bound(selectors)

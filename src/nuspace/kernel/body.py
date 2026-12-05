@@ -12,8 +12,8 @@
         finally (an exec): cancelled where it stood, ended interrupted)
 
 The program is ``load(cell, env)``: the node's prog fetched from the store
-as it is now, the rules matching its classes applied, constructed where
-the body runs. The dispatcher runs a run's own body on the carrier it
+as it is now, constructed where the body runs, through the transforms its
+classes select (``nuspace.selector``). The dispatcher runs a run's own body on the carrier it
 hosts the run on; a plane's prog runs a child's wherever it places it
 (nuverse's core progs: ``supervise``). Its ids ride in as values,
 so the body works in any process holding the stores.
@@ -39,16 +39,15 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-import nu.prog
 from nuspace import ops
 from nuspace.ops.brackets import atomic
 from nuspace.places import Here
+from nuspace.selector import selected
 from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_OK, Space
 from nuspace.utils.tree import entry, stamped
 
 from .out import Captured, has_out, take_out
 from .records import Traceback, end_run, error_text
-from .rules import ruled
 
 
 if TYPE_CHECKING:
@@ -77,30 +76,31 @@ class _Attempt(nu.Shape):
     id = nu.StrRef.slot()
 
 
-def load(cell: nu.ListArg, env: Mapping[str, object] | nu.Nu | None = None) -> nu.Nu:
-    """The prog of the node ``cell`` names, as a term yielding the program to run, rules applied.
+def load(cell: nu.ListArg, env: Mapping[str, object] | nu.Nu | None = None) -> nu.MNu:
+    """The prog of the node ``cell`` names, constructed and transformed by its selectors: an ``MNu``.
 
     Fetches the prog and the node's classes as they are now (in a snapshot
     of their own, closed before the program runs), offers ``plane`` (the
     plane it was reached through, ``""`` for root) and ``cell`` (its node
-    id) to its entry point, then puts the program through the rules
-    matching the node's classes, in order (:mod:`.rules`: devices' first,
-    innermost, then the assembly's). Rules read ``env``; a missing
-    namespace means no wrap. Used by the dispatcher and by ``cell_body``
-    for every child, in any process holding the rules: nothing runs
-    unrewritten. With no rules bound there, the program runs as loaded.
+    id) to its entry point, then applies the transforms the selectors bound
+    here give its classes, in order (:mod:`nuspace.selector`: devices'
+    first, innermost, then the assembly's). Entries read ``env``; a missing
+    namespace means no transform. Used by the dispatcher and by
+    ``cell_body`` for every child, in any process holding the selectors:
+    nothing runs untransformed. With none bound there, the program runs as
+    constructed. ``.run()`` drives it.
 
     Args:
         cell: The chain from root, a list of ids or a term yielding one.
-        env: The run's env, what rules read. None is an empty one.
+        env: The run's env, what selector entries read. None is an empty one.
     """
     ids = nu.List(cell)
     node = nu.Str(ids[-1])
     plane = nu.Str(nu.If(ids.len() > 1, ids[-2], ""))
     row = Space.nodes[node]
-    program = atomic(row.prog.load(scope={"plane": plane, "cell": node}))
+    term = nu.MNu(atomic(row.prog.construct(scope={"plane": plane, "cell": node})))
     classes = atomic(row.classes.fallback([]))
-    return ruled(program, classes, ids, nu.Dict({} if env is None else env))
+    return term.transform(selected(classes, ids, nu.Dict({} if env is None else env)))
 
 
 def _flush(out: nu.Nu) -> nu.Nu:
@@ -134,7 +134,7 @@ def _run_body(run: nu.Str, cell: nu.Nu, env: nu.Nu) -> nu.Nu:
     def ending(exit: nu.StrArg, why: nu.StrArg = "") -> nu.Nu:
         return nu.IfDo(open_, end_run(run, exit, why))
 
-    program = nu.ParallelAsync(nu.prog.Eval(load(cell, env)))
+    program = nu.ParallelAsync(load(cell, env).run())
     exit = nu.If(atomic(asked), EXIT_INTERRUPTED, EXIT_OK)
     done = nu.Race(program, interrupted, nu.ForeverDo(nu.Delay(FLUSH_SECONDS) >> _flush(row.out)))
     finished = done >> _finish(ending(exit), row.out)
@@ -204,7 +204,7 @@ def _exec_body(
     def ending(exit: nu.StrArg, why: nu.StrArg = "") -> nu.Nu:
         return ops.execs.end(run, key, attempt, exit, why)
 
-    program = nu.ParallelAsync(nu.prog.Eval(load(cell, env)))
+    program = nu.ParallelAsync(load(cell, env).run())
     exit = nu.If(atomic(asked), EXIT_INTERRUPTED, EXIT_OK)
     flusher = nu.ForeverDo(nu.Delay(FLUSH_SECONDS) >> _flush(row.out))
     finished = nu.Race(program, interrupted, flusher) >> _finish(ending(exit), row.out)

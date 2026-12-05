@@ -67,7 +67,7 @@ def add(
         before: A child of ``parent`` to place it before.
         after: A child of ``parent`` to place it after. Neither: the end.
         icon: ``lucide:<name>``, ``emoji:<char>`` or ``gricon:<seed>``. ``""``: a default.
-        classes: What it is, the tags rules match on.
+        classes: What it is, the tags selectors match on.
         system: Protected: remove and transfer refuse it.
         meta: The free dict, for programs. nuspace never reads it.
         id_into: A ref set to its minted id, in the same commit.

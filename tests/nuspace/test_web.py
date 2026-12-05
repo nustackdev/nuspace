@@ -1,6 +1,6 @@
 """The web device without a server or a browser.
 
-What can be checked in process: the web rule builds a body that pickles
+What can be checked in process: the web selector builds a body that pickles
 and roots a cell's ui under its pane, a worker unpickling it imports no web
 server, web's driver compiles and validates, the feeds' reads (sidebar rows,
 viewer plane, statuses and infos) answer the right dicts against a store
@@ -43,9 +43,9 @@ from nuspace.shapes import (
     Space,
 )
 from nuspace.utils.tree import entry, parent_of
-from nuspace.web import rules as web_rules
+from nuspace.web import selectors as web_selectors
 from nuspace.web.driver import ensure_favorites
-from nuspace.web.rules import WebRule
+from nuspace.web.selectors import OnTab
 from nuspace.web.shapes import Web
 from nuspace.web.shell import Shell
 from nuspace.web.sidebar import registered_entries, rows
@@ -95,7 +95,7 @@ def ensure() -> nu.Nu:
     return install_roles() >> ensure_favorites()
 
 
-# --- The web rule -------------------------------------------------------------------
+# --- The web selector ---------------------------------------------------------------
 
 
 #: A run nav adds for pane ``x1`` of tab ``tab-7``, and its cell.
@@ -104,12 +104,12 @@ CELL = Cell((ROOT, "p1", "c1"))
 
 
 def _body():
-    """A cell's program as the ``.web`` rule wraps it for a run on a tab."""
-    rule = WebRule(lambda: "127.0.0.1:9")
-    return rule(nustd.ui.TextRef("t").set("hi"), CELL, ENV)
+    """A cell's program as the ``.web`` selector wraps it for a run on a tab."""
+    (on_tab,) = OnTab(lambda: "127.0.0.1:9")(CELL, ENV)
+    return on_tab(nustd.ui.TextRef("t").set("hi"))
 
 
-def test_the_web_rule_builds_a_body_that_pickles():
+def test_the_web_selector_builds_a_body_that_pickles():
     body = _body()
     assert isinstance(body, nu.With)
     assert isinstance(wire.loads(wire.dumps(body)), nu.Nu)
@@ -137,14 +137,15 @@ async def test_a_cells_refs_land_in_a_column_with_no_gap():
     assert tuple(frame.ref) == ("viewer", "cells", "x1", "c1", "t")
 
 
-async def test_the_web_rule_roots_the_ui_under_the_pane_its_env_names(monkeypatch):
+async def test_the_web_selector_roots_the_ui_under_the_pane_its_env_names(monkeypatch):
     """One cell run from two panes draws in each pane's own node, its old drawing erased first."""
-    monkeypatch.setattr(web_rules, "piped_session", lambda _at, _sid, body, **_: body)
-    rule = WebRule(lambda: "127.0.0.1:9")
+    monkeypatch.setattr(web_selectors, "piped_session", lambda _at, _sid, body, **_: body)
+    entry = OnTab(lambda: "127.0.0.1:9")
     for pane in ("left", "right"):
         env = {"web": {"sid": "tab-7", "pane": pane}}
         session = FakeSession()
-        term = rule(nustd.ui.TextRef("t").set("hi"), CELL, env)
+        (on_tab,) = entry(CELL, env)
+        term = on_tab(nustd.ui.TextRef("t").set("hi"))
         await nu.arun(term, nu.Context().bind(Session, session))
         assert session.erased("viewer", "cells", pane, "c1")
         drawn = [tuple(f.ref) for f in session.frames if f.op != "remove"]

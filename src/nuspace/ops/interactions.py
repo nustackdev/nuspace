@@ -8,7 +8,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-import nu.prog
+import nu.meta
 import nu.tree
 from nu.lang import ScalarQuery
 from nustd.ui.core import Ref as UiRef
@@ -27,7 +27,7 @@ __all__ = ["UI", "Fabrics"]
 UI = "ui"
 
 # In process: the host's own interpreter builds the term it inspects.
-_BRACE = nu.prog.PyBrace()
+_BRACE = nu.meta.PyBrace()
 
 
 def _found(built: object) -> list[str]:

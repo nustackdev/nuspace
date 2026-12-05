@@ -832,7 +832,7 @@ def set_icon(cell: CellArg, icon: nu.StrArg) -> nu.Nu:
 
 
 def set_classes(cell: CellArg, classes: tuple[str, ...] | list[str] | nu.Nu) -> nu.Nu:
-    """Set a node's classes, the tags rules match on: names, eg ``["web"]``. Cost: O(depth).
+    """Set a node's classes, the tags selectors match on: names, eg ``["web"]``. Cost: O(depth).
 
     Raises:
         Missing: No node with that id.

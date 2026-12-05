@@ -33,7 +33,7 @@ from typing import TYPE_CHECKING
 import pytest
 from _support import fixed
 from _support.kernel import ASYNC, _Hold
-from _support.kernel_rules import Tagged
+from _support.kernel_selectors import Tagged
 from _support.made import MADE, MADE_STORE
 from _support.specs import cell_install, plane_install
 
@@ -842,14 +842,14 @@ async def test_a_clean_close_ends_what_is_live_so_the_reopen_reaps_nothing(tmp_p
 
 def test_every_entry_point_compiles_and_validates(tmp_path):
     web = local.web(tmp_path, extensions=["testing"], open_browser=False, static=None, port=0)
-    rules = {".tag": Tagged()}
+    selectors = {".tag": Tagged()}
     for term in (
         local.infra(tmp_path),
-        local.kernel(tmp_path, rules=rules),
+        local.kernel(tmp_path, selectors=selectors),
         web,
         local.open(tmp_path, body=nu.Noop()),
         local.init(tmp_path),
-        local.run(tmp_path, extensions=["testing"], rules=rules, static=None, port=0),
+        local.run(tmp_path, extensions=["testing"], selectors=selectors, static=None, port=0),
     ):
         nu.validate(nu.compile(term))
     # Building touches nothing.
@@ -979,7 +979,7 @@ def test_run_refuses_an_option_no_entry_point_takes_or_one_that_does_not_pickle(
     with pytest.raises(TypeError, match="no entry point takes: nobody"):
         local.run(None, nobody=1)
     with pytest.raises(TypeError, match="must pickle"):
-        local.run(None, rules={".db": threading.Lock()})
+        local.run(None, selectors={".db": threading.Lock()})
 
 
 # --- Logs ------------------------------------------------------------------------------

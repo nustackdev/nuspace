@@ -25,7 +25,7 @@ a run's cells and never restarts a run because it ended: the pane holds
 the run for as long as it is open, and closing the pane ends it.
 
 A pane is its own: two panes on one plane are two runs, each drawing in
-its own pane (the ``.web`` rule roots the ui under ``env["web"]["pane"]``).
+its own pane (the ``.web`` selector roots the ui under ``env["web"]["pane"]``).
 
 Level: an open pane wants one live run. A run a kernel ended without
 anyone asking (:data:`~nuspace.kernel.CLOSED` at a clean stop,

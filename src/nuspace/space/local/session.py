@@ -1,11 +1,11 @@
-"""How local tells the ``.web`` rule where web's tab sessions answer: a file web writes, the rule reads.
+"""How local tells the ``.web`` selector where web's tab sessions answer: a file web writes, the entry reads.
 
-A rule runs as a plain call where a prog loads, so it cannot read a store,
+A selector entry runs as a plain call where a prog loads, so it cannot read a store,
 nor run a term: :class:`AddressFile` reads the file as plain Python. Web
 picks a free port when it starts and holds ``host:port`` in
 ``devices/web/session.addr`` for as long as it runs (``nustd.fs.Hold`` on
 local's mount, removed at a clean stop while it is still web's); the
-``.web`` rule local hands the kernel reads that file at every load. So no
+``.web`` entry local hands the kernel reads that file at every load. So no
 process holds a port of a web process: a web restarted on another port is
 found by the next load. No file (no web started, or it stopped cleanly)
 fails that cell, and so does an address nobody answers at (a web that
@@ -18,16 +18,16 @@ import socket
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from nuspace.web.rules import rules as _web_rules
+from nuspace.web.selectors import selectors as _web_selectors
 
 
 if TYPE_CHECKING:
     import os
 
-    from nuspace.kernel import Rule
+    from nuspace.selector import Entry
 
 
-__all__ = ["AddressFile", "free_address", "web_rules"]
+__all__ = ["AddressFile", "free_address", "web_selectors"]
 
 
 def free_address(host: str = "127.0.0.1") -> str:
@@ -66,8 +66,8 @@ class AddressFile:
         return address
 
 
-def web_rules(address: str, uploads: str) -> dict[str, Rule]:
-    """Web's rules as local hands them to the kernel: the address read from ``address`` at every load.
+def web_selectors(address: str, uploads: str) -> dict[str, Entry]:
+    """Web's selector map as local hands it to the kernel: the address read from ``address`` at every load.
 
     Both paths are absolute, asked of local's mount of the data dir where
     the kernel opens (:data:`~.layout.SESSION_ADDR`,
@@ -78,4 +78,4 @@ def web_rules(address: str, uploads: str) -> dict[str, Rule]:
         address: The file web holds its address in, absolute.
         uploads: The upload area's dir, absolute.
     """
-    return _web_rules(AddressFile(address), uploads=uploads)
+    return _web_selectors(AddressFile(address), uploads=uploads)

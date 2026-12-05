@@ -2,8 +2,8 @@
 
 One space for the module: the kernel up with its carriers, the web
 device's stores beside the core ones, and nav running in the host as the
-web device runs it. Cells run headless (no ``web`` class, so no rule wraps
-them), except where a test gives one the class of a web rule with no web,
+web device runs it. Cells run headless (no ``web`` class, so no selector
+wraps them), except where a test gives one the class of a web entry with no web,
 and a cell added from a tab, which gets ``web`` and draws on that tab.
 Every test opens its own tab and planes and polls the store until nav and
 the kernel have acted.
@@ -42,15 +42,16 @@ import nuspace.web as web
 import nustd.fs
 import nustd.kv
 from nuspace import kernel
-from nuspace.kernel import CLOSED, LEFT_OVER, rule_list
+from nuspace.kernel import CLOSED, LEFT_OVER
 from nuspace.kernel.dispatch import loop
+from nuspace.selector import ordered
 from nuspace.shapes import EXIT_FAILED, EXIT_LOST, ROOT, Space
 from nuspace.space.blocks.workers import worker_pool
 from nuspace.space.local import binding
 from nuspace.space.local.layout import DATA
 from nuspace.space.local.session import AddressFile
 from nuspace.web.nav import BY, nav
-from nuspace.web.rules import WebRule
+from nuspace.web.selectors import OnTab
 from nuspace.web.session import SessionPipe
 from nuspace.web.specs import Specs, listing
 from nuspace.web.stores import CONN_STORE, WEB_STORE
@@ -92,12 +93,12 @@ _DEAD = _dead_address()
 _HELD = Path(tempfile.mkdtemp(prefix="nuspace-nav-addr-"))
 (_HELD / "dead.addr").write_text(_DEAD)
 
-#: Web's rule with no web: at an address nobody answers (class ``deadweb``),
+#: Web's entry with no web: at an address nobody answers (class ``deadweb``),
 #: and through local's address file with no file written (the real ``.web``).
-RULES = rule_list(
+SELECTORS = ordered(
     [
-        {".web": WebRule(AddressFile(_HELD / "none.addr"))},
-        {".deadweb": WebRule(AddressFile(_HELD / "dead.addr"))},
+        {".web": OnTab(AddressFile(_HELD / "none.addr"))},
+        {".deadweb": OnTab(AddressFile(_HELD / "dead.addr"))},
     ]
 )
 
@@ -112,7 +113,7 @@ async def space():
     held = nu.let(lambda _: nu.Noop(), _=_Hold(ready, done))
     body = nu.With(MADE_STORE, stores, body=init >> nu.Race(nav(), held))
     task = asyncio.create_task(
-        nu.arun(kernel_open(body, data=data, name=NAME, spares=0, rules=RULES))
+        nu.arun(kernel_open(body, data=data, name=NAME, spares=0, selectors=SELECTORS))
     )
     waiting = asyncio.ensure_future(asyncio.shield(ready))
     finished, _ = await asyncio.wait({waiting, task}, timeout=30, return_when="FIRST_COMPLETED")
@@ -380,7 +381,7 @@ async def test_a_failed_plane_waits_for_its_restart_and_never_loops(space):
 )
 async def test_a_tab_cell_run_with_no_web_fails_and_the_kernel_goes_on(space, cls, said):
     k = space
-    # The rule under test, by class: the real ``.web`` and a dead one.
+    # The entry under test, by class: the real ``.web`` and a dead one.
     p, (c,) = await web_plane(k, SET_42, classes=(cls,))
     sid = f"nw-{cls}"
     await k.do(web.open_tab(sid))
@@ -451,7 +452,7 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
     pipe._web = _Book(dr1=tab)
     pipe._server = await asyncio.start_server(pipe._serve, "127.0.0.1", 0)
     port = pipe._server.sockets[0].getsockname()[1]
-    # Where local's web says its tabs answer: the ``.web`` rule reads it at every load.
+    # Where local's web says its tabs answer: the ``.web`` entry reads it at every load.
     held = _HELD / "none.addr"
     held.write_text(f"127.0.0.1:{port}")
     specs = Specs(packages=["testing"])
@@ -535,11 +536,11 @@ class _Up:
     def __init__(self, data: str, term: nu.Nu, name: str) -> None:
         loop_ = asyncio.get_running_loop()
         self.ready, self.done = loop_.create_future(), asyncio.Event()
-        init = nu.With(navigators(data), kernel.bound(RULES))
+        init = nu.With(navigators(data), kernel.bound(SELECTORS))
         pool = worker_pool(nu.Literal(init), name=name, spares=0, grace=2.0)
         held = nu.let(lambda _: nu.Noop(), _=_Hold(self.ready, self.done))
         body = nu.Race(term, nu.With(MADE_STORE, body=held))
-        opened = nu.With(navigators(data), pool, kernel.bound(RULES), body=body)
+        opened = nu.With(navigators(data), pool, kernel.bound(SELECTORS), body=body)
         self.task = asyncio.create_task(nu.arun(opened))
 
     async def up(self) -> None:

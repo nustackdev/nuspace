@@ -1,7 +1,7 @@
 """A pane's scroll, driven from a cell: ``nuspace.web.pane()`` and its writes.
 
 What a cell builds is checked over a fake session, the way a cell run sends
-it: :class:`Here` bound with the run's env, the ``.web`` rule's rewrite
+it: :class:`Here` bound with the run's env, the ``.web`` selector's transform
 applied. Each write must land on the run's own pane node,
 ``viewer/panes/<pane>`` (``env["web"]["pane"]``), never under the cell, tagged the way the browser's pane handler reads it
 (``pkgs/ts/nuspace-ui/src/pane/scroll.ts``).

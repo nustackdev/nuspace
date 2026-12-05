@@ -1,15 +1,16 @@
-"""The web device's own rule, ``.web``: a cell drawing on the tab its run was asked from.
+"""The web device's own selector, ``.web``: a cell drawing on the tab its run was asked from.
 
 Declared as data, importable without starting the device: the kernel and
 every carrier import this module, never the web server. An assembly hands
-:func:`rules` the two things only it knows, where web's tab sessions answer
-and where uploads land, and puts the result first in the kernel's rule
-list (``nuspace.kernel.rule_list``), so a web started later needs no
+:func:`selectors` the two things only it knows, where web's tab sessions
+answer and where uploads land, and puts the result first in the kernel's
+selector map (``nuspace.selector.ordered``), so a web started later needs no
 kernel restart.
 
-:class:`WebRule`, for a cell of class ``web`` whose run has
-``env["web"] = {"sid": ..., "pane": ...}`` (nav asks for it on every
-web-viewer pane's run), where the prog loads (``nuspace.load``)::
+:class:`OnTab` is the ``.web`` entry: for a cell of class ``web`` whose run
+has ``env["web"] = {"sid": ..., "pane": ...}`` (nav asks for it on every
+web-viewer pane's run), it gives the one transform that, where the prog
+loads (``nuspace.load``), makes::
 
     piped_session(address now, sid, uploads)    the socket proxy to the tab
       the cell's ui node erased                 what its last run drew goes
@@ -20,12 +21,11 @@ Rooted under the pane, so one plane in two panes of a tab is two runs
 drawing in two places, never over each other.
 
 No ``web`` namespace in the env (a run from ``/.init``, an agent, a test):
-no wrap, the cell runs headless. The address is asked at every load, so a
-web restarted on another port is found by the next one; asking it raises
+no transform, the cell runs headless. The address is asked at every load, so
+a web restarted on another port is found by the next one; asking it raises
 when no web says where it is, and that fails the cell loading.
 
-Everything here pickles (classes, not closures) and is safe for a worker
-to import.
+Safe for a worker to import.
 """
 
 from __future__ import annotations
@@ -42,14 +42,14 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     import nu
-    from nuspace.kernel import Rule
     from nuspace.places import Cell
+    from nuspace.selector import Entry
 
 
-__all__ = ["CLASS", "NAMESPACE", "SELECTOR", "WebRule", "rules"]
+__all__ = ["CLASS", "NAMESPACE", "SELECTOR", "OnTab", "selectors"]
 
 
-#: The class the web device's rule wraps: a cell that draws on a tab.
+#: The class the web device's entry wraps: a cell that draws on a tab.
 #:
 #: Given at creation, never derived. A spec's install gives it to the
 #: drawing cells it makes; the starter cell added from a tab (the viewer's
@@ -58,15 +58,15 @@ __all__ = ["CLASS", "NAMESPACE", "SELECTOR", "WebRule", "rules"]
 #: too.
 CLASS = "web"
 
-#: The selector the web device's rule is declared under: cells of class ``web``.
+#: The selector the web device's entry is declared under: cells of class ``web``.
 SELECTOR = f".{CLASS}"
 
 #: The env namespace it reads: ``env["web"] = {"sid": ..., "pane": ...}``.
 NAMESPACE = "web"
 
 
-class WebRule:
-    """``rule(term, cell, env)``: the program inside tab ``env["web"]["sid"]``, its ui under the cell in pane ``env["web"]["pane"]``.
+class OnTab:
+    """``(cell, env) -> transforms``: the program inside tab ``env["web"]["sid"]``, its ui under the cell in pane ``env["web"]["pane"]``.
 
     Args:
         address: ``() -> "host:port"``, where web serves its tab sessions
@@ -81,22 +81,27 @@ class WebRule:
         self.address = address
         self.uploads = uploads
 
-    def __call__(self, term: nu.Nu, cell: Cell, env: Mapping[str, object]) -> nu.Nu:
-        """``term`` drawing on the tab, or ``term`` itself when the run has no tab."""
+    def __call__(self, cell: Cell, env: Mapping[str, object]) -> tuple[nu.Transform, ...]:
+        """The one transform drawing ``cell`` on the tab, or none when the run has no tab."""
         web = env.get(NAMESPACE)
         if not isinstance(web, Mapping) or not web.get("sid"):
-            return term
-        node, pane = cell.id, str(web.get("pane") or "")
-        rooted = CellRoot(Shell.viewer, pane, node)(term)
-        erase = cell_ui(Shell.viewer, pane, node).erase()
-        return piped_session(self.address(), str(web["sid"]), erase >> rooted, uploads=self.uploads)
+            return ()
+        node, pane, sid = cell.id, str(web.get("pane") or ""), str(web["sid"])
+        address, uploads = self.address(), self.uploads
+
+        def on_tab(term: nu.Nu) -> nu.Nu:
+            rooted = CellRoot(Shell.viewer, pane, node)(term)
+            erase = cell_ui(Shell.viewer, pane, node).erase()
+            return piped_session(address, sid, erase >> rooted, uploads=uploads)
+
+        return (on_tab,)
 
 
-def rules(address: Callable[[], str], uploads: str | None = None) -> dict[str, Rule]:
-    """The web device's rules, for the kernel's list: ``{".web": WebRule(address, uploads)}``.
+def selectors(address: Callable[[], str], uploads: str | None = None) -> dict[str, Entry]:
+    """The web device's selector map, for the kernel's: ``{".web": OnTab(address, uploads)}``.
 
     Args:
         address: ``() -> "host:port"``, asked at every load.
         uploads: The upload area's root. None binds no upload view.
     """
-    return {SELECTOR: WebRule(address, uploads)}
+    return {SELECTOR: OnTab(address, uploads)}

@@ -596,7 +596,7 @@ def _create(
 
     A spec's cell is its install's: its source, name and classes, ``web``
     among them when it draws. The starter cell gets ``web`` here, so the
-    ``.web`` rule wraps it when a pane runs it.
+    ``.web`` selector wraps it when a pane runs it.
 
     The browser sends a throwaway ``token``, never an id, and its ``rows``
     hold the token where the new cell sits. The cell lands first (its own
@@ -606,7 +606,8 @@ def _create(
     it through its prog's reconcile. ``rows`` is read before anything is
     written, so a malformed event writes nothing.
     """
-    from nuspace.web.rules import CLASS  # rules imports the shell, which imports this module
+    # selectors imports the shell, which imports this module
+    from nuspace.web.selectors import CLASS
 
     name, token = field_str(event, "name"), field_str(event, "token")
 

@@ -17,7 +17,7 @@ The top level holds the everyday names only:
 - brackets: ``nuspace.atomic``, ``nuspace.bracketed``.
 - the kernel contract a plane's prog builds on: ``nuspace.cell_body``
   (binds ``Here``, writes the run's or exec's end) and ``nuspace.load``
-  (a node's prog, rules applied). How a plane runs its children is
+  (a node's prog, its selectors applied). How a plane runs its children is
   nuverse's (its core progs).
 - ``nuspace.specs`` (PlaneSpec, CellSpec, the registry) and
   ``nuspace.errors`` (what an op raises).

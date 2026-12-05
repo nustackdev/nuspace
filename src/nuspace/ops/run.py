@@ -88,7 +88,7 @@ def add(
     Args:
         cell: What to run: a :class:`~nuspace.places.Cell` (its chain, as
             reached) or an id (its canonical chain).
-        env: A plain dict, like environment variables, read by rules
+        env: A plain dict, like environment variables, read by selector entries
             (``{"web": {"sid": sid, "pane": pane}}``). Picklable data only.
         by: Who asked, eg ``nav``, ``init``.
         into: A ref set to the new run's id in the same commit.

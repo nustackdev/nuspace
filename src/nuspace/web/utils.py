@@ -14,7 +14,7 @@ the arm factory, and the strict readers an arm reads a browser event with.
   with no handler is dropped.
 
 **Where a cell's ui lands.** A program names its ui refs bare. The ``.web``
-rule's rewrite, :class:`CellRoot`, splices every bare ui chain under the
+selector's transform, :class:`CellRoot`, splices every bare ui chain under the
 cell's own node in its pane on the viewer, and :func:`rooted` keeps store chains (and
 nuspace's own refs) out of it.
 
@@ -162,8 +162,8 @@ def cell_ui(viewer: Ref, pane: nu.StrArg, cell: nu.StrArg) -> SectionRef:
 class CellRoot:
     """Splice a program's bare ui chains under its cell's node in its pane on ``viewer``.
 
-    A class rather than a closure: it is a rule's rewrite, pickled into the
-    worker with the body that loads the program.
+    A ``nu.Transform``: the ``.web`` selector applies it where the program
+    loads.
 
     Args:
         viewer: The ref cells are drawn on.

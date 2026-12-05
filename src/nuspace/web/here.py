@@ -10,8 +10,8 @@ run's env, with no lookup::
     web.pane().scroll("top")        # once
     web.pane().scroll_to(Here.cell)
 
-The ref is rooted on the viewer, a nuspace region, so the ``.web`` rule's
-rewrite leaves it where it is instead of landing it under the cell.
+The ref is rooted on the viewer, a nuspace region, so the ``.web`` selector's
+transform leaves it where it is instead of landing it under the cell.
 
 Kept out of :mod:`.ops`: those are store ops, this builds a browser ref.
 Safe for a worker to import: it pulls in no server.

@@ -75,7 +75,7 @@ class Node(nu.Shape):
     them, for a cell in several planes), so whoever follows a plane's
     children watches one key.
 
-    ``classes`` tag what it is, for rules. ``system`` protects it: remove
+    ``classes`` tag what it is, for selectors. ``system`` protects it: remove
     and transfer refuse it. ``icon`` is ``lucide:<name>``, ``emoji:<char>``,
     ``gricon:<seed>`` or ``""`` (the UI draws the gricon of the id). ``spec`` names the spec it was made from, ``""`` for none.
     ``meta`` is free for programs; nuspace never reads it.
@@ -89,7 +89,7 @@ class Node(nu.Shape):
     """
 
     kind = nustd.kv.StrRef.slot()
-    prog = nustd.kv.ProgramRef.slot()
+    prog = nustd.kv.MSourceRef.slot()
     fabrics = nustd.kv.PrimitiveListRef.slot()
     classes = nustd.kv.PrimitiveListRef.slot()
     system = nustd.kv.BoolRef.slot()

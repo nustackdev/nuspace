@@ -109,7 +109,7 @@ def add(
             None or ``""``: its id.
         before: A cell of the plane to place it before.
         after: A cell of the plane to place it after. Neither: the end.
-        classes: What it is, the tags rules match on.
+        classes: What it is, the tags selectors match on.
         meta: The free dict, for programs. nuspace never reads it.
         fabrics: The fabrics the prog uses, worked out already, eg a ref
             set from :class:`~nuspace.ops.interactions.Fabrics` with the

@@ -30,7 +30,7 @@ its worker, when the term runs there.
   on the url web would have opened, a plane resolved or made here first.
   Web's term is built once and opens none: a restarted web is the same
   term, so it opens none either and keeps one session address (the tab
-  reconnects on its own, the ``.web`` rule reads the same address).
+  reconnects on its own, the ``.web`` selector reads the same address).
 - **Web ends**, however it ends: started again in a fresh worker through
   ``nu.Retry``, which takes every end for a failure (a clean one raises):
   :data:`RESTARTS` times at most, waiting :data:`DELAY` seconds doubled
@@ -115,7 +115,7 @@ POOL_TAG = "nuspace.local.run"
 POOL = mp.Pool(POOL_TAG)
 
 #: The options each entry point takes, so ``run`` hands each its own.
-KERNEL = frozenset({"rules", "spares", "name", "blobs"})
+KERNEL = frozenset({"selectors", "spares", "name", "blobs"})
 WEB = frozenset({"extensions", "host", "port", "static", "open_browser", "blobs", "blob_backend"})
 
 
