@@ -488,7 +488,7 @@ export function Plane({
 			    tracks: the whole width under the plane is somewhere to click. */}
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: the run-off under a document is a click target, not a control -- the keyboard reaches the same ghost by arrowing down */}
 			<div
-				className={docTail}
+				className={docTail(editable)}
 				onMouseDown={(e) => {
 					// mousedown and not click, and preventDefault: the caret has to
 					// land in the ghost, not in the empty div that was clicked.

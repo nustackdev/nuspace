@@ -201,6 +201,8 @@ export function Shell() {
 								key="sidebar-edge"
 								aria-label="Resize sidebar"
 								className={narrow ? shellSplitHandleNarrow : shellSplitHandle}
+								// Narrow, the edge only draws: out of the tab order and unannounced.
+								{...(narrow ? { tabIndex: -1, "aria-hidden": true } : {})}
 							/>,
 						]
 					: null}

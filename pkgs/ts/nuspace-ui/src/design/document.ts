@@ -130,9 +130,13 @@ export const docGhost = (hinted: boolean) =>
  * the window bottom reads as truncation -- and that air is also the only
  * large, obvious place to click to start writing, which is what every
  * document surface people already use does. `cursor-text` is the promise;
- * `docGhost` below the last cell is what the click lands in.
+ * `docGhost` below the last cell is what the click lands in. A plane that
+ * cannot be written on has no ghost to land in, so it makes no promise:
+ * the plain arrow.
  */
-export const docTail = "h-doc-tail w-full shrink-0 cursor-text";
+export function docTail(editable: boolean): string {
+	return editable ? "h-doc-tail w-full shrink-0 cursor-text" : "h-doc-tail w-full shrink-0";
+}
 
 /* ============================== Plane head ================================ */
 //

@@ -93,8 +93,12 @@ export function shellSideOverlay(open: boolean): string {
 /** Behind the open overlay: the kit's scrim over the rail and the desk; a click closes. */
 export const shellScrim = "fixed inset-0 z-30 bg-bg-overlay";
 
-/** The split's border in a narrow window: nothing to drag. */
-export const shellSplitHandleNarrow = "hidden";
+/**
+ * The split's border in a narrow window: the same kit hairline, so the rail
+ * keeps its right edge as it does folded by hand in a wide window, but
+ * nothing to drag: no pointer, no hover line.
+ */
+export const shellSplitHandleNarrow = "pointer-events-none";
 
 /**
  * The kit split handle between the sidebar and the stage, as the kit

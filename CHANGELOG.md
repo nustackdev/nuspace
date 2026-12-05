@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Narrow-window sidebar rail keeps its edge line; read-only planes drop the text caret
 - Pane runs now live until the pane closes, so cells added by anyone run
 - Copying ids, links and cells now works when nuspace is opened over plain http
 - Node ids are minted slugs, names are slug-safe, and the browser never mints ids
