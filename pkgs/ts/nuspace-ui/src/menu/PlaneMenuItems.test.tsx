@@ -20,6 +20,8 @@ beforeEach(() => {
 	root = createRoot(host);
 	writeText.mockClear();
 	Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+	// The writeText spy is the secure-page path: jsdom is not one.
+	Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
 });
 
 afterEach(() => {

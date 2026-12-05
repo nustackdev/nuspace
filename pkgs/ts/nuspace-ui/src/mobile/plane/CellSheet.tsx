@@ -23,6 +23,7 @@ import {
 	BottomSheetSeparator,
 	Button,
 	Code,
+	copyText,
 	Sheet,
 	SheetContent,
 	SheetDescription,
@@ -36,7 +37,7 @@ import { useEffect, useState } from "react";
 import { mobileSourceBody, mobileSourceTitle } from "../../design";
 import { CellInfoBlock } from "../../plane/cell/InfoBlock";
 import type { Cell } from "../../plane/types";
-import { type CellAction, cellActions, copyToClipboard } from "./model";
+import { type CellAction, cellActions } from "./model";
 
 /** The cell pressed, and the step its sheet is on. */
 export type CellPressed = { id: string; step: "actions" | "delete" } | null;
@@ -77,7 +78,7 @@ export function CellSheet({
 		if (action === "restart") onRestart(id);
 		else if (action === "source") onSource(id);
 		else
-			void copyToClipboard(id).then((ok) =>
+			void copyText(id).then((ok) =>
 				toast(ok ? { title: "Cell id copied" } : { title: "Could not copy", description: id }),
 			);
 	};

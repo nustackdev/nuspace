@@ -1,9 +1,8 @@
 // The plane screen's decisions, as plain functions: what a cell's options
 // and the plane's ⋯ sheet offer, where an added cell goes, what the add sheet
-// lists, and how an id reaches the clipboard. The screen (./MobilePlane.tsx)
+// lists. The screen (./MobilePlane.tsx)
 // and its sheets only draw them.
 
-import { copyText } from "../../core/clipboard";
 import { createToken, onCreated } from "../../plane/create";
 import { slashPackages } from "../../plane/input/slash";
 import type { Notify } from "../../plane/ops";
@@ -85,27 +84,4 @@ export function addCellGroups(cellSpecs: CellSpec[]): AddGroup[] {
 		title: pkg.key === null ? null : pkg.label,
 		sections: pkg.sections,
 	}));
-}
-
-/**
- * `text` onto the clipboard. The async clipboard needs a secure page, and a
- * phone on the tailnet is often on plain http, so the old copy command is the
- * fallback. False when neither would.
- */
-export async function copyToClipboard(text: string): Promise<boolean> {
-	if (navigator.clipboard && (await copyText(text))) return true;
-	try {
-		const area = document.createElement("textarea");
-		area.value = text;
-		area.setAttribute("readonly", "");
-		area.style.position = "fixed";
-		area.style.opacity = "0";
-		document.body.appendChild(area);
-		area.select();
-		const ok = document.execCommand("copy");
-		area.remove();
-		return ok;
-	} catch {
-		return false;
-	}
 }

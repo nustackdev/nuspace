@@ -43,6 +43,8 @@ beforeEach(() => {
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
+	// The copy rows' writeText spy is the secure-page path: jsdom is not one.
+	Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
 });
 
 afterEach(() => {
