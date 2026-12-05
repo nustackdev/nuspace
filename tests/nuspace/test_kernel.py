@@ -62,8 +62,7 @@ import nu
 import nuspace
 import nustd.kv
 from nu.lang import is_null
-from nuspace import system
-from nuspace.kernel import CLOSED, LEFT_OVER, ORPHAN, close, reap, rule_list
+from nuspace.kernel import CLOSED, LEFT_OVER, ORPHAN, close, init, reap, rule_list
 from nuspace.shapes import (
     EXIT_FAILED,
     EXIT_INTERRUPTED,
@@ -768,7 +767,7 @@ async def test_the_driver_seeds_and_runs_init_only_and_closes_its_run(tmp_path, 
     try:
         stamped = Space.info.opened_at.fallback(0.0)
         await k.until(lambda: k.read(stamped), lambda at: at >= before)
-        named = system.plane_named(system.init.NAME)
+        named = init.plane_named(init.NAME)
         init_plane = await k.until(lambda: k.read(named), bool)
         # Root holds /.init and nothing else the kernel made.
         assert await k.read(nuspace.plane.children(ROOT)) == [init_plane]
@@ -776,9 +775,9 @@ async def test_the_driver_seeds_and_runs_init_only_and_closes_its_run(tmp_path, 
         listed = nu.If(runs.exists(), nu.list(runs.keys()), nu.Literal([]))
         (first,) = await k.until(lambda: k.read(listed), lambda ids: len(ids) == 1)
         (main,) = await k.read(nuspace.plane.children(init_plane))
-        assert await k.read(nuspace.cell.title(main)) == system.init.MAIN
+        assert await k.read(nuspace.cell.title(main)) == init.MAIN
         row = await k.run_row(first, lambda x: live(cell_of(x, main)), SLOW)
-        assert row["by"] == system.BY
+        assert row["by"] == init.START_BY
         assert await k.read(nu.list(_live.keys())) == [first]
     finally:
         await k.close()

@@ -66,7 +66,7 @@ import nustd.pool
 from nu.core.io import STDERR
 from nu.lang import wire
 from nuspace.errors import Refused
-from nuspace.kernel.interactions import ErrorText
+from nuspace.kernel.records import error_text
 from nustd.pool.pools import mp
 from nustd.webbrowser import tab_opened
 
@@ -177,7 +177,7 @@ def ended(err: nu.Nu) -> nu.Tuple:
                 nu.If(
                     nu.IsInstance(exc, nustd.pool.CarrierGone),
                     nu.Tuple.of(code, gone),
-                    nu.Tuple.of(1, said("failed ({error})", error=ErrorText(err))),
+                    nu.Tuple.of(1, said("failed ({error})", error=error_text(err))),
                 ),
             ),
         )

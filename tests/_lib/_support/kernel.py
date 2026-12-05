@@ -38,7 +38,7 @@ import nustd.kv
 from _support.made import MADE, MADE_STORE
 from nu.lang import ScalarQuery
 from nuspace import kernel
-from nuspace.kernel.kernel import loop
+from nuspace.kernel.dispatch import loop
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.stores import CORE as STORES_CORE
 from nuspace.space.blocks.workers import worker_context, worker_pool
@@ -144,7 +144,7 @@ def navigators(data: str) -> nu.With:
 def init_stores() -> nu.Nu:
     """Every core store's fixed containers, made where missing: one commit per store, then live's."""
     stores = (nustd.kv.atomic(s.init()) for s in STORES)
-    return nu.Sequential(*stores, nustd.kv.atomic(kernel.init_live()))
+    return nu.Sequential(*stores, nustd.kv.atomic(kernel.seed_live()))
 
 
 def kernel_open(

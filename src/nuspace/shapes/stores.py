@@ -17,7 +17,7 @@ A container never written is absent, and reading one (its length, its keys,
 whether it holds an id) raises. So each store's fixed containers are made
 when the space is initialized, by its ``init`` term: only where missing,
 so it is safe to run again on an existing space. The live indexes the kernel folds over are
-the kernel's own, made by ``nuspace.kernel.init`` after these. A row's own
+the kernel's own, made by ``nuspace.kernel.seed`` after these. A row's own
 containers are made by the op that adds the row. Each store's init term is
 bare, as ops are; :func:`init` is core's whole init, the Space format
 checked first, one commit per store.
@@ -98,7 +98,7 @@ def init_space() -> nu.Nu:
     One term, one commit: the format, ``created_at``, the containers and the
     root plane ``/`` land together. ``info.path`` is the assembly's, ``info.opened_at``
     the kernel's, written at every kernel start. ``run_indexes.live`` is the
-    kernel's too: ``nuspace.kernel.init``, run after this.
+    kernel's too: ``nuspace.kernel.seed``, run after this.
 
     Raises:
         Refused: The store holds another format.
@@ -138,7 +138,7 @@ def init() -> nu.Nu:
     """Core's init: the Space format checked, then Space's and State's containers. A commit per store.
 
     Idempotent: what is there is left as it is. An assembly runs it once,
-    when it inits a space, before the kernel's and every device's init.
+    when it inits a space, before the kernel's seed and every device's init.
 
     Raises:
         Refused: The Space store holds another format. Nothing is written.

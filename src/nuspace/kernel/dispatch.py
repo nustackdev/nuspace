@@ -50,8 +50,7 @@ from nustd.pool import CarrierGone
 from nustd.pool.pools import mp
 
 from .body import cell_body
-from .interactions import ErrorText, Joined, Parts, Under
-from .records import end_run
+from .records import end_run, error_text
 from .rules import bound as _rules_bound
 
 
@@ -85,12 +84,9 @@ def lost_text(err: nu.Nu) -> nu.Str:
     ``err`` is what a ``TryCatch`` catch reads. The dispatcher ends a run
     with it, a prog's placement an exec.
     """
-    exc = nu.Object(nu.GetAttr(err, "exception", None))
-    name = nu.Str(nu.GetAttr(nu.Type(exc), "__name__"))
-    text = nu.Str(nu.ToStr(exc))
+    exc = nu.GetAttr(err, "exception", None)
     gone = "Worker exited: " + nu.Str(nu.ToStr(nu.GetAttr(exc, "exitcode", None)))
-    named = nu.If(text, name + ": " + text, name)
-    return nu.Str(nu.If(nu.IsInstance(exc, CarrierGone), gone, nu.If(exc.is_(None), err, named)))
+    return nu.Str(nu.If(nu.IsInstance(exc, CarrierGone), gone, error_text(err)))
 
 
 # --- containment -----------------------------------------------------------------
@@ -101,10 +97,10 @@ def _contained(arm: nu.Nu, fail: Callable[[nu.StrArg], nu.Nu], name: str, id: nu
     return nu.TryCatch(
         arm,
         catch=lambda err: (
-            report(name, id, ErrorText(err))
+            report(name, id, error_text(err))
             >> nu.TryCatch(
-                nu.let(lambda why: fail(why), why=ErrorText(err)),
-                catch=lambda again: report(name, id, ErrorText(again)),
+                nu.let(lambda why: fail(why), why=error_text(err)),
+                catch=lambda again: report(name, id, error_text(again)),
             )
         ),
     )
@@ -125,7 +121,8 @@ def _restart_moved(run: nu.Str, chain: nu.Nu) -> nu.Nu:
 
     def one(key: nu.Nu) -> nu.Nu:
         row = cells[nu.Str(key)]
-        moved = row.stopped_at.exists().not_().and_(nu.Bool(Under(row.cell, chain)).not_())
+        under = row.cell[: chain.len()] == chain
+        moved = row.stopped_at.exists().not_().and_(under.not_())
         return nu.IfDo(moved, ops.execs.restart(run, nu.Str(key)))
 
     return nu.ForEachDo(keys_of(cells), one)
@@ -147,12 +144,12 @@ def _restarted(run: nu.Str, env: nu.Nu) -> nu.Nu:
     unended = nu.IfDo(atomic(open_), atomic(end_run(run, EXIT_FAILED, UNENDED)))
 
     def body(key: nu.Nu) -> nu.Nu:
-        chain = Parts(key)
+        chain = nu.Str(key).split("/")
         restarted = atomic(_restart_moved(run, chain))
         return nu.IfDo(atomic(open_), restarted >> cell_body(chain, run=run, env=env) >> unended)
 
     held = nu.ReconcileLatest(
-        atomic(Joined(row.cell)), atomic(row.cell.on_change()), body, **_RECHECK
+        atomic(nu.Str("/").join(row.cell)), atomic(row.cell.on_change()), body, **_RECHECK
     )
     over = nu.WaitUntil(atomic(row.ended_at.on_change()), atomic(open_.not_()), **_RECHECK)
     return nu.Race(held, over)
@@ -195,12 +192,8 @@ def _due(run: nu.Str, carrier: nu.Nu) -> nu.Nu:
 def _passes_stamp(run: nu.Str) -> nu.Bool:
     """Whether the run's chain passes a stamped entry: a removal took it. A read: O(depth)."""
     ids = nu.List(Space.runs[run].cell)
-    hit = reduce(
-        lambda found, pair: nu.Bool(found).or_(stamped(nu.Tuple(pair)[0], nu.Tuple(pair)[1])),
-        nu.Zip(ids[:-1], ids[1:]),
-        False,
-    )
-    return nu.Bool(hit)
+    pairs = nu.Zip(ids[:-1], ids[1:])
+    return nu.Bool(nu.AnyOf(nu.Map(pairs, lambda p: stamped(nu.Tuple(p)[0], nu.Tuple(p)[1]))))
 
 
 def _removals(run: nu.Str) -> nu.Nu:
@@ -244,13 +237,13 @@ def _moves(run: nu.Str) -> nu.Nu:
     row = Space.runs[run]
     chain = nu.List(row.cell)
     fresh = _rechained(chain)
-    fix = nu.IfDo(row.ended_at.exists().not_().and_(nu.Bool(fresh != chain)), row.cell.set(fresh))
+    fix = nu.IfDo(row.ended_at.exists().not_().and_(fresh != chain), row.cell.set(fresh))
 
     def watch(node: nu.Nu) -> nu.Nu:
         return nu.Reconcile(atomic(parents(nu.Str(node)).on_change()), atomic(fix), **_RECHECK)
 
     return nu.ReconcileLatestEach(
-        atomic(nu.List(chain[1:])), atomic(row.cell.on_change()), watch, **_RECHECK
+        atomic(chain[1:]), atomic(row.cell.on_change()), watch, **_RECHECK
     )
 
 

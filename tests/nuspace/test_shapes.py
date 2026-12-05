@@ -20,7 +20,7 @@ import nu
 import nustd.kv
 from nu.lang import is_null
 from nuspace.errors import Refused
-from nuspace.kernel import init_live
+from nuspace.kernel import seed_live
 from nuspace.shapes import (
     FORMAT,
     NOOP,
@@ -276,7 +276,7 @@ async def test_live_cleared_at_open_is_made_again_empty(store):
     )
     await store.run(nustd.kv.atomic(LIVE.erase() >> LIVE_BY_NODE.erase()))
     assert await store.read(LIVE.exists()) is False
-    await store.run(nustd.kv.atomic(init_live()))
+    await store.run(nustd.kv.atomic(seed_live()))
     assert await store.read(nu.List.of(nu.Not(LIVE), nu.Not(LIVE_BY_NODE))) == [True, True]
 
 

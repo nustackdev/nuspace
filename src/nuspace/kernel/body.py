@@ -45,10 +45,10 @@ from nuspace.ops.brackets import atomic
 from nuspace.places import Here
 from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_OK, Space
 from nuspace.utils.tree import entry, stamped
-from nustd.functools import reduce
 
-from .interactions import Captured, ErrorText, HasOut, Ruled, RulesRef, TakeOut
-from .records import end_run
+from .out import Captured, has_out, take_out
+from .records import Traceback, end_run, error_text
+from .rules import ruled
 
 
 if TYPE_CHECKING:
@@ -94,19 +94,18 @@ def load(cell: nu.ListArg, env: Mapping[str, object] | nu.Nu | None = None) -> n
         cell: The chain from root, a list of ids or a term yielding one.
         env: The run's env, what rules read. None is an empty one.
     """
-    held = env if isinstance(env, nu.Nu) else nu.Literal(dict(env or {}))
     ids = nu.List(cell)
     node = nu.Str(ids[-1])
-    plane = nu.Str(nu.If(nu.Int(nu.Len(ids)) > 1, ids[-2], ""))
+    plane = nu.Str(nu.If(ids.len() > 1, ids[-2], ""))
     row = Space.nodes[node]
     program = atomic(row.prog.load(scope={"plane": plane, "cell": node}))
     classes = atomic(row.classes.fallback([]))
-    return Ruled(RulesRef(), program, classes, ids, held)
+    return ruled(program, classes, ids, nu.Dict({} if env is None else env))
 
 
 def _flush(out: nu.Nu) -> nu.Nu:
     """Append waiting output to ``out``, if there is any. One commit."""
-    return nu.IfDo(HasOut(), nu.let(lambda taken: atomic(out.extend(taken)), taken=TakeOut()))
+    return nu.IfDo(has_out(), nu.let(lambda taken: atomic(out.extend(taken)), taken=take_out()))
 
 
 def _finish(
@@ -118,7 +117,7 @@ def _finish(
     retry on conflict takes nothing twice.
     """
     commit = atomic(out.extend(_Ending.out) >> end)
-    fields: dict[str, object] = {"out": TakeOut(extra, final=True)}
+    fields: dict[str, object] = {"out": take_out(extra, final=True)}
     if error is not None:
         fields["why"] = error
     return nu.let(_Ending, commit, **fields)
@@ -144,8 +143,8 @@ def _run_body(run: nu.Str, cell: nu.Nu, env: nu.Nu) -> nu.Nu:
         catch=lambda err: _finish(
             ending(EXIT_FAILED, _Ending.why),
             row.out,
-            error=ErrorText(err),
-            extra=ErrorText(err, full=True),
+            error=error_text(err),
+            extra=Traceback(err),
         ),
     )
 
@@ -153,20 +152,12 @@ def _run_body(run: nu.Str, cell: nu.Nu, env: nu.Nu) -> nu.Nu:
 def _broken(chain: nu.Nu) -> nu.Bool:
     """Whether an entry along ``chain`` is stamped or gone: the cell was removed or moved. O(depth)."""
     ids = nu.List(chain)
-    hit = reduce(
-        lambda found, pair: nu.Bool(found).or_(
-            nu.Bool(
-                nu.If(
-                    entry(nu.Tuple(pair)[0], nu.Tuple(pair)[1]).name.exists(),
-                    stamped(nu.Tuple(pair)[0], nu.Tuple(pair)[1]),
-                    True,
-                )
-            )
-        ),
-        nu.Zip(ids[:-1], ids[1:]),
-        False,
-    )
-    return nu.Bool(hit)
+
+    def gone(pair: nu.Nu) -> nu.Nu:
+        parent, node = nu.Tuple(pair)[0], nu.Tuple(pair)[1]
+        return nu.If(entry(parent, node).name.exists(), stamped(parent, node), True)
+
+    return nu.Bool(nu.AnyOf(nu.Map(nu.Zip(ids[:-1], ids[1:]), gone)))
 
 
 def _unwanted(run: nu.Str, key: nu.Str) -> nu.Bool:
@@ -186,7 +177,7 @@ def _unwanted(run: nu.Str, key: nu.Str) -> nu.Bool:
         .or_(row.token.fallback("") != row.ran.fallback(""))
         .or_(edited)
         .or_(row.interrupt_at.exists())
-        .or_(nu.Bool(since))
+        .or_(since)
         .or_(rows.ended_at.exists())
         .or_(_broken(row.cell))
     )
@@ -204,7 +195,7 @@ def _exec_body(
     asked = (
         row.interrupt_at.exists()
         .or_(row.stopped_at.exists())
-        .or_(nu.Bool(since))
+        .or_(since)
         .or_(rows.ended_at.exists())
     )
     change = nu.OnAny(atomic(row.on_change()), atomic(rows.on_change()))
@@ -222,8 +213,8 @@ def _exec_body(
         catch=lambda err: _finish(
             ending(EXIT_FAILED, _Ending.why),
             row.out,
-            error=ErrorText(err),
-            extra=ErrorText(err, full=True),
+            error=error_text(err),
+            extra=Traceback(err),
         ),
         # Cancelled where it stood: by its plane's reconcile (a restart, an
         # edit, a stop, a removal, a move), it ends interrupted. Torn down
@@ -260,11 +251,10 @@ def cell_body(
         A term to run in any process holding the stores: every id is a
         value or a term read where it runs.
     """
-    chain = nu.List(cell)
-    held = env if isinstance(env, nu.Nu) else nu.Literal(dict(env or {}))
+    held = nu.Dict({} if env is None else env)
     r = nu.Str(run)
     if key is None:
         body = nu.With(Captured(), body=_run_body(r, Here.cell, Here.env))
     else:
         body = _exec_body(r, Here.cell, Here.env, nu.Str(key), version, ran)
-    return nu.let(Here, body, cell=chain, run=r, env=held)
+    return nu.let(Here, body, cell=nu.List(cell), run=r, env=held)

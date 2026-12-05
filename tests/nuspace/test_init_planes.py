@@ -18,9 +18,8 @@ from _support.kernel import ASYNC, SET_42, Kernel, ended, live, opened
 
 import nu
 import nuspace
-from nuspace import system
+from nuspace.kernel import init
 from nuspace.shapes import EXIT_OK, Space, State
-from nuspace.system import init
 
 
 module_loop = pytest.mark.asyncio(loop_scope="module")
@@ -35,7 +34,7 @@ PARKED = ".parked"
 PARK_PROG = "import nu\n\n\ndef out():\n    return nu.Park()\n"
 
 #: What a host's assembly runs at init: ``/.init``, then a system plane booted through it.
-INSTALLED = system.ensure() >> system.install(PARKED, (("park", PARK_PROG),), prog=ASYNC)
+INSTALLED = init.ensure() >> init.install(PARKED, (("park", PARK_PROG),), prog=ASYNC)
 
 
 async def open_space(name: str, *, data: str | None = None) -> Kernel:
@@ -43,7 +42,7 @@ async def open_space(name: str, *, data: str | None = None) -> Kernel:
     k = await opened(name, data=data, spares=2)
     await k.run(INSTALLED)
     await k.do(Space.info.opened_at.set(time.time()))
-    await k.run(system.start())
+    await k.run(init.start())
     return k
 
 
@@ -54,7 +53,7 @@ async def space():
     booted, _ = await k.plane(SET_42)
     await k.do(Space.info.opened_at.set(time.time()))
     await k.do(init.boot(booted))
-    await k.run(system.start())
+    await k.run(init.start())
     k.booted = booted
     yield k
     await k.close()
@@ -73,7 +72,7 @@ async def until_runs(k: Kernel, plane: str, pred, timeout: float = SLOW) -> list
 
 def of(name: str) -> nu.Str:
     """The id of the system plane named ``name`` under root, as a term: one index read."""
-    return system.plane_named(name)
+    return init.plane_named(name)
 
 
 def first_cell(row: dict) -> dict:
@@ -86,7 +85,7 @@ def first_cell(row: dict) -> dict:
 @module_loop
 async def test_init_runs_its_boot_list_once_per_open(space):
     (own,) = await until_runs(space, of(init.NAME), lambda rs: rs and live(first_cell(rs[0])))
-    assert own["by"] == system.BY
+    assert own["by"] == init.START_BY
     (row,) = await until_runs(space, of(PARKED), lambda rs: rs and live(first_cell(rs[0])))
     assert row["by"] == init.BY
     # The parked plane stays up: its park cell never ends.

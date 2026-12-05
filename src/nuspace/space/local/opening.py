@@ -100,7 +100,7 @@ def initialized(root: str | nu.Nu) -> nu.Nu:
     # It installs the system planes too (nuverse's: reactions, web's planes, supervisor).
     inits = (
         stores.init()
-        >> kernel.init()
+        >> kernel.seed()
         >> nuspace.web.init()
         >> nuspace.specs.autoseed()
         >> path_set()

@@ -5,7 +5,7 @@ cell, ``main``, and runs it through ``cell_body`` in its own process, and
 nothing more (no reconcile: an edit to ``main`` lands at the next run of
 ``/.init``, a stop or an interrupt of ``main`` ends init's run). ``main``
 runs :func:`driver`. The kernel asks for ``/.init``'s
-run at boot (``nuspace.system.start``) and runs nothing else; init asks
+run at boot (:func:`~.planes.start`) and runs nothing else; init asks
 for the rest. A plane on the boot list (:class:`~.shapes.Boot`) gets one
 run ``by`` init in every open, unless it already ran in this open:
 
@@ -33,7 +33,6 @@ from __future__ import annotations
 
 import nu
 from nuspace import ops
-from nuspace.kernel.body import cell_body
 from nuspace.ops.brackets import atomic
 from nuspace.places import Here, here_id
 from nuspace.shapes import Space
@@ -41,6 +40,7 @@ from nuspace.utils import keys_of
 from nuspace.utils.policies import report, restarting
 from nuspace.utils.tree import alive
 
+from ..body import cell_body
 from .shapes import NAME, boot_list, held_list
 
 
@@ -53,7 +53,7 @@ BY = "init"
 #: The plane's prog: its one cell run through ``cell_body``, in its one process.
 #: Fixed: the kernel writes it when it seeds ``/.init``.
 PROG = """\
-from nuspace.system.init import plane
+from nuspace.kernel.init import plane
 
 out = plane.run_main()
 """
@@ -63,11 +63,9 @@ MAIN = "main"
 
 #: Its one cell's prog: the driver lives here, the store holds this.
 CELL = """\
-from nuspace.system.init import plane
+from nuspace.kernel.init import plane
 
-
-def out():
-    return plane.driver()
+out = plane.driver()
 """
 
 
@@ -81,17 +79,15 @@ def run_main() -> nu.Nu:
     """
 
     def run(main: nu.ObjectRef, version: nu.ObjectRef, ran: nu.ObjectRef) -> nu.Nu:
-        child = nu.Str(main)
-        chain = nu.List(Here.cell) + nu.List.of(child)
-        return cell_body(chain, run=Here.run, env=Here.env, key=child, version=version, ran=ran)
+        chain = Here.cell + nu.List.of(main)
+        return cell_body(chain, run=Here.run, env=Here.env, key=main, version=version, ran=ran)
 
     def found(main: nu.ObjectRef) -> nu.Nu:
-        child = nu.Str(main)
-        version = atomic(Space.nodes[child].prog_version.fallback(0))
-        ran = atomic(Space.execs[Here.run].cells[child].token.fallback(""))
+        version = atomic(Space.nodes[main].prog_version.fallback(0))
+        ran = atomic(Space.execs[Here.run].cells[main].token.fallback(""))
         return nu.let(run, main=main, version=version, ran=ran)
 
-    return nu.let(found, main=atomic(nu.List(ops.node.children(here_id()))[0]))
+    return nu.let(found, main=atomic(ops.node.children(here_id())[0]))
 
 
 def _held(plane: nu.Str) -> nu.Bool:

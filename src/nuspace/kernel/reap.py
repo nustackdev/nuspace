@@ -30,12 +30,9 @@ import nu
 from nu.core.io import STDERR
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import EXIT_LOST, Space
-from nustd.functools import reduce
 from nustd.pool.pools import mp
 
-from .interactions import ErrorText
-from .live import init_live
-from .records import end_started, live_runs, started
+from .records import end_started, error_text, live_runs, seed_live, started
 
 
 __all__ = ["LEFT_OVER", "REAPERS", "reap"]
@@ -66,7 +63,7 @@ def _warnings() -> nu.Nu:
                 "run ",
                 r,
                 " of cell ",
-                nu.List(runs[nu.Str(r)].cell.fallback(["?"]))[-1],
+                runs[nu.Str(r)].cell.fallback(["?"])[-1],
                 " was left live, ending it lost",
             ),
         ),
@@ -83,15 +80,8 @@ def _kill(handle: nu.Nu) -> nu.Nu:
 def _handles() -> nu.Nu:
     """The carrier handles of the started leftover runs, as a list. A read."""
     runs = Space.runs
-    return reduce(
-        lambda held, r: nu.If(
-            started(nu.Str(r)),
-            nu.List(held) + nu.List.of(runs[nu.Str(r)].carrier.fallback({})),
-            held,
-        ),
-        live_runs(),
-        nu.Literal([]),
-    )
+    left = nu.Filter(live_runs(), lambda r: started(nu.Str(r)))
+    return nu.Collect(nu.Map(left, lambda r: runs[nu.Str(r)].carrier.fallback({})))
 
 
 def _carriers() -> nu.Nu:
@@ -101,7 +91,7 @@ def _carriers() -> nu.Nu:
 
 def _clear() -> nu.Nu:
     """``run_indexes.live`` erased and made again, empty. Bare. The fallback only."""
-    return _live.erase() >> Space.run_indexes.live_by_node.erase() >> init_live()
+    return _live.erase() >> Space.run_indexes.live_by_node.erase() >> seed_live()
 
 
 def reap() -> nu.Nu:
@@ -113,13 +103,13 @@ def reap() -> nu.Nu:
     """
 
     def unlisted(err: nu.Nu) -> nu.Nu:
-        return _warn("could not list the leftovers: ", ErrorText(err))
+        return _warn("could not list the leftovers: ", error_text(err))
 
     def unkilled(err: nu.Nu) -> nu.Nu:
-        return _warn("could not kill the leftovers' carriers: ", ErrorText(err))
+        return _warn("could not kill the leftovers' carriers: ", error_text(err))
 
     def cleared(err: nu.Nu) -> nu.Nu:
-        why = ErrorText(err)
+        why = error_text(err)
         return _warn("could not end the leftovers, clearing live only: ", why) >> atomic(_clear())
 
     warned = nu.TryCatch(atomic(_warnings()), catch=unlisted)

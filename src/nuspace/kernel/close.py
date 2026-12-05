@@ -27,8 +27,7 @@ from nu.core.io import STDERR
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import EXIT_INTERRUPTED
 
-from .interactions import ErrorText
-from .records import end_started
+from .records import end_started, error_text
 
 
 __all__ = ["CLOSED", "close"]
@@ -46,7 +45,7 @@ def close() -> nu.Nu:
 
     def failed(err: nu.Nu) -> nu.Nu:
         return nu.Print(
-            STDERR, "nuspace close: could not end what was live: ", ErrorText(err), sep=""
+            STDERR, "nuspace close: could not end what was live: ", error_text(err), sep=""
         )
 
     return nu.TryCatch(atomic(end_started(EXIT_INTERRUPTED, CLOSED)), catch=failed)

@@ -1,4 +1,4 @@
-"""``nuspace.system.init``: the ops over init's boot list.
+"""The ops over ``/.init``'s boot list and held set.
 
 Bare terms over ``/.init``'s state, the caller brackets them
 (``nuspace.atomic``): each writes State and reads Space, one commit. The

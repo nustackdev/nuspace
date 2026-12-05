@@ -43,7 +43,8 @@ import nustd.pool
 import nustd.valkey
 from nuspace._cli._meta import nearest_space
 from nuspace.errors import Missing, Refused
-from nuspace.kernel import CLOSED, LEFT_OVER
+from nuspace.kernel import CLOSED, LEFT_OVER, init
+from nuspace.kernel.init import plane_named
 from nuspace.shapes import (
     EXIT_INTERRUPTED,
     EXIT_LOST,
@@ -90,7 +91,6 @@ from nuspace.specs import (
     short_name,
 )
 from nuspace.specs import registry as registry_module
-from nuspace.system import init, plane_named
 from nuspace.web import CONN_STORE, WEB_STORE, Conn, Web
 from nuspace.web.specs import Specs, listing
 from nustd.valkey.resources import ping, socket_path_for

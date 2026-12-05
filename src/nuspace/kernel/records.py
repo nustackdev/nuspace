@@ -1,4 +1,10 @@
-"""The record writes the dispatcher, reap and close share: guarded ends, and the live sets read.
+"""The record writes the dispatcher, reap and close share: guarded ends, the live sets, error text.
+
+The live indexes' sets (:func:`seed_live`) are the kernel's to make:
+``Space.run_indexes.live`` lists the runs asked for and not ended, the
+ops write it and the dispatcher trusts it. The kernel's seed
+(:func:`~.driver.seed`) runs :func:`seed_live` in its own commit, after
+core's; reap runs it again when it has to clear ``live``.
 
 Reap and close end only what a kernel started (:func:`end_started`): a run
 asked for and never started is an ask, not a leftover, and stays live and
@@ -15,13 +21,49 @@ Bare terms, the caller brackets them.
 
 from __future__ import annotations
 
+import traceback
+
 import nu
 from nuspace import ops
 from nuspace.shapes import Space
 from nuspace.utils import keys_of
 
 
-__all__ = ["end_run", "end_started", "live_execs", "live_runs", "started"]
+__all__ = [
+    "Traceback",
+    "end_run",
+    "end_started",
+    "error_text",
+    "live_execs",
+    "live_runs",
+    "seed_live",
+    "started",
+]
+
+
+def seed_live() -> nu.Nu:
+    """The run indexes' live sets, made where missing. Bare: the caller brackets it. Safe on every open."""
+    idx = Space.run_indexes
+    return idx.live.init(nu.Dict.create()) >> idx.live_by_node.init(nu.Dict.create())
+
+
+def error_text(error: nu.Nu) -> nu.Str:
+    """A caught error as one line: ``Type: message``, or ``Type`` alone. What ``TryCatch`` bound."""
+    exc = nu.Object(nu.GetAttr(error, "exception", None))
+    name = nu.Str(nu.GetAttr(nu.Type(exc), "__name__"))
+    text = nu.Str(nu.ToStr(exc))
+    return nu.Str(nu.If(exc.is_(None), error, nu.If(text, name + ": " + text, name)))
+
+
+def _traceback(error: object) -> str:
+    exc = getattr(error, "exception", None)
+    if exc is None:
+        return str(error)
+    return "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
+
+
+#: ``Traceback(err)``: a caught error's whole traceback. Host: nu has no traceback formatting.
+Traceback = nu.host(_traceback, name="Traceback")
 
 
 def live_runs() -> nu.Nu:
@@ -65,7 +107,7 @@ def end_run(run: nu.StrArg, exit: nu.StrArg, error: nu.StrArg = "") -> nu.Nu:
 
 def started(run: nu.StrArg) -> nu.Bool:
     """Whether a kernel started the run (``started_at`` set). A read: one point read."""
-    return nu.Bool(Space.runs[run].started_at.exists())
+    return Space.runs[run].started_at.exists()
 
 
 def end_started(exit: nu.StrArg, error: nu.StrArg) -> nu.Nu:

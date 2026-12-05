@@ -42,7 +42,7 @@ import nustd.fs
 import nustd.kv
 from nuspace import kernel
 from nuspace.kernel import CLOSED, LEFT_OVER, rule_list
-from nuspace.kernel.kernel import loop
+from nuspace.kernel.dispatch import loop
 from nuspace.shapes import EXIT_FAILED, EXIT_LOST, ROOT, Space
 from nuspace.space.blocks.workers import worker_pool
 from nuspace.space.local import binding

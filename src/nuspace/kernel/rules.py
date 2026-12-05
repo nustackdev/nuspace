@@ -34,7 +34,7 @@ from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
 import nu
-from nu.context import Fabric
+from nu.context import Fabric, FabricRef
 
 
 if TYPE_CHECKING:
@@ -43,7 +43,7 @@ if TYPE_CHECKING:
     from nuspace.places import Cell
 
 
-__all__ = ["Rule", "Rules", "bound", "class_of", "rule_list"]
+__all__ = ["Rule", "Rules", "RulesRef", "bound", "class_of", "rule_list", "ruled"]
 
 
 #: ``rule(term, cell, env) -> term``: the loaded program, rewritten or wrapped.
@@ -121,6 +121,12 @@ class Rules(Fabric):
         return term
 
 
+class RulesRef(FabricRef):
+    """The :class:`Rules` bound on the context. NULL when none is."""
+
+    fabric = Rules
+
+
 def bound(ordered: Sequence[tuple[str, Rule]] | nu.Nu = ()) -> nu.Provide:
     """:class:`Rules` bound for the body: around the kernel, and in every carrier's context.
 
@@ -128,5 +134,34 @@ def bound(ordered: Sequence[tuple[str, Rule]] | nu.Nu = ()) -> nu.Provide:
         ordered: The pairs :func:`rule_list` gives, or a term yielding them
             where the bracket opens.
     """
-    held = ordered if isinstance(ordered, nu.Nu) else nu.Literal(tuple(ordered))
-    return nu.Provide(Rules, kwargs={"ordered": held})
+    return nu.Provide(Rules, kwargs={"ordered": nu.Tuple(ordered)})
+
+
+def _ruled(
+    rules: object, program: nu.Nu, classes: Iterable[str], chain: Iterable[str], env: object
+) -> nu.Nu:
+    if not isinstance(rules, Rules):
+        return program
+    from nuspace.places import Cell  # places imports the ops, which import the kernel
+
+    held = dict(env) if isinstance(env, Mapping) else {}
+    return rules.apply(program, Cell(tuple(chain)), held, list(classes or []))
+
+
+#: Applies Python rule objects to a program: host, as nu cannot call them itself.
+_Ruled = nu.host(_ruled, name="Ruled")
+
+
+def ruled(program: nu.Nu, classes: nu.ListArg, chain: nu.ListArg, env: nu.Nu) -> nu.Nu:
+    """A loaded program through the rules bound here matching its node's classes, first innermost.
+
+    None bound, the program as it came. A rule that raises fails the body
+    loading it.
+
+    Args:
+        program: The loaded program, a term.
+        classes: The node's classes.
+        chain: The chain it runs as, root first.
+        env: The run's env, a dict.
+    """
+    return _Ruled(RulesRef(), program, classes, chain, env)

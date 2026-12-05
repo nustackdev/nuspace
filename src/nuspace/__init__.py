@@ -22,7 +22,7 @@ The top level holds the everyday names only:
 - ``nuspace.specs`` (PlaneSpec, CellSpec, the registry) and
   ``nuspace.errors`` (what an op raises).
 
-``nuspace.kernel``, ``nuspace.system.*``, ``nuspace.web``,
+``nuspace.kernel`` (``nuspace.kernel.init.*`` too), ``nuspace.web``,
 ``nuspace.space`` and ``nuspace.utils`` stay namespaced.
 
 Workers import this package: nothing here may pull in a server.

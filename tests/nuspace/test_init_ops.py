@@ -1,7 +1,7 @@
 """The system planes against a bare store: made at open, their ops, what they raise.
 
 No kernel: what the ops write is read back. The drivers run in
-``test_system_planes``.
+``test_init_planes``.
 """
 
 from __future__ import annotations
@@ -11,10 +11,9 @@ from _support.made import MADE
 
 import nu
 import nuspace
-from nuspace import system
 from nuspace.errors import Exists, Missing, Refused, Removed
+from nuspace.kernel import init
 from nuspace.shapes import ROOT, Space
-from nuspace.system import init
 from nuspace.utils.tree import parent_of, stamped
 
 
@@ -33,17 +32,17 @@ async def made_plane(store, **kwargs) -> str:
 
 async def named(store, name: str) -> str:
     """The id of root's child named ``name``."""
-    return await store.read(system.plane_named(name))
+    return await store.read(init.plane_named(name))
 
 
 async def cells_of(store, name: str) -> list[str]:
     """The cell ids of root's child named ``name``, in order."""
-    return await store.read(nuspace.plane.children(system.plane_named(name)))
+    return await store.read(nuspace.plane.children(init.plane_named(name)))
 
 
 async def installed(store) -> None:
     """``/.init`` seeded, then a system plane installed through it (nuverse's are installed by autoseed)."""
-    await store.run(system.ensure() >> system.install(PARKED, (("park", PARK_PROG),), prog=PROG))
+    await store.run(init.ensure() >> init.install(PARKED, (("park", PARK_PROG),), prog=PROG))
 
 
 async def park(store) -> str:
@@ -59,7 +58,7 @@ async def removed(store, cell: str) -> bool:
 
 
 async def test_ensure_seeds_init_once_and_nothing_else(store):
-    await store.run(system.ensure())
+    await store.run(init.ensure())
     init_id = await named(store, init.NAME)
     # A minted id, like any plane's: code finds it by path.
     assert init_id.startswith("p_")
@@ -80,7 +79,7 @@ async def test_ensure_seeds_init_once_and_nothing_else(store):
     # Idempotent, and an edited boot list is left as it is.
     p = await made_plane(store)
     await store.run(nuspace.atomic(init.boot(p)))
-    await store.run(system.ensure())
+    await store.run(init.ensure())
     assert await named(store, init.NAME) == init_id
     assert await cells_of(store, init.NAME) == [main]
     assert await store.read(nu.list(init.boot_list().keys())) == [p]
@@ -102,8 +101,8 @@ async def test_install_trees_add_their_plane_once_and_boot_it(store):
 
 
 async def test_an_install_tree_may_give_its_prog_and_spec_and_stay_off_the_boot_list(store):
-    await store.run(system.ensure())
-    await store.run(system.install(".folder", (), boot=False, prog=PROG, spec="pkg..folder"))
+    await store.run(init.ensure())
+    await store.run(init.install(".folder", (), boot=False, prog=PROG, spec="pkg..folder"))
     pid = await named(store, ".folder")
     node = await store.read(Space.nodes[pid].extract())
     assert (node["system"], node["prog"], node["spec"]) == (True, PROG, "pkg..folder")
@@ -113,13 +112,13 @@ async def test_an_install_tree_may_give_its_prog_and_spec_and_stay_off_the_boot_
 
 
 async def test_start_asks_for_one_init_run(store):
-    await store.run(system.ensure())
-    await store.run(system.start())
-    await store.run(system.start())
-    plane = system.plane_named(init.NAME)
+    await store.run(init.ensure())
+    await store.run(init.start())
+    await store.run(init.start())
+    plane = init.plane_named(init.NAME)
     live = await store.read(Space.run_indexes.live_by_node[plane].ids.extract())
     (run,) = live
-    assert await store.read(Space.runs[run].by) == system.BY
+    assert await store.read(Space.runs[run].by) == init.START_BY
 
 
 async def test_a_system_plane_cannot_be_removed(store):

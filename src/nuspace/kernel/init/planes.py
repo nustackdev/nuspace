@@ -1,4 +1,4 @@
-"""The system planes as the kernel and install trees make them: ``/.init`` seeded, others installed.
+"""System planes as the kernel and install trees make them: ``/.init`` seeded, others installed.
 
 The kernel seeds ``/`` (core's init) and ``/.init`` only, and at boot runs
 ``/.init`` and nothing else (:func:`ensure`, :func:`start`, in its driver).
@@ -24,18 +24,20 @@ from nuspace.ops.brackets import atomic
 from nuspace.shapes import ROOT, Space
 from nuspace.utils import MintId
 
-from . import init
+from . import ops as _ops
+from . import plane as _plane
+from .shapes import NAME, boot_list, held_list
 
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
-__all__ = ["BY", "ensure", "install", "plane_named", "start"]
+__all__ = ["START_BY", "ensure", "install", "plane_named", "start"]
 
 
 #: What ``/.init``'s own run is recorded as ``by`` when :func:`start` asks for it.
-BY = "host"
+START_BY = "host"
 
 
 def plane_named(name: str) -> nu.Str:
@@ -66,8 +68,8 @@ def ensure() -> nu.Nu:
     left exactly as it is, the boot list included (it is data somebody may
     have edited). One commit, then one State commit.
     """
-    made = _made(init.NAME, ((init.MAIN, init.CELL),), prog=init.PROG)
-    return made >> atomic(init.boot_list().init({}) >> init.held_list().init({}))
+    made = _made(NAME, ((_plane.MAIN, _plane.CELL),), prog=_plane.PROG)
+    return made >> atomic(boot_list().init({}) >> held_list().init({}))
 
 
 def install(
@@ -94,10 +96,10 @@ def install(
     made = _made(name, cells, prog=prog, spec=spec)
     if not boot:
         return made
-    return made >> atomic(init.boot(plane_named(name), exists_ok=True))
+    return made >> atomic(_ops.boot(plane_named(name), exists_ok=True))
 
 
-def start(*, by: nu.StrArg = BY) -> nu.Nu:
+def start(*, by: nu.StrArg = START_BY) -> nu.Nu:
     """A run of ``/.init`` asked for, unless it has a live one. One commit. The dispatcher runs it.
 
     Args:
@@ -106,6 +108,6 @@ def start(*, by: nu.StrArg = BY) -> nu.Nu:
     Raises:
         Missing: No ``/.init``: :func:`ensure` first.
     """
-    plane = plane_named(init.NAME)
+    plane = plane_named(NAME)
     idle = ops.run.any_live(plane).not_()
     return atomic(nu.IfDo(idle, ops.run.add(plane, by=by)))
