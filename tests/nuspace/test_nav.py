@@ -1,9 +1,12 @@
-"""nav with the real kernel: a plane run per open pane, started on open or restart, stopped on close.
+"""nav with the real kernel: a run per open web-viewer pane, started on open or restart, stopped on close.
 
-One space for the module: the kernel up with its workers, the web
-device's stores beside the core ones, a stand-in session env, and nav
-running in the host as the web device runs it. Every test opens its own
-tab and planes and polls the store until nav and the kernel have acted.
+One space for the module: the kernel up with its carriers, the web
+device's stores beside the core ones, and nav running in the host as the
+web device runs it. Cells run headless (no ``web`` class, so no selector
+wraps them), except where a test gives one the class of a web entry with no web,
+and a cell added from a tab, which gets ``web`` and draws on that tab.
+Every test opens its own tab and planes and polls the store until nav and
+the kernel have acted.
 """
 
 from __future__ import annotations
@@ -12,10 +15,13 @@ import asyncio
 import socket
 import tempfile
 import time
+from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 import pytest_asyncio
 from _support.kernel import (
+    ASYNC,
     RAISES,
     SET_42,
     Kernel,
@@ -24,26 +30,38 @@ from _support.kernel import (
     kernel_open,
     navigators,
     prog,
+    texts,
     workers_named,
 )
-from _support.made import MADE_STORE
+from _support.made import MADE, MADE_STORE
+from nuverse.progs.parallel import serve
 
 import nu
 import nuspace
 import nuspace.web as web
 import nustd.fs
 import nustd.kv
-import nustd.mp
 from nuspace import kernel
-from nuspace.kernel import CLOSED, LEFT_OVER, Env
-from nuspace.kernel.kernel import loop
-from nuspace.shapes import EXIT_FAILED, Space
+from nuspace.kernel import CLOSED, LEFT_OVER
+from nuspace.kernel.dispatch import loop
+from nuspace.selector import ordered
+from nuspace.shapes import EXIT_FAILED, EXIT_LOST, ROOT, Space
+from nuspace.space.blocks.workers import worker_pool
 from nuspace.space.local import binding
 from nuspace.space.local.layout import DATA
 from nuspace.space.local.session import AddressFile
-from nuspace.web.env import session_env
 from nuspace.web.nav import BY, nav
+from nuspace.web.selectors import OnTab
+from nuspace.web.session import SessionPipe
+from nuspace.web.specs import Specs, listing
 from nuspace.web.stores import CONN_STORE, WEB_STORE
+from nuspace.web.viewer import PROGRAM
+from nustd.ui.core import OP_NOTIFY, Frame, WsSession
+from nustd.ui.core.session import Session
+
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 module_loop = pytest.mark.asyncio(loop_scope="module")
@@ -54,7 +72,13 @@ SLOW = 20.0
 #: Runs until stopped.
 FOREVER = prog("return nu.ForeverDo(nu.Delay(0.05))")
 
-#: What the module's kernel calls its workers.
+#: Prints the pane its run draws in, then runs until stopped.
+PANE_OF = prog(
+    "import nuspace.web as web",
+    "return nu.print(web.pane_id()) >> nu.ForeverDo(nu.Delay(0.05))",
+)
+
+#: What the module's kernel calls its carriers.
 NAME = "nuspace-nav"
 
 
@@ -65,16 +89,18 @@ def _dead_address() -> str:
         return f"127.0.0.1:{s.getsockname()[1]}"
 
 
-#: The tabs' session env, as the kernel resolves it: here it wraps nothing.
-#: Beside it, the real one with no web: at an address nobody answers, and
-#: through local's address file with no file written.
-ENVS = {
-    "session": lambda sid: Env(label=f"session:{sid}"),
-    "deadweb": session_env(lambda: _DEAD),
-    "noweb": session_env(AddressFile(f"{tempfile.gettempdir()}/nuspace-nav-none/session.addr")),
-}
-
 _DEAD = _dead_address()
+_HELD = Path(tempfile.mkdtemp(prefix="nuspace-nav-addr-"))
+(_HELD / "dead.addr").write_text(_DEAD)
+
+#: Web's entry with no web: at an address nobody answers (class ``deadweb``),
+#: and through local's address file with no file written (the real ``.web``).
+SELECTORS = ordered(
+    [
+        {".web": OnTab(AddressFile(_HELD / "none.addr"))},
+        {".deadweb": OnTab(AddressFile(_HELD / "dead.addr"))},
+    ]
+)
 
 
 @pytest_asyncio.fixture(loop_scope="module", scope="module")
@@ -87,7 +113,7 @@ async def space():
     held = nu.let(lambda _: nu.Noop(), _=_Hold(ready, done))
     body = nu.With(MADE_STORE, stores, body=init >> nu.Race(nav(), held))
     task = asyncio.create_task(
-        nu.arun(kernel_open(body, data=data, name=NAME, spares=0, envs=ENVS))
+        nu.arun(kernel_open(body, data=data, name=NAME, spares=0, selectors=SELECTORS))
     )
     waiting = asyncio.ensure_future(asyncio.shield(ready))
     finished, _ = await asyncio.wait({waiting, task}, timeout=30, return_when="FIRST_COMPLETED")
@@ -98,24 +124,48 @@ async def space():
     await k.close()
 
 
-async def web_plane(k: Kernel, *progs: str) -> tuple[str, list[str]]:
-    p, cells = await k.plane(*progs)
-    await k.do(web.add(p))
+async def web_plane(k: Kernel, *progs: str, classes: tuple[str, ...] = ()) -> tuple[str, list[str]]:
+    """A plane the web viewer draws: core prog, a cell per prog, each with the ``ui`` fabric."""
+    p = await k.made(nuspace.plane.add(ROOT, ASYNC, id_into=MADE))
+    cells = [
+        await k.made(nuspace.cell.add(p, c, fabrics=["ui"], classes=list(classes), id_into=MADE))
+        for c in progs
+    ]
     return p, cells
 
 
-async def pane_run(k: Kernel, sid: str, plane: str, *, not_: str = "") -> str:
+async def open_panes(k: Kernel, sid: str, **panes: str) -> None:
+    """``set_panes`` from ``pane=plane`` pairs, in the order given."""
+    await k.do(web.set_panes(sid, list(panes), dict(panes)))
+
+
+async def pane_run(k: Kernel, sid: str, pane: str, *, not_: str = "") -> str:
     """The run nav recorded for a pane, once it is one other than ``not_``."""
-    read = web.Conn.connections[sid].panes[plane].plane_run.fallback("")
+    read = web.Conn.connections[sid].panes[pane].run.fallback("")
     return await k.until(lambda: k.read(read), lambda r: r not in ("", not_), SLOW)
 
 
 async def ended(k: Kernel, run: str) -> dict:
     return await k.until(
-        lambda: k.read(Space.exec.plane_runs[run].extract()),
+        lambda: k.read(Space.runs[run].extract()),
         lambda row: row.get("ended_at") is not None,
         SLOW,
     )
+
+
+def is_live(run: str) -> nu.Nu:
+    return Space.run_indexes.live.contains(run)
+
+
+def runs_of(plane: str) -> nu.Nu:
+    """The ids of a plane's runs, add order."""
+    ids = Space.run_indexes.history[plane].ids
+    return nu.If(ids.exists(), nu.list(ids.keys()), nu.Literal([]))
+
+
+def attempt(run: str, cell: str) -> nu.Nu:
+    """The cell's current attempt in ``run``, ``""`` for none."""
+    return Space.execs[run].cells[cell].attempt.fallback("")
 
 
 @module_loop
@@ -124,16 +174,46 @@ async def test_a_pane_opened_gets_its_own_run_in_its_tab(space):
     p, _ = await web_plane(k, FOREVER)
     await k.do(web.open_tab("n1"))
     await k.do(web.open_tab("n2"))
-    await k.do(web.set_panes("n1", [p]))
-    await k.do(web.set_panes("n2", [p]))
-    one, two = await pane_run(k, "n1", p), await pane_run(k, "n2", p)
+    await open_panes(k, "n1", a=p)
+    await open_panes(k, "n2", a=p)
+    one, two = await pane_run(k, "n1", "a"), await pane_run(k, "n2", "a")
     assert one != two
-    row = await k.read(Space.exec.plane_runs[one].extract())
-    assert row["by"] == BY and row["envs"] == [["session", "n1"]]
+    row = await k.read(Space.runs[one].extract())
+    assert row["by"] == BY and row["env"] == {"web": {"sid": "n1", "pane": "a"}}
     await k.do(web.close_tab("n1"))
     await k.do(web.close_tab("n2"))
     await ended(k, one)
     await ended(k, two)
+
+
+@module_loop
+async def test_one_plane_in_two_panes_is_two_runs_each_on_its_own_pane(space):
+    k = space
+    p, (c,) = await web_plane(k, PANE_OF)
+    await k.do(web.open_tab("two"))
+    await open_panes(k, "two", left=p, right=p)
+    left, right = await pane_run(k, "two", "left"), await pane_run(k, "two", "right")
+    assert left != right
+    envs = [(await k.read(Space.runs[r].env)) for r in (left, right)]
+    assert envs == [{"web": {"sid": "two", "pane": pane}} for pane in ("left", "right")]
+
+    # Each run's cell reads its own pane off its env.
+    async def said(run: str) -> list[str]:
+        row = Space.execs[run].cells[c]
+        return texts(await k.read(nu.If(row.exists(), row.extract(), nu.Literal({}))), "stdout")
+
+    for run, pane in ((left, "left"), (right, "right")):
+        await k.until(lambda run=run: said(run), lambda out, pane=pane: pane in out, SLOW)
+    # A restart of one pane leaves the other's run.
+    await k.do(web.restart_pane("two", "left"))
+    again = await pane_run(k, "two", "left", not_=left)
+    await ended(k, left)
+    assert await k.read(web.Conn.connections["two"].panes["right"].run) == right
+    assert await k.read(is_live(right)) is True
+    assert await k.read(is_live(again)) is True
+    await k.do(web.close_tab("two"))
+    await ended(k, again)
+    await ended(k, right)
 
 
 @module_loop
@@ -142,12 +222,13 @@ async def test_a_pane_closed_stops_its_run_and_the_tab_keeps_the_rest(space):
     a, _ = await web_plane(k, FOREVER)
     b, _ = await web_plane(k, FOREVER)
     await k.do(web.open_tab("c1"))
-    await k.do(web.set_panes("c1", [a, b]))
-    ra, rb = await pane_run(k, "c1", a), await pane_run(k, "c1", b)
-    await k.do(web.set_panes("c1", [b]))
+    await open_panes(k, "c1", pa=a, pb=b)
+    ra, rb = await pane_run(k, "c1", "pa"), await pane_run(k, "c1", "pb")
+    # Started: a stop of a run still pending would end it revoked.
+    await _started(k, ra)
+    await open_panes(k, "c1", pb=b)
     assert (await ended(k, ra))["exit"] in ("interrupted", "killed")
-    still = await k.read(Space.exec.indexes.live.plane_runs.contains(rb))
-    assert still is True
+    assert await k.read(is_live(rb)) is True
     await k.do(web.close_tab("c1"))
     await ended(k, rb)
 
@@ -157,12 +238,12 @@ async def test_a_restart_token_stops_the_run_and_adds_a_fresh_one(space):
     k = space
     p, _ = await web_plane(k, FOREVER)
     await k.do(web.open_tab("r1"))
-    await k.do(web.set_panes("r1", [p]))
-    first = await pane_run(k, "r1", p)
-    await k.do(web.restart_pane("r1", p))
-    second = await pane_run(k, "r1", p, not_=first)
+    await open_panes(k, "r1", a=p)
+    first = await pane_run(k, "r1", "a")
+    await k.do(web.restart_pane("r1", "a"))
+    second = await pane_run(k, "r1", "a", not_=first)
     await ended(k, first)
-    assert await k.read(Space.exec.indexes.live.plane_runs.contains(second)) is True
+    assert await k.read(is_live(second)) is True
     await k.do(web.close_tab("r1"))
     await ended(k, second)
 
@@ -172,15 +253,14 @@ async def test_a_finished_run_stays_finished(space):
     k = space
     p, _ = await web_plane(k, SET_42)
     await k.do(web.open_tab("f1"))
-    await k.do(web.set_panes("f1", [p]))
-    run = await pane_run(k, "f1", p)
+    await open_panes(k, "f1", a=p)
+    run = await pane_run(k, "f1", "a")
     assert (await ended(k, run))["exit"] == "ok"
     await asyncio.sleep(1.0)
-    runs = Space.exec.indexes.history.plane_to_plane_runs[p].runs
-    assert await k.read(nu.list(runs.keys())) == [run]
+    assert await k.read(runs_of(p)) == [run]
     # A restart asks again.
-    await k.do(web.restart_pane("f1", p))
-    await pane_run(k, "f1", p, not_=run)
+    await k.do(web.restart_pane("f1", "a"))
+    await pane_run(k, "f1", "a", not_=run)
     await k.do(web.close_tab("f1"))
 
 
@@ -190,42 +270,38 @@ async def test_a_pane_whose_start_fails_waits_for_its_next_restart(space):
     p, _ = await web_plane(k, FOREVER)
     q, _ = await web_plane(k, FOREVER)
     await k.do(web.open_tab("x1"))
-    await k.do(web.set_panes("x1", [p]))
-    run = await pane_run(k, "x1", p)
-    await k.do(nuspace.plane.remove(p))
+    await open_panes(k, "x1", a=p)
+    run = await pane_run(k, "x1", "a")
+    await k.do(nuspace.cell.remove(p))
     await ended(k, run)
     # Restarting a removed plane's pane: the add raises Removed, reported, nav goes on.
-    await k.do(web.restart_pane("x1", p))
-    await k.do(web.set_panes("x1", [p, q]))
-    await pane_run(k, "x1", q)
+    await k.do(web.restart_pane("x1", "a"))
+    await open_panes(k, "x1", a=p, b=q)
+    await pane_run(k, "x1", "b")
     await k.do(web.close_tab("x1"))
 
 
-def cell_runs(plane: str, run: str, cell: str):
-    node = Space.exec.indexes.history.plane_to_plane_runs[plane].runs[run]
-    ids = node.cell_to_cell_runs[cell].ids
-    return nu.If(ids.exists(), nu.list(ids.keys()), nu.Literal([]))
-
-
 @module_loop
-async def test_a_cell_restart_in_a_live_run_runs_the_cell_again(space):
+async def test_a_cell_restart_in_a_live_run_asks_the_runs_prog_for_it(space):
+    """The restart lands on the pane's run as the cell's new token; its prog runs it again.
+
+    The test prog runs each cell once, so the rerun itself is nuverse's to
+    test (``test_core``: a restart runs one cell again).
+    """
     k = space
     p, (c, other) = await web_plane(k, FOREVER, FOREVER)
     await k.do(web.open_tab("rc"))
-    await k.do(web.set_panes("rc", [p]))
-    run = await pane_run(k, "rc", p)
-    (old,) = await k.until(lambda: k.read(cell_runs(p, run, c)), lambda ids: len(ids) == 1, SLOW)
-    await k.run(web.restart_cell("rc", c))
-    _, new = await k.until(lambda: k.read(cell_runs(p, run, c)), lambda ids: len(ids) == 2, SLOW)
-    row = Space.exec.cell_runs
-    await k.until(
-        lambda: k.read(row[old].extract()), lambda r: r.get("exit") == "interrupted", SLOW
-    )
-    await k.until(lambda: k.read(row[new].started_at), lambda at: at is not None, SLOW)
-    # The plane run goes on, the other cell untouched, nav asked for nothing.
-    assert await k.read(Space.exec.indexes.live.plane_runs.contains(run)) is True
-    assert len(await k.read(cell_runs(p, run, other))) == 1
-    assert await k.read(web.Conn.connections["rc"].panes[p].plane_run) == run
+    await open_panes(k, "rc", a=p)
+    run = await pane_run(k, "rc", "a")
+    await k.until(lambda: k.read(attempt(run, c)), bool, SLOW)
+    kept = await k.until(lambda: k.read(attempt(run, other)), bool, SLOW)
+    token = Space.execs[run].cells[c].token.fallback("")
+    await k.run(web.restart_cell("rc", "a", c))
+    assert await k.read(token) != ""
+    # The run goes on, the other cell untouched, nav asked for nothing.
+    assert await k.read(is_live(run)) is True
+    assert await k.read(attempt(run, other)) == kept
+    assert await k.read(web.Conn.connections["rc"].panes["a"].run) == run
     await k.do(web.close_tab("rc"))
     await ended(k, run)
 
@@ -235,11 +311,11 @@ async def test_a_cell_restart_in_a_finished_pane_restarts_the_pane(space):
     k = space
     p, (c,) = await web_plane(k, SET_42)
     await k.do(web.open_tab("rf"))
-    await k.do(web.set_panes("rf", [p]))
-    first = await pane_run(k, "rf", p)
+    await open_panes(k, "rf", a=p)
+    first = await pane_run(k, "rf", "a")
     await ended(k, first)
-    await k.run(web.restart_cell("rf", c))
-    second = await pane_run(k, "rf", p, not_=first)
+    await k.run(web.restart_cell("rf", "a", c))
+    second = await pane_run(k, "rf", "a", not_=first)
     assert (await ended(k, second))["exit"] == "ok"
     await k.do(web.close_tab("rf"))
 
@@ -251,31 +327,33 @@ async def test_closing_a_pane_right_after_opening_leaves_no_live_run(space):
     p, _ = await web_plane(k, FOREVER)
     await k.do(web.open_tab("fl"))
     for _ in range(3):
-        await k.do(web.set_panes("fl", [p]))
-        await k.do(web.set_panes("fl", []))
+        await open_panes(k, "fl", a=p)
+        await open_panes(k, "fl")
     await k.do(web.close_tab("fl"))
     await asyncio.sleep(1.0)
-    runs = Space.exec.indexes.history.plane_to_plane_runs[p].runs
-    made = await k.read(nu.If(runs.exists(), nu.list(runs.keys()), nu.Literal([])))
+    made = await k.read(runs_of(p))
     for run in made:
         row = await ended(k, run)
         assert row["by"] == BY
-    live = await k.read(nu.list(Space.exec.indexes.live.plane_runs.keys()))
+    live = await k.read(nu.list(Space.run_indexes.live.keys()))
     assert not set(made) & set(live)
 
 
 @module_loop
-async def test_a_pane_on_a_plane_with_no_view_runs_nothing_until_it_is_on_the_web(space):
+async def test_an_inspector_pane_runs_nothing_until_a_cell_draws(space):
+    """A plane whose cells all run without ui opens in the inspector: no run, until one draws."""
     k = space
-    p, _ = await k.plane(FOREVER)
+    p, (c,) = await k.plane(FOREVER)
+    assert await k.read(web.viewer_of(p)) == web.VIEWER_INSPECTOR
     await k.do(web.open_tab("h1"))
-    await k.do(web.set_panes("h1", [p]))
+    await open_panes(k, "h1", a=p)
     await asyncio.sleep(1.0)
-    read = web.Conn.connections["h1"].panes[p].plane_run.fallback("")
+    read = web.Conn.connections["h1"].panes["a"].run.fallback("")
     assert await k.read(read) == ""
-    # Put on the web while the pane is open: its run starts then.
-    await k.do(web.add(p))
-    run = await pane_run(k, "h1", p)
+    assert await k.read(runs_of(p)) == []
+    # A cell comes to draw while the pane is open: the web viewer takes it, its run starts.
+    await k.do(nuspace.cell.set_prog(c, FOREVER, fabrics=["ui"]))
+    run = await pane_run(k, "h1", "a")
     await k.do(web.close_tab("h1"))
     await ended(k, run)
 
@@ -285,45 +363,160 @@ async def test_a_failed_plane_waits_for_its_restart_and_never_loops(space):
     k = space
     p, _ = await web_plane(k, RAISES)
     await k.do(web.open_tab("e1"))
-    await k.do(web.set_panes("e1", [p]))
-    run = await pane_run(k, "e1", p)
+    await open_panes(k, "e1", a=p)
+    run = await pane_run(k, "e1", "a")
     assert (await ended(k, run))["exit"] == EXIT_FAILED
     await asyncio.sleep(1.0)
-    runs = Space.exec.indexes.history.plane_to_plane_runs[p].runs
-    assert await k.read(nu.list(runs.keys())) == [run]
-    await k.do(web.restart_pane("e1", p))
-    await pane_run(k, "e1", p, not_=run)
+    assert await k.read(runs_of(p)) == [run]
+    await k.do(web.restart_pane("e1", "a"))
+    await pane_run(k, "e1", "a", not_=run)
     await k.do(web.close_tab("e1"))
 
 
 @module_loop
 @pytest.mark.parametrize(
-    ("env", "said"),
-    [("deadweb", f"No web answers at {_DEAD}"), ("noweb", "No web runs on this space")],
+    ("cls", "said"),
+    [("deadweb", f"No web answers at {_DEAD}"), ("web", "No web runs on this space")],
     ids=["web-gone", "no-address"],
 )
-async def test_a_session_cell_run_with_no_web_fails_and_the_kernel_goes_on(space, env, said):
+async def test_a_tab_cell_run_with_no_web_fails_and_the_kernel_goes_on(space, cls, said):
     k = space
-    p, (c,) = await k.plane(SET_42)
-    run = await k.start(p, envs=[[env, "t1"]])
+    # The entry under test, by class: the real ``.web`` and a dead one.
+    p, (c,) = await web_plane(k, SET_42, classes=(cls,))
+    sid = f"nw-{cls}"
+    await k.do(web.open_tab(sid))
+    await open_panes(k, sid, a=p)
+    run = await pane_run(k, sid, "a")
     assert (await ended(k, run))["exit"] == EXIT_FAILED
-    rows = await k.read(Space.exec.cell_runs.extract())
-    (row,) = [r for r in rows.values() if r["plane_run"] == run and r["cell"] == c]
+    row = await k.read(Space.execs[run].cells[c].extract())
     assert row["exit"] == EXIT_FAILED
     assert said in row["error"]
-    # The kernel is untouched: the next run, outside a session, runs.
+    await k.do(web.close_tab(sid))
+    # The kernel is untouched: the next run, on no tab, runs bare.
     again = await k.start(p)
     assert (await ended(k, again))["exit"] == "ok"
 
 
+class _Tab(WsSession):
+    """A browser tab with no socket: frames sent are kept, notifies are fired by hand."""
+
+    def __init__(self) -> None:
+        super().__init__(ws=None)
+        self.frames: list[Frame] = []
+
+    async def send(self, frame: Frame) -> None:
+        self.frames.append(frame)
+
+    def notify(self, path: tuple[str, ...], payload: dict) -> None:
+        self._dispatch(Frame(OP_NOTIFY, ref=path, payload=payload))
+
+    def shipped(self, pane: str, op: str) -> bool:
+        """Whether ``op`` went out on the pane's own node: its feed is up."""
+        at = ("viewer", "panes", pane)
+        return any(
+            tuple(f.ref) == at and isinstance(f.payload, dict) and f.payload.get("op") == op
+            for f in self.frames
+        )
+
+    def drawn(self, *under: str) -> list[Frame]:
+        """The writes on a path under ``under``."""
+        return [f for f in self.frames if tuple(f.ref[: len(under)]) == under and f.op == "write"]
+
+
+async def _until(check: Callable[[], object], timeout: float = SLOW) -> None:
+    """Poll ``check`` on this loop until it holds."""
+    deadline = time.monotonic() + timeout
+    while not check():
+        assert time.monotonic() < deadline, "timed out"
+        await asyncio.sleep(0.05)
+
+
+class _Book:
+    """The ws server's book, for the session pipe: live tabs by sid."""
+
+    def __init__(self, **tabs: _Tab) -> None:
+        self.tabs = tabs
+
+    def session(self, sid: str) -> _Tab | None:
+        return self.tabs.get(sid)
+
+
+@module_loop
+async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space):
+    """The web's add-cell path tags the cell ``web``: the pane's run wraps it in the tab's session."""
+    from nuspace.web.device import connection
+
+    k = space
+    tab = _Tab()
+    pipe = SessionPipe("127.0.0.1:0")
+    pipe._web = _Book(dr1=tab)
+    pipe._server = await asyncio.start_server(pipe._serve, "127.0.0.1", 0)
+    port = pipe._server.sockets[0].getsockname()[1]
+    # Where local's web says its tabs answer: the ``.web`` entry reads it at every load.
+    held = _HELD / "none.addr"
+    held.write_text(f"127.0.0.1:{port}")
+    specs = Specs(packages=["testing"])
+    await nu.arun(listing(specs))
+    task = asyncio.create_task(
+        nu.arun(connection(nu.Str("dr1"), specs=specs), k.ctx.bind(Session, tab))
+    )
+    try:
+        p = await k.made(nuspace.plane.add(ROOT, serve.async_.SOURCE, id_into=MADE))
+        await k.until(lambda: k.read(web.Conn.connections.contains("dr1")), bool, SLOW)
+        tab.notify(
+            ("viewer", "ops", "planes.open"), {"pane_ids": ["a"], "planes": {"a": p}, "params": {}}
+        )
+        # An empty plane: nothing drawn, nothing tagged, until the tab adds a cell.
+        await _until(lambda: tab.shipped("a", "set_cells"))
+        tab.notify(
+            ("viewer", "panes", "a", "ops", "cell.create"),
+            {"token": "t1", "name": "", "rows": []},
+        )
+        # The cell's id is the add's: the plane's one child.
+        (c1,) = await k.until(lambda: k.read(nuspace.plane.children(p)), bool, SLOW)
+        cell = await k.read(Space.nodes[c1].extract())
+        assert cell["classes"] == ["web"] and cell["prog"] == PROGRAM
+        # The pane's run serves: the cell starts in it, nothing restarted.
+        await _until(lambda: tab.drawn("viewer", "cells", "a", c1))
+        (frame,) = [f for f in tab.drawn("viewer", "cells", "a", c1) if f.ref[-1] == "out"]
+        assert frame.payload == {"value": "Hello, cell!"}
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        held.unlink(missing_ok=True)
+        await pipe.acleanup()
+
+
+@module_loop
+async def test_an_empty_serve_plane_runs_a_cell_someone_else_adds(space):
+    """An empty plane open in a pane: its run waits live, a cell added by an op runs, the close interrupts it."""
+    k = space
+    p = await k.made(nuspace.plane.add(ROOT, serve.async_.SOURCE, id_into=MADE))
+    await k.do(web.open_tab("e1"))
+    await open_panes(k, "e1", a=p)
+    run = await pane_run(k, "e1", "a")
+    await _started(k, run)
+    await asyncio.sleep(0.5)
+    assert await k.read(is_live(run)) is True
+    # Not from this tab: an op anywhere adds the first cell.
+    c = await k.made(nuspace.cell.add(p, SET_42, fabrics=["ui"], id_into=MADE))
+    exit_ = Space.execs[run].cells[c].exit.fallback("")
+    assert await k.until(lambda: k.read(exit_), bool, SLOW) == "ok"
+    assert await k.read(is_live(run)) is True
+    assert await k.read(runs_of(p)) == [run]
+    await open_panes(k, "e1")
+    assert (await ended(k, run))["exit"] == "interrupted"
+    await k.do(web.close_tab("e1"))
+
+
 @module_loop
 async def test_closing_leaves_no_workers(space):
-    """Last in the module: the space closed with nav in it leaves no worker up."""
+    """Last in the module: the space closed with nav in it leaves no carrier up."""
     k = space
     p, _ = await web_plane(k, FOREVER)
     await k.do(web.open_tab("w1"))
-    await k.do(web.set_panes("w1", [p]))
-    await pane_run(k, "w1", p)
+    await open_panes(k, "w1", a=p)
+    await pane_run(k, "w1", "a")
     await k.close()
     deadline = time.monotonic() + 5
     while workers_named(NAME) and time.monotonic() < deadline:
@@ -343,10 +536,11 @@ class _Up:
     def __init__(self, data: str, term: nu.Nu, name: str) -> None:
         loop_ = asyncio.get_running_loop()
         self.ready, self.done = loop_.create_future(), asyncio.Event()
-        pool = nustd.mp.pool(name=name, init=navigators(data), spares=0, grace=2.0)
+        init = nu.With(navigators(data), kernel.bound(SELECTORS))
+        pool = worker_pool(nu.Literal(init), name=name, spares=0, grace=2.0)
         held = nu.let(lambda _: nu.Noop(), _=_Hold(self.ready, self.done))
         body = nu.Race(term, nu.With(MADE_STORE, body=held))
-        opened = nu.With(navigators(data), pool, kernel.bound(envs=ENVS), body=body)
+        opened = nu.With(navigators(data), pool, kernel.bound(SELECTORS), body=body)
         self.task = asyncio.create_task(nu.arun(opened))
 
     async def up(self) -> None:
@@ -386,7 +580,7 @@ async def _nav_alone(data: str) -> Kernel:
 
 
 async def _started(k: Kernel, run: str) -> None:
-    started = Space.exec.plane_runs[run].started_at.exists()
+    started = Space.runs[run].started_at.exists()
     await k.until(lambda: k.read(started), bool, SLOW)
 
 
@@ -398,24 +592,27 @@ async def _asks_again(tmp_path, first: nu.Nu, why: str) -> None:
     try:
         p, _ = await web_plane(k, FOREVER)
         await k.do(web.open_tab("k1"))
-        await k.do(web.set_panes("k1", [p]))
-        run = await pane_run(k, "k1", p)
+        await open_panes(k, "k1", a=p)
+        run = await pane_run(k, "k1", "a")
         one = _Up(data, first, f"{NAME}-one")
         await one.up()
         await _started(k, run)
         await one.down()
         if why == LEFT_OVER:
             # A crash ends nothing: the run is left started, for the next kernel's reap.
-            assert not await k.read(Space.exec.plane_runs[run].ended_at.exists())
+            assert not await k.read(Space.runs[run].ended_at.exists())
         else:
             assert (await ended(k, run))["error"] == why
         two = _Up(data, kernel.driver(), f"{NAME}-two")
         await two.up()
         try:
-            assert (await ended(k, run))["error"] == why
-            again = await pane_run(k, "k1", p, not_=run)
+            row = await ended(k, run)
+            assert row["error"] == why
+            if why == LEFT_OVER:
+                assert row["exit"] == EXIT_LOST
+            again = await pane_run(k, "k1", "a", not_=run)
             await _started(k, again)
-            assert await k.read(Space.exec.plane_runs[again].by) == BY
+            assert await k.read(Space.runs[again].by) == BY
             await k.do(web.close_tab("k1"))
             await ended(k, again)
         finally:

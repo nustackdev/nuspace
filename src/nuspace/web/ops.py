@@ -1,10 +1,10 @@
 """``nuspace.web``: the ops over the web device's stores, Web and Conn.
 
-Web says which planes are on the web and how they show,
-what was opened lately and which plane fills each role (the desk ops are
-:mod:`.desks.ops`). Conn (cleared when web starts) holds the open tabs: each one's panes in order, each pane's params,
-the plane run nav keeps for it and its restart token, and the sidebar
-branches it has open. The browser turns clicks into these ops; nav runs
+Web says how each plane shows, what was opened lately and which plane
+fills each role (the desk ops are :mod:`.desks.ops`). Conn (cleared when
+web starts) holds the open tabs: each one's panes in order, by their own
+ids, each pane's plane and params, the run nav keeps for it and its restart
+token, and the sidebar branches it has open. The browser turns clicks into these ops; nav runs
 what the panes show.
 
 Every op is a bare term the caller brackets, as the core ops are:
@@ -36,16 +36,28 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.ui
 from nuspace.errors import Exists, Missing, Refused
-from nuspace.ops import cell_run
+from nuspace.ops import execs
 from nuspace.ops.brackets import atomic
-from nuspace.places import Here
-from nuspace.shapes.plane import ROOT, UNTITLED
+from nuspace.ops.node import children as nuspace_children
+from nuspace.places import Cell, Here
+from nuspace.shapes.node import CELL, ROOT, UNTITLED
 from nuspace.shapes.space import Space
 from nuspace.utils import MintId
-from nuspace.utils.checks import live, refuse, row_known
+from nuspace.utils.checks import a_plane, node_known, node_live, not_root, refuse
+from nuspace.utils.tree import alive, chain_of, entry, parent_of, path_of
+from nustd.functools import reduce
 
-from .interactions import Href, IconName, Session
-from .shapes import RECENTS_CAP, ROLES, WIDTHS, Conn, Web
+from .interactions import Href, LinkIcon, UrlParts
+from .shapes import (
+    RECENTS_CAP,
+    ROLES,
+    VIEWER_INSPECTOR,
+    VIEWER_WEB,
+    WIDTH,
+    WIDTHS,
+    Conn,
+    Web,
+)
 
 
 if TYPE_CHECKING:
@@ -53,23 +65,28 @@ if TYPE_CHECKING:
 
 
 __all__ = [
-    "add",
     "close_tab",
     "collapse",
+    "created",
     "expand",
     "href",
     "link",
     "on_params",
     "open_tab",
-    "page",
+    "pane_id",
     "params",
+    "path",
+    "plane_link",
+    "resolve",
     "restart_cell",
     "restart_pane",
     "reveal",
-    "set",
     "set_pane_params",
     "set_panes",
     "set_role",
+    "set_view",
+    "view",
+    "viewer_of",
     "visit",
 ]
 
@@ -81,22 +98,14 @@ _BY = "web"
 
 
 def _plane_live(plane: nu.StrArg) -> nu.Nu:
-    """The plane is in the space: a row, not removed. Reads Space.
+    """The plane is in the space: a node, a container, not removed. Reads Space.
 
     Raises:
         Missing: No plane with that id.
         Removed: It is removed.
+        Refused: It is a cell.
     """
-    return live(Space.planes, plane, "plane")
-
-
-def _on_web(plane: nu.StrArg) -> nu.Nu:
-    """The plane has a web row.
-
-    Raises:
-        Missing: It is not on the web.
-    """
-    return refuse(Web.planes.contains(plane).not_(), Missing, "plane ", plane, " is not on the web")
+    return a_plane(plane)
 
 
 def _tab_known(sid: nu.StrArg) -> nu.Nu:
@@ -108,73 +117,72 @@ def _tab_known(sid: nu.StrArg) -> nu.Nu:
     return refuse(_tabs.contains(sid).not_(), Missing, "no tab ", sid)
 
 
-def _pane_known(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
-    """The tab has a pane on the plane.
+def _pane_known(sid: nu.StrArg, pane: nu.StrArg) -> nu.Nu:
+    """The tab has the pane.
 
     Raises:
-        Missing: No such tab, or no pane on that plane in it.
+        Missing: No such tab, or no pane by that id in it.
     """
     panes = _tabs[sid].panes
     return _tab_known(sid) >> refuse(
-        panes.contains(plane).not_(), Missing, "tab ", sid, " has no pane on plane ", plane
+        panes.contains(pane).not_(), Missing, "tab ", sid, " has no pane ", pane
     )
 
 
-# --- Web planes -----------------------------------------------------------------------
+# --- Views -------------------------------------------------------------------------------
 
 
-def add(
+def view(plane: nu.StrArg) -> nu.Dict:
+    """How a plane shows: ``{editable, width}``, its ``Web.views`` row over the defaults. A read.
+
+    ``editable`` defaults to true, false for a system plane; ``width`` to
+    :data:`~nuspace.web.shapes.WIDTH`. Never raises: a plane with no node
+    reads the defaults of a plane that is not system. Cost: O(1), 3 reads.
+    """
+    row = Web.views[plane]
+    system = nu.Bool(Space.nodes[plane].system.fallback(False))
+    return nu.Dict.of(
+        editable=row.editable.fallback(system.not_()),
+        width=row.width.fallback(WIDTH),
+    )
+
+
+def set_view(
     plane: nu.StrArg,
     *,
-    editable: nu.BoolArg = False,
-    width: nu.StrArg = "page",
+    layout: nu.ListArg[dict] | None = None,
+    editable: nu.BoolArg | None = None,
+    width: nu.StrArg | None = None,
 ) -> nu.Nu:
-    """Put a plane on the web: its ``Web.planes`` row, with its view flags.
+    """Set how a plane shows on the web, only what is given: its ``Web.views`` row.
 
-    Web planes are what the sidebar lists and what a tab can open; a tab
-    runs one with the session wrapper. Cost: O(1), 2 reads of Space, 3 keys
-    written.
+    Every plane shows on the web; this changes how. ``layout`` is written
+    as ``web.layout.set`` writes it: checked on the shape, reconciled with
+    the plane's cells. Cost: O(1) for the flags, O(rows + cells) with a
+    layout.
 
     Args:
         plane: The plane.
+        layout: Its cells' arrangement, rows of cells and strips.
         editable: Its cells can be edited in the browser.
-        width: How wide its content runs in a pane, at most: ``page``,
+        width: How wide its content runs in a pane, at most: ``doc``,
             ``board`` or ``full`` (:data:`~nuspace.web.shapes.WIDTHS`).
 
     Raises:
         Missing: No plane with that id.
         Removed: It is removed.
-        Exists: It is on the web already.
-        Refused: Not a width.
+        Refused: It is a cell, not a width, or ``rows`` off the shape.
     """
-    row = Web.planes[plane]
-    return (
-        _plane_live(plane)
-        >> refuse(Web.planes.contains(plane), Exists, "plane ", plane, " is on the web already")
-        >> _width_ok(width)
-        >> row.editable.set(editable)
-        >> row.width.set(width)
-    )
-
-
-def set(
-    plane: nu.StrArg,
-    *,
-    editable: nu.BoolArg | None = None,
-    width: nu.StrArg | None = None,
-) -> nu.Nu:
-    """Change a web plane's view flags, only those given. Cost: O(1), up to 3 keys.
-
-    Raises:
-        Missing: The plane is not on the web.
-        Refused: Not a width.
-    """
-    row = Web.planes[plane]
-    term = _on_web(plane)
+    row = Web.views[plane]
+    term = _plane_live(plane)
     if editable is not None:
         term = term >> row.editable.set(editable)
     if width is not None:
         term = term >> _width_ok(width) >> row.width.set(width)
+    if layout is not None:
+        from .layout.ops import set as set_layout  # layout reads this module's shapes
+
+        term = term >> set_layout(plane, layout)
     return term
 
 
@@ -185,28 +193,71 @@ def _width_ok(width: nu.StrArg) -> nu.Nu:
         Refused: It is not.
     """
     known = nu.List.of(*WIDTHS).contains(width)
-    return refuse(known.not_(), Refused, "a width is page, board or full, not ", width)
+    return refuse(known.not_(), Refused, "a width is ", ", ".join(WIDTHS), ", not ", width)
+
+
+def _draws(node: nu.StrArg) -> nu.Bool:
+    """Whether a node's prog draws: ``"ui"`` among its ``fabrics``. 1 read."""
+    return nu.Bool(nu.List(Space.nodes[node].fabrics.fallback([])).contains("ui"))
+
+
+def viewer_of(plane: nu.StrArg) -> nu.Str:
+    """Which viewer draws a plane in a pane: ``web`` or ``inspector``. A read, never raises.
+
+    ``Node.fabrics`` picks: the web viewer when the plane's prog or one of
+    its live cells' progs draws (``"ui"`` among its fabrics), or when it has
+    no cell yet (nothing to inspect, and the web viewer is where a first
+    cell is added); the inspector otherwise, a plane whose cells all run
+    without ui. A web-viewer pane owns a run (nav), an inspector pane runs
+    nothing. Cost: O(the plane's entries), one read a cell.
+    """
+    kids = nu.List(nuspace_children(plane))
+    cells = kids.iter().filter(lambda n: Space.nodes[nu.Str(n)].kind == CELL).to_list()
+    drawn = nu.List(cells).iter().filter(lambda n: _draws(nu.Str(n))).to_list()
+    web = _draws(plane).or_(nu.List(cells).len() == 0).or_(nu.List(drawn).len() > 0)
+    return nu.Str(nu.If(web, VIEWER_WEB, VIEWER_INSPECTOR))
 
 
 # --- Recents ------------------------------------------------------------------------------
 
 
-def visit(plane: nu.StrArg) -> nu.Nu:
-    """Move a plane to the front of ``Web.recents``. Past :data:`RECENTS_CAP` the oldest drops.
+def _recent(chain: nu.Nu) -> nu.Bool:
+    """Whether a visit to the plane ``chain`` ends on is kept: not system, its name not dot-led."""
+    ids = nu.List(chain)
+    node = nu.Str(ids[-1])
+    name = entry(ids[-2], node).name.fallback("")
+    system = nu.Bool(Space.nodes[node].system.fallback(False))
+    return system.not_().and_(nu.Str(name).startswith(".").not_())
 
-    Cost: O(recents), a list of at most :data:`RECENTS_CAP`.
+
+def visit(plane: nu.StrArg | Cell) -> nu.Nu:
+    """Move a plane to the front of ``Web.recents``, as its cell chain. Past :data:`RECENTS_CAP` the oldest drops.
+
+    A ``Cell`` keeps the chain it was reached through, an id its canonical
+    one. A system plane, or one whose name starts with ``.``, is not kept.
+    Cost: O(depth + recents), a list of at most :data:`RECENTS_CAP`.
 
     Raises:
         Missing: No plane with that id.
         Removed: It is removed.
+        Refused: It is a cell, or root.
     """
+    node = plane.id if isinstance(plane, Cell) else plane
+    chain = plane.chain_term if isinstance(plane, Cell) else chain_of(plane)
     recents = Web.recents
-    return (
-        _plane_live(plane)
-        >> recents.remove(plane, missing_ok=True)
-        >> recents.insert(0, plane)
-        >> nu.IfDo(recents.len() > RECENTS_CAP, recents.del_at(RECENTS_CAP))
-    )
+
+    def moved(held: nu.ObjectRef) -> nu.Nu:
+        ids = nu.List(held)
+        kept = nu.List(
+            nu.List(recents.fallback([]))
+            .iter()
+            .filter(lambda c: nu.Str(nu.List(c)[-1]) != nu.Str(ids[-1]))
+            .to_list()
+        )
+        listed = (nu.List.of(ids) + kept)[:RECENTS_CAP]
+        return nu.IfDo(_recent(ids), recents.set(listed))
+
+    return _plane_live(node) >> not_root(node, "visit") >> nu.let(moved, held=chain)
 
 
 # --- Roles ------------------------------------------------------------------------------
@@ -224,7 +275,7 @@ def set_role(role: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
     known = nu.List.of(*ROLES).contains(role)
     return (
         refuse(known.not_(), Refused, "no role ", role, ", the roles are ", ", ".join(ROLES))
-        >> row_known(Space.planes, plane, "plane")
+        >> node_known(plane, "plane")
         >> Web.roles.set_item(role, plane)
     )
 
@@ -233,7 +284,7 @@ def set_role(role: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
 
 
 def open_tab(sid: nu.StrArg) -> nu.Nu:
-    """A browser tab connected: its ``Conn.connections[sid]`` row, no panes. Cost: O(1), 4 keys.
+    """A browser tab connected: its ``Conn.connections[sid]`` row, no panes. Cost: O(1), 5 keys.
 
     Raises:
         Exists: A tab with that id is open.
@@ -244,7 +295,14 @@ def open_tab(sid: nu.StrArg) -> nu.Nu:
         >> row.order.set(nu.List.create())
         >> row.panes.set(nu.Dict.create())
         >> row.expanded.set(nu.Dict.create())
+        >> row.created.set(nu.Dict.create())
     )
+
+
+def created(sid: nu.StrArg, token: nu.StrArg, id: nu.StrArg, name: nu.StrArg) -> nu.Nu:
+    """What a create sent with ``token`` made, kept on the tab: ``created[token] = {id, name}``. O(1)."""
+    made = _tabs[sid].created[token]
+    return made.id.set(id) >> made.name.set(name)
 
 
 def close_tab(sid: nu.StrArg) -> nu.Nu:
@@ -258,131 +316,137 @@ def close_tab(sid: nu.StrArg) -> nu.Nu:
     return _tab_known(sid) >> _tabs.del_item(sid)
 
 
-def _pane(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
+def _pane(sid: nu.StrArg, pane: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
     """A new pane on ``plane``: no params, no run yet, no restart asked, a fresh ``opened`` token."""
-    pane = _tabs[sid].panes[plane]
+    row = _tabs[sid].panes[pane]
     return (
-        pane.params.set({})
-        >> pane.plane_run.set("")
-        >> pane.restart.set("")
-        >> pane.opened.set(MintId("po"))
+        row.plane.set(plane)
+        >> row.params.set({})
+        >> row.run.set("")
+        >> row.restart.set("")
+        >> row.opened.set(MintId("po"))
     )
 
 
-def set_panes(sid: nu.StrArg, order: nu.ListArg[str]) -> nu.Nu:
+def set_panes(sid: nu.StrArg, order: nu.ListArg[str], planes: nu.DictArg[str, str]) -> nu.Nu:
     """The tab's panes, left to right, rewritten whole as the browser sends them.
 
-    A plane new to the list gets its pane (nav starts its run once the
-    plane is on the web); one left out loses it (nav stops its run).
-    Reordering touches the order only. A plane not in the space, removed,
-    or not on the web gets its pane all the same: the viewer tells it why
-    there is nothing to draw, and a tab never gets stuck on a plane another
-    tab removed. Cost: O(its panes).
+    ``order`` is the pane ids, ``planes`` the plane each one shows. A pane
+    new to the list gets its row (nav starts its run once its plane is
+    there and draws through the web viewer); one left out loses it (nav
+    stops its run). A pane listed with another plane than it had is a new
+    pane on that plane. Reordering touches the order only. One plane may
+    show in several panes. A plane not in the space or removed gets its
+    pane all the same: the viewer tells it why there is nothing to draw,
+    and a tab never gets stuck on a plane another tab removed. Cost: O(its
+    panes).
 
     Raises:
         Missing: No tab with that id, or the space's root listed new.
-        Refused: A plane listed twice, or an empty id.
+        Refused: A pane listed twice, an empty pane or plane id, or a pane
+            with no plane.
     """
     row = _tabs[sid]
     wanted = nu.List(order)
+    shown = nu.Dict(planes)
 
     def rewrite(held: nu.ObjectRef) -> nu.Nu:
         before = nu.List(held)
 
         def opened(at: nu.Nu) -> nu.Nu:
-            plane = nu.Str(at)
+            pane = nu.Str(at)
+            plane = nu.Str(shown.get_item(pane, ""))
+            had = before.contains(pane).and_(row.panes[pane].plane.fallback("") == plane)
             fresh = (
-                refuse(plane == "", Refused, "an empty plane id")
+                refuse(pane == "", Refused, "an empty pane id")
+                >> refuse(plane == "", Refused, "pane ", pane, " shows no plane")
                 >> refuse(plane == ROOT, Missing, "no plane ", plane)
-                >> _pane(sid, plane)
+                >> _pane(sid, pane, plane)
             )
-            return nu.IfDo(before.contains(plane).not_(), fresh)
+            return nu.IfDo(had.not_(), fresh)
 
         def closed(at: nu.Nu) -> nu.Nu:
-            plane = nu.Str(at)
-            return nu.IfDo(
-                wanted.contains(plane).not_(), row.panes.del_item(plane, missing_ok=True)
-            )
+            pane = nu.Str(at)
+            return nu.IfDo(wanted.contains(pane).not_(), row.panes.del_item(pane, missing_ok=True))
 
         twice = nu.Int(nu.Count(nu.Unique(nu.Iter(wanted)))) != wanted.len()
         return (
-            refuse(twice, Refused, "a plane listed twice in tab ", sid)
-            >> nu.ForEachDo(wanted, opened)
+            refuse(twice, Refused, "a pane listed twice in tab ", sid)
             >> nu.ForEachDo(before, closed)
+            >> nu.ForEachDo(wanted, opened)
             >> row.order.set(wanted)
         )
 
     return _tab_known(sid) >> nu.let(rewrite, held=nu.list(row.order))
 
 
-def set_pane_params(sid: nu.StrArg, plane: nu.StrArg, params: nu.DictArg[str, str]) -> nu.Nu:
+def set_pane_params(sid: nu.StrArg, pane: nu.StrArg, params: nu.DictArg[str, str]) -> nu.Nu:
     """Set the params a pane's cells read, eg a selected row. Its run keeps going. Cost: O(1), 1 key.
 
     Writes that one pane, never the order. Values are str.
 
     Raises:
-        Missing: No such tab, or no pane on that plane in it.
+        Missing: No such tab, or no pane by that id in it.
     """
-    return _pane_known(sid, plane) >> _tabs[sid].panes[plane].params.set(params)
+    return _pane_known(sid, pane) >> _tabs[sid].panes[pane].params.set(params)
 
 
-def restart_pane(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
+def restart_pane(sid: nu.StrArg, pane: nu.StrArg) -> nu.Nu:
     """Ask nav to restart a pane's run: a new restart token. Cost: O(1), 1 key.
 
     nav stops the pane's run, if it is live, and adds a fresh one.
 
     Raises:
-        Missing: No such tab, or no pane on that plane in it.
+        Missing: No such tab, or no pane by that id in it.
     """
-    token = _tabs[sid].panes[plane].restart
-    return _pane_known(sid, plane) >> token.set(MintId("rs"))
+    token = _tabs[sid].panes[pane].restart
+    return _pane_known(sid, pane) >> token.set(MintId("rs"))
 
 
-def restart_cell(sid: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
-    """Run one cell again in the tab's pane on its plane: a new cell run in the pane's live run.
+def restart_cell(sid: nu.StrArg, pane: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
+    """Run one cell again in a tab's pane: its exec restarted in the pane's live run.
 
-    The pane's plane run (the one nav keeps for it), when it is live:
-
-        started        the cell's newest cell run there is interrupted (a
-                         no-op when it ended; older ones were interrupted
-                         when they were replaced) and one new cell run of
-                         the cell is added, ``by`` web. The other cells
-                         run on, the plane run stays.
-        not started    nothing: the kernel starts every cell on its latest
-                         prog.
+    The pane's run (the one nav keeps for it), when it is live: the cell's
+    restart token is bumped (``nuspace.execs.restart``), so the plane's
+    prog cancels the cell's current attempt and starts a new one, ``by``
+    nobody but the prog; the other cells run on, the run stays. A run not
+    started yet starts every cell anyway. Another pane on the same plane
+    has its own run, untouched.
 
     When the pane has no live run (none recorded yet, or it ended), it falls
     back to :func:`restart_pane`: nav runs the whole plane again. With none
     recorded yet that means nav stops the run it is starting and adds a
-    fresh one: one extra start, harmless. Unlike the device's rerun on an
-    edit, which leaves that case to nav, the user asked for a run here, so
-    a run is asked for whatever nav is doing.
+    fresh one: one extra start, harmless. The user asked for a run here,
+    so a run is asked for whatever nav is doing.
 
     A wrapper, not a bare op: it brackets itself, run it on its own. The
-    cell run is a Space commit, the fallback a Conn one, so the check and
-    the cell run land in one Space commit, and only when that one finds no
-    live run does the Conn commit follow. Cost: O(1), about 8 reads and 13
+    restart is a Space commit, the fallback a Conn one, so the check and
+    the restart land in one Space commit, and only when that one finds no
+    live run does the Conn commit follow. Cost: O(1), a few reads and 3
     keys in one commit.
 
     Raises:
-        Missing: No cell with that id, or no pane on its plane in the tab.
+        Missing: No cell with that id, no pane by that id in the tab, or
+            the cell is not on the pane's plane.
         Removed: The cell is removed.
     """
-    plane = Space.cells[cell].plane
-    run = nu.Str(_tabs[sid].panes[plane].plane_run.fallback(""))
-    row = Space.exec.plane_runs[run]
-    node = Space.exec.indexes.history.plane_to_plane_runs[plane].runs[run]
-    ids = node.cell_to_cell_runs[cell].ids
+    run = nu.Str(_tabs[sid].panes[pane].run.fallback(""))
+    row = Space.runs[run]
     going = nu.Bool(nu.If(run == "", False, row.ended_at.exists().not_()))
-    again = nu.IfDo(ids.exists(), cell_run.interrupt(ids.last())) >> cell_run.add(run, cell, by=_BY)
+    again = execs.restart(run, cell)
+    plane = nu.Str(_tabs[sid].panes[pane].plane.fallback(""))
+    kids = Space.entries[plane].children
+    on_plane = nu.Bool(nu.If(Space.entries.contains(plane), kids.contains(cell), False))
+    mine = refuse(on_plane.not_(), Missing, "cell ", cell, " is not on the pane's plane ", plane)
 
     def decided(done: nu.ObjectRef) -> nu.Nu:
         in_run = (
-            live(Space.cells, cell, "cell")
-            >> _pane_known(sid, plane)
-            >> nu.IfDo(going, nu.IfDo(row.started_at.exists(), again) >> done.set(True))
+            node_live(cell)
+            >> _pane_known(sid, pane)
+            >> mine
+            >> nu.IfDo(going, again >> done.set(True))
         )
-        fallback = nu.IfDo(nu.Bool(done).not_(), atomic(restart_pane(sid, plane)))
+        fallback = nu.IfDo(nu.Bool(done).not_(), atomic(restart_pane(sid, pane)))
         return atomic(in_run) >> fallback
 
     return nu.let(decided, done=False)
@@ -408,18 +472,18 @@ class _Up(nu.Shape):
 def reveal(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
     """Open every branch above ``plane`` in the tab's sidebar, so its row ships in the tree.
 
-    Climbs ``parent`` slots up to root, root left out, and opens each one
-    like :func:`expand`. The plane's own branch stays as it is. A top level
+    Climbs each plane's one parent up to root, root left out, and opens
+    each one like :func:`expand`. The plane's own branch stays as it is. A top level
     plane, or no plane, opens nothing. Cost: O(depth), one read and one key
     a level.
 
     Raises:
         Missing: No tab with that id.
     """
-    at, rows = _Up.at, Space.planes
-    step = _tabs[sid].expanded.set_item(at, True) >> at.set(rows[at].parent.fallback(""))
+    at = _Up.at
+    step = _tabs[sid].expanded.set_item(at, True) >> at.set(parent_of(at))
     climb = nu.WhileDo((at != "").and_(at != ROOT), step)
-    return _tab_known(sid) >> nu.let(_Up, climb, at=rows[plane].parent.fallback(""))
+    return _tab_known(sid) >> nu.let(_Up, climb, at=parent_of(plane))
 
 
 def collapse(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
@@ -434,23 +498,41 @@ def collapse(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
 # --- What a cell on a pane reads ----------------------------------------------------------
 
 
+def _web_env(field: str) -> nu.Str:
+    """One field of the running cell's ``env["web"]``, ``""`` when its run is on no tab."""
+    web = nu.Dict(Here.env).get_item("web", {})
+    return nu.Str(nu.Dict(web).get_item(field, ""))
+
+
 def _sid() -> nu.Str:
-    """The tab the running cell's plane run draws on, ``""`` for a run on no tab."""
-    return nu.Str(Session(Space.exec.plane_runs[Here.plane_run].envs))
+    """The tab the running cell's run draws on, ``""`` for a run on no tab: ``env["web"]["sid"]``."""
+    return _web_env("sid")
+
+
+def pane_id() -> nu.Str:
+    """The pane the running cell's run draws in, ``""`` for a run on no tab: ``env["web"]["pane"]``.
+
+    A read of the run's env, no store. Two panes on one plane are two runs,
+    each with its own pane id, so their cells never reach each other's.
+
+    Raises:
+        LookupError: Read outside a cell run, where no Here is bound.
+    """
+    return _web_env("pane")
 
 
 def params() -> nu.Dict:
     """The running cell's pane params, ``{}`` for none or a run on no tab. Values are str. A read.
 
-    In a cell run on a web pane: ``Conn.connections[sid].panes[plane].params``,
-    the tab read off the plane run's session env. Params are data: a pane
-    moving to other params runs nothing again; :func:`on_params` says when
-    they move. Bracket it with ``nuspace.atomic``. Cost: O(1), 3 reads.
+    In a cell run on a web pane: ``Conn.connections[sid].panes[pane].params``,
+    the tab and the pane read off the run's ``env["web"]``. Params are data:
+    a pane moving to other params runs nothing again; :func:`on_params` says
+    when they move. Bracket it with ``nuspace.atomic``. Cost: O(1), 1 read.
 
     Raises:
         LookupError: Read outside a cell run, where no Here is bound.
     """
-    return nu.Dict(_tabs[_sid()].panes[Here.plane].params.fallback({}))
+    return nu.Dict(_tabs[_sid()].panes[pane_id()].params.fallback({}))
 
 
 def on_params() -> nu.Nu:
@@ -461,30 +543,67 @@ def on_params() -> nu.Nu:
     Raises:
         LookupError: Built into a term run outside a cell run.
     """
-    return _tabs[_sid()].panes[Here.plane].params.on_change()
+    return _tabs[_sid()].panes[pane_id()].params.on_change()
 
 
 def href(plane: nu.StrArg, params: nu.DictArg[str, object] | None = None) -> nu.Str:
-    """A pane's URL: ``/p/<plane>``, or ``/p/<plane>?<params>``. Encoded the way the browser does.
+    """A plane's permalink: ``/c/~<id>``, or ``/c/~<id>?<params>``. Encoded the way the browser does.
 
-    The query is ``nustd.ui.encode_query``'s: a None value drops its key. A
-    read of nothing: no store is touched.
+    By id, so a link survives renames and moves; the browser's address bar
+    shows the plane's path once it opens. The query is
+    ``nustd.ui.encode_query``'s: a None value drops its key. A read of
+    nothing: no store is touched.
     """
     return nu.Str(Href(plane, {} if params is None else params))
 
 
-def page(plane: nu.StrArg, params: nu.DictArg[str, object] | None = None) -> nu.Dict:
+def path(cell: nu.StrArg) -> nu.Str:
+    """A cell's path, its canonical one (a plane's one, a linked cell's oldest live entry): what the address bar shows.
+
+    ``/`` for root. Turn it into a URL with ``web.interactions.path_url``.
+    Cost: O(depth).
+
+    Raises:
+        Missing: No cell with that id, or one in no plane.
+    """
+    return path_of(chain_of(cell))
+
+
+def resolve(url: nu.StrArg) -> nu.Str:
+    """The id a ``/c/`` URL names, ``""`` when it names nothing. A read, never raises.
+
+    ``/c/<path>`` walks names down from root, ``/c/~<id>/<path>`` from
+    that id; a query is ignored. A name missing on the way, or a removed
+    entry, gives ``""``. Cost: O(depth), one point read a name.
+    """
+    parts = nu.List(UrlParts(url))
+
+    def step(at: nu.Nu, name: nu.Nu) -> nu.Str:
+        here = nu.Str(at)
+        names = Space.indexes.by_name[here].ids
+        return nu.Str(nu.If(here == "", "", names.get_item(nu.Str(name), "")))
+
+    start = nu.Str(nu.If(parts.len() > 0, parts[0], ""))
+    known = nu.Str(nu.If(Space.nodes.contains(start), start, ""))
+    found = nu.Str(reduce(step, parts[1:], known))
+    return nu.Str(nu.If(found == "", "", nu.If(alive(found), found, "")))
+
+
+def plane_link(plane: nu.StrArg, params: nu.DictArg[str, object] | None = None) -> nu.Dict:
     """A plane as a link shows it: ``{id, title, icon, href}``. Never raises at run time.
 
-    The value a ``PageLinkRef`` table cell takes, and what :func:`link` draws.
-    The title is the plane's name, else ``Untitled``; the icon is its ``icon``.
-    Reads Space: bracket it with ``nuspace.atomic``. Cost: O(1), 2 reads.
+    The value a ``PageLinkRef`` table cell takes, and what :func:`link`
+    draws; ``href`` is its permalink (:func:`href`). The title is the
+    plane's name (its canonical entry's), else ``Untitled``; the icon is its
+    ``icon`` as a full scheme string, ``gricon:<seed of its id>`` when it
+    has none. Reads Space: bracket it with ``nuspace.atomic``. Cost:
+    O(links), a few reads.
     """
-    name = Space.planes[plane].name.fallback("")
+    name = entry(parent_of(plane), plane).name.fallback("")
     return nu.Dict.of(
         id=plane,
         title=nu.Str(nu.If(name == "", UNTITLED, name)),
-        icon=nu.Str(IconName(Space.planes[plane].icon.fallback(""))),
+        icon=nu.Str(LinkIcon(Space.nodes[plane].icon.fallback(""), plane)),
         href=href(plane, params),
     )
 
@@ -501,15 +620,16 @@ def link(
 
     ``ref`` is a ``PageLinkRef`` (href, title, icon, and ``description``
     when given) or a ``LinkRef`` (href, and the title as its label). The
+    href is the plane's permalink, so the link survives renames. The
     title is the plane's name, else ``Untitled``, so a link to a plane not in
-    the space still draws; the icon is its ``icon``. ``label`` stands
+    the space still draws; the icon is its ``icon``, its gricon for none. ``label`` stands
     in for the title. Reads Space: bracket it with ``nuspace.atomic``.
     Cost: O(1), 3 reads.
 
     Raises:
         TypeError: ``ref`` is neither, at build.
     """
-    shown = page(plane, params)
+    shown = plane_link(plane, params)
     title = nu.Str(shown["title"]) if label is None else nu.Str(label)
     if isinstance(ref, nustd.ui.PageLinkRef):
         extra = {} if description is None else {"description": description}

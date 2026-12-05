@@ -94,7 +94,7 @@ function deskRoute(focus: string): Extract<router.Route, { kind: "item" }> {
 
 function desk(focus = "a") {
 	act(() => router.setDesks({ [DESK]: OPS }));
-	draw(<MobileDesk viewerPath={["viewer"]} route={deskRoute(focus)} cellSpecs={[]} />);
+	draw(<MobileDesk stagePath={["viewer"]} route={deskRoute(focus)} cellSpecs={[]} />);
 }
 
 describe("one header a screen", () => {
@@ -106,7 +106,7 @@ describe("one header a screen", () => {
 	});
 
 	it("a plane wears one, its title in it", () => {
-		draw(<MobilePlane viewerPath={["viewer"]} planeId="p1" cellSpecs={[]} />);
+		draw(<MobilePlane stagePath={["viewer"]} planeId="p1" cellSpecs={[]} />);
 		expect(headers()).toHaveLength(1);
 		expect(host.querySelector("[data-slot=app-bar-title]")).not.toBeNull();
 	});
@@ -156,7 +156,7 @@ describe("the desk's pager", () => {
 		);
 		draw(
 			<MobileDesk
-				viewerPath={["viewer"]}
+				stagePath={["viewer"]}
 				route={{
 					kind: "item",
 					desk: DESK,

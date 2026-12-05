@@ -4,7 +4,7 @@
 // msgpack payloads arrive untyped, so every field is narrowed here and nowhere
 // else. Everything downstream can assume these shapes.
 //
-// A cell carries its classes, the protocols it keeps, resolved Nu side. The
+// A cell carries its classes, the protocols it keeps, read off its node. The
 // core only routes by them (./intents.ts); what a class means is the sugar
 // layer's (./sugar), the one place that knows any.
 //
@@ -28,8 +28,8 @@ export type CellStatus = {
 
 export type Cell = {
 	id: string;
-	/** Its handle, what code and agents reach it by. "" when it has none. */
-	key: string;
+	/** Its name in its plane: required, unique among the plane's. */
+	name: string;
 	/** The Nu program this cell stores. */
 	source: string;
 	/** Whether its program draws, as the server worked out from the source.
@@ -57,21 +57,27 @@ export type PlaneMeta = Record<string, unknown> & {
 	/** Whether the Plane's own Cells can be authored from in here. The
 	 *  Plane's call, never the Viewer's. */
 	editable: boolean;
-	/** How wide the plane runs in its pane, at most: page, board or full. */
+	/** How wide the plane runs in its pane, at most: doc, board or full. */
 	width: PlaneWidth;
-	/** Its handle, what code and agents reach it by. "" when it has none. */
-	key: string;
 };
 
 /**
+ * Which viewer draws a plane, as `set_head` ships it: the web viewer for a
+ * plane with ui, the inspector for one without (`Node.fabrics` picks,
+ * server side). See ../viewer/Viewer.tsx.
+ */
+export type ViewerKind = "web" | "inspector";
+
+/**
  * How a pane heads its plane, as `set_head` ships it: its title, whether
- * remove refuses it (`system`, so the pane offers no delete), and its
- * settings (icon, key and web flags).
+ * remove refuses it (`system`, so the pane offers no delete), its settings
+ * (icon and web flags) and which viewer draws it.
  */
 export type PaneHead = {
 	title: string;
 	system: boolean;
 	meta: PlaneMeta;
+	viewer: ViewerKind;
 };
 
 /** A wire head. Its flat fields fold into `meta`, which keeps them by name. */
@@ -84,9 +90,9 @@ export function coerceHead(raw: unknown): PaneHead {
 		meta: coerceMeta({
 			editable: r.editable,
 			width: r.width,
-			key: r.key,
 			icon: typeof r.icon === "string" ? r.icon : "",
 		}),
+		viewer: r.viewer === "inspector" ? "inspector" : "web",
 	};
 }
 
@@ -100,6 +106,8 @@ export type ActivePlane = {
 	layout?: LayoutRow[];
 	/** A protected plane: no cell is dropped onto it from another. */
 	system?: boolean;
+	/** Which viewer draws it. Left out, the web viewer. */
+	viewer?: ViewerKind;
 };
 
 /** One step of a pane's trail: a plane above it, by id and title. */
@@ -120,13 +128,14 @@ export function coerceTrail(raw: unknown): Crumb[] {
 
 /**
  * Why an open pane has no Plane to draw, as `set_absent.reason` ships it:
- * no Plane by that id, or one that runs without a view.
+ * no Plane by that id (or a removed one). A plane without ui is never
+ * absent: the inspector draws it.
  */
-export type AbsentReason = "missing" | "headless";
+export type AbsentReason = "missing";
 
 /** A wire reason, or null for one this browser does not know. */
 export function coerceAbsent(raw: unknown): AbsentReason | null {
-	return raw === "missing" || raw === "headless" ? raw : null;
+	return raw === "missing" ? raw : null;
 }
 
 /** One registered Cell, as the `/` menu offers it. `group` heads its
@@ -137,10 +146,9 @@ export type CellSpec = {
 	group?: string;
 	icon?: string;
 	description?: string;
-	/** The protocols its cells keep. */
-	classes?: string[];
-	/** The classes it is the default of, resolved Nu side: one spec each. */
-	default_for?: string[];
+	/** Free strings the spec carries. `default-for-<class>` marks what typing
+	 *  creates for that class (./intents.ts `defaultSpecOf`). */
+	tags?: string[];
 };
 
 /** `invalid` never compiled; `failed` ran and died. They read differently. */
@@ -157,8 +165,8 @@ export function isLive(s: CellState): boolean {
 const STATES: CellState[] = ["invalid", "idle", "starting", "running", "stopped", "failed"];
 
 /**
- * The named flags default to false, the width to page and the key to "" when
- * absent or unknown, whatever else is there.
+ * The named flags default to false and the width to doc when absent or
+ * unknown, whatever else is there.
  */
 export function coerceMeta(raw: unknown): PlaneMeta {
 	const r =
@@ -166,8 +174,7 @@ export function coerceMeta(raw: unknown): PlaneMeta {
 	return {
 		...r,
 		editable: r.editable === true,
-		width: PLANE_WIDTHS.includes(r.width as PlaneWidth) ? (r.width as PlaneWidth) : "page",
-		key: typeof r.key === "string" ? r.key : "",
+		width: PLANE_WIDTHS.includes(r.width as PlaneWidth) ? (r.width as PlaneWidth) : "doc",
 	};
 }
 
@@ -192,7 +199,7 @@ export function coerceCells(raw: unknown): Cell[] {
 		if (!id) continue;
 		out.push({
 			id,
-			key: typeof r.key === "string" ? r.key : "",
+			name: typeof r.name === "string" ? r.name : "",
 			source: String(r.source ?? ""),
 			draws: typeof r.draws === "boolean" ? r.draws : null,
 			classes: Array.isArray(r.classes) ? r.classes.map(String) : [],

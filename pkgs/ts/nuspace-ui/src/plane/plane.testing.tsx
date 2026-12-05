@@ -22,6 +22,7 @@ import {
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, vi } from "vitest";
+import { applyToastWrite } from "../refs/toast";
 import type { PlaneHandle } from "./api";
 import type { TitleIntent } from "./intents";
 import { readingOrder } from "./layout/model";
@@ -49,12 +50,12 @@ export const PANE = ["viewer", "panes", "p1"];
 /** A prose spec, installed but no class default. */
 export const PLAIN: CellSpec[] = [
 	{ name: "program", label: "Program" },
-	{ name: "text", label: "Text", classes: ["prose"] },
+	{ name: "text", label: "Text" },
 ];
 /** The same, with the text spec the prose default. */
 export const WITH_DEFAULT: CellSpec[] = [
 	{ name: "program", label: "Program" },
-	{ name: "text", label: "Text", classes: ["prose"], default_for: ["prose"] },
+	{ name: "text", label: "Text", tags: ["default-for-prose"] },
 ];
 
 export let host: HTMLDivElement;
@@ -85,7 +86,7 @@ export function render(
 	const plane: ActivePlane = {
 		plane_id: "p1",
 		title: "",
-		meta: { editable, width: "page", key: "" },
+		meta: { editable, width: "doc", key: "" },
 		cells,
 		layout,
 	};
@@ -93,12 +94,12 @@ export function render(
 		root.render(
 			<TooltipProvider>
 				<Plane
-					viewerPath={VIEWER}
+					stagePath={VIEWER}
 					panePath={PANE}
 					plane={plane}
 					cellSpecs={specs}
 					editable={editable}
-					width="page"
+					width="doc"
 					notify={notify}
 					handleRef={handle}
 					onTitle={title ? onTitle : undefined}
@@ -113,7 +114,7 @@ export function render(
 export function cell(id: string, classes: string[] = ["prose"], error: string | null = null): Cell {
 	return {
 		id,
-		key: "",
+		name: id,
 		source: "",
 		draws: null,
 		classes,
@@ -204,7 +205,7 @@ export function registerEditable(path: Path, handle: MarkdownHandle): () => void
 export function mountDoc<D extends ReturnType<typeof fakeDoc>>(id: string, given?: D): D {
 	const d = given ?? (fakeDoc() as D);
 	act(() => {
-		leaves.push(registerEditable([...VIEWER, "cells", id, "text"], d.doc));
+		leaves.push(registerEditable([...VIEWER, "cells", "p1", id, "text"], d.doc));
 	});
 	return d;
 }
@@ -231,14 +232,14 @@ export const drawReadOnly = (id: string) => draw(id, "TestPresent");
 /** What cell `id` draws goes away, editor and all. */
 export function undraw(id: string) {
 	act(() => {
-		tree.getState().remove([...VIEWER, "cells", id, "view"]);
+		tree.getState().remove([...VIEWER, "cells", "p1", id, "view"]);
 	});
 }
 
 /** The program's first write: a view node of `type` under the cell. */
 export async function draw(id: string, type: string) {
 	await act(async () => {
-		tree.getState().write([["viewer"], ["cells"], [id], ["view", type]], {});
+		tree.getState().write([["viewer"], ["cells"], ["p1"], [id], ["view", type]], {});
 	});
 }
 
@@ -277,10 +278,18 @@ export const ops = () => notify.mock.calls.map(([op, args]) => [op, args.cell_id
  */
 export function createdAt(args: Record<string, unknown>): Record<string, unknown> {
 	const order = readingOrder((args.rows as LayoutRow[] | undefined) ?? []);
-	const at = order.indexOf(String(args.cell_id));
+	const at = order.indexOf(String(args.token));
 	if (at > 0) return { ...args, after: order[at - 1] };
 	if (at === 0 && order.length > 1) return { ...args, before: order[1] };
 	return args;
+}
+
+let answered = 0;
+
+/** The server's answer to a create: `created` under its token with a new id, returned. */
+export function answer(args: Record<string, unknown>, id = `made-${++answered}`): string {
+	act(() => applyToastWrite({ op: "created", token: args.token, id, name: id }));
+	return id;
 }
 
 export const title = (i: TitleIntent) => {

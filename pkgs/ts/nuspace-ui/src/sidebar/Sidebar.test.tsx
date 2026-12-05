@@ -2,11 +2,13 @@
 // through the roles, the section's options, the action row, the Specs, and
 // the whole column top to bottom.
 
+import { getNode } from "@nustackdev/ui-core";
 import { tree as store, TooltipProvider } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyDesksWrite, resetDesks } from "../core/desks";
+import { setShowDotted } from "../core/dotted";
 import { focusedRoute, knownDesks, resetRouter } from "../core/router";
 import { PLANE_MIME } from "../desk/dnd";
 import { ActionRow } from "./ActionRow";
@@ -18,9 +20,9 @@ import { Sidebar } from "./Sidebar";
 import { SidebarRail } from "./SidebarRail";
 import { SidebarSection } from "./SidebarSection";
 import { Specs, specGroups, specLines } from "./Specs";
-import { patchSidebar } from "./state";
+import { applySidebarWrite, patchSidebar } from "./state";
 import { visibleRows } from "./tree";
-import { childrenOf, coerceTree, ROOT_ID } from "./types";
+import { childrenOf, coerceRegistered, coerceTree, ROOT_ID, withoutDotted } from "./types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -119,9 +121,9 @@ describe("the nav section", () => {
 		draw(<Nav />);
 		expect(rowOf("nav:home")?.querySelector("a")).toBeNull();
 		act(() => applyDesksWrite(null, { op: "set_roles", roles: ROLES }));
-		expect(rowOf("nav:home")?.querySelector("a")?.getAttribute("href")).toBe("/p/p-home");
-		expect(rowOf("nav:search")?.querySelector("a")?.getAttribute("href")).toBe("/p/p-search");
-		expect(rowOf("nav:settings")?.querySelector("a")?.getAttribute("href")).toBe("/p/p-settings");
+		expect(rowOf("nav:home")?.querySelector("a")?.getAttribute("href")).toBe("/c/~p-home");
+		expect(rowOf("nav:search")?.querySelector("a")?.getAttribute("href")).toBe("/c/~p-search");
+		expect(rowOf("nav:settings")?.querySelector("a")?.getAttribute("href")).toBe("/c/~p-settings");
 	});
 
 	it("selects the row whose plane is focused", () => {
@@ -285,7 +287,7 @@ describe("the specs", () => {
 		act(() => rowOf("ext:nuverse/nuverse.jobs")?.click());
 		expect(notify).toHaveBeenCalledWith(
 			"plane.create",
-			expect.objectContaining({ spec: "nuverse.jobs", title: "Jobs", parent_id: ROOT_ID }),
+			expect.objectContaining({ spec: "nuverse.jobs", title: "", parent_id: ROOT_ID }),
 		);
 	});
 });
@@ -443,7 +445,7 @@ describe("a plane three levels down under closed folders", () => {
 
 	beforeEach(() => {
 		act(() => store.getState().write(path.map((seg) => [seg, null])));
-		window.history.replaceState(null, "", "/p/d");
+		window.history.replaceState(null, "", "/c/~d");
 		resetRouter();
 	});
 
@@ -470,12 +472,142 @@ describe("a plane three levels down under closed folders", () => {
 		land(opened);
 		draw(<SidebarRail sidebar={path} />);
 		const lit = host.querySelectorAll('a[aria-current="page"]');
-		expect([...lit].map((a) => a.getAttribute("href"))).toEqual(["/p/a"]);
+		expect([...lit].map((a) => a.getAttribute("href"))).toEqual(["/c/~a"]);
 	});
 
 	it("lights nothing on the rail while its path is not shipped", () => {
 		land(folded);
 		draw(<SidebarRail sidebar={path} />);
 		expect(host.querySelector('a[aria-current="page"]')).toBeNull();
+	});
+});
+
+describe("dot-named planes", () => {
+	const path = ["sidebar-dotted"];
+	const rows = [
+		{ id: ROOT_ID, kind: "space", title: "", parent: ROOT_ID, children: ["x", "init"] },
+		{ id: "x", kind: "plane", title: "X", parent: ROOT_ID, children: [] },
+		{ id: "init", kind: "plane", title: ".init", parent: ROOT_ID, children: [] },
+	];
+
+	beforeEach(() => {
+		setShowDotted(false);
+		act(() => {
+			store.getState().write(path.map((seg) => [seg, null]));
+			store.getState().setProps(path, { loaded: true, registered: [], tree: coerceTree(rows) });
+		});
+	});
+
+	it("hides them and everything under them, keeping the rows for lookups", () => {
+		const tree = coerceTree([
+			...rows.slice(0, 2),
+			{ id: "init", kind: "plane", title: "Boot", name: ".init", parent: ROOT_ID, children: ["k"] },
+			{ id: "k", kind: "plane", title: "K", parent: "init", children: [] },
+		]);
+		const shown = withoutDotted(tree);
+		expect(childrenOf(shown, ROOT_ID).map((r) => r.id)).toEqual(["x"]);
+		expect(shown.init.title).toBe("Boot");
+		expect(withoutDotted(shown)).toBe(shown);
+	});
+
+	it("takes the feed's hidden flag over the name", () => {
+		const tree = coerceTree([
+			rows[0],
+			{ id: "x", kind: "plane", title: "X", parent: ROOT_ID, children: [], hidden: true },
+			{ id: "init", kind: "plane", title: ".init", parent: ROOT_ID, children: [], hidden: false },
+		]);
+		expect(childrenOf(withoutDotted(tree), ROOT_ID).map((r) => r.id)).toEqual(["init"]);
+	});
+
+	it("shows them once the footer's switch is on, and hides them again", () => {
+		draw(<Sidebar path={path} />);
+		expect(rowOf("x")).not.toBeNull();
+		expect(rowOf("init")).toBeNull();
+		const button = host.querySelector<HTMLButtonElement>("[data-dotted-switch]");
+		expect(button?.getAttribute("aria-pressed")).toBe("false");
+		act(() => button?.click());
+		expect(rowOf("init")).not.toBeNull();
+		expect(window.localStorage.getItem("nuspace.dotted")).toBe("shown");
+		act(() => button?.click());
+		expect(rowOf("init")).toBeNull();
+	});
+
+	it("leaves them off the rail too", () => {
+		draw(<SidebarRail sidebar={path} />);
+		const hrefs = [...host.querySelectorAll("a[href]")].map((a) => a.getAttribute("href"));
+		expect(hrefs).toContain("/c/~x");
+		expect(hrefs).not.toContain("/c/~init");
+	});
+});
+
+describe("the registered planes", () => {
+	it("are replaced whole by a set_registered, the tree kept", () => {
+		const props: Record<string, unknown> = { registered: [{ name: "a.one", label: "One" }] };
+		applySidebarWrite(props, { op: "set_tree", planes: [] });
+		applySidebarWrite(props, {
+			op: "set_registered",
+			registered: [{ name: "b.two", label: "Two", group: "", icon: "", description: "" }],
+		});
+		expect(props.registered).toEqual([
+			{ name: "b.two", label: "Two", group: "", icon: "", description: "" },
+		]);
+		expect(props.loaded).toBe(true);
+	});
+
+	it("leave dot-named specs out of what the sidebar offers", () => {
+		const entry = (name: string) => ({ name, label: name, group: "", icon: "", description: "" });
+		const names = coerceRegistered([
+			entry("nuverse.empty"),
+			entry("nuverse..supervisor"),
+			entry("nudemos.memes"),
+			entry(".bare"),
+			entry("pkg.a.b"),
+		]).map((r) => r.name);
+		expect(names).toEqual(["nuverse.empty", "nudemos.memes", "pkg.a.b"]);
+	});
+
+	it("reload on the Specs chip: one specs.reload, the chip turning until the list lands", () => {
+		const path = ["sidebar"];
+		const sent: unknown[] = [];
+		const spy = vi.spyOn(store.getState(), "send").mockImplementation((m: unknown) => {
+			sent.push(m);
+		});
+		act(() => {
+			store.getState().write(path.map((seg) => [seg, null]));
+			store.getState().setProps(path, {
+				loaded: true,
+				registered: [
+					{ name: "nuverse.notes", label: "Notes", group: "", icon: "", description: "" },
+				],
+				tree: coerceTree([
+					{ id: ROOT_ID, kind: "space", title: "", parent: ROOT_ID, children: [] },
+				]),
+			});
+		});
+		draw(<Sidebar path={path} />);
+		const chip = () =>
+			host.querySelector<HTMLButtonElement>(
+				'section[aria-label="Specs"] button[aria-label="Reload specs"]',
+			);
+		expect(chip()).not.toBeNull();
+		act(() => chip()?.click());
+		expect(sent).toEqual([
+			expect.objectContaining({ ref: ["sidebar", "ops", "specs.reload"], payload: {} }),
+		]);
+		expect(chip()?.querySelector("[data-busy]")).not.toBeNull();
+		act(() => {
+			const props = { ...getNode(store.getState().root, path)?.props } as Record<string, unknown>;
+			applySidebarWrite(props, {
+				op: "set_registered",
+				registered: [
+					{ name: "nuverse.notes", label: "Notes", group: "", icon: "", description: "" },
+					{ name: "nudemos.memes", label: "Memes", group: "", icon: "", description: "" },
+				],
+			});
+			store.getState().setProps(path, props);
+		});
+		expect(chip()?.querySelector("[data-busy]")).toBeNull();
+		expect(host.querySelector('[data-key="ext:nudemos"]')).not.toBeNull();
+		spy.mockRestore();
 	});
 });

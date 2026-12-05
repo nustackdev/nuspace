@@ -1,5 +1,5 @@
-// Drag and drop on the canvas side: the target off the pointer for each
-// surface (a strip's edges, halves and end zone, a plane item's sides, an
+// Drag and drop on the stage side: the target off the pointer for each
+// stage view (a strip's edges, halves and end zone, a plane item's sides, an
 // empty desk), no drop onto itself, and what a pane header carries per view.
 
 import type * as React from "react";
@@ -38,50 +38,50 @@ describe("the drop target off the pointer", () => {
 		desk.remove();
 	});
 
-	it("reads nothing outside the canvas", () => {
+	it("reads nothing outside the stage", () => {
 		const outer = document.createElement("div");
 		outer.innerHTML = `<section data-pane="a"><div class="desk"></div></section>`;
 		const desk = outer.querySelector(".desk") as HTMLElement;
 		expect(dropAt(desk, 0, 0, desk)).toBeNull();
 	});
 
-	it("builds the target for each surface", () => {
-		const canvas = document.createElement("div");
-		canvas.innerHTML = `<section data-pane="a"><p>x</p></section>`;
-		document.body.append(canvas);
-		const pane = canvas.querySelector<HTMLElement>("[data-pane]") as HTMLElement;
+	it("builds the target for each stage view", () => {
+		const stage = document.createElement("div");
+		stage.innerHTML = `<section data-pane="a"><p>x</p></section>`;
+		document.body.append(stage);
+		const pane = stage.querySelector<HTMLElement>("[data-pane]") as HTMLElement;
 		pane.getBoundingClientRect = () => ({ ...RECT }) as DOMRect;
 		const inner = pane.querySelector("p");
 		const strip = { kind: "strip", desk: DESK, item: "strip1" } as const;
 		const plane = { kind: "plane", desk: DESK, item: "lone01" } as const;
 
-		expect(targetAt(strip, inner, 120, 60, canvas)).toEqual({
+		expect(targetAt(strip, inner, 120, 60, stage)).toEqual({
 			kind: "strip",
 			desk: DESK,
 			item: "strip1",
 			drop: { plane: "a", edge: "left" },
 		});
-		expect(targetAt(strip, canvas, 0, 0, canvas)).toBeNull();
+		expect(targetAt(strip, stage, 0, 0, stage)).toBeNull();
 
-		expect(targetAt(plane, inner, 490, 60, canvas)).toEqual({
+		expect(targetAt(plane, inner, 490, 60, stage)).toEqual({
 			kind: "onto",
 			desk: DESK,
 			item: "lone01",
 			edge: "right",
 		});
-		expect(targetAt(plane, inner, 300, 60, canvas)).toEqual({
+		expect(targetAt(plane, inner, 300, 60, stage)).toEqual({
 			kind: "onto",
 			desk: DESK,
 			item: "lone01",
 			edge: "top",
 		});
-		expect(targetAt(plane, canvas, 0, 0, canvas)).toBeNull();
+		expect(targetAt(plane, stage, 0, 0, stage)).toBeNull();
 
-		expect(targetAt({ kind: "desk", desk: DESK }, canvas, 0, 0, canvas)).toEqual({
+		expect(targetAt({ kind: "desk", desk: DESK }, stage, 0, 0, stage)).toEqual({
 			kind: "end",
 			desk: DESK,
 		});
-		canvas.remove();
+		stage.remove();
 	});
 
 	it("compares drops and targets by place", () => {
@@ -172,7 +172,7 @@ describe("what a pane header's drag carries", () => {
 	});
 
 	it("on a solo plane, the plane with the params it shows", () => {
-		window.history.replaceState(null, "", "/p/p_solo?run=42");
+		window.history.replaceState(null, "", "/c/~p_solo?run=42");
 		const { data } = start(headerDragProps({ kind: "solo" }, "p_solo"));
 		expect(Object.keys(data)).toEqual([PLANE_MIME]);
 		const link = { plane: "p_solo", params: { run: "42" } };

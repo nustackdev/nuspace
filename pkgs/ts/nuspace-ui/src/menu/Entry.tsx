@@ -2,8 +2,9 @@
 // its bottom. The row element itself is the menu's (a cmdk item in the Add
 // plane popup, a button in the slash menu); it wears `menuItem`.
 
-import { IconMark, type IconValue, Shortcut } from "@nustackdev/ui-kit";
+import { Shortcut } from "@nustackdev/ui-kit";
 import { ChevronRight } from "lucide-react";
+import type { ReactNode } from "react";
 import {
 	menuDescription,
 	menuEnter,
@@ -21,24 +22,19 @@ import { menuMatch } from "./rank";
 /** One row's inside: its icon in a tile, the label lit where `query` hit, the description under it, wrapped whole. */
 export function MenuEntry({
 	icon,
-	fallback,
 	label,
 	description,
 	query,
 }: {
-	/** As the registry spells it (../icon/parse.ts). */
-	icon?: string;
-	/** What shows when `icon` names nothing drawable. */
-	fallback: IconValue;
+	/** Its icon, drawn: a `NodeIcon` (../icon/NodeIcon.tsx). */
+	icon: ReactNode;
 	label: string;
 	description?: string;
 	query: string;
 }) {
 	return (
 		<>
-			<span className={menuTile}>
-				<IconMark icon={icon} fallback={fallback} />
-			</span>
+			<span className={menuTile}>{icon}</span>
 			<span className={menuText}>
 				<Label label={label} query={query} className={menuLabel} />
 				{description ? <span className={menuDescription}>{description}</span> : null}

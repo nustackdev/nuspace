@@ -11,6 +11,7 @@ import { type Cut, pathKey, register } from "@nustackdev/ui-kit";
 import { act, useEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
+	answer,
 	cell,
 	createdAt,
 	draw,
@@ -104,7 +105,7 @@ describe("A. the input line", () => {
 		typeInto(endLine(), "h");
 		expect(created()).toEqual([expect.objectContaining({ name: "text", after: "a" })]);
 		expect(menu()).toBeNull();
-		const id = created()[0].cell_id as string;
+		const id = answer(created()[0]);
 		plane([cell("a"), cell(id)]);
 		const d = mountDoc(id);
 		expect(d.doc.focus).toHaveBeenCalledWith("end");
@@ -124,7 +125,7 @@ describe("A. the input line", () => {
 		expect(created()).toEqual([expect.objectContaining({ name: "text" })]);
 		expect(created()[0]).not.toHaveProperty("before");
 		expect(created()[0]).not.toHaveProperty("after");
-		const id = created()[0].cell_id as string;
+		const id = answer(created()[0]);
 		plane([cell(id)]);
 		const d = mountDoc(id);
 		expect(d.doc.focus).toHaveBeenCalledWith("end");
@@ -210,7 +211,7 @@ describe("A. the input line", () => {
 		typeInto(endLine(), "hi");
 		press(endLine(), "Enter");
 		typeInto(endLine(), "x");
-		const id = created()[0].cell_id as string;
+		const id = answer(created()[0]);
 		plane([cell(id)]);
 		const d = mountDoc(id);
 		expect(d.doc.type).toHaveBeenCalledExactlyOnceWith("hi\nx");
@@ -222,7 +223,7 @@ describe("A. the input line", () => {
 		act(() => endLine().focus());
 		typeInto(endLine(), "hi");
 		act(() => endLine().blur());
-		const id = created()[0].cell_id as string;
+		const id = answer(created()[0]);
 		plane([cell(id)]);
 		const d = mountDoc(id);
 		expect(d.doc.type).toHaveBeenCalledWith("hi");
@@ -233,7 +234,7 @@ describe("A. the input line", () => {
 		plane([]);
 		act(() => endLine().focus());
 		typeInto(endLine(), "hi");
-		const id = created()[0].cell_id as string;
+		const id = answer(created()[0]);
 		plane([cell(id, ["prose"], "boom")]);
 		expect(endLine().value).toBe("hi");
 		expect(readEditor(PANE).requests).toEqual([]);
@@ -420,9 +421,10 @@ describe("C. a blank prose cell", () => {
 		// The delete waits for the new cell: sent together, it can land first
 		// and leave the create anchored on a removed cell.
 		expect(ops().map(([op]) => op)).toEqual(["cell.create"]);
-		const made = createdAt(notify.mock.calls[0][1]) as { cell_id: string };
-		expect(made).toMatchObject({ after: "a" });
-		plane([cell("a"), cell(made.cell_id), cell("b")]);
+		const args = notify.mock.calls[0][1];
+		expect(createdAt(args)).toMatchObject({ after: "a" });
+		const made = answer(args);
+		plane([cell("a"), cell(made), cell("b")]);
 		expect(ops().map(([op]) => op)).toEqual(["cell.create", "cell.delete"]);
 		expect(notify.mock.calls[1][1]).toEqual({ cell_id: "a" });
 	});
@@ -919,7 +921,7 @@ describe("K. split", () => {
 	/** Split `a` and ship the new cell: its id and its document, once registered. */
 	function splitA(a: ReturnType<typeof paper>, into = paper([])) {
 		expect(a.say({ kind: "break", at: "mid" })).toBe(true);
-		const id = created()[0].cell_id as string;
+		const id = answer(created()[0]);
 		expect(created()[0]).toMatchObject({ name: "text", after: "a" });
 		plane([cell("a"), cell(id), cell("z")]);
 		return { id, into };
@@ -1093,7 +1095,7 @@ describe("a document opened in two frames: read-only first, editing later", () =
 		plane([cell("a"), cell("z")]);
 		const a = mountDoc("a", paper(["one", "two"], 1));
 		a.say({ kind: "break", at: "mid" });
-		const id = created()[0].cell_id as string;
+		const id = answer(created()[0]);
 		plane([cell("a"), cell(id), cell("z")]);
 		await drawReadOnly(id);
 		// Drawn, read-only: the request waits, nothing cut, and the cell stays
@@ -1114,7 +1116,7 @@ describe("a document opened in two frames: read-only first, editing later", () =
 		plane([]);
 		act(() => endLine().focus());
 		typeInto(endLine(), "hi");
-		const id = created()[0].cell_id as string;
+		const id = answer(created()[0]);
 		plane([cell(id)]);
 		await drawReadOnly(id);
 		expect(readEditor(PANE).requests).toHaveLength(1);
@@ -1129,7 +1131,7 @@ describe("a document opened in two frames: read-only first, editing later", () =
 		plane([cell("a")]);
 		title({ kind: "enter", end: true });
 		press(lines()[0], "Enter");
-		const id = created()[0].cell_id as string;
+		const id = answer(created()[0]);
 		plane([cell(id), cell("a")]);
 		await drawReadOnly(id);
 		const d = mountDoc(id);
@@ -1140,7 +1142,7 @@ describe("a document opened in two frames: read-only first, editing later", () =
 		plane([]);
 		act(() => endLine().focus());
 		typeInto(endLine(), "hi");
-		const id = created()[0].cell_id as string;
+		const id = answer(created()[0]);
 		plane([cell(id)]);
 		await drawReadOnly(id);
 		undraw(id);
@@ -1168,7 +1170,7 @@ describe("the receiver written while the move is being stored", () => {
 		plane([cell("a"), cell("z")]);
 		const a = mountDoc("a", paper(["one", "two"], 1));
 		a.say({ kind: "break", at: "mid" });
-		const id = created()[0].cell_id as string;
+		const id = answer(created()[0]);
 		plane([cell("a"), cell(id), cell("z")]);
 		const into = paper([]);
 		into.hold();

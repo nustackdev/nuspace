@@ -2,9 +2,8 @@
 
 - :data:`ErrorType`, :data:`ErrorMessage`: a caught error's type name and
   its message, what a toast says.
-- :data:`Session`: the tab a plane run draws on, read off its env specs.
 - :func:`url`, :data:`Href`: a pane's URL, encoded the way the browser does, plain and as a term.
-- :data:`IconName`: a stored icon as a page link takes it.
+- :data:`LinkIcon`: a node's icon as a page link takes it, the gricon of its id for none.
 - :class:`EventField`: one field off a browser event, strict.
 
 Safe for a worker to import: nothing here pulls in a server.
@@ -12,7 +11,7 @@ Safe for a worker to import: nothing here pulls in a server.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 from urllib.parse import quote
 
@@ -28,20 +27,17 @@ if TYPE_CHECKING:
 
 
 __all__ = [
-    "SESSION_ENV",
+    "CELL_URL",
     "ErrorMessage",
     "ErrorType",
     "EventField",
     "Href",
-    "IconName",
-    "Session",
+    "LinkIcon",
+    "UrlParts",
+    "path_url",
+    "seed_of",
     "url",
 ]
-
-
-#: The name the session env factory is registered under, and the first item
-#: of a run's env spec for a tab: ``["session", sid]``.
-SESSION_ENV = "session"
 
 
 def _exception(error: object) -> BaseException | None:
@@ -67,42 +63,75 @@ ErrorType = nu.host(_error_type, name="ErrorType")
 ErrorMessage = nu.host(_error_message, name="ErrorMessage")
 
 
-def _session(envs: object) -> str:
-    # A run's envs are the specs it was asked with, ``[["session", sid]]``
-    # for a pane nav runs. "" for a run with no tab.
-    for spec in envs if isinstance(envs, Sequence) else ():
-        if isinstance(spec, Sequence) and len(spec) > 1 and spec[0] == SESSION_ENV:
-            return str(spec[1])
-    return ""
-
-
-#: ``Session(envs)``: the tab id a plane run's env specs name, ``""`` for a run on no tab.
-Session = nu.host(_session, name="Session")
+#: Where a cell's URL starts: ``/c/<path>``, or ``/c/~<id>`` for its permalink.
+CELL_URL = "/c/"
 
 
 def url(plane: str, params: Mapping | None = None) -> str:
-    """The plain python form of ``web.href``, for code that builds rows outside a term."""
+    """The plain python form of ``web.href``, a permalink ``/c/~<id>``, for rows built outside a term."""
     pairs = params if isinstance(params, Mapping) else {}
     search = nustd.ui.encode_query(dict(pairs))
-    # encodeURIComponent's set, so a plane id reads the same on both sides.
-    path = "/p/" + quote(str(plane), safe="!*'()")
+    # encodeURIComponent's set, so an id reads the same on both sides.
+    path = CELL_URL + "~" + quote(str(plane), safe="!*'()")
     return f"{path}?{search}" if search else path
 
 
-#: ``Href(plane, params)``: :func:`url` as a term. ``/p/<plane>``, or ``/p/<plane>?<params>``;
+def path_url(path: str, params: Mapping | None = None) -> str:
+    """A cell's URL by its path, ``/c/<path>``: each name encoded, the slashes kept. Plain python.
+
+    ``/`` (root) is ``/c/``. What the address bar shows; links use
+    :func:`url`, which survives renames.
+    """
+    pairs = params if isinstance(params, Mapping) else {}
+    search = nustd.ui.encode_query(dict(pairs))
+    names = [quote(n, safe="!*'()") for n in str(path).strip("/").split("/") if n]
+    where = CELL_URL + "/".join(names)
+    return f"{where}?{search}" if search else where
+
+
+def _url_parts(path: object) -> list:
+    """A ``/c/`` URL's path, without the prefix and query, as ``[start, *names]``. Pure.
+
+    ``start`` is the id after ``~`` for a permalink, else ``root``. Names
+    are percent-decoded. ``[]`` when it spells no cell path.
+    """
+    from urllib.parse import unquote
+
+    text = str(path or "").partition("?")[0]
+    text = text.removeprefix(CELL_URL.rstrip("/")).strip("/")
+    parts = [unquote(p) for p in text.split("/") if p]
+    if parts and parts[0].startswith("~"):
+        head = parts[0][1:]
+        return [head, *parts[1:]] if head else []
+    return ["root", *parts]
+
+
+#: ``UrlParts(path)``: :func:`_url_parts` as a term.
+UrlParts = nu.host(_url_parts, name="UrlParts")
+
+
+#: ``Href(plane, params)``: :func:`url` as a term. ``/c/~<id>``, or ``/c/~<id>?<params>``;
 #: a None param drops its key.
 Href = nu.host(url, name="Href")
 
 
-def _icon_name(icon: object) -> str:
-    # A stored icon is ``lucide:<name>`` or ``emoji:<char>``; a page link
-    # takes the bare name or the character.
+def seed_of(id: str) -> str:
+    """The gricon seed of an id: its last ``-`` or ``_`` segment, the whole id when that is empty. The UI's ``seedOf``."""
+    cut = max(id.rfind("-"), id.rfind("_"))
+    return id[cut + 1 :] or id
+
+
+def _link_icon(icon: object, id: object) -> str:
+    # A page link draws all three schemes: the node's own icon, a bare one read
+    # as lucide, or with none the gricon of its id, as the sidebar draws it.
     text = "" if icon is None else str(icon)
-    return text.partition(":")[2] if ":" in text else text
+    if text:
+        return text if ":" in text else f"lucide:{text}"
+    return f"gricon:{seed_of('' if id is None else str(id))}"
 
 
-#: ``IconName(icon)``: a stored icon as a page link takes it, its prefix dropped.
-IconName = nu.host(_icon_name, name="IconName")
+#: ``LinkIcon(icon, id)``: a node's icon as a page link takes it, a full scheme string.
+LinkIcon = nu.host(_link_icon, name="LinkIcon")
 
 
 # --- Events ----------------------------------------------------------------------------

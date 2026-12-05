@@ -80,11 +80,11 @@ export interface PlaneApi {
 
 	// -- structure: every write is an op
 	/**
-	 * A cell made from `spec` at `at`. Returns its minted id. With `focus`,
+	 * A cell made from `spec` at `at`; the server mints its id. With `focus`,
 	 * the request (and what it carries) waits for its markdown editor; without, a
 	 * cell from a spec is landed on selected, an empty program opens its source.
 	 */
-	create(at: Place, spec: string, focus?: FocusRequest): string;
+	create(at: Place, spec: string, focus?: FocusRequest): void;
 	/**
 	 * The one delete path. The cells go (hidden until the server drops them)
 	 * and the caret goes to `focus`. Left out, the cell above the first one

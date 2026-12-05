@@ -4,7 +4,7 @@
 // the list keeps the same groups, in the same order, with the same icons and
 // labels, so the two read as one menu that shows more or less of itself.
 //
-//   open      Open, Open to the side, Open in window,
+//   open      Open, Open to the side, Open in tray, Open again in tray,
 //             Open in a new desk, Open in new tab
 //   close     Close
 //   plane     Add plane inside, Rename, Change icon,
@@ -13,12 +13,16 @@
 //   delete    Delete plane, last and on its own
 //
 // "Open to the side" is with Open, on the Planes tree row's menu only: a pane
-// is beside itself already. "Open in window" shows where the caller
-// passes `float`: the tree row floats the plane, a pane moves itself into a
-// float (../float/open.ts), and a pane already floating has none. A group with nothing in it takes no separator.
+// is beside itself already. "Open in tray" shows where the caller
+// passes `tray`: the tree row puts the plane in the tray, a pane moves itself into a
+// tray (../tray/open.ts), and a pane already in the tray has none. "Open again
+// in tray" shows where the caller passes `trayAgain` and the plane shows
+// already, on the stage or in a tray: a second pane on it, in a tray of its
+// own, the first left where it is (../tray/store.ts `trayAgain`). A group with
+// nothing in it takes no separator.
 // "Open in new tab" and "Copy plane ID" need only the id, so they are on
 // every menu with a plane, but the pane's: it heads its menu with the
-// plane's facts, its id and its key (../pane/PaneMenu.tsx), so it leaves
+// plane's facts and its id (../pane/PaneMenu.tsx), so it leaves
 // "Copy plane ID" out here (`copyId`). The
 // close group shows when `desk` is set and the tab is on a desk item showing
 // the plane: Close takes the plane item out of its desk, or the pane out of
@@ -47,14 +51,18 @@ import { openToTheSide } from "../desk/open";
 import { NEW_INSIDE_KEYS, openAddPlane } from "../sidebar/add";
 import { OPEN_KEYS, SIDE_KEYS } from "../sidebar/keys";
 import { newDeskWith } from "../sidebar/newDesk";
+import { OPEN_AGAIN_IN_TRAY } from "../tray/model";
+import { useShownAnywhere } from "../tray/store";
 import type { MenuParts } from "./parts";
 
 export type PlaneActions = {
 	planeId: string;
 	/** Open the plane solo: a Planes tree row's. */
 	open?: () => void;
-	/** Open in window: float the plane, or move the pane into a float. */
-	float?: () => void;
+	/** Open in tray: put the plane in the tray, or move the pane into a tray. */
+	tray?: () => void;
+	/** Open again in tray: a tray of its own, the plane left where it shows. Only while it shows. */
+	trayAgain?: () => void;
 	/** Add plane inside. A child of the plane, opened as usual, when left out. */
 	add?: () => void;
 	/** Left off where the menu cannot rename in place. */
@@ -77,6 +85,7 @@ export function PlaneMenuItems({ parts, ...a }: PlaneActions & { parts: MenuPart
 	const copy = useCopyRow(a.planeId);
 	const route = useRoute();
 	const id = a.planeId;
+	const shown = useShownAnywhere(id);
 	const add = a.add ?? (() => openAddPlane({ parent: id }));
 
 	const open = [
@@ -94,10 +103,16 @@ export function PlaneMenuItems({ parts, ...a }: PlaneActions & { parts: MenuPart
 				<Shortcut keys={SIDE_KEYS} />
 			</Item>
 		) : null,
-		a.float ? (
-			<Item key="float" onSelect={a.float}>
+		a.tray ? (
+			<Item key="tray" onSelect={a.tray}>
 				<PictureInPicture2 />
-				Open in window
+				Open in tray
+			</Item>
+		) : null,
+		a.trayAgain && shown ? (
+			<Item key="tray-again" onSelect={a.trayAgain}>
+				<PictureInPicture2 />
+				{OPEN_AGAIN_IN_TRAY}
 			</Item>
 		) : null,
 		<Item key="new-desk" onSelect={() => newDeskWith(id)}>

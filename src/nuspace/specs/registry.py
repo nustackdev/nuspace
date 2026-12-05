@@ -2,12 +2,12 @@
 
 An :class:`Extension` is a bundle of specs, one tuple per extension point
 (:class:`~.specs.PlaneSpec`, :class:`~.specs.CellSpec`,
-:class:`~.specs.ContentSpec`), and env factories. A package ships one
-through the ``nuspace.extensions`` entry point group, and that is the only
-way anything registers: what registers is what installed packages'
-extensions add. An assembly picks which packages a space takes
-(:func:`space_registry`), never adds specs of its own; its own env
-factories are the one thing it passes, being callables, not specs.
+:class:`~.specs.ContentSpec`). A package ships one through the
+``nuspace.extensions`` entry point group, and that is the only way anything
+registers: what registers is what installed packages' extensions add. An
+assembly picks which packages a space takes (the web device's live
+listing, ``nuspace.web.specs.Specs``), never adds specs of its own. Selectors are no spec: they are the assembly's
+configuration (``nuspace.selector``).
 
 Everything installed is named ``<package>.<name>``, the package being its
 entry point's name: ``nudemos.movies`` and ``nuverse.slider`` for a Plane
@@ -30,9 +30,8 @@ over:
 - :func:`registered_name`: the name a Plane or Cell spec object registers
   under, for code holding the package's own spec rather than the registry's.
 
-Names are unique per kind. On a clash the first discovered one wins, a
-the assembly's env over an installed one, and every entry dropped is reported as a
-:class:`RegistryWarning`.
+Names are unique per kind. On a clash the first discovered one wins, and
+every entry dropped is reported as a :class:`RegistryWarning`.
 """
 
 from __future__ import annotations
@@ -47,9 +46,8 @@ from nuspace.errors import Missing
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping, Sequence
+    from collections.abc import Iterable, Mapping
 
-    from nuspace.kernel import EnvFactory
     from nuspace.shapes.content import Content
 
     from .specs import CellSpec, ContentSpec, PlaneSpec
@@ -69,15 +67,11 @@ __all__ = [
     "qualified",
     "registered_name",
     "short_name",
-    "space_registry",
 ]
 
 
 #: The entry point group extensions register under.
 GROUP = "nuspace.extensions"
-
-#: Where the assembly's own env factories come from, as warnings name it.
-OWN = "the assembly"
 
 
 class RegistryWarning(UserWarning):
@@ -86,19 +80,17 @@ class RegistryWarning(UserWarning):
 
 @dataclass(frozen=True)
 class Extension:
-    """What one installed package adds to a space: specs, and env factories.
+    """What one installed package adds to a space: specs.
 
     Args:
         planes: What ``+`` can create.
         cells: What ``/`` can insert.
         contents: The content kinds cells keep items of and search finds.
-        envs: Env factories by name, see :mod:`nuspace.kernel.envs`.
     """
 
     planes: tuple[PlaneSpec, ...] = ()
     cells: tuple[CellSpec, ...] = ()
     contents: tuple[ContentSpec, ...] = ()
-    envs: Mapping[str, EnvFactory] = field(default_factory=dict)
 
 
 def _load(point: object) -> Extension | None:
@@ -215,60 +207,25 @@ class Registry:
         cells: By registered name.
         contents: Content specs by registered name, ``nuverse.Text``, in
             registration order.
-        envs: Env factories by name.
     """
 
     planes: Mapping[str, PlaneSpec] = field(default_factory=dict)
     cells: Mapping[str, CellSpec] = field(default_factory=dict)
     contents: Mapping[str, ContentSpec] = field(default_factory=dict)
-    envs: Mapping[str, EnvFactory] = field(default_factory=dict)
 
     @classmethod
-    def merge(
-        cls, extensions: Mapping[str, Extension], *, envs: Mapping[str, EnvFactory] | None = None
-    ) -> Registry:
+    def merge(cls, extensions: Mapping[str, Extension]) -> Registry:
         """Installed extensions by package, qualified, merged in order: the first to name a thing keeps it.
 
         Args:
             extensions: Package to its extension, as :func:`discover` gives them.
-            envs: The assembly's own env factories, ahead of every package's.
         """
         exts = list(extensions.items())
-        own = ((n, OWN, f) for n, f in (envs or {}).items())
         return cls(
             planes=_merge("plane", ((p.name, pkg, p) for pkg, e in exts for p in e.planes)),
             cells=_merge("cell", ((s.name, pkg, s) for pkg, e in exts for s in e.cells)),
             contents=_contents(exts),
-            envs=_merge(
-                "env", [*own, *((n, pkg, f) for pkg, e in exts for n, f in e.envs.items())]
-            ),
         )
-
-
-def space_registry(
-    *,
-    extensions: Sequence[str] | None = None,
-    envs: Mapping[str, EnvFactory] | None = None,
-) -> Registry:
-    """What a space registers: the installed packages' extensions, and the assembly's env factories.
-
-    Args:
-        extensions: The packages to take, by entry point name, in any order:
-            their precedence is the entry points'. None takes every
-            installed one, ``()`` none.
-        envs: Env factories of the assembly's own, ahead of every package's.
-
-    Raises:
-        LookupError: ``extensions`` names a package not installed.
-    """
-    found = discover()
-    if extensions is not None:
-        missing = [name for name in extensions if name not in found]
-        if missing:
-            msg = f"No extension installed as {', '.join(map(repr, missing))}: see nuspace verse"
-            raise LookupError(msg)
-        found = {package: ext for package, ext in found.items() if package in extensions}
-    return Registry.merge(found, envs=envs)
 
 
 # --- Installed, by name, in any process ----------------------------------------------

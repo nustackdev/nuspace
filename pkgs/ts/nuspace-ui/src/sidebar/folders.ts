@@ -226,7 +226,7 @@ export function rowDepth(row: FolderRow): number {
 // -- Selection ----------------------------------------------------------------
 
 /**
- * The row of what the canvas shows, on desk `desk`: a plane item's row; in a
+ * The row of what the stage shows, on desk `desk`: a plane item's row; in a
  * strip, the focused pane's row, or while that row is folded away, the
  * nearest row above it still drawn (its `Column` group, else the strip).
  */

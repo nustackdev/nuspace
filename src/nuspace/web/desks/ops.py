@@ -29,8 +29,7 @@ from typing import TYPE_CHECKING
 import nu
 from nu.lang import NULL
 from nuspace.errors import Exists, Refused
-from nuspace.shapes.space import Space
-from nuspace.utils.checks import refuse, row_known
+from nuspace.utils.checks import node_known, refuse, row_known
 from nuspace.utils.placement import anchor_of, place
 
 from ..shapes import Web
@@ -288,7 +287,7 @@ def add_plane(
     link = nu.Dict.of(plane=plane, params={} if params is None else params)
     item = nu.Dict.of(kind=KIND_PLANE, original=link)
     added = add_item(desk_id, item, id=id, before=before, after=after)
-    return row_known(Space.planes, plane, "plane") >> added
+    return node_known(plane, "plane") >> added
 
 
 def set_item(desk_id: nu.StrArg, item_id: nu.StrArg, item: nu.DictArg) -> nu.Nu:

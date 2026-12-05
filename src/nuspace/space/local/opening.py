@@ -50,6 +50,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
+import nuspace.specs
 import nuspace.web
 import nustd.fs
 import nustd.kv
@@ -95,7 +96,15 @@ def path_set() -> nu.Nu:
 def initialized(root: str | nu.Nu) -> nu.Nu:
     """``init`` on ``root``, a path or a term yielding one: see the module for its steps. Yields nothing."""
     locks = [(INFRA_LOCK, "infra"), (KERNEL_LOCK, "kernel"), (WEB_LOCK, "web")]
-    inits = stores.init() >> kernel.init() >> nuspace.web.init() >> path_set()
+    # Autoseed after every component's own seeding: an install tree may use any store.
+    # It installs the system planes too (nuverse's: reactions, web's planes, supervisor).
+    inits = (
+        stores.init()
+        >> kernel.seed()
+        >> nuspace.web.init()
+        >> nuspace.specs.autoseed()
+        >> path_set()
+    )
     held = nu.With(
         *(nustd.fs.Lock(DATA / f, w) for f, w in locks),
         binding.quiet(ROOTS),
@@ -108,8 +117,9 @@ def init(path: str | os.PathLike[str] | nu.Nu) -> nu.Nu:
     """The space at ``path`` made and initialized: every component's init, then the flag. Nothing runs.
 
     The root, the data dir, ``meta.json``, every store and its containers, the
-    kernel's live indexes and system planes, web's planes, made where
-    missing; ``Space.info.path`` written; then ``"init": true`` in
+    kernel's live indexes and ``/.init``, web's containers and Favorites,
+    made where missing; every installed autoseed spec's install tree (safe
+    to run again: the system planes come from these, nuverse's); ``Space.info.path`` written; then ``"init": true`` in
     ``meta.json``. No reap, no workers, no driver, no notification server.
     A space already there keeps what it holds: a second init changes
     nothing. Every component's lock is held while it works.

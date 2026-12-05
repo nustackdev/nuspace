@@ -22,8 +22,6 @@ export type RunInfo = {
 	version: number;
 	/** Who asked for it: `nav`, `reload`, ... */
 	by: string;
-	/** The backend it runs on. */
-	backend: string;
 	createdAt: number | null;
 	startedAt: number | null;
 	endedAt: number | null;
@@ -34,8 +32,8 @@ export type RunInfo = {
 
 export type CellInfo = {
 	cellId: string;
+	/** Its name in the pane's plane. */
 	name: string;
-	key: string;
 	/** The spec it was made from, "" for none. */
 	spec: string;
 	/** That spec's label and icon as installed, "" for none. */
@@ -54,6 +52,10 @@ export type PlaneInfo = {
 	spec: string;
 	/** That spec's label as installed, "" for none. */
 	label: string;
+	/** Its prog's source, "" for none. For the inspector. */
+	prog: string;
+	/** Its classes. For the inspector. */
+	classes: string[];
 	/** How many cells it holds, and how many planes sit inside it. */
 	cells: number;
 	children: number;
@@ -89,7 +91,6 @@ function coerceRun(raw: unknown): RunInfo {
 		id: str(run, "id"),
 		version: int(run, "version"),
 		by: str(run, "by"),
-		backend: str(run, "backend"),
 		createdAt: stamp(run, "created_at"),
 		startedAt: stamp(run, "started_at"),
 		endedAt: stamp(run, "ended_at"),
@@ -106,7 +107,6 @@ export function coerceCellInfo(raw: unknown): CellInfo | null {
 	return {
 		cellId,
 		name: str(r, "name"),
-		key: str(r, "key"),
 		spec: str(r, "spec"),
 		label: str(r, "label"),
 		icon: str(r, "icon"),
@@ -126,6 +126,8 @@ export function coercePlaneInfo(raw: unknown): PlaneInfo | null {
 		planeId,
 		spec: str(r, "spec"),
 		label: str(r, "label"),
+		prog: str(r, "prog"),
+		classes: Array.isArray(r.classes) ? r.classes.map(String) : [],
 		cells: int(r, "cells"),
 		children: int(r, "children"),
 		createdAt: stamp(r, "created_at"),
@@ -134,15 +136,21 @@ export function coercePlaneInfo(raw: unknown): PlaneInfo | null {
 	};
 }
 
+/** Exits that read failed: raised, or lost with a crashed kernel. */
+const FAILED_EXITS = ["failed", "lost"];
+/** Exits that read stopped: asked to end, one way or another. */
+const STOPPED_EXITS = ["interrupted", "killed", "cancelled", "revoked"];
+
 /**
- * A run as a state, the way a cell's status reads its cell run: none is
- * idle, not started is starting, started and not ended is running; ended,
- * failed is failed, interrupted or killed is stopped, ok is idle.
+ * A run as a state, the way a cell's status reads its exec (the server's
+ * `_ENDED`): none is idle, not started is starting, started and not ended
+ * is running; ended, failed or lost is failed, interrupted, killed,
+ * cancelled or revoked is stopped, ok is idle.
  */
 export function runState(run: RunInfo): CellState {
 	if (!run.id) return "idle";
 	if (run.endedAt === null) return run.startedAt === null ? "starting" : "running";
-	if (run.exit === "failed") return "failed";
-	if (run.exit === "interrupted" || run.exit === "killed") return "stopped";
+	if (FAILED_EXITS.includes(run.exit)) return "failed";
+	if (STOPPED_EXITS.includes(run.exit)) return "stopped";
 	return "idle";
 }

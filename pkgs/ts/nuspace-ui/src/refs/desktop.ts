@@ -4,7 +4,7 @@
 
 import { type NodeEntry, register } from "@nustackdev/ui-kit";
 import { SidebarRef } from "./sidebar";
-import { ViewerRef } from "./viewer";
+import { ViewerRef } from "./stage";
 
 export const desktopEntries: Record<string, NodeEntry> = { SidebarRef, ViewerRef };
 

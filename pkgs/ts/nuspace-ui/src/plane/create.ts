@@ -1,34 +1,30 @@
-// A create whose id was taken, tried once more.
+// What a create made, heard by the browser.
 //
-// The browser mints a new cell's id (../core/ids.ts) and sends it with
-// `cell.create`. Two tabs minting the same id is all but impossible, and
-// the server refuses the second as `Exists` ("cell <id> exists"), which
-// reaches this tab as a toast. A create waiting here hears that toast
-// instead of the person: it is sent again, once, under a fresh id. A
-// second `Exists` toasts as any refusal does. The wait ends when the cell
-// lands (`createLanded`).
+// The browser never mints node ids. A create (`plane.create`, `cell.create`)
+// goes with a throwaway token, and the server answers on the tab's toast ref
+// (../refs/toast.ts) with `{op: "created", token, id, name}`. Whoever sent the
+// create registers a callback under its token here and does then what needs
+// the new id: route to the plane, focus the cell. An empty id (a dedup install
+// that made nothing) calls nothing.
 
-/** Creates sent and not landed, by id: what sends each again under a fresh id. */
-const waiting = new Map<string, () => void>();
+/** Callbacks by token, each called once. */
+const waiting = new Map<string, (id: string, name: string) => void>();
 
-/** `id` was sent; `retry` sends it again under a fresh id should it be taken. */
-export function awaitCreate(id: string, retry: () => void): void {
-	waiting.set(id, retry);
+let seq = 0;
+
+/** A throwaway token for one create. Not an id: the server mints that. */
+export function createToken(): string {
+	return `t${++seq}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/** `id` landed: nothing more to wait for. */
-export function createLanded(id: string): void {
-	waiting.delete(id);
+/** Call `then` with what the create sent under `token` made. */
+export function onCreated(token: string, then: (id: string, name: string) => void): void {
+	waiting.set(token, then);
 }
 
-/** A refusal toast: a create waiting here whose id it names is sent again, and the toast is eaten. */
-export function retriedCreate(type: string, message: string): boolean {
-	if (type !== "Exists") return false;
-	for (const [id, retry] of waiting) {
-		if (message !== `cell ${id} exists`) continue;
-		waiting.delete(id);
-		retry();
-		return true;
-	}
-	return false;
+/** The server answered `token`: its callback runs, once. */
+export function created(token: string, id: string, name: string): void {
+	const then = waiting.get(token);
+	waiting.delete(token);
+	if (then && id) then(id, name);
 }

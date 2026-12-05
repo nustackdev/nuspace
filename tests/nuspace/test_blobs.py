@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
-import pickle
 import socket
 import time
 from pathlib import Path
@@ -35,7 +34,6 @@ from nuspace.space.blocks.meta import DATA_DIR
 from nuspace.space.blocks.workers import worker_context
 from nuspace.space.local import binding
 from nuspace.space.local.layout import BLOBS_DIR, DATA, UPLOADS_DIR
-from nuspace.web.env import SessionWrap
 from nuspace.web.session import SessionPipe, piped_session
 from nustd.blob.backends import FilesBackend
 from nustd.ui.core import WsSession
@@ -97,21 +95,21 @@ class Tick(nu.Shape):
 
 PUTS = prog(
     "put = nuspace.Blobs.put(b'from a cell', mime='text/plain', name='c.txt')",
-    "return nu.let(lambda bid: nuspace.atomic(nuspace.here(Tick).s.set(bid)), bid=put)",
+    "return nu.let(lambda bid: nuspace.atomic(nuspace.at('.').state(Tick).s.set(bid)), bid=put)",
 )
 
 
-@pytest.mark.parametrize("backend", ["async", "mp"])
-async def test_a_cells_put_lands_in_the_store_the_host_reads(tmp_path, backend):
+@pytest.mark.parametrize("kind", ["async", "mp"])
+async def test_a_cells_put_lands_in_the_store_the_host_reads(tmp_path, kind):
     data = tmp_path / ".nuspace"
     spec = nustd.blob.lmdb(nuspace.Blobs, data / BLOBS_DIR)
     k = await opened(data=str(data), blobs=spec)
     try:
-        p, (c,) = await k.plane(PUTS, backend=backend)
+        p, (c,) = await k.plane(PUTS, core=kind)
         r = await k.start(p)
         row = await k.run_row(r, ended, 20.0)
         assert only_cell(row)["exit"] == EXIT_OK, only_cell(row)
-        bid = await k.read(nuspace.at.cell(id=c).state(Tick).s)
+        bid = await k.read(nuspace.at.id(c).state(Tick).s)
         assert await k.run(nuspace.Blobs.get(bid)) == b"from a cell"
         meta = await k.run(nuspace.Blobs.meta(bid))
         assert (meta["mime"], meta["name"]) == ("text/plain", "c.txt")
@@ -188,11 +186,6 @@ async def test_a_worker_reads_a_posted_file_by_path_through_its_session(tmp_path
         await pipe.acleanup()
 
 
-def test_the_session_wrap_carries_the_upload_root_and_pickles():
-    wrap = pickle.loads(pickle.dumps(SessionWrap("127.0.0.1:9", "s1", "/tmp/up")))  # noqa: S301
-    assert (wrap.address, wrap.sid, wrap.uploads) == ("127.0.0.1:9", "s1", "/tmp/up")
-
-
 # --- a served space ----------------------------------------------------------------------
 
 
@@ -210,7 +203,7 @@ async def _served(root: Path, port: int):
     hold = nu.With(MADE_STORE, body=nu.let(lambda _: nu.Noop(), _=_Hold(ready, done)))
     web = local.web(root, port=port, open_browser=False, static=None, extensions=(), body=hold)
     # Web runs only beside a kernel, the kernel on infra: all here, meeting through the files.
-    term = local.infra(root, body=nu.Race(local.kernel(root, spares=0, extensions=()), web))
+    term = local.infra(root, body=nu.Race(local.kernel(root, spares=0), web))
     task = asyncio.create_task(nu.arun(term))
     waiting = asyncio.ensure_future(asyncio.shield(ready))
     finished, _ = await asyncio.wait({waiting, task}, timeout=30, return_when="FIRST_COMPLETED")

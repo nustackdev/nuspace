@@ -7,7 +7,9 @@
 //
 // It reads the same PaneRef node desktop's pane does (../../pane/state.ts)
 // and sends the same ops on it, so nothing about the server changes. A cell
-// shows what it draws (./MobileCell.tsx), and its touches are its own.
+// shows what it draws (./MobileCell.tsx), and its touches are its own. A
+// plane without ui shows the inspector instead (../../viewer/Inspector.tsx),
+// read-only: no +, no Edit cells, no restart.
 // The header's + (where the plane can be written) opens the add sheet
 // (./AddCellSheet.tsx), which adds at the end. Its ⋯ opens the plane's facts
 // and actions (./PlaneInfoSheet.tsx), Edit cells among them. Editing cells
@@ -20,8 +22,8 @@
 // tapped in a cell navigates this screen in place, as it would its pane.
 //
 // A plane deleted while it is on screen turns absent `missing`, and the
-// screen leaves for home, as desktop's pane does. In a floating window
-// (../Floats.tsx, `floated`) it leaves the float instead, quietly.
+// screen leaves for home, as desktop's pane does. In a tray pane
+// (../Tray.tsx, `inTray`) it leaves the tray instead, quietly.
 
 import type { Path } from "@nustackdev/ui-core";
 import { AppBar, AppBarAction, AppBarBack, pathKey } from "@nustackdev/ui-kit";
@@ -31,7 +33,7 @@ import { usePlaneLooks } from "../../core/looks";
 import { leavePlanes } from "../../core/router";
 import { notifyOp } from "../../core/wire";
 import { mobilePlaneBody, mobilePlaneEmpty, mobilePlaneScroll, mobileScreen } from "../../design";
-import { closeFloatPlane } from "../../float/store";
+import { paneIdOf } from "../../pane/id";
 import { GoHome, NotFoundBody } from "../../pane/NotFound";
 import { useScroller } from "../../pane/scroll";
 import {
@@ -49,11 +51,12 @@ import {
 import { ABSENT_TEXT, TITLE_FALLBACK } from "../../pane/titles";
 import { ViewerSkeleton } from "../../pane/ViewerSkeleton";
 import { cellUiPath } from "../../plane/cell/address";
-import { createLanded } from "../../plane/create";
 import { inReadingOrder, plainLayout } from "../../plane/layout/model";
 import type { Notify, Ops } from "../../plane/ops";
 import type { CellSpec } from "../../plane/types";
 import { deletedCells } from "../../refs/toast";
+import { closeTrayPane } from "../../tray/store";
+import { Inspector } from "../../viewer/Inspector";
 import { openAddCell } from "../addCell";
 import { AddCellSheet } from "./AddCellSheet";
 import { type CellPressed, CellSheet, SourceScreen } from "./CellSheet";
@@ -63,15 +66,18 @@ import { appendCell } from "./model";
 import { PlaneInfoSheet } from "./PlaneInfoSheet";
 
 export function MobilePlane({
-	viewerPath,
+	stagePath,
+	paneId,
 	planeId,
 	cellSpecs,
 	active = true,
 	titled = true,
-	floated = false,
+	inTray = false,
 }: {
 	/** The ViewerRef node: the panes and every cell's ui hang under it. */
-	viewerPath: Path;
+	stagePath: Path;
+	/** The pane's own id (../../pane/id.ts); the plane's pane when left out. A tray brings its own. */
+	paneId?: string;
 	planeId: string;
 	/** The registered Cells: what the + sheet lists. */
 	cellSpecs: CellSpec[];
@@ -79,17 +85,20 @@ export function MobilePlane({
 	active?: boolean;
 	/** Whether it wears its own header: a desk's header names its pages instead. */
 	titled?: boolean;
-	/** Whether it is in a floating window (../Floats.tsx), whose plane gone leaves the float quietly. */
-	floated?: boolean;
+	/** Whether it is in a tray pane (../Tray.tsx), whose plane gone leaves the tray quietly. */
+	inTray?: boolean;
 }) {
-	const viewerKey = pathKey(viewerPath);
+	const stageKey = pathKey(stagePath);
+	const pane = paneId ?? paneIdOf(planeId);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
-	const path = useMemo(() => panePath(viewerPath, planeId), [viewerKey, planeId]);
+	const path = useMemo(() => panePath(stagePath, pane), [stageKey, pane]);
 	const head = usePaneHead(path);
 	const shipped = usePaneCells(path);
 	const shippedLayout = usePaneLayout(path);
 	const absent = usePaneAbsent(path);
-	const editable = head?.meta.editable ?? false;
+	// The inspector draws a plane without ui, read-only (../../viewer/Inspector.tsx).
+	const inspected = head?.viewer === "inspector";
+	const editable = !inspected && (head?.meta.editable ?? false);
 
 	// The layout as drawn, and the cells in its reading order: the stack.
 	const layout = useMemo(
@@ -124,7 +133,7 @@ export function MobilePlane({
 	});
 
 	// A screen that had its plane and turns missing leaves: the plane went. A
-	// float drops it, had or not: one restored on load may name a plane gone
+	// tray drops it, had or not: one restored on load may name a plane gone
 	// since.
 	const had = useRef(false);
 	useEffect(() => {
@@ -132,26 +141,27 @@ export function MobilePlane({
 	}, [head]);
 	useEffect(() => {
 		if (absent !== "missing") return;
-		if (floated) closeFloatPlane(planeId);
+		if (inTray) closeTrayPane(pane);
 		else if (had.current) leavePlanes([planeId], true);
-	}, [absent, planeId, floated]);
+	}, [absent, planeId, pane, inTray]);
 
-	// What the server shipped: creates landed, and deletes done with.
+	// The cell just added comes into view once both its id and the cell are here.
 	const added = useRef<string | null>(null);
+	const reveal = useCallback(() => {
+		const id = added.current;
+		const el = id ? content.current?.querySelector(`[data-cell="${CSS.escape(id)}"]`) : null;
+		if (!el) return;
+		added.current = null;
+		el.scrollIntoView({ block: "nearest", behavior: "smooth" });
+	}, []);
+
+	// What the server shipped: deletes done with, an added cell in view.
 	useEffect(() => {
 		if (!shipped) return;
 		const live = new Set(shipped.map((c) => c.id));
-		for (const id of live) createLanded(id);
 		setLeaving((ids) => (ids.some((id) => !live.has(id)) ? ids.filter((id) => live.has(id)) : ids));
-		// The cell just added comes into view as it lands.
-		const id = added.current;
-		if (id && live.has(id)) {
-			added.current = null;
-			content.current
-				?.querySelector(`[data-cell="${CSS.escape(id)}"]`)
-				?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-		}
-	}, [shipped]);
+		reveal();
+	}, [shipped, reveal]);
 
 	// Only the plane on screen is edited: a desk's other pages stay as they are.
 	const editing = useEditing() === planeId && active;
@@ -161,7 +171,10 @@ export function MobilePlane({
 	const byId = useMemo(() => new Map((shipped ?? []).map((c) => [c.id, c])), [shipped]);
 
 	const onAdd = (spec: CellSpec) => {
-		added.current = appendCell(notify, layout, spec.name);
+		appendCell(notify, layout, spec.name, (id) => {
+			added.current = id;
+			reveal();
+		});
 	};
 	const onDelete = (id: string) => {
 		notify("cell.delete", { cell_id: id });
@@ -175,7 +188,7 @@ export function MobilePlane({
 		<section
 			className={`${mobileScreen} flex-col`}
 			aria-label={absent ? planeId : title}
-			data-pane={planeId}
+			data-pane={pane}
 			data-focused={active ? "" : undefined}
 			data-plane-screen=""
 		>
@@ -196,13 +209,19 @@ export function MobilePlane({
 						<NotFoundBody text={ABSENT_TEXT[absent]} action={<GoHome />} />
 					) : !head || !cells ? (
 						<ViewerSkeleton />
+					) : inspected ? (
+						<Inspector
+							panePath={path}
+							plane={{ plane_id: planeId, title: head.title, meta: head.meta, cells }}
+							titled={false}
+						/>
 					) : (
 						<>
 							{cells.map((cell) => (
 								<MobileCell
 									key={cell.id}
 									cell={cell}
-									uiPath={cellUiPath(viewerPath, cell.id)}
+									uiPath={cellUiPath(stagePath, pane, cell.id)}
 									pressed={pressed?.id === cell.id}
 									editing={editing}
 									onOptions={() => {
@@ -238,7 +257,7 @@ export function MobilePlane({
 			/>
 			{titled ? (
 				<PlaneInfoSheet
-					viewerPath={viewerPath}
+					stagePath={stagePath}
 					planeId={planeId}
 					open={info}
 					onClose={() => setInfo(false)}

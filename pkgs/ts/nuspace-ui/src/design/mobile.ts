@@ -11,7 +11,7 @@ import { cn, controlSize } from "@nustackdev/ui-kit";
  * The window, the kit AppFrame (visible height, safe areas, the dock under
  * the screen) on the page's ground.
  */
-export const mobileRoot = "bg-nuspace-page";
+export const mobileRoot = "bg-nuspace-pane";
 
 /** The plane on the screen: full width, its own scroller. */
 export const mobileScreen = "relative flex min-h-0 min-w-0 flex-1";
@@ -20,7 +20,7 @@ export const mobileScreen = "relative flex min-h-0 min-w-0 flex-1";
 export const mobileMissing = "min-h-0 flex-1";
 
 /**
- * The disconnect banner: a small pill floating over the top of the screen,
+ * The disconnect banner: a small pill over the top of the screen,
  * clear of the notch, there only while the connection is down. It takes no
  * taps, so whatever is under it still works.
  */
@@ -39,7 +39,7 @@ export const mobileBanner = cn(
  */
 
 /** The dock on the page's ground. */
-export const mobileDock = "bg-nuspace-page";
+export const mobileDock = "bg-nuspace-pane";
 
 /**
  * The room a scrolled list leaves at its end, so the last row does not sit
@@ -249,14 +249,14 @@ export const mobileSourceTitle = "truncate pr-10 font-mono text-base font-medium
 /** The desk screen: the header, then the pages. */
 export const mobileDesk = "relative flex min-h-0 min-w-0 flex-1 flex-col";
 
-/* ============================== Floating windows ========================== */
+/* ============================== Tray panes ========================== */
 
 /*
- * The phone's floats (../mobile/Floats.tsx): the kit's `FloatStack` as a
+ * The phone's trays (../mobile/Tray.tsx): the kit's `TrayStack` as a
  * bottom sheet over the frame, the plane screen in each one, no header of
  * its own. While minimized the screen keeps the mini player's height clear
- * at its bottom (`FLOAT_TOUCH_BAR`, set inline: it is the kit's number).
+ * at its bottom (`TRAY_TOUCH_BAR`, set inline: it is the kit's number).
  */
 
-/** A float's body: the plane screen fills it, its own scroller inside. */
-export const mobileFloatBody = "flex flex-col overflow-hidden";
+/** A tray's body: the plane screen fills it, its own scroller inside. */
+export const mobileTrayBody = "flex flex-col overflow-hidden";

@@ -35,6 +35,7 @@ import {
 	type AnchorRule,
 	AppBar,
 	AppBarAction,
+	IconButton,
 	pathKey,
 	Sheet,
 	SheetContent,
@@ -42,10 +43,11 @@ import {
 	useAnchorCatcher,
 	useLongPress,
 } from "@nustackdev/ui-kit";
-import { Package, Plus } from "lucide-react";
+import { Package, Plus, RotateCw } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useDeskOrder, useDesks, useRoles } from "../../core/desks";
 import { lookOf, type PlaneLook, usePlaneLooks } from "../../core/looks";
+import { useTypePath } from "../../core/regions";
 import {
 	hrefFor,
 	itemHref,
@@ -56,16 +58,20 @@ import {
 	shapeOfHref,
 	useRoute,
 } from "../../core/router";
-import { useTypePath } from "../../core/surfaces";
 import { notifyOp } from "../../core/wire";
-import { mobileSidebarBody, mobileSidebarList, mobileSidebarScreen } from "../../design";
-import { PlaneIcon } from "../../icon/PlaneIcon";
-import { planeIcon } from "../../icon/parse";
+import {
+	mobileSidebarBody,
+	mobileSidebarList,
+	mobileSidebarScreen,
+	sidebarReloadIcon,
+} from "../../design";
+import { NodeIcon } from "../../icon/NodeIcon";
 import { createPlane, openAddPlane } from "../../sidebar/add";
 import { deskLabel, folderKey, setFolded, useFolds } from "../../sidebar/folders";
 import { rolePlanes } from "../../sidebar/nav";
 import type { Notify, Ops } from "../../sidebar/ops";
-import { patchSidebar, useExpanded, useSidebarValue } from "../../sidebar/state";
+import { useSpecsReload } from "../../sidebar/reload";
+import { patchSidebar, useExpanded, useShownTree, useSidebarValue } from "../../sidebar/state";
 import { showsNoPlanes, visibleRows } from "../../sidebar/tree";
 import { childrenOf, type Registered, ROOT_ID, rootId } from "../../sidebar/types";
 import { AddPlaneSheet, addGroups } from "./AddPlaneSheet";
@@ -149,7 +155,9 @@ function SidebarBooting() {
 }
 
 function SidebarBody({ path }: { path: Path }) {
-	const { tree, loaded, registered } = useSidebarValue(path);
+	const fed = useSidebarValue(path);
+	const { loaded, registered } = fed;
+	const tree = useShownTree(fed.tree);
 	const expandedList = useExpanded(path);
 	const expanded = useMemo(() => new Set(expandedList), [expandedList]);
 	const roles = useRoles();
@@ -300,7 +308,11 @@ function DeskItemRow({
 	if (item.kind === "plane") {
 		const look = lookOf(looks, planes[0] ?? "");
 		return (
-			<MobileRow {...common} icon={<PlaneIcon icon={planeIcon(look.icon)} />} label={look.title} />
+			<MobileRow
+				{...common}
+				icon={<NodeIcon icon={look.icon} id={planes[0] ?? ""} />}
+				label={look.title}
+			/>
 		);
 	}
 	const shown = planes.map((p) => lookOf(looks, p));
@@ -310,7 +322,7 @@ function DeskItemRow({
 			{...common}
 			{...{ [PANE_ATTR]: pane || undefined }}
 			aria-label={titles.join(", ")}
-			icon={<StripIcon icons={shown.map((l) => l.icon)} />}
+			icon={<StripIcon planes={shown.map((l, i) => ({ id: planes[i] ?? "", icon: l.icon }))} />}
 			label={<StripLabel titles={titles} />}
 		/>
 	);
@@ -337,7 +349,7 @@ function PlaneRow({
 				selected={selected}
 				depth={row.depth}
 				main={{ href: hrefFor(row.id), current: selected }}
-				icon={<PlaneIcon icon={planeIcon(row.icon)} />}
+				icon={<NodeIcon icon={row.icon} id={row.id} />}
 				label={row.title}
 				trail={
 					<RowFold
@@ -372,13 +384,27 @@ function Specs({
 	notify: Notify;
 }) {
 	const groups = useMemo(() => addGroups(registered).filter((g) => g.pkg), [registered]);
+	const { busy, reload } = useSpecsReload(registered, notify);
 	if (!groups.length) return null;
 	const make = (entry: Registered) => {
-		const planeId = createPlane(notify, entry);
-		leaveThen(() => openPlane(planeId));
+		createPlane(notify, entry, undefined, (planeId) => leaveThen(() => openPlane(planeId)));
 	};
 	return (
-		<MobileSection label="Specs" title="Specs">
+		<MobileSection
+			label="Specs"
+			title="Specs"
+			trail={
+				<IconButton
+					variant="ghost"
+					size="lg"
+					ring="inset"
+					aria-label="Reload specs"
+					onClick={reload}
+				>
+					<RotateCw data-busy={busy || undefined} className={sidebarReloadIcon(busy)} />
+				</IconButton>
+			}
+		>
 			{groups.map(({ pkg, entries }) => {
 				const key = groupKey(pkg);
 				const open = expanded.has(key);
@@ -399,7 +425,7 @@ function Specs({
 										as="button"
 										depth={1}
 										onClick={() => make(entry)}
-										icon={<PlaneIcon icon={planeIcon(entry.icon)} />}
+										icon={<NodeIcon icon={entry.icon} spec={entry.name} />}
 										label={entry.label}
 									/>
 								))

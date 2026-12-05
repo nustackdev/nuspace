@@ -2,8 +2,8 @@
 
 State's levels are empty Shapes (a cell's scope, a content item), so a
 program's own Shape sits on one through ``with_parent``.
-:class:`Typed` spells that once: ``Typed(State.cells[c], Counter).value``
-is ``Counter.value.with_parent(State.cells[c])``. :class:`TypedItems` is a
+:class:`Typed` spells that once: ``Typed(State.nodes[c], Counter).value``
+is ``Counter.value.with_parent(State.nodes[c])``. :class:`TypedItems` is a
 mapping whose items are read so: ``TypedItems(entries, Note)["a"].body`` is
 ``Note.body.with_parent(entries["a"])``.
 

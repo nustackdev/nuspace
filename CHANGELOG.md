@@ -11,6 +11,81 @@ separately here.
 
 ## Unreleased
 
+- Cell output is caught by nustd capture; tracebacks print to stderr like Python
+- Selectors replace rules: classes pick nu transforms applied as each prog loads
+- Narrow-window sidebar rail keeps its edge line; read-only planes drop the text caret
+- Pane runs now live until the pane closes, so cells added by anyone run
+- Copying ids, links and cells now works when nuspace is opened over plain http
+- Node ids are minted slugs, names are slug-safe, and the browser never mints ids
+- Node icons draw through the kit icon, generated gricon included, wherever they appear
+- Nodes and specs without an icon show a generated gricon instead of a page
+- Generated names read adjective-noun plus a four-character tail that doubles as color
+- Specs become named entry points to one install; classes ship from each cell's node
+- Fold system planes into the kernel, beside the code that seeds and boots them
+- Plane composition moves to nuverse; nuspace keeps only the kernel contract progs need
+- Cells added from a tab get the web class, so they draw there
+- The inspector shows a plane's facts in a plain table from the kit
+- Watch tests wait for a pane to settle before counting what it resends
+- Tab feeds watch the entries they show, so edits elsewhere stop resending them
+- Run, places and export modules pass the linter and formatter again
+- Needs the nu release with pools and live entry points; tests get httpx
+- Web notes say stage and place, and undo restores cells where they were
+- Kernel tests name the core prog a plane runs, not a backend
+- Changelog entries trimmed to the fourteen word limit
+- Open and close tests allow booted planes that run once and end each open
+- Home, search, settings, indexer, pruner and reactions leave nuspace for nuverse's system planes
+- A shown plane can open again in the tray, with a run of its own
+- The inspector spaces its sections so info, prog and cells read apart
+- Stage drop tests expect the place labels the desk drops now show
+- Planes without UI open in a read-only inspector showing their info, prog and cells
+- A reload chip on Specs rescans installed packages without restarting the web
+- Add plane makes the empty plane from nuverse and hides dot-named service specs
+- Desk drop labels say place and add to column instead of stack
+- The pane rerun test allows more time for its commits on a loaded machine
+- Home, scroll, layout and desk tests follow pane ids, runs, execs and live listing
+- Home history tiles and desk titles redraw again when a plane is renamed
+- Web device tests cover pane ids, the inspector, exec statuses and URL resolving
+- Cells made in a pane work again; sidebar, heads and trails follow entry changes
+- Sidebar hides flagged planes, lets the server name new ones, refreshes the add list
+- Plane and cell keys leave the web UI; panes say which viewer draws them
+- Assembly tests cover runs, reap as lost, rules and the live specs listing
+- The address bar shows each plane's path; links copy as paths or permalinks
+- Shape and packaging tests follow plane views, pane rows and the live listing
+- Pane and nav tests cover two panes on one plane and inspector panes
+- The web UI opens panes by their own ids, drawing each pane's cells apart
+- Restarting a cell from a pane refuses a cell that pane does not show
+- Pane heads and the inspector follow every change to their plane, new cells included
+- The browser can ask which cell a path URL names, so path links load
+- The registry read at open is gone; the live listing still refuses unknown packages
+- Home's Now and Recent read runs and execs; the backend column is gone
+- Panes get their own ids, so one plane runs in two panes of a tab
+- The supervisor leaves for nuverse; init leaves planes another system plane holds
+- Web tests cover views, recents, every-plane sidebar, installs and the services' new homes
+- A run whose plane moves restarts there, so its paths follow the plane
+- Rules by class wrap a cell's prog at load; runs carry an env children inherit
+- Links drawn by cells use permalinks; cell URLs resolve from paths or ids
+- The web lists installed specs live and rescans them from the sidebar's reload chip
+- Hand-made planes and cells record their spec; the web's + runs the spec's install
+- Every plane shows on the web; views replace web rows; recents keep cell chains
+- Web UI code speaks of the stage instead of the canvas and main area
+- The sidebar hides dot-named planes, with a footer switch to show them per device
+- The web UI drops page from its copy: the reading width is now doc
+- Home, search, settings and web's service planes come from install trees at space init
+- The web UI splits into shell, stage, solo, desk, tray and per-pane viewers
+- Floating windows become the tray, shared live across the browser tabs of a device
+- Shape tests check the run and exec sheets and their indexes
+- System plane tests run on paths and runs; reload tests become prog reconcile tests
+- Local spaces still get the supervisor and reactions at init until nuverse ships them
+- Kernel tests cover nested planes, cell reloads, restarts and crash sweeps on runs
+- Panes start runs with their tab in the env, restarting one cell in place
+- A new space holds only root and .init; supervisor and reactions install themselves
+- A plane's prog places and supervises its cells itself, with nuspace's composition blocks
+- The kernel hosts each run on a pool carrier; backends are gone
+- Runs record kernel-dispatched work; execs record each cell running inside a run
+- State and content merge into one scope per cell, reached through its path
+- CLI tests make their plane specs with a prog instead of a backend
+- Planes and cells become nodes in planes: names, paths, links, a removal log
+- Run kernel, web and cell workers on nustd's pool protocol, same behavior
 - Planes open in floating windows at the bottom, as a side overlay or anywhere
 
 ## 0.8.4 - 2026-12-02

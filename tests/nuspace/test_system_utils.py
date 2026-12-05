@@ -70,7 +70,7 @@ class _Tick(nu.Shape):
     b = nustd.kv.IntRef.slot()
 
 
-TICK = nuspace.at.space.state(_Tick)
+TICK = nuspace.at("/").state(_Tick)
 
 
 def _stores(body: nu.Nu) -> nu.Nu:

@@ -1,14 +1,14 @@
-"""The web device's two stores: Web (web planes, recents, desks, roles) and Conn (browser tabs).
+"""The web device's two stores: Web (plane views, recents, desks, roles) and Conn (browser tabs).
 
 Each its own root and tag, its own store (where it lives is the
 assembly's call), so a space opened without the web device carries no
 web data. Core never reads
-them; they name plane and plane run ids only::
+them; they name node and run ids only::
 
     Web                                  persistent
-      planes[plane_id]                   WebPlane: editable, width, layout
+      views[plane_id]                    View: editable, width, layout
         layout                           [row], a cell or a strip, top to bottom
-      recents                            [plane id], most recent first, capped
+      recents                            [cell chain], most recent first, capped
       desks[desk_id]                     Desk, in sidebar order
         name                             the desk's name
         entries[item_id]                 plane item or strip, in desk order
@@ -17,8 +17,8 @@ them; they name plane and plane run ids only::
 
     Conn                                 cleared when web starts
       connections[sid]                   Tab
-        order                            [plane id], the panes left to right
-        panes[plane_id]                  Pane: params, plane_run, restart
+        order                            [pane id], the panes left to right
+        panes[pane_id]                   Pane: plane, params, run, restart
         expanded[plane_id]               sidebar folds open in this tab
 """
 
@@ -28,30 +28,56 @@ import nu
 import nustd.kv
 
 
-__all__ = ["RECENTS_CAP", "ROLES", "WIDTHS", "Conn", "Desk", "Pane", "Tab", "Web", "WebPlane"]
+__all__ = [
+    "RECENTS_CAP",
+    "ROLES",
+    "VIEWERS",
+    "VIEWER_INSPECTOR",
+    "VIEWER_WEB",
+    "WIDTH",
+    "WIDTHS",
+    "Conn",
+    "Created",
+    "Desk",
+    "Pane",
+    "Tab",
+    "View",
+    "Web",
+]
 
 
-#: How many plane ids ``Web.recents`` keeps. Past it the oldest drops.
+#: How many planes ``Web.recents`` keeps. Past it the oldest drops.
 RECENTS_CAP = 50
 
 #: The jobs a plane fills for the shell, the keys of ``Web.roles``: the nav
 #: section's rows, ``/`` (home) and Cmd+K (search) resolve through them.
 ROLES = ("home", "settings", "search")
 
-#: How wide a web plane's content runs in its pane, ``WebPlane.width``: the
-#: most it takes, never more than the pane. ``page`` is the reading measure,
-#: ``board`` a dashboard's, ``full`` the whole pane. The browser draws them.
-WIDTHS = ("page", "board", "full")
+#: How wide a plane's content runs in its pane, ``View.width``: the most it
+#: takes, never more than the pane. ``doc`` is the reading measure, ``board``
+#: a dashboard's, ``full`` the whole pane. The browser draws them.
+WIDTHS = ("doc", "board", "full")
+
+#: The width of a plane with none set.
+WIDTH = "doc"
+
+#: The viewer for a plane with ui: its cells drawn through the web driver. Its panes own a run.
+VIEWER_WEB = "web"
+
+#: The viewer for a plane without ui: read-only, it runs nothing.
+VIEWER_INSPECTOR = "inspector"
+
+#: Which viewer draws a plane in a pane (``web.viewer_of``). The browser's contract.
+VIEWERS = (VIEWER_WEB, VIEWER_INSPECTOR)
 
 
-class WebPlane(nu.Shape):
-    """A plane on the web: its row at ``Web.planes[id]``.
+class View(nu.Shape):
+    """How a plane shows on the web: its row at ``Web.views[id]``, written by ``web.set_view``.
 
-    The row existing is the fact: the sidebar lists the plane, and a
-    tab opening it runs it with the session wrapper. Planes with no row
-    (services, searches) are not on the web. The flags are how it shows:
-    ``editable`` (its cells can be edited) and ``width`` (one of
-    :data:`WIDTHS`, ``page`` when unset).
+    Not an "on the web" flag: every plane shows, and one with no row shows
+    with the defaults. ``editable`` (its cells can be edited) defaults to
+    true, false for a system plane; ``width`` (one of :data:`WIDTHS`) to
+    :data:`WIDTH`. Readers go through ``web.view`` for the defaults.
 
     ``layout`` is how the plane draws its cells: one plain list of rows,
     read and written whole, each ``{kind: "cell", cell}`` or ``{kind:
@@ -84,9 +110,11 @@ class Desk(nu.Shape):
 class Web(nu.Shape):
     """The root of the Web store, and its tag.
 
-    ``planes`` is every web plane by plane id. ``recents`` is plane ids,
-    most recent first, at most :data:`RECENTS_CAP`, a small list. A removed
-    plane keeps its entries; readers skip it.
+    ``views`` is how each plane shows, by plane id, for the planes that
+    set one. ``recents`` is cell chains (lists of ids from root, what a
+    ``Cell`` holds), most recent first, at most :data:`RECENTS_CAP`, a
+    small list: a rename moves the shown path, a move falls back to the id.
+    A removed plane keeps its entries; readers skip it.
 
     ``desks`` is every desk by desk id (:class:`Desk`), ordered: the order
     the sidebar draws them in, set by placement, not by id.
@@ -96,42 +124,57 @@ class Web(nu.Shape):
     system planes; set and changed, never removed.
     """
 
-    planes = nustd.kv.DictRef.slot(WebPlane)
-    recents = nustd.kv.ListRef.slot(str)
+    views = nustd.kv.DictRef.slot(View)
+    recents = nustd.kv.PrimitiveListRef.slot()
     desks = nustd.kv.OrderedDictRef.slot(Desk)
     desks_seeded = nustd.kv.BoolRef.slot()
     roles = nustd.kv.DictRef.slot(str)
 
 
 class Pane(nu.Shape):
-    """One open pane of a tab: ``Conn.connections[sid].panes[plane_id]``.
+    """One open pane of a tab: ``Conn.connections[sid].panes[pane_id]``.
 
-    ``params`` is what the pane's cells read as their own, str to str,
-    written whole. ``plane_run`` is the plane run nav keeps for the pane.
-    ``restart`` is a token: a new one asks nav to restart that run.
-    ``opened`` is a token minted when the pane opens, never changed after:
-    a pane closed and opened again is a new open, even when the tab's order
-    reads the same before and after (the viewer keys its arms on it).
+    A pane has its own id, minted by the browser, so one plane can show in
+    two panes of one tab, each with its own params, run and ui. ``plane`` is
+    the plane it shows, fixed for the pane's life (another plane is another
+    pane). ``params`` is what the pane's cells read as their own, str to
+    str, written whole. ``run`` is the run nav keeps for the pane (a
+    web-viewer pane's; an inspector pane has none). ``restart`` is a token:
+    a new one asks nav to restart that run. ``opened`` is a token minted
+    when the pane opens, never changed after: a pane closed and opened again
+    is a new open, even when the tab's order reads the same before and after
+    (the viewer keys its arms on it).
     """
 
+    plane = nustd.kv.StrRef.slot()
     params = nustd.kv.PrimitiveDictRef.slot()
-    plane_run = nustd.kv.StrRef.slot()
+    run = nustd.kv.StrRef.slot()
     restart = nustd.kv.StrRef.slot()
     opened = nustd.kv.StrRef.slot()
+
+
+class Created(nu.Shape):
+    """What a create the tab sent made: ``Conn.connections[sid].created[token]``."""
+
+    id = nustd.kv.StrRef.slot()
+    name = nustd.kv.StrRef.slot()
 
 
 class Tab(nu.Shape):
     """One browser tab: ``Conn.connections[sid]``.
 
-    ``order`` is its panes' plane ids left to right, rewritten whole as the
-    browser sends it. ``panes`` holds each open pane's data by plane id, so
+    ``order`` is its panes' ids left to right, rewritten whole as the
+    browser sends it. ``panes`` holds each open pane's data by pane id, so
     nav and params write one pane without touching the order. ``expanded``
-    is the plane ids whose sidebar branch is open in this tab.
+    is the plane ids whose sidebar branch is open in this tab. ``created``
+    is what each create the tab sent made, by the throwaway token the
+    browser sent it with: the browser never mints ids.
     """
 
     order = nustd.kv.ListRef.slot(str)
     panes = nustd.kv.DictRef.slot(Pane)
     expanded = nustd.kv.DictRef.slot(bool)
+    created = nustd.kv.DictRef.slot(Created)
 
 
 class Conn(nu.Shape):

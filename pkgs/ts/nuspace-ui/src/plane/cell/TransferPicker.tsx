@@ -18,7 +18,7 @@ import {
 } from "@nustackdev/ui-kit";
 import { useMemo, useRef, useState } from "react";
 import { menuItem } from "../../design";
-import { DEFAULT_ICON } from "../../icon/parse";
+import { NodeIcon } from "../../icon/NodeIcon";
 import { MenuEntry, MenuKeys } from "../../menu/Entry";
 import { menuItems } from "../../menu/rank";
 import type { Target } from "../transfer";
@@ -85,7 +85,11 @@ export function TransferPicker({
 							}}
 							className={menuItem}
 						>
-							<MenuEntry icon={row.icon} fallback={DEFAULT_ICON} label={row.label} query={query} />
+							<MenuEntry
+								icon={<NodeIcon icon={row.icon} id={row.name} />}
+								label={row.label}
+								query={query}
+							/>
 						</CommandItem>
 					))}
 				</CommandGroup>

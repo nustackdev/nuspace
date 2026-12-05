@@ -1,11 +1,11 @@
-// The sidebar's public surface: what the shell and the desk (../main) use of
+// The sidebar's public surface: what the shell and the stage (../stage) use of
 // the sidebar. They import from here and never from the sidebar's own files,
 // so those can move and split without the frame noticing.
 //
 // The folders sit in layers, each importing only from the ones under it:
 //
-//   shell, refs     the app frame; the refs that register main and sidebar
-//   main            the desk
+//   shell, refs     the app frame; the refs that register the stage and sidebar
+//   stage           the stage and its orchestrators
 //   pane            one pane: header, title, menu, then the plane
 //   plane, sidebar  the document; the sidebar
 //   menu, icon      menu parts and ranking; icon packs

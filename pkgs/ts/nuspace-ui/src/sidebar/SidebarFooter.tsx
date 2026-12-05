@@ -4,13 +4,17 @@
 // The connection dot and the theme flip belong to the window rather than to
 // the space: the server writes no node for either, and a reconnect is the one
 // thing in the shell nobody on the other end knows about. They live down here
-// because the sidebar is the only edge the shell has, and two controls floating
+// because the sidebar is the only edge the shell has, and two controls sitting
 // over a document you are writing in are two controls with nothing holding
 // them.
 //
 // The free middle stays free: settings is a Plane, reached through its row in
 // the nav section or cmd/ctrl+comma. That Plane holds the space's settings only;
 // the theme is the window's, so it stays down here and in the browser.
+//
+// Beside the theme, the switch that shows the dot-named planes (`.init`,
+// `.searches`, the service planes) in the sidebar: off by default, per
+// device like the theme (../core/dotted.ts).
 
 import {
 	IconButton,
@@ -21,8 +25,9 @@ import {
 	TooltipTrigger,
 } from "@nustackdev/ui-kit";
 import type { LucideIcon } from "lucide-react";
-import { BookOpen, Github, Keyboard, Moon, Sun } from "lucide-react";
+import { BookOpen, Eye, EyeOff, Github, Keyboard, Moon, Sun } from "lucide-react";
 import { useConnectionStatus } from "../core/connection";
+import { toggleShowDotted, useShowDotted } from "../core/dotted";
 import { KEYS_KEYS, setKeysOpen } from "../core/keys";
 import { toggleTheme, useTheme } from "../core/theme";
 import {
@@ -146,6 +151,32 @@ function ThemeToggle() {
 	);
 }
 
+/** What the dot-named planes switch says, off and on. */
+export const DOTTED_LABEL = { show: "Show hidden planes", hide: "Hide hidden planes" };
+
+/** Shows or hides the dot-named planes in the sidebar. */
+function DottedSwitch() {
+	const shown = useShowDotted();
+	const Icon = shown ? Eye : EyeOff;
+	const label = shown ? DOTTED_LABEL.hide : DOTTED_LABEL.show;
+	return (
+		<IconButton
+			variant="ghost"
+			size="sm"
+			ring="inset"
+			aria-label={DOTTED_LABEL.show}
+			aria-pressed={shown}
+			tip={label}
+			tipSide="top"
+			onClick={toggleShowDotted}
+			className={chromeButton}
+			data-dotted-switch=""
+		>
+			<Icon />
+		</IconButton>
+	);
+}
+
 export function SidebarFooter() {
 	return (
 		<div className={sidebarFooter}>
@@ -154,6 +185,7 @@ export function SidebarFooter() {
 			<KeysButton />
 			<div className={sidebarFooterSpace} />
 			<ConnectionDot />
+			<DottedSwitch />
 			<ThemeToggle />
 		</div>
 	);

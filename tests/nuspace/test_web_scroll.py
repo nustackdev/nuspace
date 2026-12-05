@@ -1,9 +1,9 @@
 """A pane's scroll, driven from a cell: ``nuspace.web.pane()`` and its writes.
 
 What a cell builds is checked over a fake session, the way a cell run sends
-it: :class:`Here` bound, the session env's rewrite applied. Each write must
-land on this plane's pane node, ``viewer/panes/<plane>``, never under the
-cell, tagged the way the browser's pane handler reads it
+it: :class:`Here` bound with the run's env, the ``.web`` selector's transform
+applied. Each write must land on the run's own pane node,
+``viewer/panes/<pane>`` (``env["web"]["pane"]``), never under the cell, tagged the way the browser's pane handler reads it
 (``pkgs/ts/nuspace-ui/src/pane/scroll.ts``).
 """
 
@@ -15,7 +15,7 @@ import pytest
 
 import nu
 import nuspace.web as web
-from nuspace.places import Here, inside
+from nuspace.places import here_id, inside
 from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot
 from nuspace.web.viewer import PaneRef
@@ -34,10 +34,16 @@ class FakeSession(WsSession):
         self.frames.append(frame)
 
 
-async def _sent(term: nu.Nu, *, plane: str = "p1", cell: str = "c1") -> list[Frame]:
+def _inside(term: nu.Nu, pane: str, cell: str) -> nu.Nu:
+    """``term`` as a cell of p1 runs it in pane ``pane`` of tab ``t``: Here and env bound, rerooted."""
+    env = {"web": {"sid": "t", "pane": pane}}
+    return inside(CellRoot(Shell.viewer, pane, cell)(term), cell=("root", "p1", cell), env=env)
+
+
+async def _sent(term: nu.Nu, *, pane: str = "x1", cell: str = "c1") -> list[Frame]:
     """``term`` run as a cell run on a tab runs it: inside Here, rerooted, on a session."""
     session = FakeSession()
-    body = inside(CellRoot(Shell.viewer, Here.cell)(term), plane=plane, cell=cell)
+    body = _inside(term, pane, cell)
     await nu.arun(body, nu.Context().bind(Session, session))
     return session.frames
 
@@ -46,9 +52,12 @@ def test_pane_is_the_running_cells_pane_ref():
     assert isinstance(web.pane(), PaneRef)
 
 
-async def test_follow_writes_on_this_planes_pane():
-    (frame,) = await _sent(web.pane().follow("bottom"), plane="p7")
-    assert tuple(frame.ref) == ("viewer", "panes", "p7")
+async def test_follow_writes_on_the_runs_own_pane():
+    (frame,) = await _sent(web.pane().follow("bottom"), pane="x7")
+    assert tuple(frame.ref) == ("viewer", "panes", "x7")
+    # One plane in two panes: each run writes on its own.
+    (frame,) = await _sent(web.pane().follow("bottom"), pane="x8")
+    assert tuple(frame.ref) == ("viewer", "panes", "x8")
     assert frame.payload == {"op": "set_follow", "follow": "bottom"}
     (frame,) = await _sent(web.pane().follow("none"))
     assert frame.payload == {"op": "set_follow", "follow": "none"}
@@ -63,7 +72,7 @@ async def test_scroll_is_one_shot_with_a_fresh_seq_per_run():
     once = web.pane().scroll("top", smooth=True)
     (first,) = await _sent(once)
     (second,) = await _sent(once)
-    assert tuple(first.ref) == ("viewer", "panes", "p1")
+    assert tuple(first.ref) == ("viewer", "panes", "x1")
     assert {k: v for k, v in first.payload.items() if k != "seq"} == {
         "op": "scroll",
         "to": "top",
@@ -81,8 +90,8 @@ async def test_scroll_twice_in_one_run_sends_two_seqs():
 
 
 async def test_scroll_to_a_cell():
-    (frame,) = await _sent(web.pane().scroll_to(Here.cell), cell="c9")
-    assert tuple(frame.ref) == ("viewer", "panes", "p1")
+    (frame,) = await _sent(web.pane().scroll_to(here_id()), cell="c9")
+    assert tuple(frame.ref) == ("viewer", "panes", "x1")
     assert frame.payload["to"] == "cell"
     assert frame.payload["cell_id"] == "c9"
     assert frame.payload["smooth"] is False
@@ -107,7 +116,7 @@ async def test_the_tail_example_follows_and_appends():
     program: dict = {}
     exec(TAIL_SRC, program)  # noqa: S102
     session = FakeSession()
-    body = inside(CellRoot(Shell.viewer, Here.cell)(program["out"]()), plane="p1", cell="c1")
+    body = _inside(program["out"](), "x1", "c1")
     task = asyncio.create_task(nu.arun(body, nu.Context().bind(Session, session)))
     try:
         deadline = asyncio.get_running_loop().time() + 3.0
@@ -118,7 +127,7 @@ async def test_the_tail_example_follows_and_appends():
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
     cleared, follow, line = session.frames[:3]
-    assert tuple(cleared.ref) == ("viewer", "cells", "c1", "lines")
-    assert tuple(follow.ref) == ("viewer", "panes", "p1")
+    assert tuple(cleared.ref) == ("viewer", "cells", "x1", "c1", "lines")
+    assert tuple(follow.ref) == ("viewer", "panes", "x1")
     assert follow.payload == {"op": "set_follow", "follow": "bottom"}
     assert (line.op, line.payload) == ("append", "line 1")

@@ -20,6 +20,8 @@
 - **Cell info**, the same: ``cell.info`` asks for what one cell is and how
   it last ran in the pane's run, ``set_cell_info`` answers once with it.
   ``plane.info`` and ``set_plane_info`` do it for the pane's own plane.
+- **URLs**, one ask and one answer on the viewer's path: ``url.resolve``
+  asks which cell a ``/c/<path>`` URL names, ``set_resolved`` answers.
 - **Scroll**, host or cell to browser, on the same path: ``set_follow`` is
   state the node keeps (pin the body to its end as it grows), ``scroll`` a
   one shot command, applied once per new ``seq``. Whether the user is at
@@ -42,7 +44,6 @@ if TYPE_CHECKING:
 
 
 __all__ = [
-    "ABSENT_HEADLESS",
     "ABSENT_MISSING",
     "FOLLOWS",
     "FOLLOW_BOTTOM",
@@ -63,15 +64,12 @@ __all__ = [
     "on_move_cell",
     "on_open",
     "on_plane_info",
-    "on_remove_cell_key",
-    "on_remove_plane_key",
     "on_rename_plane",
+    "on_resolve",
     "on_restart_cell",
     "on_restart_plane",
-    "on_set_cell_key",
     "on_set_icon",
     "on_set_layout",
-    "on_set_plane_key",
     "on_set_web",
     "on_targets",
     "on_transfer_cell",
@@ -84,6 +82,7 @@ __all__ = [
     "set_follow",
     "set_head",
     "set_plane_info",
+    "set_resolved",
     "set_status",
     "set_targets",
     "set_trail",
@@ -111,8 +110,6 @@ STATES = (STATE_IDLE, STATE_STARTING, STATE_RUNNING, STATE_STOPPED, STATE_FAILED
 #: No plane by that id.
 ABSENT_MISSING = "missing"
 
-#: A plane, but not on the web: no tab shows it.
-ABSENT_HEADLESS = "headless"
 
 #: The body scrolls only when the user scrolls it.
 FOLLOW_NONE = "none"
@@ -137,32 +134,34 @@ def set_head(
     *,
     title: StrArg,
     icon: StrArg,
-    key: StrArg,
     system: BoolArg,
     editable: BoolArg,
     width: StrArg,
+    viewer: StrArg,
 ) -> Nu:
-    """Replace how the pane heads its plane: its name, icon and key, and how it shows.
+    """Replace how the pane heads its plane: its name and icon, and how it shows.
 
     ``system`` is whether remove refuses the plane, so the pane offers no
-    delete. ``editable`` and ``width`` are its web flags. Clears a
-    :func:`set_absent`. Every open pane is answered with one or with a
-    :func:`set_absent`, or it loads forever.
+    delete. ``editable`` and ``width`` are its web flags. ``viewer`` is
+    which viewer draws it, ``web`` or ``inspector``
+    (:data:`~nuspace.web.shapes.VIEWERS`). Clears a :func:`set_absent`.
+    Every open pane is answered with one or with a :func:`set_absent`, or
+    it loads forever.
     """
     return write(
         pane,
         "set_head",
         title=title,
         icon=icon,
-        key=key,
         system=system,
         editable=editable,
         width=width,
+        viewer=viewer,
     )
 
 
 def set_cells(pane: Ref, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
-    """Replace the pane's cells, in order, each ``{id, key, source, draws, classes}``, and the layout drawing them.
+    """Replace the pane's cells, in order, each ``{id, name, source, draws, classes}``, and the layout drawing them.
 
     ``layout`` is the rows, top to bottom, reconciled with the cells
     (:func:`nuspace.web.layout.get`): each ``{kind: "cell", cell}`` or
@@ -176,8 +175,9 @@ def set_cells(pane: Ref, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
 def set_absent(pane: Ref, reason: StrArg) -> Nu:
     """Say the pane has nothing to draw, and why.
 
-    ``reason`` is :data:`ABSENT_MISSING` or :data:`ABSENT_HEADLESS`. It
-    stands in for the head; a later :func:`set_head` clears it.
+    ``reason`` is :data:`ABSENT_MISSING` (no plane by that id, or a
+    removed one). It stands in for the head; a later :func:`set_head`
+    clears it. A plane without ui is never absent: the inspector draws it.
     """
     return write(pane, "set_absent", reason=reason)
 
@@ -210,9 +210,10 @@ def set_cell_info(pane: Ref, info: DictArg) -> Nu:
 
 
 def set_plane_info(pane: Ref, info: DictArg) -> Nu:
-    """Answer a ``plane.info``: the pane's plane's info.
+    """Answer a ``plane.info``: the pane's plane's info. Also the inspector's feed.
 
-    See :func:`nuspace.web.viewer.feed.plane_info` for its fields. Sent once per ask.
+    See :func:`nuspace.web.viewer.feed.plane_info` for its fields. Sent once
+    per ask, and pushed on every change to an inspector pane.
     """
     return write(pane, "set_plane_info", info=info)
 
@@ -242,12 +243,33 @@ def scroll(pane: Ref, *, to: StrArg, cell_id: StrArg, smooth: BoolArg, seq: StrA
 
 
 def on_open(viewer: Ref) -> Changed:
-    """The planes the browser has open, as panes, and their params. ``{plane_ids, params}``.
+    """The panes the browser has open, their planes and params. ``{pane_ids, planes, params}``.
 
-    The full ordered list every time, left to right, not a delta. ``params``
-    is plane id to ``{key: str}``, one entry per pane.
+    The full ordered list of pane ids every time, left to right, not a
+    delta. ``planes`` is pane id to the plane it shows (one plane may show
+    in several panes), ``params`` pane id to ``{key: str}``, one entry per
+    pane.
     """
     return event(viewer, "planes.open")
+
+
+def on_resolve(viewer: Ref) -> Changed:
+    """``{url}``: a ``/c/`` URL the browser landed on, to be told the cell it names.
+
+    Answered once with :func:`set_resolved` on the viewer. A permalink
+    (``/c/~<id>``) needs no ask: the browser opens it by id.
+    """
+    return event(viewer, "url.resolve")
+
+
+def set_resolved(viewer: Ref, url: StrArg, id: StrArg) -> Nu:
+    """Answer a ``url.resolve``: the id ``url`` names, ``""`` for nothing (a name missing, a removed cell).
+
+    On the viewer's own path, ``url`` echoed so the browser matches it to
+    its ask. Sent once per ask; a rename later is the pane's to follow
+    (its head and trail carry the names).
+    """
+    return write(viewer, "set_resolved", url=url, id=id)
 
 
 # --- Events: browser -> pane --------------------------------------------------------
@@ -261,7 +283,7 @@ def on_rename_plane(pane: Ref) -> Changed:
 
 
 def on_set_icon(pane: Ref) -> Changed:
-    """``{icon}``: ``lucide:<name>``, ``emoji:<char>`` or ``""``."""
+    """``{icon}``: ``lucide:<name>``, ``emoji:<char>``, ``gricon:<seed>`` or ``""``."""
     return event(pane, "plane.icon")
 
 
@@ -270,33 +292,24 @@ def on_delete_plane(pane: Ref) -> Changed:
     return event(pane, "plane.delete")
 
 
-def on_set_plane_key(pane: Ref) -> Changed:
-    """``{key}``. Sets or changes the plane's key."""
-    return event(pane, "plane.key")
-
-
-def on_remove_plane_key(pane: Ref) -> Changed:
-    """``{}``. Drops the plane's key, free for another plane."""
-    return event(pane, "plane.remove_key")
-
-
 def on_set_web(pane: Ref) -> Changed:
     """``{flags}``. Sets the plane's web flags given: ``editable``, ``width``."""
     return event(pane, "plane.web")
 
 
 def on_restart_plane(pane: Ref) -> Changed:
-    """``{}``. Runs the pane's plane again, a new plane run."""
+    """``{}``. Runs the pane's plane again, a new run."""
     return event(pane, "plane.restart")
 
 
 def on_create_cell(pane: Ref) -> Changed:
-    """``{cell_id, name, rows}``. Browser minted id.
+    """``{token, name, rows}``. ``token`` is the browser's, never an id.
 
-    ``name`` names a CellSpec: the cell stores its source and takes its
-    name. ``rows`` is the plane's layout with the new cell in place: the
-    cell is added first, then the layout set. An id taken raises
-    ``Exists``, and the browser tries once more with a fresh one.
+    ``name`` names a CellSpec, whose install makes the cell (``""`` or
+    unknown: the starter program). ``rows`` is the plane's layout with the
+    token where the new cell sits: the cell is added first, then the layout
+    set with the token read as its id. What was made comes back on the
+    tab's toast ref as ``created`` under the token.
     """
     return event(pane, "cell.create")
 
@@ -345,21 +358,12 @@ def on_transfer_layout(pane: Ref) -> Changed:
     """``{cell_id, plane_id, rows}``. A cell to another plane, then that plane's layout as ``rows``.
 
     ``rows`` are the target's, the cell already in place. Two commits,
-    transfer first: a set that fails leaves the cell transferred, drawn last.
+    ``cell.transfer`` then the target's view (``web.set_view(layout=)``): a
+    set that fails leaves the cell transferred, drawn last.
     """
     return event(pane, "layout.transfer")
 
 
 def on_restart_cell(pane: Ref) -> Changed:
-    """``{cell_id}``. Runs the cell again in this pane: a new cell run, or the pane's run when over."""
+    """``{cell_id}``. Runs the cell again in this pane: its exec restarted, or the pane's run when over."""
     return event(pane, "cell.restart")
-
-
-def on_set_cell_key(pane: Ref) -> Changed:
-    """``{cell_id, key}``. Sets or changes the cell's key."""
-    return event(pane, "cell.key")
-
-
-def on_remove_cell_key(pane: Ref) -> Changed:
-    """``{cell_id}``. Drops the cell's key, free for another cell."""
-    return event(pane, "cell.remove_key")

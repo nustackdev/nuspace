@@ -5,7 +5,7 @@
 // items in the user's order. An item is a plane item (one plane, shown alone)
 // or a strip (one row of columns, panes top to bottom in each column). A
 // column may have a width, px, set by its resize handle; with none it is
-// drawn at the default width (../main/Column.tsx). A pane has a share (its
+// drawn at the default width (./Column.tsx). A pane has a share (its
 // part of the column's height, the shares in a column sum to 1).
 //
 // Every plane item and every pane holds `original`, the link it was saved
@@ -21,7 +21,7 @@
 // recent), an empty strip goes away. An empty desk stays.
 //
 // A pane is named by the plane it shows: a strip shows each plane once, and
-// that is how the canvas and `Conn.Tab.panes` key it. Focus is per tab and
+// that is how the stage and `Conn.Tab.panes` key it. Focus is per tab and
 // never part of a desk; the moves that pick a pane to focus say so
 // (`Landed`).
 //

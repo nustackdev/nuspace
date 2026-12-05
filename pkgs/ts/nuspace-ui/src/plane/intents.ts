@@ -55,9 +55,11 @@ export type TitleIntent =
 	| { kind: "enter"; end: boolean }
 	| { kind: "leave"; dir: "down" | "right" };
 
-/** The installed spec that is `cls`'s default, null when none is. */
+/** The installed spec that is `cls`'s default: the first, in registry order,
+ *  tagged `default-for-<cls>`. Null when none is. */
 export function defaultSpecOf(cellSpecs: readonly CellSpec[], cls: string): string | null {
-	return cellSpecs.find((s) => s.default_for?.includes(cls))?.name ?? null;
+	const tag = `default-for-${cls}`;
+	return cellSpecs.find((s) => s.tags?.includes(tag))?.name ?? null;
 }
 
 /** The sets the input line and the title go to: a default spec for their class is installed. */

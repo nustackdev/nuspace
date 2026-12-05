@@ -17,6 +17,7 @@
 //   document.ts        class recipes for the document surface, title included
 //   sidebar.ts         the sidebar: header, footer, section, row, action row
 //   icon.ts            plane icons: the button beside the title, a tab's icon
+//   inspector.ts       the inspector: a read-only plane, its info, prog and cells
 //   menu.ts            a plane's menu, and the registry menus' rows: the / menu, Add plane
 //   cell-status.ts  the six-state vocabulary
 //
@@ -33,6 +34,7 @@
 export * from "./cell-status";
 export * from "./document";
 export * from "./icon";
+export * from "./inspector";
 export * from "./menu";
 export * from "./mobile";
 export * from "./pane";

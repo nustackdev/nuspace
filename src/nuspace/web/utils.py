@@ -13,9 +13,9 @@ the arm factory, and the strict readers an arm reads a browser event with.
   because the browser registers one handler per node and a write to a path
   with no handler is dropped.
 
-**Where a cell's ui lands.** A program names its ui refs bare. The session
-env's rewrite, :class:`CellRoot`, splices every bare ui chain under the
-cell's own node on the viewer, and :func:`rooted` keeps store chains (and
+**Where a cell's ui lands.** A program names its ui refs bare. The ``.web``
+selector's transform, :class:`CellRoot`, splices every bare ui chain under the
+cell's own node in its pane on the viewer, and :func:`rooted` keeps store chains (and
 nuspace's own refs) out of it.
 
 **A failed interaction toasts.** Every browser event runs under one guard
@@ -33,6 +33,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
+import nustd.kv
 import nustd.ui
 from nuspace.utils.policies import isolated, report
 from nustd.ui.core import Changed, Ref, SectionRef, Write
@@ -72,13 +73,13 @@ __all__ = [
 #: collides with a write path or a nested field of the ref.
 OPS = "ops"
 
-#: The segment a cell's own node sits under, one level below the viewer. The
-#: browser's spelling (``pkgs/ts/nuspace-ui/src/plane/cell/address.ts``):
+#: The segment cells' nodes sit under, one level below the viewer:
+#: ``viewer/cells/<pane>/<cell>``. The browser's spelling (``pkgs/ts/nuspace-ui/src/plane/cell/address.ts``):
 #: moving it here without moving it there breaks drawing.
 CELLS = "cells"
 
 #: The segment every open pane's node sits under, one level below the viewer:
-#: ``viewer/panes/<plane>``. The browser's spelling is
+#: ``viewer/panes/<pane>``. The browser's spelling is
 #: ``pkgs/ts/nuspace-ui/src/pane/state.ts``.
 PANES = "panes"
 
@@ -127,45 +128,53 @@ def rooted(ref: StructuredRef) -> bool:
     return not isinstance(ref, Ref) or isinstance(ref, SpaceRef)
 
 
-def cells_ui(viewer: Ref) -> SectionRef:
-    """Every drawn cell's node under ``viewer``, as one ref: the plane, as drawn.
+def cells_ui(viewer: Ref, pane: nu.StrArg) -> SectionRef:
+    """Every drawn cell's node of one pane under ``viewer``, as one ref: the plane, as that pane drew it.
 
-    Erasing it takes the plane off screen in one frame.
+    ``viewer/cells/<pane>``: under the pane, so two panes on one plane never
+    draw over each other. Erasing it takes the pane's cells off screen in
+    one frame.
     """
-    return SectionRef(CELLS, section_cls=nustd.ui.Column, parent_ref=viewer)
+    return SectionRef(
+        pane,
+        section_cls=nustd.ui.Column,
+        parent_ref=SectionRef(CELLS, section_cls=nustd.ui.Column, parent_ref=viewer),
+    )
 
 
-def cell_ui(viewer: Ref, cell: nu.StrArg) -> SectionRef:
-    """One cell's own node under ``viewer``: a Column with no gap.
+def cell_ui(viewer: Ref, pane: nu.StrArg, cell: nu.StrArg) -> SectionRef:
+    """One cell's own node in one pane under ``viewer``: a Column with no gap.
 
-    It holds what the program draws, one ref under another, and adds no
-    spacing of its own: a program that wants air between its refs draws its
-    own Column (or Container) around them.
+    ``viewer/cells/<pane>/<cell>``. It holds what the program draws, one
+    ref under another, and adds no spacing of its own: a program that wants
+    air between its refs draws its own Column (or Container) around them.
 
     Args:
         viewer: The ref cells are drawn on, bound to its place on the shell.
+        pane: The pane id the run draws in (``env["web"]["pane"]``).
         cell: The cell id, any ``StrArg`` (eg ``Here.cell``).
     """
     return SectionRef(
-        cell, section_cls=nustd.ui.Column, parent_ref=cells_ui(viewer), props={"gap": 0}
+        cell, section_cls=nustd.ui.Column, parent_ref=cells_ui(viewer, pane), props={"gap": 0}
     )
 
 
 class CellRoot:
-    """Splice a program's bare ui chains under its cell's node on ``viewer``.
+    """Splice a program's bare ui chains under its cell's node in its pane on ``viewer``.
 
-    A class rather than a closure: it is an env rewrite, pickled into the
-    worker with the body that loads the program.
+    A ``nu.Transform``: the ``.web`` selector applies it where the program
+    loads.
 
     Args:
         viewer: The ref cells are drawn on.
+        pane: The pane id the run draws in.
         cell: The cell id, as whatever the worker binds it to.
     """
 
     __slots__ = ("_under",)
 
-    def __init__(self, viewer: Ref, cell: nu.StrArg) -> None:
-        self._under = cell_ui(viewer, cell)
+    def __init__(self, viewer: Ref, pane: nu.StrArg, cell: nu.StrArg) -> None:
+        self._under = cell_ui(viewer, pane, cell)
 
     def __call__(self, term: nu.Nu) -> nu.Nu:
         """The term, every bare ui chain landing under the cell."""
@@ -173,6 +182,13 @@ class CellRoot:
 
 
 # --- Arms ----------------------------------------------------------------------
+
+
+class _Made(nu.Shape):
+    """What a create from the browser made, handed back by its add or install."""
+
+    id = nu.ObjectRef.slot()
+    name = nu.ObjectRef.slot()
 
 
 class Arms:
@@ -225,6 +241,33 @@ class Arms:
         """
         return self.guard(nu.ReactEvery(change, lambda ev: self.toasted(body(ev), name)), name)
 
+    def created(
+        self,
+        sid: nu.StrArg,
+        token: nu.StrArg,
+        make: Callable[[nu.Ref, nu.Ref], nu.Nu],
+        then: Callable[[nu.Str], nu.Nu] | None = None,
+    ) -> nu.Nu:
+        """A create the browser sent with ``token``: ``make(id_into, name_into)``, then the tab told.
+
+        The browser never mints ids. ``make`` is the add or the install, its
+        refs in memory; ``then(id)`` runs next (eg the layout with the new
+        cell in place). What it made is kept on the tab,
+        ``Conn.connections[sid].created[token]``, and written to the toast
+        ref as ``{op: "created", token, id, name}``, which the browser's
+        create hook reads to focus, navigate or open it.
+        """
+        from .ops import created  # ops reads this module
+
+        id, name = nu.Str(_Made.id), nu.Str(_Made.name)
+        steps = make(_Made.id, _Made.name)
+        if then is not None:
+            steps = steps >> then(id)
+        steps = steps >> nustd.kv.atomic(created(sid, token, id, name))
+        if self.toasts is not None:
+            steps = steps >> write(self.toasts, "created", token=token, id=id, name=name)
+        return nu.let(_Made, steps, id="", name="")
+
     def plane_event(self, name: str, change: nu.Nu, op: Callable[[nu.Str, nu.Nu], nu.Nu]) -> nu.Nu:
         """:meth:`event` for an op on a plane: ``op(plane_id, event)``. No ``plane_id`` raises."""
         return self.event(name, change, lambda ev: op(field_str(ev, "plane_id"), ev))
@@ -247,6 +290,36 @@ class Arms:
             ship: Reads the store and writes the browser.
         """
         return self.guard(nu.Reconcile(nu.OnAny(*changes), self.guard(ship, name)), name)
+
+    def distinct(
+        self,
+        name: str,
+        changes: Sequence[nu.Nu],
+        read: Callable[[nu.ObjectRef], nu.Nu],
+        send: Callable[[nu.Object], nu.Nu],
+    ) -> nu.Nu:
+        """:meth:`states` that ships only what differs from what it shipped last.
+
+        For a display whose watches cannot name its rows (which planes sit
+        above a pane, which planes a desk links), so they hear writes
+        elsewhere: a wake costs the read, never a write to the browser.
+
+        Args:
+            name: What failures say.
+            changes: Subscriptions, each built fresh, heard as one.
+            read: Sets the value into the ref it is given, bracketed by the caller.
+            send: Writes the value to the browser.
+        """
+
+        def keep(last: nu.ObjectRef) -> nu.Nu:
+            def ship(held: nu.ObjectRef) -> nu.Nu:
+                now = nu.Object(held)
+                fresh = nu.IfDo(now != nu.Object(last), send(now) >> last.set(now))
+                return read(held) >> fresh
+
+            return self.states(name, changes, nu.let(ship, held=None))
+
+        return nu.let(keep, last=None)
 
 
 # --- Reading one event's fields ---------------------------------------------

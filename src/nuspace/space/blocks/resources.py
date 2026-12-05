@@ -32,9 +32,9 @@ class Warmed(nu.Fabric):
     def setup(self, ctx: Context) -> None:
         """Import what unpickling and running a body reaches for.
 
-        A drawing run's body holds the session env's wrap and rewrite, so
+        A drawing cell loads through the web device's ``.web`` selector, so
         the web device's worker safe modules come too, with ``nustd.ui``.
         Never the web device's server.
         """
-        import nu.prog  # noqa: F401 -- imported for the module cache
+        import nu.meta  # noqa: F401 -- imported for the module cache
         import nustd.ui  # noqa: F401

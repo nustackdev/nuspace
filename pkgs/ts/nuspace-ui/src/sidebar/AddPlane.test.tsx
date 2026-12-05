@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { navigate, openItem, openPlane } from "../core/router";
 import { dropOn } from "../desk/dnd";
+import { created } from "../plane/create";
 import { AddPlane } from "./AddPlane";
 import { closeAddPlane, openAddPlane } from "./add";
 import { ROOT_ID } from "./types";
@@ -29,6 +30,13 @@ globalThis.ResizeObserver ??= class {
 Element.prototype.scrollIntoView ??= () => {};
 
 const registered = [
+	{
+		name: "nuverse.empty",
+		label: "Empty",
+		group: "",
+		icon: "",
+		description: "An empty plane",
+	},
 	{ name: "nuverse.notes", label: "Notes", group: "Basics", icon: "", description: "" },
 	{ name: "nuverse.jobs", label: "Jobs", group: "System", icon: "", description: "" },
 	{
@@ -75,12 +83,15 @@ describe("AddPlane", () => {
 		const [op, args] = notify.mock.calls[0];
 		expect(op).toBe("plane.create");
 		expect(args).toEqual({
-			plane_id: expect.any(String),
+			token: expect.any(String),
 			parent_id: ROOT_ID,
 			spec: "nuverse.jobs",
-			title: "Jobs",
+			title: "",
 		});
-		expect(openPlane).toHaveBeenCalledWith(args.plane_id);
+		// Opened once the server answers with the id it made.
+		expect(openPlane).not.toHaveBeenCalled();
+		created(args.token, "calm-heron-x7y8z9", "calm-heron-x7y8z9");
+		expect(openPlane).toHaveBeenCalledWith("calm-heron-x7y8z9");
 		expect(navigate).not.toHaveBeenCalled();
 		expect(document.querySelector('[cmdk-item=""]')).toBeNull();
 	});
@@ -89,7 +100,8 @@ describe("AddPlane", () => {
 		act(() => openAddPlane({ parent: "p1", pane: "p1" }));
 		act(() => item("Jobs")?.click());
 		const [, args] = notify.mock.calls[0];
-		expect(navigate).toHaveBeenCalledWith({ plane: args.plane_id, params: {} }, "p1");
+		act(() => created(args.token, "made", "made"));
+		expect(navigate).toHaveBeenCalledWith({ plane: "made", params: {} }, "p1");
 		expect(openPlane).not.toHaveBeenCalled();
 	});
 
@@ -98,21 +110,35 @@ describe("AddPlane", () => {
 		act(() => item("Jobs")?.click());
 		const [, args] = notify.mock.calls[0];
 		expect(args.parent_id).toBe(ROOT_ID);
+		act(() => created(args.token, "made", "made"));
 		expect(dropOn).toHaveBeenCalledWith(
-			{ kind: "plane", link: { plane: args.plane_id, params: {} } },
+			{ kind: "plane", link: { plane: "made", params: {} } },
 			{ kind: "end", desk: "d1" },
 		);
 		expect(openItem).toHaveBeenCalledWith("d1", "i1");
 		expect(openPlane).not.toHaveBeenCalled();
 	});
 
-	it("puts the empty plane on top, made by none and with no name", () => {
+	it("puts nuverse's empty plane on top, made from its spec and with no name", () => {
 		act(() => openAddPlane({ parent: ROOT_ID }));
-		expect(document.querySelector('[cmdk-item=""]')?.textContent).toContain("Empty");
+		expect(document.querySelector('[cmdk-item=""]')?.getAttribute("data-value")).toBe(
+			"nuverse.empty",
+		);
 		act(() => item("Empty")?.click());
 		expect(notify).toHaveBeenCalledWith(
 			"plane.create",
-			expect.objectContaining({ spec: "", title: "" }),
+			expect.objectContaining({ spec: "nuverse.empty", title: "" }),
+		);
+	});
+
+	it("has no empty row when the listing has no empty plane", () => {
+		act(() =>
+			root.render(<AddPlane registered={registered.slice(1)} notify={notify} reveal={() => {}} />),
+		);
+		act(() => openAddPlane({ parent: ROOT_ID }));
+		expect(item("Empty")).toBeUndefined();
+		expect(document.querySelector('[cmdk-item=""]')?.getAttribute("data-value")).toBe(
+			"nuverse.notes",
 		);
 	});
 
@@ -157,7 +183,7 @@ describe("AddPlane", () => {
 			[...document.querySelectorAll('[cmdk-item=""]')]
 				.filter((i) => !i.closest("[hidden]"))
 				.map((i) => i.getAttribute("data-value"));
-		expect(shown()).toEqual(["_empty", "nuverse.notes", "nuverse.jobs", "nuverse.runs"]);
+		expect(shown()).toEqual(["nuverse.empty", "nuverse.notes", "nuverse.jobs", "nuverse.runs"]);
 		const input = document.querySelector<HTMLInputElement>("[cmdk-input]");
 		if (!input) throw new Error("no input");
 		const press = (key: string) =>

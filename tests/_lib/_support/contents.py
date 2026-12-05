@@ -53,8 +53,8 @@ class PlainContent(Content[Note], name="Plain"):
     pass
 
 
-def write(kind: type[Content], scope: tuple[str, str], key: str, **fields: object) -> nu.Nu:
-    """One item's fields set at ``scope``, ``(level, id)``, as a program keeping it would. One commit."""
-    at = entries(kind, *scope)[key]
+def write(kind: type[Content], node: str, key: str, **fields: object) -> nu.Nu:
+    """One item's fields set at ``node``, as a program keeping it would. One commit."""
+    at = entries(kind, node)[key]
     writes = nu.Sequential(*[getattr(at, k).set(v) for k, v in fields.items()])
     return nustd.kv.atomic(writes)

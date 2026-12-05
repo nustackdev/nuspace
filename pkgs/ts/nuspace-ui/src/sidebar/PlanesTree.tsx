@@ -26,7 +26,7 @@
 // row is the solo plane's; on a desk item no tree row is selected.
 // Drag and drop is ./drag.ts; this draws its marks (./DropMarks.tsx): the
 // line on a gap between rows, the ring on a row. A row also drags onto a desk folder
-// or the canvas, as a plane.
+// or the stage, as a plane.
 //
 // A cell dragged off a pane lands on a row too (../plane/layout/drag.ts,
 // `PLANE_ROW`): it goes to the end of that plane. The row rings as a tree
@@ -42,7 +42,6 @@ import {
 	DropdownMenuTrigger,
 	EmptyState,
 	IconButton,
-	IconMark,
 	IconPickerContent,
 	Popover,
 	PopoverAnchor,
@@ -72,11 +71,12 @@ import {
 	sidebarTooltipHint,
 	sidebarTwisty,
 } from "../design";
-import { floatPlane } from "../float/store";
-import { planeIcon, RECENT_ICONS } from "../icon/parse";
+import { NodeIcon } from "../icon/NodeIcon";
+import { RECENT_ICONS } from "../icon/parse";
 import { PlaneMenuItems } from "../menu/PlaneMenuItems";
 import { contextParts, dropdownParts } from "../menu/parts";
 import { PLANE_ROW, useSidebarAim } from "../plane/layout/drag";
+import { trayAgain, trayPlane } from "../tray/store";
 import { NEW_INSIDE_KEYS, openAddPlane } from "./add";
 import { DropHint, DropLine } from "./DropMarks";
 import { DROP_ROW, DROP_TAIL, type Hint, refusedHint, useTreeDrag } from "./drag";
@@ -264,7 +264,8 @@ function PlaneRow({
 	const menu = {
 		planeId: id,
 		open: openRow,
-		float: () => floatPlane({ plane: id, params: {} }),
+		tray: () => trayPlane({ plane: id, params: {} }),
+		trayAgain: () => trayAgain({ plane: id, params: {} }),
 		add: () => openAddPlane({ parent: id }),
 		rename: () => onRename(row),
 		changeIcon,
@@ -311,7 +312,7 @@ function PlaneRow({
 				<>
 					<Popover open={picking} onOpenChange={setPicking}>
 						<PopoverAnchor asChild>
-							<IconMark icon={planeIcon(row.icon)} className={sidebarIcon(!dragging)} />
+							<NodeIcon icon={row.icon} id={row.id} className={sidebarIcon(!dragging)} />
 						</PopoverAnchor>
 						<IconPickerContent
 							value={row.icon}

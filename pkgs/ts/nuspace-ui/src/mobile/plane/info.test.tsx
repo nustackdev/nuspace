@@ -56,7 +56,6 @@ const HEAD = {
 	op: "set_head",
 	title: "Jobs",
 	icon: "emoji:🌱",
-	key: "jobs",
 	system: false,
 	editable: true,
 	width: "board",
@@ -114,9 +113,9 @@ afterEach(() => {
 describe("the plane's facts", () => {
 	const sheet = "[data-plane-info-sheet]";
 	const open = () =>
-		draw(<PlaneInfoSheet viewerPath={VIEWER} planeId={PLANE} open onClose={() => {}} />);
+		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={() => {}} />);
 
-	it("shows desktop's facts, the id and the key, read-only, then the pane menu's actions", () => {
+	it("shows desktop's facts and the id, read-only, then the pane menu's actions", () => {
 		land(HEAD);
 		open();
 		// Asked for as it opened: the answer lands after.
@@ -137,10 +136,8 @@ describe("the plane's facts", () => {
 			"Edited",
 			"Created",
 			"ID",
-			"Key",
 		]);
 		expect(details(sheet)).toContain(`ID: ${PLANE}`);
-		expect(details(sheet)).toContain("Key: @jobs");
 		expect(document.querySelector(sheet)?.textContent).toContain("Not running in this pane");
 		expect(actions(sheet)).toEqual([
 			"Add plane inside",
@@ -153,7 +150,7 @@ describe("the plane's facts", () => {
 	});
 
 	it("offers no delete on a system plane", () => {
-		land({ ...HEAD, system: true, key: "" });
+		land({ ...HEAD, system: true });
 		open();
 		expect(actions(sheet)).toEqual(["Add plane inside", "Rename", "Change icon", "Restart plane"]);
 		expect(details(sheet).map((d) => d.split(":")[0])).toEqual(["ID"]);
@@ -162,7 +159,7 @@ describe("the plane's facts", () => {
 	it("restarts the plane on its own node and closes", () => {
 		land(HEAD);
 		const onClose = vi.fn();
-		draw(<PlaneInfoSheet viewerPath={VIEWER} planeId={PLANE} open onClose={onClose} />);
+		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={onClose} />);
 		vi.mocked(notifyOp).mockClear();
 		act(() => {
 			(document.querySelector(`${sheet} [data-action=restart]`) as HTMLElement).click();
@@ -179,7 +176,7 @@ describe("the plane's facts", () => {
 	it("adds a plane inside this one, opened in this pane", () => {
 		land(HEAD);
 		const onClose = vi.fn();
-		draw(<PlaneInfoSheet viewerPath={VIEWER} planeId={PLANE} open onClose={onClose} />);
+		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={onClose} />);
 		tap("inside");
 		expect(openAddPlane).toHaveBeenCalledWith({ parent: PLANE, pane: PLANE });
 		expect(onClose).toHaveBeenCalledOnce();
@@ -188,7 +185,7 @@ describe("the plane's facts", () => {
 	it("renames in a step of its own, the pane's title at once", () => {
 		land(HEAD);
 		const onClose = vi.fn();
-		draw(<PlaneInfoSheet viewerPath={VIEWER} planeId={PLANE} open onClose={onClose} />);
+		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={onClose} />);
 		tap("rename");
 		expect(document.querySelector(sheet)?.getAttribute("data-plane-info-sheet")).toBe("rename");
 		const input = document.querySelector(`${sheet} input`) as HTMLInputElement;
@@ -208,10 +205,10 @@ describe("the plane's facts", () => {
 		expect(onClose).toHaveBeenCalledOnce();
 	});
 
-	it("changes the icon in the kit picker, Remove putting the default back", () => {
+	it("changes the icon in the kit picker, Remove clearing it for the gricon", () => {
 		land(HEAD);
 		const onClose = vi.fn();
-		draw(<PlaneInfoSheet viewerPath={VIEWER} planeId={PLANE} open onClose={onClose} />);
+		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={onClose} />);
 		tap("icon");
 		expect(document.querySelector(sheet)?.getAttribute("data-plane-info-sheet")).toBe("icon");
 		vi.mocked(notifyOp).mockClear();
@@ -220,7 +217,7 @@ describe("the plane's facts", () => {
 		) as HTMLElement;
 		act(() => remove.click());
 		expect(notifyOp).toHaveBeenCalledWith(panePath(VIEWER, PLANE), "plane.icon", {
-			icon: "lucide:file-text",
+			icon: "",
 		});
 		expect(onClose).toHaveBeenCalledOnce();
 	});
@@ -231,7 +228,6 @@ describe("the cell's facts", () => {
 	const cell: Cell = {
 		id: "c1",
 		name: "welcome",
-		key: "",
 		source: "",
 		draws: true,
 		classes: [],
@@ -251,7 +247,6 @@ describe("the cell's facts", () => {
 					id: "r1",
 					version: 2,
 					by: "nav",
-					backend: "async",
 					started_at: 20,
 					ended_at: 21,
 					exit: "ok",
@@ -273,15 +268,14 @@ describe("the cell's facts", () => {
 		const labels = details(sheet).map((d) => d.split(":")[0]);
 		expect(labels.slice(0, 4)).toEqual(["Name", "Version", "Edited", "Created"]);
 		expect(labels).toContain("Exit");
-		expect(details(sheet)).toContain("By: nav on async");
+		expect(details(sheet)).toContain("By: nav");
 		expect(actions(sheet)).toEqual(["Restart", "Copy id", "View source", "Delete"]);
-		// The facts come first, and nothing edits the key.
+		// The facts come first.
 		const el = document.querySelector(sheet);
 		const dl = el?.querySelector("dl");
 		const menu = el?.querySelector("[role=menu]");
 		expect(
 			dl && menu && dl.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING,
 		).toBeTruthy();
-		expect(el?.textContent).not.toContain("Key");
 	});
 });

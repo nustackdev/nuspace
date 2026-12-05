@@ -6,25 +6,27 @@ nothing else of nuspace, so everything reads it and it reads nothing back. Two r
 what programs keep (``store/state.db``). Only ids cross between them::
 
     Space
-      info               format, path, created_at, opened_at
-      planes[id]         Plane: name, key, icon, parent, version, cells, children,
-                         system, backend, spec, meta, created/modified/removed_at, removed_by
-      cells[id]          Cell: name, key, prog, fabrics, version, plane, spec, meta, ...
-      indexes            spec_planes[s].ids, spec_cells[s].ids, plane_keys, cell_keys, removed
-      exec               plane_runs, cell_runs, workers, indexes.history, indexes.live
+      info                           format, path, created_at, opened_at
+      nodes[id]                      Node: kind, prog, fabrics, classes, system, icon, meta,
+                                     prog_version, version, spec, created/modified_at
+      entries[container].children[node]
+                                     Entry: name, removed_at; ordered (the position)
+      indexes                        by_node[n].ids, by_name[c].ids, by_spec[s].ids
+      removed[<container>/<node>]    Removal: the removal log, oldest first
+      runs[run]                      Run: cell chain, version, by, env, carrier, times, exit, out
+      execs[run]                     cells[key] (Exec), live[key], failed[key]
+      run_indexes                    history[node].ids, live, live_by_node[node].ids
 
     State
-      cells[id], planes[id], space                    program slots, by scope
-      content_cells[kind].cells[id].entries[key]      content, kind first
-      content_planes[kind].planes[id].entries[key]
-      content_space[kind].entries[key]
+      nodes[id]                                       program slots, per node (root: the space's)
+      entities_by_kind[kind].nodes[id].entries[key]   content, kind first
 
 A dict's value is a Shape, so each dynamic level that holds a container has
-a named slot (``ids``, ``runs``, ``cells``, ``planes``, ``entries``). Places
-and ops hide them from programs. Each collection has the view that fits how
-it is read: dicts for point reads, FractionalIndexed for a plane's cells and
-children, logs for append only lists, dicts of bool for live sets, a ring
-for a cell run's output.
+a named slot (``ids``, ``runs``, ``children``, ``nodes``, ``entries``).
+Cells and ops hide them from programs. Each collection has the view that
+fits how it is read: dicts for point reads, FractionalIndexed
+for a plane's entries, logs for append only lists, dicts of bool for live
+sets, a ring for a run's or an exec's output.
 
 Each store is a :class:`Store` record (root, file, channel, init), declared
 by the host for the core stores. The web device keeps its own stores and
@@ -32,77 +34,69 @@ shapes, in :mod:`nuspace.web.shapes`. Core never reads them.
 """
 
 from .blob import Blobs, blobs
-from .cell import Cell
-from .cell_run import OUT_CAP, CellRun
 from .content import Content
-from .exec import (
+from .node import CELL, KINDS, NOOP, PLANE, ROOT, UNTITLED, Children, Entry, Node
+from .run import (
+    EXIT_CANCELLED,
     EXIT_FAILED,
     EXIT_INTERRUPTED,
     EXIT_KILLED,
+    EXIT_LOST,
     EXIT_OK,
+    EXIT_REVOKED,
     EXITS,
-    CellRunIds,
+    OUT_CAP,
     Exec,
-    ExecIndexes,
-    History,
-    Live,
-    LiveIds,
-    PlaneRunNode,
-    PlaneRuns,
+    ExecIds,
+    Run,
+    RunExecs,
+    RunIds,
+    RunIndexes,
+    exec_key,
 )
-from .plane import ROOT, Plane
-from .plane_run import PlaneRun
-from .space import FORMAT, Indexes, Info, Space, SpecIds
-from .state import (
-    CellScope,
-    Entries,
-    Entry,
-    KindCells,
-    KindPlanes,
-    PlaneScope,
-    SpaceScope,
-    State,
-)
+from .space import FORMAT, Ids, Indexes, Info, LogIds, Removal, Space
+from .state import KindNodes, NodeState, State
 from .store import Store
-from .worker import Worker
 
 
 __all__ = [
+    "CELL",
     "EXITS",
+    "EXIT_CANCELLED",
     "EXIT_FAILED",
     "EXIT_INTERRUPTED",
     "EXIT_KILLED",
+    "EXIT_LOST",
     "EXIT_OK",
+    "EXIT_REVOKED",
     "FORMAT",
+    "KINDS",
+    "NOOP",
     "OUT_CAP",
+    "PLANE",
     "ROOT",
+    "UNTITLED",
     "Blobs",
-    "Cell",
-    "CellRun",
-    "CellRunIds",
-    "CellScope",
+    "Children",
     "Content",
-    "Entries",
     "Entry",
     "Exec",
-    "ExecIndexes",
-    "History",
+    "ExecIds",
+    "Ids",
     "Indexes",
     "Info",
-    "KindCells",
-    "KindPlanes",
-    "Live",
-    "LiveIds",
-    "Plane",
-    "PlaneRun",
-    "PlaneRunNode",
-    "PlaneRuns",
-    "PlaneScope",
+    "KindNodes",
+    "LogIds",
+    "Node",
+    "NodeState",
+    "Removal",
+    "Run",
+    "RunExecs",
+    "RunIds",
+    "RunIndexes",
     "Space",
-    "SpaceScope",
-    "SpecIds",
     "State",
     "Store",
-    "Worker",
     "blobs",
+    "exec_key",
 ]

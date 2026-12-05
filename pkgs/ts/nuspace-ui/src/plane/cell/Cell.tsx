@@ -68,7 +68,6 @@ export function Cell({
 	onFocusConsumed,
 	onDrawn,
 	onCommit,
-	onKey,
 	onExit,
 	onCaret,
 }: {
@@ -112,8 +111,6 @@ export function Cell({
 	/** What the program draws has mounted. */
 	onDrawn?: () => void;
 	onCommit: (source: string) => void;
-	/** Set or change the cell's key, "" to remove it. Left out on a read-only plane. */
-	onKey?: (key: string) => void;
 	onExit: (dir: ExitDir, column: number | undefined) => void;
 	/**
 	 * The caret arrived in what the cell draws ("ui") or elsewhere in its
@@ -148,7 +145,6 @@ export function Cell({
 			<LeftGutter
 				editable={editable}
 				cellId={cell.id}
-				cellKey={cell.key}
 				panePath={panePath}
 				state={cell.status.state}
 				error={cell.status.error}
@@ -161,7 +157,6 @@ export function Cell({
 				onTransfer={onTransfer}
 				onSelect={onSelect}
 				onAskInfo={onAskInfo}
-				onKey={onKey}
 			/>
 			<div className={docCell({ selected })} data-cell-body="">
 				{drop?.kind === "above" ? <span className={`${docDropIndicator} top-0`} /> : null}

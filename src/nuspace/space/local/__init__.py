@@ -9,7 +9,7 @@ Its entry points, each a term: building it touches nothing,
 running it does the work.
 
 - :func:`run`: infra in this process, the kernel and web each in a
-  worker of one ``nustd.mp`` pool, watched over (:mod:`.watch`). What
+  carrier of one ``nustd.pool`` mp pool, watched over (:mod:`.watch`). What
   ``nuspace run`` does.
 - :func:`infra`: what the space runs on, the notification server, in this
   process, under its own lock, for as long as it runs.

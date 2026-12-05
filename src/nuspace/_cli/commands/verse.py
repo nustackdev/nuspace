@@ -40,7 +40,6 @@ def _detail(package: Installed) -> dict[str, object]:
             {"name": f"{package.name}.{c.name}", "label": c.label, "description": c.description}
             for c in (ext.contents if ext else ())
         ],
-        "envs": sorted(ext.envs) if ext else [],
         "error": package.error or None,
     }
 

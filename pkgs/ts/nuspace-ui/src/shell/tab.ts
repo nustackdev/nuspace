@@ -1,6 +1,6 @@
 // The browser tab: its title and its favicon say what the tab shows.
 //
-// The tab follows the plane the canvas focuses: a solo plane, a plane
+// The tab follows the plane the stage focuses: a solo plane, a plane
 // item's shown plane, or a strip's focused pane. It reads that pane's head
 // off the pane's own node (../pane/state.ts), nothing else. On a desk item the desk's
 // name follows the plane's title (`Logs · Favorites`); an empty desk, or a
@@ -22,7 +22,8 @@ import { getNode, type Path } from "@nustackdev/ui-core";
 import { useTree } from "@nustackdev/ui-kit";
 import { useEffect } from "react";
 import { useFocusedRoute, useRoute } from "../core/router";
-import { planeIcon } from "../icon/parse";
+import { parseIcon } from "../icon/parse";
+import { paneIdOf } from "../pane/id";
 import { TITLE_FALLBACK } from "../pane/Pane";
 import { panePath } from "../pane/state";
 import type { PaneHead } from "../plane/types";
@@ -47,10 +48,11 @@ export const DEFAULT_TAB: Tab = { title: DEFAULT_TITLE, emoji: null };
  */
 export function tabOf(plane: { title: string; icon: unknown } | null): Tab {
 	if (!plane) return DEFAULT_TAB;
-	const icon = planeIcon(plane.icon);
+	// Only an emoji paints the favicon: a glyph or a gricon keeps the logo.
+	const icon = parseIcon(plane.icon);
 	return {
 		title: plane.title || TITLE_FALLBACK,
-		emoji: icon.kind === "emoji" ? icon.char : null,
+		emoji: icon?.kind === "emoji" ? icon.char : null,
 	};
 }
 
@@ -131,30 +133,30 @@ export function applyTab(tab: Tab): void {
  */
 function focusedHead(
 	root: Parameters<typeof getNode>[0],
-	viewer: Path | null,
+	stage: Path | null,
 	id: string,
 ): PaneHead | null | undefined {
-	if (!viewer || !id) return null;
-	const props = getNode(root, panePath(viewer, id))?.props;
+	if (!stage || !id) return null;
+	const props = getNode(root, panePath(stage, paneIdOf(id)))?.props;
 	if (props?.absent) return null;
 	return props?.head as PaneHead | undefined;
 }
 
 /**
- * Keep the tab in step with what the canvas shows. Used once, by the shell.
+ * Keep the tab in step with what the stage shows. Used once, by the shell.
  * Selects strings, so a cell edit re-renders nothing here.
  */
-export function useTab(viewer: Path | null): void {
+export function useTab(stage: Path | null): void {
 	const route = useRoute();
 	const desk = route.kind === "item" || route.kind === "desk" ? route.name || DEFAULT_TITLE : "";
 	const empty = route.kind === "desk";
 	const focused = useFocusedRoute();
 	// undefined: still loading, leave the tab as it is. null: the defaults.
 	const title = useTree((s) => {
-		const head = focusedHead(s.root, viewer, focused);
+		const head = focusedHead(s.root, stage, focused);
 		return head === undefined ? undefined : (head?.title ?? null);
 	});
-	const icon = useTree((s) => focusedHead(s.root, viewer, focused)?.meta.icon ?? "");
+	const icon = useTree((s) => focusedHead(s.root, stage, focused)?.meta.icon ?? "");
 	const loading = !empty && title === undefined;
 	const tab = tabFor(empty || title == null ? null : { title, icon }, desk);
 	const shownTitle = tab.title;

@@ -3,17 +3,18 @@
 Content is the part of State with a kind (:mod:`nuspace.shapes.state`). A
 kind declares the Shape of its items and behaviors over one item: ``match``
 (a search's question), ``render`` and ``render_hit`` (how it draws). Adding,
-reading, listing and removing items are plain nu on the refs a place builds
-(``nuspace.at.cell.content(TextContent)["title"]``), so a kind has no
+reading, listing and removing items are plain nu on the refs a cell builds
+(``nuspace.at("/notes").entity(TextContent)["title"]``), so a kind has no
 accessors of its own. :func:`entries` is the one spelling of where a kind's
-items sit at a place, which places and the finding below build on.
+items sit at a node, which cells and the finding below build on.
 
-Finding reads one kind's subtree, scope by scope, all bare reads:
-:func:`scopes` lists the cells or planes holding its items, :func:`matched`
-the items ``match`` holds for in one scope, :meth:`Content.find` both
+Items sit per node, any node: a cell, a plane, or the root plane (the
+space's own). Finding reads one kind's subtree, node by node, all bare
+reads: :func:`holders` lists the nodes holding its items, :func:`matched`
+the items ``match`` holds for at one node, :meth:`Content.find` both
 together. A search reads per kind, so it never touches another kind's
-items; the web device's search drives it a place at a time
-(:mod:`nuspace.web.planes.search`).
+items; the web device's search drives it a node at a time
+(``nuverse.system_planes.search``).
 
 Workers import this module: nothing here may pull in a server.
 """
@@ -38,12 +39,8 @@ if TYPE_CHECKING:
 
 
 __all__ = [
-    "CELL",
     "INPUTS",
-    "LEVELS",
     "NUMBER_INPUT",
-    "PLANE",
-    "SPACE",
     "SWITCH_INPUT",
     "TEXT_INPUT",
     "UNSET",
@@ -52,26 +49,14 @@ __all__ = [
     "Unset",
     "address",
     "entries",
+    "holders",
     "kind_name",
     "matched",
-    "scopes",
 ]
 
 
 S = TypeVar("S", bound=nu.Shape)
 
-
-#: A scope: one cell's items.
-CELL = "cell"
-
-#: A plane's own items.
-PLANE = "plane"
-
-#: The space's own items. Its scope id is ``""``.
-SPACE = "space"
-
-#: Every scope level, narrowest first: the order a search walks them in.
-LEVELS = (CELL, PLANE, SPACE)
 
 #: A search field's inputs: a text box, a number input, a switch.
 TEXT_INPUT = "text"
@@ -129,78 +114,49 @@ def _schema(kind: str | type[Content[Any]]) -> type[nu.Shape]:
     return found.schema()
 
 
-def _place(level: str, scope_id: nu.StrArg) -> tuple[str, nu.StrArg]:
-    """``(level, scope_id)`` checked: the level one of :data:`LEVELS`.
-
-    Raises:
-        ValueError: The level is none of :data:`LEVELS`.
-    """
-    if level not in LEVELS:
-        msg = f"scope level {level!r} is none of {LEVELS}"
-        raise ValueError(msg)
-    return level, scope_id
-
-
 def entries(
     kind: str | type[Content[Any]],
-    level: str,
-    scope_id: nu.StrArg = "",
+    node: nu.StrArg,
     *,
     schema: type[nu.Shape] | None = None,
 ) -> TypedItems:
-    """One place's items of a kind, by content key, each typed as the kind's Shape.
+    """One node's items of a kind, by content key, each typed as the kind's Shape.
 
     ``[key].body`` is ``Note.body.with_parent(...entries[key])``, the kind's
     slot placed under the item. The mapping is the store's own: ``keys()`` lists
-    the place, ``[key].erase()`` removes one, and a write to a new key adds
-    it. A place no item ever landed in has no mapping yet: ``exists()`` is
-    False, and ``keys`` or ``len`` raise. Builds a ref, reads nothing.
+    the node's items, ``[key].erase()`` removes one, and a write to a new key
+    adds it. A node no item ever landed at has no mapping yet: ``exists()``
+    is False, and ``keys`` or ``len`` raise. Builds a ref, reads nothing.
 
-    Paths, by level::
-
-        CELL   State.content_cells[kind].cells[scope_id].entries
-        PLANE  State.content_planes[kind].planes[scope_id].entries
-        SPACE  State.content_space[kind].entries
+    The path: ``State.entities_by_kind[kind].nodes[node].entries``.
 
     Args:
         kind: The kind, or its registered name (``nuverse.Text``).
-        level: :data:`CELL`, :data:`PLANE` or :data:`SPACE`. A python str,
-            so the path is known when the ref is built.
-        scope_id: The cell or plane id, any ``StrArg``. Ignored for the space.
+        node: The node's id, any ``StrArg``: a cell, a plane, or the root
+            plane (the space's own items).
         schema: The item Shape, when ``kind`` is a name with no installed
             kind behind it. Defaults to the kind's own.
 
     Raises:
-        ValueError: The level is none of :data:`LEVELS`.
         LookupError: ``kind`` is not installed and no ``schema`` is given.
     """
-    level, scope_id = _place(level, scope_id)
-    name = _name(kind)
-    if level == CELL:
-        held = State.content_cells[name].cells[scope_id].entries
-    elif level == PLANE:
-        held = State.content_planes[name].planes[scope_id].entries
-    else:
-        held = State.content_space[name].entries
+    held = State.entities_by_kind[_name(kind)].nodes[node].entries
     # Each item is the empty Entry: the kind's Shape sits on it through with_parent.
     return TypedItems(held, schema if schema is not None else _schema(kind))
 
 
-def address(
-    kind: str | type[Content[Any]], scope: tuple[str, nu.StrArg], key: nu.StrArg
-) -> nu.Dict:
-    """An item's address as plain data: ``{"kind": name, "scope": [level, id], "key": key}``.
+def address(kind: str | type[Content[Any]], node: nu.StrArg, key: nu.StrArg) -> nu.Dict:
+    """An item's address as plain data: ``{"kind": name, "node": id, "key": key}``.
 
     What a search hit, :meth:`Content.find` and a cell linking to an item
     keep. Read it back with :func:`entries`.
 
     Args:
         kind: The kind, or its registered name.
-        scope: ``(level, id)``, ``id`` ``""`` for the space.
-        key: The item's content key at that place.
+        node: The id of the node holding it.
+        key: The item's content key at that node.
     """
-    level, scope_id = scope
-    return nu.Dict.of(kind=_name(kind), scope=nu.List.of(level, scope_id), key=key)
+    return nu.Dict.of(kind=_name(kind), node=node, key=key)
 
 
 class Content(Generic[S]):
@@ -219,9 +175,9 @@ class Content(Generic[S]):
       only the checks asked for.
     - :meth:`render`, :meth:`render_hit`: how an item draws in full and as a
       search hit. Bare ui chains, landed under wherever the drawing goes
-      (the search plane's hits, :mod:`nuspace.web.planes.search`).
+      (the search plane's hits, ``nuverse.system_planes.search``).
     - :meth:`form`: the search form, generated from ``match``'s keywords.
-    - :meth:`find`: every item ``match`` holds for, from every place.
+    - :meth:`find`: every item ``match`` holds for, at every node.
 
     Every kind names itself: its identity in the store, so one word, no
     dots, by convention the class name less ``Content``. Installed, its
@@ -308,12 +264,13 @@ class Content(Generic[S]):
 
     @classmethod
     def find(cls, **question: Any) -> nu.Nu:  # noqa: ANN401
-        """Every item of the kind :meth:`match` holds for, from every place. A bare read.
+        """Every item of the kind :meth:`match` holds for, at every node. A bare read.
 
-        Cells first, then planes, then the space's, as a search walks them.
-        The keywords are :meth:`match`'s; one left out stays ``UNSET``, so
-        asked nothing, every item ``match`` lets through is found. Its
-        caller brackets it, eg ``nuspace.atomic(...)``.
+        Node by node, in id order (ids are slugs: the order means nothing),
+        as a search walks them. The keywords
+        are :meth:`match`'s; one left out stays ``UNSET``, so asked nothing,
+        every item ``match`` lets through is found. Its caller brackets it,
+        eg ``nuspace.atomic(...)``.
 
         Yields:
             A list of ``(address, item)`` pairs: the item's :func:`address`
@@ -321,51 +278,34 @@ class Content(Generic[S]):
         """
         name = kind_name(cls)
 
-        def scope_pairs(level: str, scope_id: nu.StrArg) -> nu.Nu:
-            scope = (level, scope_id)
-            held = entries(cls, level, scope_id)
+        def node_pairs(node: nu.StrArg) -> nu.Nu:
+            held = entries(cls, node)
 
             def pair(found: nu.Nu) -> nu.Nu:
                 key = nu.Str(found)
-                return nu.Tuple.of(address(name, scope, key), held[key].extract())
+                return nu.Tuple.of(address(name, node, key), held[key].extract())
 
-            return matched(cls, scope, question).map(pair).to_list()
+            return matched(cls, node, question).map(pair).to_list()
 
-        def level_pairs(level: str) -> nu.Nu:
-            each = scopes(cls, level).iter().map(lambda at: scope_pairs(level, nu.Str(at)))
-            return each.flatten().to_list()
-
-        walked = (level_pairs(CELL), level_pairs(PLANE), scope_pairs(SPACE, ""))
-        return nu.List.of(*walked).iter().flatten().to_list()
+        each = holders(cls).iter().map(lambda at: node_pairs(nu.Str(at)))
+        return each.flatten().to_list()
 
 
 # --- Finding -----------------------------------------------------------------------
 
 
-def scopes(kind: type[Content[Any]], level: str) -> nu.List:
-    """The ids of the cells or planes holding items of ``kind``. A bare read, one kind's index.
-
-    Raises:
-        ValueError: ``level`` is :data:`SPACE` (one place only) or none of :data:`LEVELS`.
-    """
-    name = kind_name(kind)
-    if level == CELL:
-        return keys_of(State.content_cells[name].cells)
-    if level == PLANE:
-        return keys_of(State.content_planes[name].planes)
-    msg = f"scope level {level!r} is none of {(CELL, PLANE)}"
-    raise ValueError(msg)
+def holders(kind: type[Content[Any]]) -> nu.List:
+    """The ids of the nodes holding items of ``kind``, in id order (no meaning: ids are slugs). A bare read, one kind's index."""
+    return keys_of(State.entities_by_kind[kind_name(kind)].nodes)
 
 
-def matched(
-    kind: type[Content[Any]], scope: tuple[str, nu.StrArg], question: Mapping[str, Any]
-) -> nu.Iterator:
-    """The keys of the items at ``scope`` that ``kind``'s :meth:`~Content.match` holds for. A bare read.
+def matched(kind: type[Content[Any]], node: nu.StrArg, question: Mapping[str, Any]) -> nu.Iterator:
+    """The keys of the items at ``node`` that ``kind``'s :meth:`~Content.match` holds for. A bare read.
 
     Args:
         kind: The kind.
-        scope: ``(level, id)``, ``id`` ``""`` for the space.
+        node: The id of the node holding them.
         question: ``match``'s keywords.
     """
-    held = entries(kind, *scope)
+    held = entries(kind, node)
     return keys_of(held).iter().filter(lambda found: kind.match(held[nu.Str(found)], **question))

@@ -22,11 +22,13 @@
 /** Every op the sidebar sends, with its argument shape. */
 export type Ops = {
 	/**
-	 * `plane_id` is minted here. `parent_id` is a Plane id, or `ROOT_ID` for
-	 * the top. `spec` names the registered Plane to seed it from, "" for the
-	 * empty one, and `title` is what it is called.
+	 * `token` is a throwaway: the made plane comes back under it as `created`
+	 * on the toast ref (../plane/create.ts). `parent_id` is a Plane id, or
+	 * `ROOT_ID` for the top. `spec` names the registered Plane to make it from
+	 * (the empty one is `nuverse.empty`), and `title` is its name: "" lets the
+	 * server name it.
 	 */
-	"plane.create": { plane_id: string; parent_id: string; spec: string; title: string };
+	"plane.create": { token: string; parent_id: string; spec: string; title: string };
 	"plane.rename": { plane_id: string; title: string };
 	/** Takes every Cell on the Plane with it, and every Plane below it. */
 	"plane.delete": { plane_id: string };
@@ -36,12 +38,17 @@ export type Ops = {
 	 * Plane's own subtree.
 	 */
 	"plane.move": { plane_id: string; parent_id: string } & Anchor;
-	/** `icon` is a stored spelling (../icon/parse.ts), "" for the default. */
+	/** `icon` is a stored spelling (../icon/parse.ts), "" for the gricon. */
 	"plane.icon": { plane_id: string; icon: string };
 	/** The sidebar opened a branch: the server ships its children. The tree is lazy. */
 	"plane.expand": { plane_id: string };
 	/** The sidebar closed a branch. */
 	"plane.collapse": { plane_id: string };
+	/**
+	 * The Specs section's reload chip: the server scans the installed packages
+	 * again and writes `set_registered` back (./state.ts).
+	 */
+	"specs.reload": Record<string, never>;
 };
 
 /** Where a placed thing goes: before or after a sibling, neither for the end. */

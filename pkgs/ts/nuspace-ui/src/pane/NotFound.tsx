@@ -1,4 +1,4 @@
-// NotFound: the canvas's one "not found", drawn as a pane, so a missing
+// NotFound: the stage's one "not found", drawn as a pane, so a missing
 // plane, desk, desk item or a url that is none of them all read the same: a
 // pane's frame, no header, and a short line in the body with a way on.
 //
@@ -22,7 +22,7 @@ export const NOT_FOUND_TEXT: Record<Missing, string> = {
 	plane: "This plane doesn't exist",
 	desk: "This desk doesn't exist",
 	item: "This desk has no such item",
-	page: "This page doesn't exist",
+	url: "Nothing is at this address",
 };
 
 /** A not found line in a pane's body, with an action under it. */

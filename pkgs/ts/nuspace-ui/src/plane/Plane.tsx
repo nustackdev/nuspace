@@ -49,7 +49,7 @@ import {
 	docTail,
 	type PlaneWidth,
 } from "../design";
-import { clearPaneCellInfo, clearPaneTargets, usePaneTargets } from "../pane/state";
+import { clearPaneCellInfo, clearPaneTargets, paneIdAt, usePaneTargets } from "../pane/state";
 import { deletedCells } from "../refs/toast";
 import type { FocusRequest, PlaneApi, PlaneHandle, PlaneModel } from "./api";
 import { cellUiPath } from "./cell/address";
@@ -86,7 +86,7 @@ import { type ActivePlane, type CellSpec, isBad } from "./types";
 const NO_CELL_SPECS: CellSpec[] = [];
 
 export function Plane({
-	viewerPath,
+	stagePath,
 	panePath,
 	plane,
 	cellSpecs = NO_CELL_SPECS,
@@ -99,7 +99,7 @@ export function Plane({
 	sugars = SUGARS,
 }: {
 	/** The ViewerRef node, which roots every cell's refs. */
-	viewerPath: Path;
+	stagePath: Path;
 	/** The pane's own PaneRef node, which holds this plane's editor state. */
 	panePath: Path;
 	plane: ActivePlane;
@@ -126,8 +126,10 @@ export function Plane({
 	const cells = useMemo(() => inReadingOrder(plane.cells, layout), [plane.cells, layout]);
 	// Per pane: two planes side by side never share a selection or a ghost.
 	const editor = useEditorState(panePath);
-	const viewerKey = pathKey(viewerPath);
+	const stageKey = pathKey(stagePath);
 	const paneKey = pathKey(panePath);
+	// The pane's own cell ui: each pane draws its cells apart (./cell/address.ts).
+	const paneId = paneIdAt(panePath);
 
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const elRefs = useRef(new Map<string, HTMLElement>());
@@ -142,8 +144,8 @@ export function Plane({
 	const read = useCallback(() => readEditor(panePath), [paneKey]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	const editorOf = useCallback(
-		(id: string) => markdownAt(cellUiPath(viewerPath, id))?.handle ?? null,
-		[viewerKey],
+		(id: string) => markdownAt(cellUiPath(stagePath, paneId, id))?.handle ?? null,
+		[stageKey, paneId],
 	);
 
 	const model: PlaneModel = {
@@ -164,6 +166,7 @@ export function Plane({
 
 	const {
 		request,
+		rekey,
 		drop,
 		release,
 		registered,
@@ -180,6 +183,7 @@ export function Plane({
 	} = useFocusRouting(model, { onTitle });
 	const { commitSource, create, remove, withdraw, reorder, moveSelected } = useStructure(model, {
 		request,
+		rekey,
 		drop,
 		focus,
 		select,
@@ -197,7 +201,7 @@ export function Plane({
 		startDrag(
 			e,
 			{ kind: "cell", plane: planeId, cell: id },
-			{ viewerPath, notify, onClick, onStart: () => patch({ selected: [id], anchor: id }) },
+			{ stagePath, notify, onClick, onStart: () => patch({ selected: [id], anchor: id }) },
 		);
 	const mark = useDragMark(planeId);
 	const dragged = useDragged();
@@ -277,7 +281,7 @@ export function Plane({
 		setTransferring(id);
 	};
 
-	useEditors(viewerPath, cells, {
+	useEditors(stagePath, paneId, cells, {
 		intent: (cell, i) => routing.current?.editor(cell, i) ?? false,
 		registered,
 		vanished: abandon,
@@ -360,7 +364,7 @@ export function Plane({
 			<>
 				<Cell
 					cell={cell}
-					uiPath={cellUiPath(viewerPath, cell.id)}
+					uiPath={cellUiPath(stagePath, paneId, cell.id)}
 					panePath={panePath}
 					editable={editable}
 					hidden={fed || editor.ghost?.replace === cell.id || editor.leaving.includes(cell.id)}
@@ -405,7 +409,7 @@ export function Plane({
 					// commit, before this hears it: none, open for editing or
 					// not, means none is coming. One mounted read-only waits.
 					onDrawn={() => {
-						if (markdownAt(cellUiPath(viewerPath, cell.id)) === null) {
+						if (markdownAt(cellUiPath(stagePath, paneId, cell.id)) === null) {
 							abandon(cell.id);
 						}
 					}}
@@ -418,14 +422,6 @@ export function Plane({
 						src === cell.source
 							? notify("cell.restart", { cell_id: cell.id })
 							: commitSource(cell.id, src)
-					}
-					onKey={
-						editable
-							? (key) =>
-									key === ""
-										? notify("cell.remove_key", { cell_id: cell.id })
-										: notify("cell.key", { cell_id: cell.id, key })
-							: undefined
 					}
 					onExit={(dir, column) => step(cell.id, dir, column)}
 					onCaret={(where, nowhere) => caret(cell, where, nowhere)}
@@ -492,7 +488,7 @@ export function Plane({
 			    tracks: the whole width under the plane is somewhere to click. */}
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: the run-off under a document is a click target, not a control -- the keyboard reaches the same ghost by arrowing down */}
 			<div
-				className={docTail}
+				className={docTail(editable)}
 				onMouseDown={(e) => {
 					// mousedown and not click, and preventDefault: the caret has to
 					// land in the ghost, not in the empty div that was clicked.

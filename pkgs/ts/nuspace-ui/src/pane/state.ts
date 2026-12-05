@@ -1,4 +1,4 @@
-// The PaneRef node: one open plane, at `<viewer>/panes/<plane>`. Mirrors
+// The PaneRef node: one open pane, at `<viewer>/panes/<pane id>`. Mirrors
 // `nuspace/web/viewer/ref.py` `PaneRef`.
 //
 // Everything one pane shows lives on its own node, and the pane reads that
@@ -6,7 +6,7 @@
 // here, each from its own watch on the server, so each keeps beside the
 // others and any order is fine:
 //
-//   set_head    title, icon, key, system, editable, width. Clears an absent
+//   set_head    title, icon, system, editable, width, viewer. Clears an absent
 //   set_cells   the cells in order, statuses folded in from what is kept,
 //               and the layout drawing them (../plane/types.ts `coerceLayout`)
 //   set_status  each cell's state, kept by cell id and folded into the cells
@@ -30,7 +30,7 @@
 //
 // The node comes with the first write and goes with the server's erase when
 // the pane closes. The browser drops it itself first, on the route change
-// (../core/viewer.ts `settlePanes`): both are safe, and the browser one does
+// (../core/stage.ts `settlePanes`): both are safe, and the browser one does
 // not wait a round trip.
 
 import type { Path, Props } from "@nustackdev/ui-core";
@@ -55,14 +55,20 @@ import {
 	type LayoutRow,
 	type PaneHead,
 } from "../plane/types";
+import type { PaneId } from "./id";
 import { coerceFollow, coerceScroll, type Follow, type ScrollCommand } from "./scroll";
 
 /** The segment every pane hangs under, below the viewer. `PANES` in `nuspace/web/utils.py`. */
 export const PANES = "panes";
 
-/** Where the pane on `planeId` lives, under the ViewerRef node. */
-export function panePath(viewerPath: Path, planeId: string): Path {
-	return [...viewerPath, PANES, planeId];
+/** Where the pane `pane` lives, under the stage (the ViewerRef node). */
+export function panePath(stagePath: Path, pane: PaneId): Path {
+	return [...stagePath, PANES, pane];
+}
+
+/** The id of the pane whose node is at `path` (`panePath`'s last segment). */
+export function paneIdAt(path: Path): PaneId {
+	return path[path.length - 1] ?? "";
 }
 
 // -- The write handler's body ------------------------------------------------

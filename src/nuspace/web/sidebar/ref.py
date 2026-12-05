@@ -32,7 +32,7 @@ __all__ = ["SidebarRef", "registered_entries"]
 
 
 def registered_entries(planes: Iterable[PlaneSpec]) -> list[dict]:
-    """The popup's entries, ``{name, label, group, icon, description}`` in registry order."""
+    """The popup's entries, ``{name, label, group, icon, description, tags}`` in registry order."""
     return [
         {
             "name": registered_name(p),
@@ -40,6 +40,7 @@ def registered_entries(planes: Iterable[PlaneSpec]) -> list[dict]:
             "group": p.group,
             "icon": p.icon,
             "description": p.description,
+            "tags": list(p.tags),
         }
         for p in planes
     ]

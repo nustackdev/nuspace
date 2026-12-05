@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import functools
+import importlib
 import json
 import logging
 import os
@@ -30,19 +31,32 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from _support.kernel import _Hold
+from _support import fixed
+from _support.kernel import ASYNC, _Hold
+from _support.kernel_selectors import Tagged
 from _support.made import MADE, MADE_STORE
+from _support.specs import cell_install, plane_install
 
 import nu
 import nuspace
 import nustd.fs
 import nustd.kv
-import nustd.mp
+import nustd.pool
 import nustd.valkey
 from nuspace._cli._meta import nearest_space
 from nuspace.errors import Missing, Refused
-from nuspace.kernel import CLOSED, LEFT_OVER, Env
-from nuspace.shapes import EXIT_INTERRUPTED, EXIT_KILLED, FORMAT, Space, stores
+from nuspace.kernel import CLOSED, LEFT_OVER, init
+from nuspace.kernel.init import plane_named
+from nuspace.shapes import (
+    EXIT_INTERRUPTED,
+    EXIT_LOST,
+    EXIT_OK,
+    EXIT_REVOKED,
+    FORMAT,
+    Space,
+    stores,
+)
+from nuspace.shapes import ROOT as ROOT_ID
 from nuspace.space import local
 from nuspace.space.blocks import meta as meta_ops
 from nuspace.space.blocks.logs import Logged
@@ -73,15 +87,13 @@ from nuspace.specs import (
     PlaneSpec,
     Registry,
     RegistryWarning,
-    WebOptions,
     discover,
     registered_name,
     short_name,
-    space_registry,
 )
 from nuspace.specs import registry as registry_module
-from nuspace.system import init
 from nuspace.web import CONN_STORE, WEB_STORE, Conn, Web
+from nuspace.web.specs import Specs, listing
 from nustd.valkey.resources import ping, socket_path_for
 
 
@@ -90,15 +102,11 @@ if TYPE_CHECKING:
 
 
 def _plane(name: str, label: str = "") -> PlaneSpec:
-    return PlaneSpec(name, label or name, backend="async")
+    return PlaneSpec(name, label or name, install=plane_install(ASYNC))
 
 
 def _cell(name: str, source: str = "") -> CellSpec:
-    return CellSpec(name, name, source or name)
-
-
-def _env(label: str):
-    return lambda *args: Env(label=label)
+    return CellSpec(name, name, description=source, install=cell_install(source or name))
 
 
 class _Point:
@@ -126,29 +134,67 @@ def _points(monkeypatch, points: list[_Point]) -> list[str]:
     return asked
 
 
+#: What a fake package's module starts with: the spec classes and an install that makes nothing.
+_PACKAGE = (
+    "import nu\n"
+    "from nuspace.specs import CellSpec, Extension, PlaneSpec\n"
+    "def I(spec, **placement):\n    return nu.Noop()\n"
+)
+
+
+@pytest.fixture
+def site(tmp_path, monkeypatch):
+    """A dir on ``sys.path`` fake packages install into; the installed listing's cache fresh over it."""
+    monkeypatch.syspath_prepend(str(tmp_path))
+    fresh = functools.cache(registry_module._installed.__wrapped__)
+    monkeypatch.setattr(registry_module, "_installed", fresh)
+    yield tmp_path
+    for mod in [m for m in sys.modules if m.startswith("fakeext_")]:
+        del sys.modules[mod]
+
+
+def _installs(site: Path, extensions: dict[str, str]) -> None:
+    """Packages installed in ``site``: by entry point name, the ``Extension(...)`` its module holds.
+
+    One dist lists them all, so its entry points keep the order given, the
+    order a space takes them in.
+    """
+    points = []
+    for package, ext in extensions.items():
+        (site / f"fakeext_{package}.py").write_text(f"{_PACKAGE}EXT = {ext}\n")
+        points.append(f"{package} = fakeext_{package}:EXT")
+    dist = site / "fakeext-0.1.dist-info"
+    dist.mkdir()
+    (dist / "METADATA").write_text("Metadata-Version: 2.1\nName: fakeext\nVersion: 0.1\n")
+    (dist / "entry_points.txt").write_text(f"[{GROUP}]\n" + "\n".join(points) + "\n")
+    importlib.invalidate_caches()
+
+
+def _listed(packages: list[str] | tuple[str, ...] | None = None) -> Registry:
+    """What a space taking ``packages`` registers: the web device's live listing, scanned."""
+    specs = Specs(packages)
+    nu.run(listing(specs))
+    return specs.registry
+
+
 # --- The registry ----------------------------------------------------------------
 
 
 def test_merge_keeps_the_first_per_name_and_warns():
-    first = Extension(
-        (_plane("a.plain", "Mine"),), (_cell("a.text", "a"),), (), {"db": _env("mine")}
-    )
+    first = Extension((_plane("a.plain", "Mine"),), (_cell("a.text", "a"),))
     second = Extension(
         (_plane("a.plain", "Theirs"), _plane("b.jobs")),
         (_cell("a.text", "b"), _cell("b.heading")),
-        (),
-        {"db": _env("theirs"), "llm": _env("llm")},
     )
     with pytest.warns(RegistryWarning) as caught:
         reg = Registry.merge({"a": first, "b": second})
-    assert len(caught) == 3
+    assert len(caught) == 2
     assert "'a.plain' from b ignored: a registered it first" in str(caught[0].message)
+    assert "'a.text' from b ignored: a registered it first" in str(caught[1].message)
     assert list(reg.planes) == ["a.plain", "b.jobs"]
     assert reg.planes["a.plain"].label == "Mine"
-    assert reg.cells["a.text"].source == "a"
+    assert reg.cells["a.text"].description == "a"
     assert list(reg.cells) == ["a.text", "b.heading"]
-    assert reg.envs["db"]().label == "mine"
-    assert set(reg.envs) == {"db", "llm"}
 
 
 def test_discover_loads_extensions_and_factories_and_skips_the_broken(monkeypatch):
@@ -178,32 +224,18 @@ def test_discover_loads_extensions_and_factories_and_skips_the_broken(monkeypatc
     assert any("'plain' is installed twice" in s for s in said)
 
 
-def test_the_assembly_env_wins_over_an_installed_one(monkeypatch):
-    installed = Extension(
-        (_plane("plain", "Installed"), _plane("jobs")), (), (), {"db": _env("installed")}
-    )
-    _points(monkeypatch, [_Point("installed", lambda: installed)])
-    with pytest.warns(RegistryWarning) as caught:
-        reg = space_registry(envs={"db": _env("mine")})
-    assert {str(w.message) for w in caught} == {
-        "Env 'db' from installed ignored: the assembly registered it first",
-    }
-    assert list(reg.planes) == ["installed.plain", "installed.jobs"]
-    assert reg.envs["db"]().label == "mine"
-
-
-def test_installed_planes_are_named_after_their_package(monkeypatch):
+def test_installed_planes_are_named_after_their_package(site):
     """Two packages may add a plane or a Cell of one short name."""
-    _points(
-        monkeypatch,
-        [
-            _Point("tools", lambda: Extension((_plane("chat", "Tools"),), (_cell("text"),))),
-            _Point("agents", lambda: Extension((_plane("chat", "Agents"),), (_cell("text"),))),
-        ],
+    _installs(
+        site,
+        {
+            "tools": 'Extension((PlaneSpec("chat", "Tools", install=I),), (CellSpec("text", "text", install=I),))',
+            "agents": 'Extension((PlaneSpec("chat", "Agents", install=I),), (CellSpec("text", "text", install=I),))',
+        },
     )
     with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        reg = space_registry()
+        warnings.simplefilter("error", RegistryWarning)
+        reg = _listed(["tools", "agents"])
     assert {n: p.label for n, p in reg.planes.items()} == {
         "tools.chat": "Tools",
         "agents.chat": "Agents",
@@ -211,42 +243,42 @@ def test_installed_planes_are_named_after_their_package(monkeypatch):
     assert list(reg.cells) == ["tools.text", "agents.text"]
 
 
-def test_a_package_spec_knows_the_name_it_registers_under(monkeypatch):
+def test_a_package_spec_knows_the_name_it_registers_under(site):
     """What code holding the package's own spec writes as made_by."""
-    plane, cell = _plane("chat"), _cell("slider")
-    _points(monkeypatch, [_Point("tools", lambda: Extension((plane,), (cell,)))])
+    ext = 'Extension((PlaneSpec("chat", "chat", install=I),), (CellSpec("slider", "slider", install=I),))'
+    _installs(site, {"tools": ext})
+    own = importlib.import_module("fakeext_tools").EXT
+    plane, cell = own.planes[0], own.cells[0]
     assert registered_name(plane) == "tools.chat"
     assert registered_name(cell) == "tools.slider"
     assert registered_name(_cell("slider")) == "slider"
-    reg = space_registry()
+    reg = _listed(["tools"])
     assert registered_name(reg.cells["tools.slider"]) == "tools.slider"
     assert short_name("tools.slider") == short_name("slider") == "slider"
 
 
-def test_a_space_takes_the_packages_it_names(monkeypatch):
-    _points(
-        monkeypatch,
-        [
-            _Point("tools", lambda: Extension((_plane("chat"),))),
-            _Point("agents", lambda: Extension((_plane("crew"),), (_cell("text"),))),
-        ],
+def test_a_space_takes_the_packages_it_names(site):
+    _installs(
+        site,
+        {
+            "tools": 'Extension((PlaneSpec("chat", "chat", install=I),))',
+            "agents": 'Extension((PlaneSpec("crew", "crew", install=I),), (CellSpec("text", "text", install=I),))',
+        },
     )
     with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        assert list(space_registry(extensions=["agents"]).planes) == ["agents.crew"]
+        warnings.simplefilter("error", RegistryWarning)
+        assert list(_listed(["agents"]).planes) == ["agents.crew"]
         # Entry point order, whatever order they are named in.
-        assert list(space_registry(extensions=["agents", "tools"]).planes) == [
-            "tools.chat",
-            "agents.crew",
-        ]
-        none = space_registry(extensions=())
+        assert list(_listed(["agents", "tools"]).planes) == ["tools.chat", "agents.crew"]
+        none = _listed(())
     assert (list(none.planes), list(none.cells)) == ([], [])
+    # A package named and not installed is refused, as an unknown extension always was.
     with pytest.raises(LookupError, match="'nobody'"):
-        space_registry(extensions=["tools", "nobody"])
+        _listed(["tools", "nobody"])
 
 
 def test_the_tests_specs_register_through_their_installed_package():
-    reg = space_registry(extensions=["testing"])
+    reg = _listed(["testing"])
     assert list(reg.planes) == ["testing.plain", "testing.jobs"]
     assert list(reg.cells) == ["testing.text", "testing.program", "testing.tail", "testing.snap"]
     assert list(reg.contents) == ["testing.Note", "testing.Plain"]
@@ -510,13 +542,79 @@ async def _apoll(root: Path, term: nu.Nu, pred, stores=_EVERY_STORE, timeout: fl
 
 
 async def _awrite(root: Path, store, term: nu.Nu) -> None:
-    file = str(data_dir(root) / PLACES[store.root].file)
-    navs = nustd.kv.sqlite_navigator(file, tags=(store.root,))
-    await nu.arun(nu.With(navs, body=nuspace.atomic(term)))
+    """``term`` written to the space at ``root``, ``store`` opened plain: one store, or a tuple of them."""
+    held = store if isinstance(store, tuple) else (store,)
+    navs = [
+        nustd.kv.sqlite_navigator(str(data_dir(root) / PLACES[s.root].file), tags=(s.root,))
+        for s in held
+    ]
+    await nu.arun(nu.With(*navs, body=nuspace.atomic(term)))
 
 
 def _write(root: Path, store, term: nu.Nu) -> None:
     asyncio.run(_awrite(root, store, term))
+
+
+def _booted() -> nu.Nu:
+    """The planes an open runs: ``[/.init, its boot list, its held list]``. One read."""
+    return nu.List.of(
+        plane_named(init.NAME), nu.list(init.boot_list().keys()), nu.list(init.held_list().keys())
+    )
+
+
+def _runs_up() -> nu.Nu:
+    """``[the planes an open runs, the live runs, every run's row, opened_at]``. One read."""
+    return nu.List.of(
+        _booted(),
+        nu.list(Space.run_indexes.live.keys()),
+        Space.runs.extract(),
+        Space.info.opened_at.fallback(0.0),
+    )
+
+
+#: How long the live runs stay the same before the open counts as settled, in seconds.
+SETTLED = 2.0
+
+
+def _up(read) -> bool:
+    """Whether every plane an open runs is up: what :func:`_runs_up` read.
+
+    Up is one live run, started, or a run of this open that ended ``ok``:
+    an installed autoseed plane may run to completion at each open (eg
+    nuverse's home indexer and desk pruner), the others stay live.
+    """
+    (first, boot, held), live, rows, opened = read
+    want = {first, *boot, *held}
+    planes = [rows[r]["cell"][-1] for r in live]
+    done = {
+        row["cell"][-1]
+        for row in rows.values()
+        if row.get("exit") == EXIT_OK and row.get("created_at", 0.0) >= opened
+    }
+    once = len(planes) == len(set(planes)) and set(planes) <= want
+    started = all(rows[r].get("started_at") for r in live)
+    return once and started and want <= set(planes) | done
+
+
+def _all_up():
+    """A check of :func:`_runs_up`'s reads: every plane up, and the live runs the same for :data:`SETTLED` seconds.
+
+    Settled, so a plane that runs to completion has ended before a test
+    reads which runs are live: those are the ones a close or a kill meets.
+    """
+    seen: dict = {}
+
+    def check(read) -> bool:
+        if not _up(read):
+            seen.clear()
+            return False
+        live, now = tuple(sorted(read[1])), time.monotonic()
+        if seen.get("live") != live:
+            seen.update(live=live, at=now)
+            return False
+        return now - seen["at"] >= SETTLED
+
+    return check
 
 
 def _make(root: Path) -> None:
@@ -529,14 +627,17 @@ def test_init_seeds_a_fresh_space_and_keeps_an_existing_one(tmp_path):
     assert is_space(root)
     info = _read(root, Space.info.extract())
     assert info["format"] == FORMAT
-    planes = set(_read(root, nu.list(Space.planes.keys())))
-    keyed = {key: _read(root, nuspace.plane.keyed(key)) for key in (init.KEY, *init.BOOTED)}
-    assert {"root", keyed[init.KEY], _read(root, Web.roles["home"])} <= planes
-    booted = {keyed[key] for key in init.BOOTED}
-    assert set(_read(root, nu.list(init.boot_list().keys()))) == booted
+    nodes = set(_read(root, nu.list(Space.nodes.keys())))
+    first = _read(root, plane_named(init.NAME))
+    assert {ROOT_ID, first} <= nodes
+    # Web's own init: Favorites, once. Its planes come from installed autoseed specs.
+    assert _read(root, Web.desks_seeded) is True
+    # Installed autoseed specs may boot their planes through /.init.
+    booted = set(_read(root, nu.list(init.boot_list().keys())))
+    assert booted <= nodes
     # A second make keeps what is there: a booted plane stays booted.
-    booting = nuspace.at.plane(id=keyed[init.KEY]).state(init.Boot).planes
-    _write(root, stores.STATE_STORE, booting.set_item("mine", True))
+    booting = nuspace.at.id(first).state(init.Boot).planes
+    _write(root, (stores.SPACE_STORE, stores.STATE_STORE), booting.set_item("mine", True))
     _make(root)
     assert "mine" in _read(root, nu.list(init.boot_list().keys()))
     assert _read(root, Space.info.created_at) == info["created_at"]
@@ -592,11 +693,11 @@ def test_init_makes_every_store_and_leaves_conn_and_web_as_they_are(tmp_path):
     assert (data_dir(root) / PLACES[Conn].file).exists()
     _write(root, CONN_STORE, Conn.connections["tab"].order.set(["p"]))
     home = _read(root, Web.roles["home"])
-    _write(root, WEB_STORE, nuspace.web.Web.recents.set([home]))
+    _write(root, WEB_STORE, nuspace.web.Web.recents.set([[ROOT_ID, home]]))
     _make(root)
     # Conn is web's driver's to clear, when web starts: init runs no driver.
     assert _read(root, Conn.connections["tab"].order.extract()) == ["p"]
-    assert _read(root, nuspace.web.Web.recents.extract()) == [home]
+    assert _read(root, nuspace.web.Web.recents.extract()) == [[ROOT_ID, home]]
     assert _read(root, Web.roles["home"]) == home
 
 
@@ -651,7 +752,7 @@ async def _opened(root: Path):
     """
     if not _initialized(root):
         await nu.arun(local.init(root))
-    return await _held(_on_infra, root, spares=0, name="nuspace-test", extensions=())
+    return await _held(_on_infra, root, spares=0, name="nuspace-test")
 
 
 async def _infra(root: Path):
@@ -663,7 +764,7 @@ async def _infra(root: Path):
 
 async def _kernel(root: Path):
     """``local.kernel`` alone held open, on an infra run beside it: ``(ctx, done, task)``."""
-    return await _held(local.kernel, root, spares=0, name="nuspace-test", extensions=())
+    return await _held(local.kernel, root, spares=0, name="nuspace-test")
 
 
 async def _served(root: Path):
@@ -690,17 +791,11 @@ async def _until(ctx, term, pred, timeout: float = 20.0):
         await asyncio.sleep(0.1)
 
 
-async def _ended(ctx, runs: list[str]) -> tuple[dict, dict, dict]:
-    """The rows of ``runs``, of their cell runs, and of their workers, read in ``ctx``."""
-    rows = Space.exec
-    plane_runs, _ = await nu.arun(nuspace.atomic(rows.plane_runs.extract()), ctx)
-    cell_runs, _ = await nu.arun(nuspace.atomic(rows.cell_runs.extract()), ctx)
-    workers, _ = await nu.arun(nuspace.atomic(rows.workers.extract()), ctx)
-    return (
-        {r: plane_runs[r] for r in runs},
-        {c: row for c, row in cell_runs.items() if row["plane_run"] in runs},
-        {w: row for w, row in workers.items() if row["plane_run"] in runs},
-    )
+async def _ended(ctx, runs: list[str]) -> tuple[dict, dict]:
+    """The rows of ``runs`` and their exec sheets (``cells``, ``live``, ...), read in ``ctx``."""
+    rows, _ = await nu.arun(nuspace.atomic(Space.runs.extract()), ctx)
+    sheets, _ = await nu.arun(nuspace.atomic(Space.execs.extract()), ctx)
+    return {r: rows[r] for r in runs}, {r: sheets[r] for r in runs}
 
 
 async def test_a_clean_close_ends_what_is_live_so_the_reopen_reaps_nothing(tmp_path, capfd):
@@ -708,20 +803,16 @@ async def test_a_clean_close_ends_what_is_live_so_the_reopen_reaps_nothing(tmp_p
     before = time.time()
     ctx, done, task = await _opened(root)
     try:
-        live = Space.exec.indexes.live
         info, _ = await nu.arun(nuspace.atomic(Space.info.extract()), ctx)
         assert info["path"] == str(root.resolve())
         assert info["opened_at"] >= before
-        runs = await _until(ctx, nu.list(live.plane_runs.keys()), lambda rs: len(rs) == 4)
-        # Close ends only what was started: an ask still pending is the next kernel's to start.
-        up = nu.List.of(*(Space.exec.plane_runs[r].started_at.exists() for r in runs))
-        await _until(ctx, up, all)
-        planes = {
-            (await nu.arun(nuspace.atomic(Space.exec.plane_runs[r].plane), ctx))[0] for r in runs
-        }
-        keyed = [nuspace.plane.keyed(key) for key in (init.KEY, *init.BOOTED)]
-        ids = {(await nu.arun(nuspace.atomic(k), ctx))[0] for k in keyed}
-        assert planes == ids
+        # One run per plane the open runs, each started: close ends only what was started,
+        # an ask still pending is the next kernel's to start.
+        (first, boot, held), runs, rows, _ = await _until(ctx, _runs_up(), _all_up())
+        planes = {rows[r]["cell"][-1] for r in runs}
+        assert planes <= {first, *boot, *held}
+        assert first in planes
+        assert len(planes) >= 2
         with pytest.raises(
             Refused,
             match=f"the kernel of this space runs on {socket.gethostname()}, pid {os.getpid()}",
@@ -731,20 +822,18 @@ async def test_a_clean_close_ends_what_is_live_so_the_reopen_reaps_nothing(tmp_p
         done.set()
         await asyncio.wait_for(task, 15)
     capfd.readouterr()
-    # The close ended every started run, its cell runs and workers interrupted; reap finds none.
+    # The close ended every started run and its execs interrupted; reap finds none.
     ctx, done, task = await _opened(root)
     try:
         assert "nuspace reap" not in capfd.readouterr().err
-        plane_runs, cell_runs, workers = await _ended(ctx, runs)
-        assert {(r["exit"], r["error"]) for r in plane_runs.values()} == {
-            (EXIT_INTERRUPTED, CLOSED)
-        }
-        assert cell_runs
-        assert {(c["exit"], c["error"]) for c in cell_runs.values()} == {(EXIT_INTERRUPTED, CLOSED)}
-        # Every worker ended by the close, a per cell run one (init's, on mp) too.
-        assert workers
-        assert {(w["exit"], w["error"]) for w in workers.values()} == {(EXIT_INTERRUPTED, CLOSED)}
-        fresh = await _until(ctx, nu.list(live.plane_runs.keys()), lambda rs: len(rs) == 4)
+        ended, sheets = await _ended(ctx, runs)
+        assert {(r["exit"], r["error"]) for r in ended.values()} == {(EXIT_INTERRUPTED, CLOSED)}
+        execs = [c for sheet in sheets.values() for c in sheet["cells"].values()]
+        assert execs
+        assert {(c["exit"], c["error"]) for c in execs} == {(EXIT_INTERRUPTED, CLOSED)}
+        # Every run's every exec ended by the close: none left live in any run.
+        assert all(sheet["live"] == {} for sheet in sheets.values()), sheets
+        _, fresh, _, _ = await _until(ctx, _runs_up(), _all_up())
         assert set(fresh).isdisjoint(runs)
     finally:
         done.set()
@@ -753,13 +842,14 @@ async def test_a_clean_close_ends_what_is_live_so_the_reopen_reaps_nothing(tmp_p
 
 def test_every_entry_point_compiles_and_validates(tmp_path):
     web = local.web(tmp_path, extensions=["testing"], open_browser=False, static=None, port=0)
+    selectors = {".tag": Tagged()}
     for term in (
         local.infra(tmp_path),
-        local.kernel(tmp_path, extensions=["testing"]),
+        local.kernel(tmp_path, selectors=selectors),
         web,
         local.open(tmp_path, body=nu.Noop()),
         local.init(tmp_path),
-        local.run(tmp_path, extensions=["testing"], static=None, port=0),
+        local.run(tmp_path, extensions=["testing"], selectors=selectors, static=None, port=0),
     ):
         nu.validate(nu.compile(term))
     # Building touches nothing.
@@ -784,8 +874,8 @@ async def test_web_clears_conn_by_a_commit_while_a_worker_holds_its_file(tmp_pat
     await _awrite(root, CONN_STORE, Conn.connections["old-tab"].order.set(["p"]))
 
     def asked(run: nu.ObjectRef) -> nu.Nu:
-        made = nuspace.plane.add("p1", backend="async")
-        return made >> nuspace.plane_run.add("p1", by="nav", into=run)
+        made = fixed.plane(ROOT_ID, ASYNC, id="p1")
+        return made >> nuspace.run.add("p1", by="nav", into=run)
 
     await _awrite(root, stores.SPACE_STORE, nu.let(asked, run=""))
     holder = subprocess.Popen(  # noqa: S603
@@ -804,7 +894,7 @@ async def test_web_clears_conn_by_a_commit_while_a_worker_holds_its_file(tmp_pat
             root, port=_free_port(), open_browser=False, static=None, extensions=(), body=hold
         )
         # Web runs only beside a kernel, the kernel on infra: all here, meeting through the files.
-        term = local.infra(root, body=nu.Race(local.kernel(root, spares=0, extensions=()), web))
+        term = local.infra(root, body=nu.Race(local.kernel(root, spares=0), web))
         task = asyncio.create_task(nu.arun(term))
         try:
             waiting = asyncio.ensure_future(asyncio.shield(ready))
@@ -815,11 +905,15 @@ async def test_web_clears_conn_by_a_commit_while_a_worker_holds_its_file(tmp_pat
                 task.result()
             ctx = await waiting
             await _until(ctx, Conn.connections.extract(), lambda tabs: tabs == {})
-            runs = Space.exec.plane_runs.extract()
+            # Stopped: interrupted once started, or revoked when the kernel had not started it yet.
             rows = await _until(
                 ctx,
-                runs,
-                lambda rs: all(r.get("interrupt_at") for r in rs.values() if r.get("by") == "nav"),
+                Space.runs.extract(),
+                lambda rs: all(
+                    r.get("interrupt_at") or r.get("exit") == EXIT_REVOKED
+                    for r in rs.values()
+                    if r.get("by") == "nav"
+                ),
             )
             assert [r for r in rows.values() if r.get("by") == "nav"]
         finally:
@@ -835,7 +929,7 @@ async def test_web_clears_conn_by_a_commit_while_a_worker_holds_its_file(tmp_pat
 # --- plane= --------------------------------------------------------------------------------
 
 
-_COUNTER = PlaneSpec("nudemos.counter", "Counter", cells=(("count", "1"),), backend="async")
+_COUNTER = PlaneSpec("nudemos.counter", "Counter", install=plane_install(ASYNC, (("count", "1"),)))
 
 
 async def test_the_plane_opened_on_is_the_newest_of_its_spec_or_a_new_one(store):
@@ -844,11 +938,11 @@ async def test_the_plane_opened_on_is_the_newest_of_its_spec_or_a_new_one(store)
     assert first.startswith("p_")
     await store.run(plane_of(_COUNTER, MADE))
     assert await store.run(MADE) == first
-    await store.run(nuspace.atomic(nuspace.plane.remove(first)))
+    await store.run(nuspace.atomic(nuspace.cell.remove(first)))
     await store.run(plane_of(_COUNTER, MADE))
     second = await store.run(MADE)
     assert second not in ("", first)
-    ids = Space.indexes.spec_planes[registered_name(_COUNTER)].ids
+    ids = Space.indexes.by_spec[registered_name(_COUNTER)].ids
     assert await store.read(nu.list(ids.keys())) == [first, second]
 
 
@@ -856,19 +950,13 @@ async def test_a_plane_made_through_open_lands_its_web_row(tmp_path):
     """No web runs, but open binds web's stores: making a spec's plane writes its web row."""
     root = tmp_path / "space"
     await nu.arun(local.init(root))
-    spec = PlaneSpec(
-        "nudemos.board",
-        "Board",
-        cells=(("count", "1"),),
-        backend="async",
-        web=WebOptions(width="board"),
-    )
+    spec = PlaneSpec("nudemos.board", "Board", install=plane_install(ASYNC, (("count", "1"),)))
     await nu.arun(local.open(root, body=nu.let(lambda p: plane_of(spec, p), p="")))
-    made = Space.indexes.spec_planes[registered_name(spec)].ids
+    made = Space.indexes.by_spec[registered_name(spec)].ids
     planes = await _aread(root, nu.list(made.keys()))
     assert len(planes) == 1
-    assert planes[0] in await _aread(root, nu.list(Web.planes.keys()))
-    assert await _aread(root, Web.planes[planes[0]].width) == "board"
+    assert planes[0] in await _aread(root, nu.list(Web.views.keys()))
+    assert await _aread(root, Web.views[planes[0]].width) == "doc"
 
 
 @pytest.mark.parametrize("open_browser", [True, False])
@@ -891,7 +979,7 @@ def test_run_refuses_an_option_no_entry_point_takes_or_one_that_does_not_pickle(
     with pytest.raises(TypeError, match="no entry point takes: nobody"):
         local.run(None, nobody=1)
     with pytest.raises(TypeError, match="must pickle"):
-        local.run(None, envs={"db": threading.Lock()})
+        local.run(None, selectors={".db": threading.Lock()})
 
 
 # --- Logs ------------------------------------------------------------------------------
@@ -944,11 +1032,11 @@ def _asked(root: Path, plane: str) -> str:
     """A plane made and a run of it asked for through ``local.open``, one commit. The run's id."""
 
     def asked(run: nu.ObjectRef) -> nu.Nu:
-        made = nuspace.plane.add(plane, name="Mine", backend="async")
-        return made >> nuspace.plane_run.add(plane, into=run)
+        made = fixed.plane(ROOT_ID, ASYNC, id=plane, name="Mine")
+        return made >> nuspace.run.add(plane, into=run)
 
     _open(root, nuspace.atomic(nu.let(asked, run="")))
-    (run,) = _read(root, nu.list(Space.exec.indexes.live.plane_to_plane_runs[plane].ids.keys()))
+    (run,) = _read(root, nu.list(Space.run_indexes.live_by_node[plane].ids.keys()))
     return run
 
 
@@ -966,8 +1054,8 @@ def test_open_refuses_where_there_is_no_space(tmp_path):
 def test_open_with_nothing_up_writes_and_leaves_nothing_up(tmp_path):
     root = tmp_path / "space"
     _make(root)
-    _open(root, nuspace.atomic(nuspace.plane.add("p_mine", name="Mine", backend="async")))
-    assert _read(root, Space.planes["p_mine"].name) == "Mine"
+    _open(root, nuspace.atomic(fixed.plane(ROOT_ID, ASYNC, id="p_mine", name="Mine")))
+    assert _read(root, Space.entries[ROOT_ID].children["p_mine"].name) == "Mine"
     valkey = data_dir(root) / VALKEY_DIR
     # Nobody listens with no kernel up: open started no server, published nothing.
     assert not (valkey / "valkey.pid").exists()
@@ -987,9 +1075,9 @@ async def test_open_beside_a_live_kernel_publishes_to_infra_and_the_kernel_hears
         pid = (valkey / "valkey.pid").read_text()
         run = await asyncio.to_thread(_asked, root, "p_mine")
         # The kernel hears the ask through the notifier and starts the run.
-        started = Space.exec.plane_runs[run].started_at.exists()
+        started = Space.runs[run].started_at.exists()
         await _until(ctx, started, bool)
-        name, _ = await nu.arun(nuspace.atomic(Space.planes["p_mine"].name), ctx)
+        name, _ = await nu.arun(nuspace.atomic(Space.entries[ROOT_ID].children["p_mine"].name), ctx)
         assert name == "Mine"
         # Infra's server is infra's still: not stopped, not replaced.
         assert (valkey / "valkey.pid").read_text() == pid
@@ -1002,12 +1090,12 @@ async def test_a_run_asked_through_open_with_nothing_up_is_started_by_the_next_k
     root = tmp_path / "space"
     await nu.arun(local.init(root))
     run = await asyncio.to_thread(_asked, root, "p_mine")
-    assert await _aread(root, Space.exec.plane_runs[run].started_at.exists()) is False
+    assert await _aread(root, Space.runs[run].started_at.exists()) is False
     ctx, done, task = await _opened(root)
     try:
-        await _until(ctx, Space.exec.plane_runs[run].started_at.exists(), bool)
-        row, _ = await nu.arun(nuspace.atomic(Space.exec.plane_runs[run].extract()), ctx)
-        assert row["plane"] == "p_mine"
+        await _until(ctx, Space.runs[run].started_at.exists(), bool)
+        row, _ = await nu.arun(nuspace.atomic(Space.runs[run].extract()), ctx)
+        assert row["cell"] == [ROOT_ID, "p_mine"]
         # Started, not reaped: the kernel's start left the ask alone (K2).
         assert row.get("error") != LEFT_OVER
     finally:
@@ -1039,7 +1127,7 @@ async def test_infra_kernel_web_and_open_refuse_a_space_not_initialized(tmp_path
     refusal = f"the space at {root} is not initialized: run nuspace init, or local.init"
     terms = {
         "infra": local.infra(root),
-        "kernel": local.kernel(root, spares=0, extensions=()),
+        "kernel": local.kernel(root, spares=0),
         "web": local.web(root, port=_free_port(), static=None, extensions=()),
         "open": local.open(root, body=nu.Noop()),
     }
@@ -1065,7 +1153,7 @@ async def test_another_assemblys_space_and_an_older_one_stay_refused(tmp_path):
     (data_dir(older) / "kernel.sqlite").touch()
     for root, refusal in ((other, "'shard' assembly"), (older, "older nuspace store format")):
         for term in (
-            local.kernel(root, spares=0, extensions=()),
+            local.kernel(root, spares=0),
             local.open(root, body=nu.Noop()),
             local.init(root),
         ):
@@ -1077,9 +1165,9 @@ async def test_open_after_a_kernel_alone_lands_a_desk_op(tmp_path):
     """No web ever ran: open binds web's stores, so a desk edit lands, and a later open reads it."""
     root = tmp_path / "space"
     await nu.arun(local.init(root))
-    await nu.arun(_on_infra(root, spares=0, extensions=(), body=nu.Noop()))
+    await nu.arun(_on_infra(root, spares=0, body=nu.Noop()))
     (desk,) = await _aread(root, nu.list(Web.desks.keys()))
-    plane = await _aread(root, nuspace.plane.keyed(init.KEY))
+    plane = await _aread(root, plane_named(init.NAME))
     assert await _aread(root, Web.desks[desk].entries.extract()) == {}
     await nu.arun(local.open(root, body=nuspace.atomic(nuspace.web.desks.add_plane(desk, plane))))
     # open yields nothing: the body keeps what it read in a ref this test holds.
@@ -1167,7 +1255,7 @@ async def test_a_second_kernel_and_a_second_web_are_refused_and_init_too(tmp_pat
     try:
         here = f"of this space runs on {socket.gethostname()}, pid {os.getpid()}"
         with pytest.raises(Refused, match=f"the kernel {here}"):
-            await nu.arun(local.kernel(root, extensions=()))
+            await nu.arun(local.kernel(root))
         with pytest.raises(Refused, match=here):
             await nu.arun(local.init(root))
         # Web beside the kernel is fine: one lock per driver.
@@ -1222,7 +1310,7 @@ async def test_the_kernel_is_refused_with_no_infra_running(tmp_path):
     await nu.arun(local.init(root))
     started = time.monotonic()
     with pytest.raises(Refused) as refused:
-        await nu.arun(local.kernel(root, spares=0, extensions=()))
+        await nu.arun(local.kernel(root, spares=0))
     assert str(refused.value) == "infra of this space is not running: start it first"
     # No infra lock held: only the grace, refused before the kernel's lock or log.
     assert time.monotonic() - started < 10
@@ -1261,13 +1349,13 @@ async def test_web_hears_again_once_a_stopped_kernel_is_back(tmp_path):
             assert not wtask.done(), "web went down with the kernel"
             ctx, done, task = await _kernel(root)
             try:
-                made = nuspace.plane.add("p_back", name="Back", backend="async")
+                made = fixed.plane(ROOT_ID, ASYNC, id="p_back", name="Back")
                 await nu.arun(nuspace.atomic(made), wctx)
-                asked = nu.let(lambda r: nuspace.plane_run.add("p_back", into=r) >> nu.Noop(), r="")
+                asked = nu.let(lambda r: nuspace.run.add("p_back", into=r) >> nu.Noop(), r="")
                 await nu.arun(nuspace.atomic(asked), wctx)
-                runs = Space.exec.indexes.live.plane_to_plane_runs["p_back"].ids
+                runs = Space.run_indexes.live_by_node["p_back"].ids
                 ids = await _until(wctx, nu.list(runs.keys()), lambda rs: len(rs) == 1)
-                await _until(ctx, Space.exec.plane_runs[ids[0]].started_at.exists(), bool)
+                await _until(ctx, Space.runs[ids[0]].started_at.exists(), bool)
             finally:
                 await _close(done, task)
         finally:
@@ -1388,10 +1476,10 @@ def test_served_is_nustds_own_server(tmp_path):
     ("error", "code", "said"),
     [
         (Refused("a web runs"), REFUSED, "was refused (a web runs)"),
-        (nustd.mp.Interrupted(), 0, "was interrupted"),
-        (nustd.mp.WorkerGone(cause="crashed", exitcode=-9), 137, "exited (137, crashed)"),
-        (nustd.mp.WorkerGone(exitcode=3), 3, "exited (3, gone)"),
-        (nustd.mp.WorkerGone(), 1, "exited (1, gone)"),
+        (nustd.pool.Cancelled(), 0, "was interrupted"),
+        (nustd.pool.CarrierGone(cause="crashed", exitcode=-9), 137, "exited (137, crashed)"),
+        (nustd.pool.CarrierGone(exitcode=3), 3, "exited (3, gone)"),
+        (nustd.pool.CarrierGone(), 1, "exited (1, gone)"),
         (ValueError("bad"), 1, "failed (ValueError: bad)"),
     ],
 )
@@ -1491,11 +1579,25 @@ def test_run_restarts_a_killed_web_and_ends_with_a_killed_kernel_infra_up_till_t
         start_new_session=True,
         env=env,
     )
+    said: list[str] = []
+
+    def reading() -> None:
+        for line in run.stdout:
+            said.append(line.decode())
+
+    reader = threading.Thread(target=reading, daemon=True)
+    reader.start()
     seen: set[int] = set()
     try:
         kernel = _child(run.pid, root, "kernel")
         web = _child(run.pid, root, "web")
         _live_runs(root)
+        # Web's first start serves: run opened its tab on it (a web killed before it answers
+        # can leave the opener between its two looks at the port, and no tab opens at all).
+        deadline = time.monotonic() + 30
+        while not any(line.startswith("tab ") for line in said):
+            assert time.monotonic() < deadline, f"no tab on web's first start: {said}"
+            time.sleep(0.1)
         seen |= set(_tree(run.pid))
         os.kill(web, signal.SIGKILL)
         _child(run.pid, root, "web", not_=web)
@@ -1520,12 +1622,13 @@ def test_run_restarts_a_killed_web_and_ends_with_a_killed_kernel_infra_up_till_t
         assert _answers(valkey)
         assert run.poll() is None
         os.kill(web, signal.SIGCONT)
-        out, _ = run.communicate(timeout=60)
+        run.wait(timeout=60)
     finally:
         if run.poll() is None:
             os.killpg(run.pid, signal.SIGKILL)
             run.wait()
-    said = out.decode()
+        reader.join(10)
+    said = "".join(said)
     # One tab, opened by run beside web's first start: the restarted web opens none.
     assert said.count("tab ") == 1, said
     assert f"tab http://localhost:{port}\n" in said
@@ -1552,15 +1655,18 @@ def _nuspace_run(root: Path, *args: str) -> subprocess.Popen:
     )
 
 
-def _live_runs(root: Path, n: int = 4) -> list[str]:
-    """The live plane runs of the space a kernel runs, once there are ``n`` (init and its boots)."""
-    live = Space.exec.indexes.live.plane_runs
-    term = nu.list(live.keys())
-    runs = asyncio.run(_apoll(root, term, lambda rs: len(rs) == n, stores=stores.CORE))
-    # Close and reap end only what was started: wait until every one is.
-    up = nu.List.of(*(Space.exec.plane_runs[r].started_at.exists() for r in runs))
-    asyncio.run(_apoll(root, up, all, stores=stores.CORE))
+async def _alive_runs(root: Path) -> list[str]:
+    """The live runs of the space a kernel runs, once every plane its open runs has one, started.
+
+    Close and reap end only what was started: so wait until every one is.
+    """
+    _, runs, _, _ = await _apoll(root, _runs_up(), _all_up(), stores=stores.CORE)
     return runs
+
+
+def _live_runs(root: Path) -> list[str]:
+    """:func:`_alive_runs`, off any loop."""
+    return asyncio.run(_alive_runs(root))
 
 
 def test_nuspace_run_stops_on_ctrl_c_ends_what_is_live_and_leaves_no_process(tmp_path):
@@ -1584,28 +1690,26 @@ def test_nuspace_run_stops_on_ctrl_c_ends_what_is_live_and_leaves_no_process(tmp
     assert "nuspace close" not in out.decode()
     assert _gone(up) == [], {p: up[p] for p in _alive(up)}
     # The cancelled kernel arms and the close did not end anything twice.
-    rows = _read(root, Space.exec.plane_runs.extract(), stores=stores.CORE)
+    rows = _read(root, Space.runs.extract(), stores=stores.CORE)
     assert {(rows[r]["exit"], rows[r]["error"]) for r in runs} == {(EXIT_INTERRUPTED, CLOSED)}
-    live = _read(root, Space.exec.indexes.live.extract(), stores=stores.CORE)
+    live = _read(root, Space.run_indexes.live.extract(), stores=stores.CORE)
     # Only asks stay live, never started, for the next kernel: web's wakes may land just before the stop.
-    left = {r: rows[r] for r in live["plane_runs"]}
+    left = {r: rows[r] for r in live}
     assert all(row.get("started_at") is None for row in left.values()), left
-    assert live["workers"] == {}
+    # Nothing left running in any run: no exec live.
+    sheets = _read(root, Space.execs.extract(), stores=stores.CORE)
+    assert all(sheet["live"] == {} for sheet in sheets.values()), sheets
     assert not _answers(data_dir(root) / VALKEY_DIR)
 
 
-async def test_a_kernel_killed_mid_run_is_reaped_killed_at_the_next_start(tmp_path, capfd):
-    """SIGKILL, as a crash: no close runs, so the reopen's reap ends what was started, killed."""
+async def test_a_kernel_killed_mid_run_is_reaped_lost_at_the_next_start(tmp_path, capfd):
+    """SIGKILL, as a crash: no close runs, so the reopen's reap ends what was started, lost."""
     root = tmp_path / "space"
     await nu.arun(local.init(root))
     run = _nuspace_run(root, "--headless")
     try:
-        live = Space.exec.indexes.live.plane_runs
-        term = nu.list(live.keys())
-        runs = await _apoll(root, term, lambda rs: len(rs) == 4, stores=stores.CORE)
         # Reap ends only what was started: an ask still pending is the next kernel's to start.
-        up = nu.List.of(*(Space.exec.plane_runs[r].started_at.exists() for r in runs))
-        await _apoll(root, up, all, stores=stores.CORE)
+        runs = await _alive_runs(root)
     finally:
         os.killpg(run.pid, signal.SIGKILL)
         run.wait()
@@ -1614,10 +1718,14 @@ async def test_a_kernel_killed_mid_run_is_reaped_killed_at_the_next_start(tmp_pa
     try:
         err = capfd.readouterr().err
         for r in runs:
-            assert f"nuspace reap: plane run {r} of plane " in err
-        plane_runs, cell_runs, _ = await _ended(ctx, runs)
-        assert {(r["exit"], r["error"]) for r in plane_runs.values()} == {(EXIT_KILLED, LEFT_OVER)}
-        assert {c["exit"] for c in cell_runs.values()} <= {EXIT_KILLED}
+            assert f"nuspace reap: run {r} of cell " in err
+        # The reap runs beside this body: its warnings come first, its one commit after the kills.
+        ended = Space.runs.extract()
+        await _until(ctx, ended, lambda rows: all(rows[r].get("ended_at") for r in runs))
+        ended, sheets = await _ended(ctx, runs)
+        assert {(r["exit"], r["error"]) for r in ended.values()} == {(EXIT_LOST, LEFT_OVER)}
+        assert {c["exit"] for s in sheets.values() for c in s["cells"].values()} <= {EXIT_LOST}
+        assert all(sheet["live"] == {} for sheet in sheets.values()), sheets
     finally:
         done.set()
         await asyncio.wait_for(task, 15)

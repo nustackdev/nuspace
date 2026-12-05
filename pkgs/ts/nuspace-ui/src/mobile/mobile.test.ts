@@ -4,7 +4,7 @@
 import { describe, expect, it } from "vitest";
 import type { Route } from "../core/router";
 import { bannerText } from "./Banner";
-import { shownPlane } from "./Viewer";
+import { shownPlane } from "./Stage";
 
 describe("bannerText", () => {
 	it("shows only while the connection is down", () => {

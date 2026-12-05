@@ -10,15 +10,17 @@ import asyncio
 import copy
 
 import pytest
+from _support import fixed
+from _support.roles import install_roles
 
 import nu
 import nuspace
 import nuspace.web as web
 from nu.lang import is_null
 from nuspace.errors import Exists, Missing, Refused
-from nuspace.ops.plane import DEFAULT_ICON
-from nuspace.shapes import Space
-from nuspace.specs import space_registry
+from nuspace.ops.node import DEFAULT_ICON
+from nuspace.shapes import ROOT
+from nuspace.utils.tree import entry
 from nuspace.web.desks.model import (
     DESK_ID,
     desk_view,
@@ -29,7 +31,8 @@ from nuspace.web.desks.model import (
     saved_entries,
     write_problem,
 )
-from nuspace.web.planes import ensure
+from nuspace.web.driver import ensure_favorites as install_favorites
+from nuspace.web.specs import Specs, listing
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 
@@ -80,6 +83,26 @@ def plain(plane: str, recent: str | None = None) -> dict:
 
 async def do(store, term):
     return await store.run(nuspace.atomic(term))
+
+
+#: A plane's prog: it runs no cell.
+PROG = "def out():\n    return nu.Noop()\n"
+
+
+def plane(pid: str, parent: str = ROOT, **kw):
+    """``nuspace.plane.add`` of plane ``pid`` under ``parent``, named after its id unless told otherwise."""
+    kw.setdefault("name", pid)
+    return fixed.plane(parent, PROG, id=pid, **kw)
+
+
+async def install(store):
+    """Web's role planes, then Favorites: the install trees desks and roles come from."""
+    await store.run(install_roles())
+    await store.run(install_favorites())
+
+
+async def name_of(store, pid: str) -> str:
+    return await store.read(entry(ROOT, pid).name)
 
 
 async def read(store, desk_id: str) -> dict:
@@ -219,7 +242,7 @@ async def test_add_set_and_remove_items(store):
 
 
 async def test_add_mints_an_item_id_and_add_plane_makes_a_plane_item(store):
-    await do(store, nuspace.plane.add("p1"))
+    await do(store, plane("p1"))
     await do(store, D.create_desk("Runs", id="abcd1234"))
     await do(store, D.add_plane("abcd1234", "p1", {"run": "42"}))
     await do(store, D.add_plane("abcd1234", "p1"))
@@ -433,8 +456,8 @@ def test_saved_entries_lists_only_the_items_with_a_recent():
 
 
 async def test_set_role_sets_and_changes_a_role(store):
-    await do(store, nuspace.plane.add("p1"))
-    await do(store, nuspace.plane.add("p2"))
+    await do(store, plane("p1"))
+    await do(store, plane("p2"))
     await do(store, web.set_role("home", "p1"))
     assert await store.read(web.Web.roles["home"]) == "p1"
     await do(store, web.set_role("home", "p2"))
@@ -442,59 +465,12 @@ async def test_set_role_sets_and_changes_a_role(store):
 
 
 async def test_set_role_refuses_an_unknown_role_or_plane(store):
-    await do(store, nuspace.plane.add("p1"))
+    await do(store, plane("p1"))
     with pytest.raises(Refused, match="no role"):
         await do(store, web.set_role("dashboard", "p1"))
     with pytest.raises(Missing):
         await do(store, web.set_role("search", "ghost"))
     assert await store.read(web.Web.roles.extract()) == {}
-
-
-# --- Seeding the role planes -------------------------------------------------------------
-
-
-async def roles(store):
-    return await store.read(web.Web.roles.extract())
-
-
-async def test_ensure_without_roles_mints_a_system_web_plane_per_role(store):
-    await store.run(ensure())
-    held = await roles(store)
-    assert set(held) == set(web.ROLES)
-    assert len(set(held.values())) == 3
-    for plane in held.values():
-        assert plane.startswith("p_")
-        assert await store.read(Space.planes[plane].system) is True
-        assert await store.read(web.Web.planes.contains(plane)) is True
-    await store.run(ensure())
-    assert await roles(store) == held
-
-
-async def test_ensure_leaves_a_role_that_is_set_alone(store):
-    await do(store, nuspace.plane.add("mine", name="Mine", backend="async"))
-    await do(store, web.set_role("home", "mine"))
-    await store.run(ensure())
-    held = await roles(store)
-    assert held["home"] == "mine"
-    assert await store.read(Space.planes["mine"].name) == "Mine"
-    assert await store.read(Space.planes["mine"].cells.len()) == 0
-    # The other two were made.
-    assert held["search"].startswith("p_") and held["settings"].startswith("p_")
-
-
-async def test_ensure_remakes_a_role_whose_plane_has_no_row(store):
-    await store.run(ensure())
-    await do(store, web.Web.roles.set_item("settings", "gone"))
-    await store.run(ensure())
-    held = await roles(store)
-    assert held["settings"] not in ("gone", "")
-    assert await store.read(Space.planes[held["settings"]].name) == "Settings"
-
-
-async def test_ensure_mints_a_role_plane_even_with_a_plane_named_like_the_role(store):
-    await do(store, nuspace.plane.add("home", backend="async"))
-    await store.run(ensure())
-    assert (await roles(store))["home"].startswith("p_")
 
 
 # --- Favorites ----------------------------------------------------------------------------
@@ -505,22 +481,22 @@ async def _favorites(store) -> tuple[str, dict]:
     return desk_id, await read(store, desk_id)
 
 
-async def test_ensure_seeds_an_empty_favorites_once_and_a_closed_one_stays_closed(store):
-    await store.run(ensure())
+async def test_install_favorites_seeds_an_empty_one_once_and_a_closed_one_stays_closed(store):
+    await store.run(install_favorites())
     desk_id, desk = await _favorites(store)
     assert desk == {"name": "Favorites", "items": []}
     assert DESK_ID.fullmatch(desk_id)
     assert await store.read(web.Web.desks_seeded) is True
-    await store.run(ensure())
+    await store.run(install_favorites())
     assert await store.read(D.list_desks()) == [desk_id]
     # Closed, it never comes back.
     await do(store, D.delete_desk(desk_id))
-    await store.run(ensure())
+    await store.run(install_favorites())
     assert await store.read(D.list_desks()) == []
 
 
 async def test_favorites_comes_first_on_a_new_space(store):
-    await store.run(ensure())
+    await store.run(install_favorites())
     desk_id, _ = await _favorites(store)
     await do(store, D.create_desk("Runs", id="aaaa0001"))
     assert await store.read(D.list_desks()) == [desk_id, "aaaa0001"]
@@ -550,11 +526,22 @@ class FakeSession(WsSession):
         ]
 
     def toasts(self) -> list[dict]:
+        return [p for p in self._on_toast() if p.get("op") == "show"]
+
+    def created(self) -> list[dict]:
+        """What creates this tab sent made: ``{op, token, id, name}``, oldest first."""
+        return [p for p in self._on_toast() if p.get("op") == "created"]
+
+    def _on_toast(self) -> list[dict]:
         return [f.payload for f in self.frames if f.ref == ("toast",) and f.payload]
 
 
 #: A tab compiles its whole term before the first frame: slow on a loaded machine.
 BOOT_TIMEOUT = 30.0
+
+#: The device's listing of the tests' specs, scanned once, as each tab is built from it.
+SPECS = Specs(packages=["testing"])
+nu.run(listing(SPECS))
 
 
 async def _until(check, timeout: float = 3.0) -> None:
@@ -569,8 +556,7 @@ def _tab(store, sid):
 
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
-    registry = space_registry(extensions=["testing"])
-    task = asyncio.create_task(nu.arun(connection(nu.Str(sid), registry=registry), ctx))
+    task = asyncio.create_task(nu.arun(connection(nu.Str(sid), specs=SPECS), ctx))
     return session, task
 
 
@@ -579,9 +565,9 @@ def _desks(session):
 
 
 async def test_two_tabs_get_desks_and_roles_live(store):
-    await store.run(ensure())
+    await install(store)
     fav, favorites_desk = await _favorites(store)
-    await do(store, nuspace.plane.add("p9", backend="async"))
+    await do(store, plane("p9"))
     one, first = _tab(store, "s1")
     two, second = _tab(store, "s2")
     try:
@@ -589,7 +575,7 @@ async def test_two_tabs_get_desks_and_roles_live(store):
         await _until(lambda: one.writes("set_roles") and two.writes("set_roles"))
         assert _desks(one) == {fav: favorites_desk}
         assert one.writes("set_desks")[-1]["order"] == [fav]
-        assert one.writes("set_roles")[-1]["roles"] == await roles(store)
+        assert one.writes("set_roles")[-1]["roles"] == await store.read(web.Web.roles.extract())
 
         # A create in one tab reaches the other, after Favorites in the order.
         one.notify("desk.create", {"desk_id": "abcd1234", "desk": DESK})
@@ -661,14 +647,14 @@ async def test_two_tabs_get_desks_and_roles_live(store):
 async def test_titles_cover_the_planes_on_a_desk_originals_and_recents(store):
     from nuspace.web.desks.feed import titles
 
-    await do(store, nuspace.plane.add("p1", name="Train run 42", icon="lucide:flame"))
-    await do(store, nuspace.plane.add("p4", name="Train run 43"))
-    await do(store, nuspace.plane.add("kid", parent="p1", name="Logs"))
-    await do(store, nuspace.plane.add("p9", name="Not on a desk"))
-    await do(store, nuspace.plane.add("p3", name="Gone"))
-    await do(store, nuspace.plane.remove("p3"))
-    await do(store, nuspace.plane.add("r1", name="Only a recent"))
-    # p2 has no row: left out, as the removed p3. p4 is only a plane item's recent,
+    await do(store, plane("p1", name="Train-run-42", icon="lucide:flame"))
+    await do(store, plane("p4", name="Train-run-43"))
+    await do(store, plane("kid", parent="p1", name="Logs"))
+    await do(store, plane("p9", name="Not-on-a-desk"))
+    await do(store, plane("p3", name="Gone"))
+    await do(store, nuspace.cell.remove("p3"))
+    await do(store, plane("r1", name="Only-a-recent"))
+    # p2 has no node: left out, as the removed p3. p4 is only a plane item's recent,
     # r1 only a pane's: both in.
     strip = _broken(("columns", 0, "panes", 0, "original", "plane"), "kid")
     strip = _broken(("columns", 0, "panes", 1, "recent"), link("r1"), strip)
@@ -676,17 +662,17 @@ async def test_titles_cover_the_planes_on_a_desk_originals_and_recents(store):
         store, desk={"name": "x", "items": [{"id": "k3x9ab", **PLANE}, {"id": "q7m2zz", **strip}]}
     )
     assert await store.read(titles()) == {
-        "p1": {"title": "Train run 42", "icon": "lucide:flame"},
-        "p4": {"title": "Train run 43", "icon": DEFAULT_ICON},
+        "p1": {"title": "Train-run-42", "icon": "lucide:flame"},
+        "p4": {"title": "Train-run-43", "icon": DEFAULT_ICON},
         "kid": {"title": "Logs", "icon": DEFAULT_ICON},
-        "r1": {"title": "Only a recent", "icon": DEFAULT_ICON},
+        "r1": {"title": "Only-a-recent", "icon": DEFAULT_ICON},
     }
 
 
 async def test_titles_ship_live_and_again_on_a_rename_or_an_icon(store):
-    await store.run(ensure())
-    for plane in ("p1", "p2", "p3", "p9"):
-        await do(store, nuspace.plane.add(plane, name=plane.upper()))
+    await install(store)
+    for pid in ("p1", "p2", "p3", "p9"):
+        await do(store, plane(pid, name=pid.upper()))
     one, task = _tab(store, "s1")
 
     def shipped():
@@ -699,9 +685,9 @@ async def test_titles_ship_live_and_again_on_a_rename_or_an_icon(store):
         one.notify("desk.create", {"desk_id": "abcd1234", "desk": DESK})
         looks = {p: {"title": p.upper(), "icon": DEFAULT_ICON} for p in ("p1", "p2", "p3")}
         await _until(lambda: shipped() == looks)
-        await do(store, nuspace.plane.rename("p2", "Logs"))
+        await do(store, nuspace.cell.rename("p2", "Logs"))
         await _until(lambda: shipped()["p2"]["title"] == "Logs")
-        await do(store, nuspace.plane.set_icon("p3", "lucide:flame"))
+        await do(store, nuspace.cell.set_icon("p3", "lucide:flame"))
         await _until(lambda: shipped()["p3"]["icon"] == "lucide:flame")
         assert "p9" not in shipped()
         one.notify("desk.delete", {"desk_id": "abcd1234"})

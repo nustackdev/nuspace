@@ -16,7 +16,8 @@
 // once the new cell is in. Written to by then, it comes back instead.
 
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import type { Place, PlaneModel, Withdrawal } from "../api";
+import type { FocusRequest, Place, PlaneModel, Withdrawal } from "../api";
+import type { InputLine } from "../state";
 import type { CellSpec } from "../types";
 import { slashItems as listed } from "./slash";
 
@@ -27,7 +28,13 @@ export function useSlash(
 		create,
 		withdraw,
 	}: {
-		create: (at: Place, spec: string) => string;
+		create: (
+			at: Place,
+			spec: string,
+			want?: FocusRequest,
+			line?: InputLine,
+			then?: (id: string) => void,
+		) => void;
 		withdraw: (ids: string[]) => Withdrawal;
 	},
 ) {
@@ -37,16 +44,23 @@ export function useSlash(
 		[slash, cellSpecs],
 	);
 
-	/** A replaced cell out of sight, its delete waiting on the new cell `made`. */
+	/** A replaced cell out of sight, its delete waiting on the new cell `made` ("" until its id is back). */
 	const replacing = useRef<{ made: string; old: string; out: Withdrawal } | null>(null);
+	/** The cells as last drawn, for a create answered after they shipped. */
+	const drawn = useRef(cells);
+	drawn.current = cells;
 
-	useEffect(() => {
+	const settle = useCallback(() => {
 		const r = replacing.current;
-		if (!r || !cells.some((c) => c.id === r.made)) return;
+		if (!r?.made || !drawn.current.some((c) => c.id === r.made)) return;
 		replacing.current = null;
 		if (editorOf(r.old)?.blank() === false) r.out.restore();
 		else r.out.remove();
-	}, [cells, editorOf]);
+	}, [editorOf]);
+
+	// The id and the cell come in either order: whichever is second settles it.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: new cells may carry the one waited on
+	useEffect(() => settle(), [cells, settle]);
 
 	const pickSlash = useCallback(
 		(item: CellSpec) => {
@@ -57,13 +71,18 @@ export function useSlash(
 			// The new cell is landed on, so the replaced one leaves the caret alone.
 			const out = replace && editorOf(replace)?.blank() === true ? withdraw([replace]) : null;
 			patch({ slash: null, ghost: null });
-			const made = create({ after: s.cellId }, item.name);
-			if (replace && out) {
+			const waits = replace && out ? { made: "", old: replace, out } : null;
+			if (waits) {
 				replacing.current?.out.remove();
-				replacing.current = { made, old: replace, out };
+				replacing.current = waits;
 			}
+			create({ after: s.cellId }, item.name, undefined, undefined, (id) => {
+				if (replacing.current !== waits || !waits) return;
+				waits.made = id;
+				settle();
+			});
 		},
-		[create, editorOf, editor.ghost, editor.slash, patch, withdraw],
+		[create, editor.ghost, editor.slash, editorOf, patch, settle, withdraw],
 	);
 
 	/** Returns true when the menu consumed the key. */

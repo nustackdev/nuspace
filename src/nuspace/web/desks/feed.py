@@ -12,9 +12,10 @@
   changed: the roles ship again.
 - **titles.** The title and icon of every plane a desk links to, original
   or recent, ship as their own write, so a tab names an item it neither
-  has open nor sees in its lazy tree. They ship again when the desks
-  change and when a plane's name or icon changes, the watches the
-  sidebar's tree uses. A plane with no row, or removed, is left out.
+  has open nor sees in its lazy tree. They are read again when the desks
+  change, an entry is renamed, removed or restored, or an icon changes,
+  and ship only when they differ from the last ones shipped. A plane with
+  no row, or removed, is left out.
 
 Level, with no re-checks, as the sidebar: a missed notification leaves
 the tab stale until the next change.
@@ -28,6 +29,7 @@ import nu
 import nuspace
 from nuspace.ops.brackets import atomic
 from nuspace.shapes.space import Space
+from nuspace.utils.tree import entry, parent_of
 from nuspace.web import ops as web
 from nuspace.web.desks import interactions
 from nuspace.web.desks import ops as desk_ops
@@ -53,20 +55,19 @@ def _ship(read: nu.Nu, send: Callable[[nu.Dict], nu.Nu]) -> nu.Nu:
 def titles() -> nu.Dict:
     """``{plane_id: {title, icon}}`` for every plane a desk links to, original or recent. Bare read.
 
-    A title or icon the plane lacks is ``""``. A plane with no row, or
-    removed, is left out. Cost: one read of the desks, four reads a plane
-    on them.
+    The title is the plane's name (its canonical entry's); a title or icon
+    the plane lacks is ``""``. A plane with no node, or removed, is left
+    out. Cost: one read of the desks, O(depth) reads a plane on them.
     """
 
     def look(at: nu.Nu) -> nu.List:
         plane = nu.Str(at)
-        row = Space.planes[plane]
-        return nu.List.of(
-            plane, nu.Dict.of(title=row.name.fallback(""), icon=row.icon.fallback(""))
-        )
+        title = entry(parent_of(plane), plane).name.fallback("")
+        icon = Space.nodes[plane].icon.fallback("")
+        return nu.List.of(plane, nu.Dict.of(title=title, icon=icon))
 
     planes = nu.List(DeskPlanes(Web.desks.extract()))
-    shown = planes.iter().filter(lambda p: nuspace.plane.exists(nu.Str(p)))
+    shown = planes.iter().filter(lambda p: nuspace.cell.exists(nu.Str(p)))
     return nu.dict(shown.map(look).to_list())
 
 
@@ -113,7 +114,6 @@ def desks_feed(desks: Ref, toasts: Ref) -> nu.Nu:
 
     shipped_desks = _ship(DesksView(Web.desks.extract()), send_desks)
     shipped_roles = _ship(Web.roles.extract(), lambda r: interactions.set_roles(desks, r))
-    shipped_titles = _ship(titles(), lambda t: interactions.set_titles(desks, t))
     on_desks = atomic(Web.desks.on_change())
     return nu.ParallelAsync(
         arms.states("desks", [on_desks], shipped_desks),
@@ -122,14 +122,17 @@ def desks_feed(desks: Ref, toasts: Ref) -> nu.Nu:
             [atomic(Web.roles.on_children_change()), atomic(Web.roles.on_descendants_change("*"))],
             shipped_roles,
         ),
-        arms.states(
+        arms.distinct(
             "titles",
             [
                 atomic(Web.desks.on_change()),
-                atomic(Space.planes.on_descendants_change("*", "name")),
-                atomic(Space.planes.on_descendants_change("*", "icon")),
+                atomic(Space.entries.on_descendants_change("*", "children", "*", "name")),
+                # A removed plane is left out, a restored one comes back.
+                atomic(Space.entries.on_descendants_change("*", "children", "*", "removed_at")),
+                atomic(Space.nodes.on_descendants_change("*", "icon")),
             ],
-            shipped_titles,
+            lambda into: atomic(into.set(titles())),
+            lambda held: interactions.set_titles(desks, nu.Dict(held)),
         ),
         op("create", interactions.on_create_desk(desks), _create),
         op(

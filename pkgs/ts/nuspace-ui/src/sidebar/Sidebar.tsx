@@ -14,7 +14,7 @@
 // per plane, hierarchy in `parent` and `children`.
 //
 // Selection is the router's (../core/router.ts), one look for all: the row of
-// what the canvas shows. On a desk item: its row in its folder (in a strip,
+// what the stage shows. On a desk item: its row in its folder (in a strip,
 // the focused pane's), nothing in the nav or the Planes tree. On a solo
 // plane: its nav or tree row. Folder titles never. The sidebar holds no
 // selection state.
@@ -77,14 +77,16 @@ import { PlanesTree } from "./PlanesTree";
 import { SidebarFooter } from "./SidebarFooter";
 import { SidebarHeader } from "./SidebarHeader";
 import { SectionAction, SidebarSection, useSectionFold } from "./SidebarSection";
-import { Specs, specGroups, specLines } from "./Specs";
-import { patchSidebar, useExpanded, useSidebarValue } from "./state";
+import { ReloadSpecs, Specs, specGroups, specLines } from "./Specs";
+import { patchSidebar, useExpanded, useShownTree, useSidebarValue } from "./state";
 import { visibleRows } from "./tree";
 import { childrenOf, ROOT_ID, rootId } from "./types";
 import { useReveal } from "./useReveal";
 
 export function Sidebar({ path }: NodeProps) {
-	const { tree, loaded, registered } = useSidebarValue(path);
+	const fed = useSidebarValue(path);
+	const { loaded, registered } = fed;
+	const tree = useShownTree(fed.tree);
 	const expandedList = useExpanded(path);
 	const key = pathKey(path);
 	const expanded = useMemo(() => new Set(expandedList), [expandedList]);
@@ -240,6 +242,7 @@ export function Sidebar({ path }: NodeProps) {
 										title="Specs"
 										folded={specsFolded}
 										onFoldedChange={foldSpecs}
+										actions={<ReloadSpecs registered={registered} notify={notify} />}
 									>
 										<Specs
 											groups={groups}

@@ -17,13 +17,13 @@
 import { EmptyState, Popover, PopoverAnchor, PopoverContent } from "@nustackdev/ui-kit";
 import { useEffect, useRef } from "react";
 import { docSlashList, docSlashMenu, menuHeading, menuItem, menuPackage } from "../../design";
+import { NodeIcon } from "../../icon/NodeIcon";
 import { MenuEntry, MenuKeys, PackageEntry } from "../../menu/Entry";
 import type { SlashAnchor } from "../state";
 import type { CellSpec } from "../types";
 import { slashItems, slashPackages } from "./slash";
 
 /** The glyph a Cell that names none shows. */
-const CELL_ICON = { kind: "lucide", name: "square-terminal" } as const;
 
 /** Gap from the line, and the least room kept to the window's edge. */
 const GAP = 6;
@@ -137,8 +137,7 @@ export function SlashMenu({
 													className={menuItem}
 												>
 													<MenuEntry
-														icon={item.icon}
-														fallback={CELL_ICON}
+														icon={<NodeIcon icon={item.icon} spec={item.name} />}
 														label={item.label}
 														description={item.description}
 														query={query}

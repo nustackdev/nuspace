@@ -1,22 +1,20 @@
 """``nuspace.specs``: the recipes planes and cells are made from, and what a package plugs in.
 
 - :mod:`.specs`: one spec per extension point, plain data.
-  :class:`PlaneSpec`, what ``+`` creates (with :class:`WebOptions` when it
-  shows on the web), :class:`CellSpec`, what ``/`` inserts, and
+  :class:`PlaneSpec`, what ``+`` creates, :class:`CellSpec`, what ``/``
+  inserts, each a named entry point to its install, and
   :class:`ContentSpec`, a content kind cells keep items of.
-  :data:`EMPTY_PLANE`, the plane every space has. :class:`SpecCells`, where
-  a spec plane keeps its cells' ids.
 - :mod:`.registry`: :class:`Extension`, a package's bundle of them, found
   through the ``nuspace.extensions`` entry point group and nowhere else,
   and the merged :class:`Registry` a space opens with. Any process finds an
   installed spec or content kind by its name (:func:`plane_spec`,
   :func:`cell_spec`, :func:`content_spec`).
-- :mod:`.ops`: :func:`add_plane` and :func:`add_cell`, making planes and
-  cells from specs.
+- :mod:`.ops`: :func:`autoseed`, run at a space's init. A spec's own
+  ``install`` is how nodes are made from it, called directly.
 """
 
 # Last: the ops import nuspace.ops, which reads the registry above.
-from .ops import add_cell, add_plane
+from .ops import autoseed
 from .registry import (
     GROUP,
     Extension,
@@ -31,13 +29,11 @@ from .registry import (
     qualified,
     registered_name,
     short_name,
-    space_registry,
 )
-from .specs import EMPTY_PLANE, CellSpec, ContentSpec, PlaneSpec, SpecCells, WebOptions
+from .specs import CellSpec, ContentSpec, PlaneSpec
 
 
 __all__ = [
-    "EMPTY_PLANE",
     "GROUP",
     "CellSpec",
     "ContentSpec",
@@ -45,10 +41,7 @@ __all__ = [
     "PlaneSpec",
     "Registry",
     "RegistryWarning",
-    "SpecCells",
-    "WebOptions",
-    "add_cell",
-    "add_plane",
+    "autoseed",
     "cell_spec",
     "content_spec",
     "content_specs",
@@ -58,5 +51,4 @@ __all__ = [
     "qualified",
     "registered_name",
     "short_name",
-    "space_registry",
 ]

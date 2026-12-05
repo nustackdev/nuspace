@@ -1,8 +1,11 @@
-"""``nuspace.cell``: each op's writes, the two versions, its raises, the reads."""
+"""``nuspace.cell``: each op's writes on cells, the two versions, its raises, the reads, links."""
 
 from __future__ import annotations
 
+import re
+
 import pytest
+from _support import fixed
 from _support.made import MADE
 
 import nu
@@ -14,11 +17,17 @@ from nuspace.shapes import ROOT, Space
 
 STORES = ("memory", "sqlite")
 
-cells = Space.cells
-planes = Space.planes
+nodes = Space.nodes
+names = Space.indexes.by_name
 
 #: A prog that draws: its built term holds a ui ref. Built with the cell's id offered.
 UI_SRC = "import nustd.ui\n\n\ndef out(cell):\n    return nustd.ui.StatRef(cell).set_label('n')\n"
+
+
+def cell(plane, id, **kw):
+    """``nuspace.cell.add`` with a prog that builds nothing, named after its id unless told otherwise."""
+    kw.setdefault("name", id)
+    return fixed.cell(plane, "s", id=id, **kw)
 
 
 async def do(store, term):
@@ -26,22 +35,23 @@ async def do(store, term):
 
 
 async def listed(store, p="p"):
-    return await store.read(nu.list(planes[p].cells.keys()))
+    return await store.read(nuspace.plane.children(p))
 
 
 async def version(store, p="p"):
-    return await store.read(planes[p].version)
+    return await store.read(nodes[p].version)
 
 
 @pytest.fixture
 async def plane(store):
     await do(
-        store, nuspace.plane.add("p", backend="async") >> nuspace.plane.add("q", backend="async")
+        store,
+        fixed.plane(ROOT, "s", id="p", name="p") >> fixed.plane(ROOT, "s", id="q", name="q"),
     )
     return store
 
 
-async def test_add_writes_the_row_its_place_and_counts_on_the_plane(plane):
+async def test_add_writes_the_node_its_entry_and_counts_on_the_plane(plane):
     store = plane
     c = await store.made(
         nuspace.atomic(
@@ -49,119 +59,116 @@ async def test_add_writes_the_row_its_place_and_counts_on_the_plane(plane):
                 "p",
                 "def out():\n    return nu.Noop()\n",
                 name="Note",
-                key="note",
-                spec="testing.text",
+                classes=["prose"],
                 meta={"a": 1},
-                into=MADE,
+                id_into=MADE,
             )
         )
     )
-    assert c.startswith("c_")
-    row = await store.read(cells[c].extract())
-    assert {k: row[k] for k in ("name", "key", "version", "plane", "spec", "meta", "fabrics")} == {
-        "name": "Note",
-        "key": "note",
-        "version": 1,
-        "plane": "p",
-        "spec": "testing.text",
+    assert re.fullmatch(r"[a-z]+-[a-z]+-[1-9A-HJ-NP-Za-km-z]{6}", c), c
+    row = await store.read(nodes[c].extract())
+    assert {
+        k: row[k] for k in ("kind", "prog_version", "version", "classes", "spec", "meta", "fabrics")
+    } == {
+        "kind": "cell",
+        "prog_version": 1,
+        "version": 0,
+        "classes": ["prose"],
+        "spec": "",
         "meta": {"a": 1},
         "fabrics": [],
     }
+    assert row["system"] is False
     assert await listed(store) == [c]
-    assert await store.read(Space.indexes.cell_keys["note"]) == c
-    assert await store.read(Space.indexes.spec_cells["testing.text"].ids.last()) == c
+    assert await store.read(names["p"].ids["Note"]) == c
+    assert await store.read(nu.list(Space.indexes.by_node[c].ids.keys())) == ["p"]
     assert await version(store) == 1
+    assert await store.read(nuspace.at.id(c).path) == "/p/Note"
 
 
 async def test_add_works_out_the_fabrics_from_the_prog(plane):
     store = plane
-    await do(
-        store,
-        nuspace.cell.add("p", UI_SRC, id="u") >> nuspace.cell.add("p", "not python (", id="bad"),
-    )
-    assert await store.read(cells["u"].fabrics) == ["ui"]
-    assert await store.read(cells["bad"].fabrics) == []
+    await do(store, fixed.cell("p", UI_SRC, id="u", name="u"))
+    await do(store, fixed.cell("p", "not python (", id="bad", name="bad"))
+    assert await store.read(nodes["u"].fabrics) == ["ui"]
+    assert await store.read(nodes["bad"].fabrics) == []
 
 
 async def test_add_and_set_prog_store_fabrics_worked_out_already(plane):
     store = plane
     # Given fabrics are stored as they are: the prog is not built.
-    await do(store, nuspace.cell.add("p", "s", id="a", fabrics=["ui"]))
-    assert await store.read(cells["a"].fabrics) == ["ui"]
+    await do(store, cell("p", "a", fabrics=["ui"]))
+    assert await store.read(nodes["a"].fabrics) == ["ui"]
     found = Fabrics(UI_SRC, "p", "b")
-    await do(store, nuspace.cell.add("p", UI_SRC, id="b", fabrics=found))
-    assert await store.read(cells["b"].fabrics) == ["ui"]
+    await do(store, fixed.cell("p", UI_SRC, id="b", name="b", fabrics=found))
+    assert await store.read(nodes["b"].fabrics) == ["ui"]
     await do(store, nuspace.cell.set_prog("b", UI_SRC, fabrics=[]))
-    row = await store.read(cells["b"].extract())
-    assert (row["prog"], row["fabrics"], row["version"]) == (UI_SRC, [], 2)
+    row = await store.read(nodes["b"].extract())
+    assert (row["prog"], row["fabrics"], row["prog_version"]) == (UI_SRC, [], 2)
     await do(store, nuspace.cell.remove("b"))
     with pytest.raises(Removed):
         await do(store, nuspace.cell.set_prog("b", "s", fabrics=[]))
 
 
-async def test_keys_take_uppercase_and_keep_case(plane):
+async def test_names_keep_case_and_are_unique_per_plane_only(plane):
     store = plane
-    keys = Space.indexes.cell_keys
-    await do(
-        store,
-        nuspace.cell.add("p", "s", id="a", key="Total")
-        >> nuspace.cell.add("p", "s", id="b", key=nu.Str("total")),
-    )
-    assert await store.read(keys.extract()) == {"Total": "a", "total": "b"}
+    await do(store, cell("p", "a", name="Total") >> cell("p", "b", name=nu.Str("total")))
+    assert await store.read(names["p"].ids.extract()) == {"Total": "a", "total": "b"}
     with pytest.raises(Exists, match="Total"):
-        await do(store, nuspace.cell.add("q", "s", key="Total"))
-    await do(store, nuspace.cell.set_key("a", "Sum_2"))
-    assert await store.read(keys.extract()) == {"Sum_2": "a", "total": "b"}
-    with pytest.raises(Refused, match="key chars"):
-        nuspace.cell.set_key("a", "sum.2")
-
-
-async def test_add_takes_only_key_chars_ids(plane):
-    store = plane
-    for bad in ("a b", "a/b", "a.b", ""):
-        with pytest.raises(Refused, match="cell ids are key chars"):
-            nuspace.cell.add("p", "s", id=bad)
-    with pytest.raises(Refused, match="cell ids are key chars"):
-        await do(store, nuspace.cell.add("p", "s", id=nu.Str("a b"), fabrics=[]))
-    await do(store, nuspace.cell.add("p", "s", id="My-cell_2", fabrics=[]))
-    assert await listed(store) == ["My-cell_2"]
+        await do(store, cell("p", "c", name="Total"))
+    # The same name in another plane.
+    await do(store, cell("q", "c", name="Total"))
+    await do(store, nuspace.cell.rename("a", "Sum_2"))
+    assert await store.read(names["p"].ids.extract()) == {"Sum_2": "a", "total": "b"}
+    with pytest.raises(Refused, match="names"):
+        nuspace.cell.rename("a", "sum/2")
 
 
 async def test_add_places_and_raises(plane):
     store = plane
-    await do(store, nuspace.cell.add("p", "s", id="a") >> nuspace.cell.add("p", "s", id="c"))
-    await do(
-        store, nuspace.cell.add("p", "s", id="b", before="c") >> nuspace.cell.add("q", "s", id="z")
-    )
+    await do(store, cell("p", "a") >> cell("p", "c"))
+    await do(store, cell("p", "b", before="c") >> cell("q", "z"))
     assert await listed(store) == ["a", "b", "c"]
-    with pytest.raises(Exists):
-        await do(store, nuspace.cell.add("p", "s", id="a"))
-    with pytest.raises(Missing):
+    with pytest.raises(Exists, match="cell a exists"):
+        await do(store, cell("p", "a", name="other"))
+    with pytest.raises(Missing, match="no plane nope"):
         await do(store, nuspace.cell.add("nope", "s"))
     with pytest.raises(Refused, match="not on plane p"):
         await do(store, nuspace.cell.add("p", "s", after="z"))
-    await do(store, nuspace.cell.add("p", "s", id="k", key="k"))
-    with pytest.raises(Exists, match="cell key k"):
-        await do(store, nuspace.cell.add("q", "s", key="k"))
-    with pytest.raises(Refused, match="key chars"):
-        nuspace.cell.add("p", "s", key="no/slash")
-    with pytest.raises(Refused, match="key chars"):
-        await do(store, nuspace.cell.add("p", "s", key=nu.Str("Has Space")))
-    await do(store, nuspace.plane.remove("q"))
+    with pytest.raises(Exists, match="name a is taken in plane p"):
+        await do(store, cell("q", "k", name="a") >> cell("p", "k2", name="a"))
+    with pytest.raises(Refused, match="names"):
+        nuspace.cell.add("p", "s", name="no/slash")
+    with pytest.raises(Refused, match="names"):
+        await do(store, nuspace.cell.add("p", "s", name=nu.Str("~x")))
+    with pytest.raises(Refused, match="cell a is not a plane"):
+        await do(store, nuspace.cell.add("a", "s"))
+    with pytest.raises(TypeError, match="prog"):
+        nuspace.cell.add("p")
+    await do(store, nuspace.cell.remove("q"))
     with pytest.raises(Removed):
         await do(store, nuspace.cell.add("q", "s"))
 
 
-async def test_remove_is_soft_and_frees_the_key(plane):
+async def test_add_with_no_name_generates_one_free_in_the_plane(plane):
     store = plane
-    await do(store, nuspace.cell.add("p", "s", id="a", key="ka"))
+    c = await store.made(nuspace.atomic(nuspace.cell.add("p", "s", id_into=MADE)))
+    name = await store.read(Space.entries["p"].children[c].name)
+    assert len(name.split("-")) == 3
+    assert await store.read(names["p"].ids[name]) == c
+
+
+async def test_remove_is_soft_and_frees_the_name(plane):
+    store = plane
+    await do(store, cell("p", "a", name="ka"))
     at = await version(store)
     await do(store, nuspace.cell.remove("a"))
     assert await listed(store) == []
-    assert await store.read(cells["a"].removed_by) == "a"
-    assert await store.read(cells["a"].key) == "ka"
-    assert await store.read(Space.indexes.cell_keys.extract()) == {}
-    assert await store.read(nu.list(Space.indexes.removed.keys())) == ["a"]
+    assert await store.read(Space.entries["p"].children["a"].name) == "ka"
+    assert await store.read(Space.entries["p"].children["a"].removed_at.exists()) is True
+    assert await store.read(names["p"].ids.extract()) == {}
+    assert await store.read(nu.list(Space.removed.keys())) == ["p/a"]
+    assert await store.read(nodes.contains("a")) is True
     assert await version(store) == at + 1
     with pytest.raises(Removed):
         await do(store, nuspace.cell.remove("a"))
@@ -169,76 +176,61 @@ async def test_remove_is_soft_and_frees_the_key(plane):
         await do(store, nuspace.cell.remove("nope"))
 
 
-async def test_set_key_moves_the_index_entry_and_refuses_a_key_another_cell_holds(plane):
+async def test_rename_moves_the_name_index_and_refuses_a_name_another_cell_holds(plane):
     store = plane
-    keys = Space.indexes.cell_keys
-    await do(
-        store,
-        nuspace.cell.add("p", "s", id="a", key="first")
-        >> nuspace.cell.add("p", "s", id="b", key="taken"),
-    )
-    await do(store, nuspace.cell.set_key("a", "second"))
-    assert await store.read(keys.extract()) == {"second": "a", "taken": "b"}
-    assert await store.read(cells["a"].key) == "second"
-    # Setting the key it holds already changes nothing.
-    await do(store, nuspace.cell.set_key("a", "second"))
-    assert await store.read(keys.extract()) == {"second": "a", "taken": "b"}
+    await do(store, cell("p", "a", name="first") >> cell("p", "b", name="taken"))
+    await do(store, nuspace.cell.rename("a", "second"))
+    assert await store.read(names["p"].ids.extract()) == {"second": "a", "taken": "b"}
+    assert await store.read(nuspace.cell.title("a")) == "second"
+    # Renaming to the name it holds already changes nothing.
+    await do(store, nuspace.cell.rename("a", "second"))
+    assert await store.read(names["p"].ids.extract()) == {"second": "a", "taken": "b"}
     with pytest.raises(Exists, match="taken"):
-        await do(store, nuspace.cell.set_key("a", "taken"))
-    assert await store.read(keys.extract()) == {"second": "a", "taken": "b"}
-    with pytest.raises(Refused, match="empty"):
-        nuspace.cell.set_key("a", "")
-    await do(store, nuspace.cell.remove_key("a"))
-    assert await store.read(cells["a"].key) == ""
-    assert await store.read(keys.extract()) == {"taken": "b"}
-    with pytest.raises(Missing, match="has no key"):
-        await do(store, nuspace.cell.remove_key("a"))
+        await do(store, nuspace.cell.rename("a", "taken"))
+    assert await store.read(names["p"].ids.extract()) == {"second": "a", "taken": "b"}
+    with pytest.raises(Refused, match="names"):
+        nuspace.cell.rename("a", "")
 
 
-async def unstamped(store, *rows):
-    """Zero ``modified_at`` on each row, so a test sees which ones an op stamps."""
-    await do(store, nu.Sequential(*(r.modified_at.set(0.0) for r in rows)))
+async def unstamped(store, *ids):
+    """Zero ``modified_at`` on each node, so a test sees which ones an op stamps."""
+    await do(store, nu.Sequential(*(nodes[i].modified_at.set(0.0) for i in ids)))
 
 
-async def stamped(store, *rows):
-    return [await store.read(r.modified_at) > 0 for r in rows]
+async def stamped(store, *ids):
+    return [await store.read(nodes[i].modified_at) > 0 for i in ids]
 
 
 async def test_move_reorders_within_the_plane(plane):
     store = plane
-    await do(
-        store,
-        nuspace.cell.add("p", "s", id="a")
-        >> nuspace.cell.add("p", "s", id="b")
-        >> nuspace.cell.add("p", "s", id="c"),
-    )
+    await do(store, cell("p", "a") >> cell("p", "b") >> cell("p", "c"))
     await do(store, nuspace.cell.move("c", before="a"))
     assert await listed(store) == ["c", "a", "b"]
     await do(store, nuspace.cell.move("c"))
     assert await listed(store) == ["a", "b", "c"]
     await do(store, nuspace.cell.move("a", after="b"))
     assert await listed(store) == ["b", "a", "c"]
-    assert await store.read(cells["a"].plane) == "p"
+    assert await store.read(nu.list(Space.indexes.by_node["a"].ids.keys())) == ["p"]
 
 
 async def test_move_stamps_the_plane_once_and_not_the_cell(plane):
     store = plane
-    await do(store, nuspace.cell.add("p", "s", id="a") >> nuspace.cell.add("p", "s", id="b"))
-    await unstamped(store, cells["a"], planes["p"], planes["q"])
+    await do(store, cell("p", "a") >> cell("p", "b"))
+    await unstamped(store, "a", "p", "q")
     at, q_at = await version(store), await version(store, "q")
     await do(store, nuspace.cell.move("a", after="b"))
-    assert await stamped(store, cells["a"], planes["p"], planes["q"]) == [False, True, False]
+    assert await stamped(store, "a", "p", "q") == [False, True, False]
     assert (await version(store), await version(store, "q")) == (at + 1, q_at)
-    assert await store.read(cells["a"].version) == 1
+    assert await store.read(nodes["a"].prog_version) == 1
 
 
 async def test_move_is_allowed_on_a_system_plane(plane):
     store = plane
     await do(
         store,
-        nuspace.plane.add("sys", backend="async", system=True)
-        >> nuspace.cell.add("sys", "s", id="a")
-        >> nuspace.cell.add("sys", "s", id="b"),
+        fixed.plane(ROOT, "s", id="sys", name="sys", system=True)
+        >> cell("sys", "a")
+        >> cell("sys", "b"),
     )
     await do(store, nuspace.cell.move("b", before="a"))
     assert await listed(store, "sys") == ["b", "a"]
@@ -246,7 +238,7 @@ async def test_move_is_allowed_on_a_system_plane(plane):
 
 async def test_move_raises(plane):
     store = plane
-    await do(store, nuspace.cell.add("p", "s", id="a") >> nuspace.cell.add("q", "s", id="x"))
+    await do(store, cell("p", "a") >> cell("q", "x"))
     with pytest.raises(Refused, match="not on plane p"):
         await do(store, nuspace.cell.move("a", before="x"))
     with pytest.raises(Refused, match="itself"):
@@ -257,7 +249,7 @@ async def test_move_raises(plane):
         await do(store, nuspace.cell.move("nope"))
     with pytest.raises(Missing):
         await do(store, nuspace.cell.move("a", before="nope"))
-    await do(store, nuspace.cell.add("p", "s", id="b") >> nuspace.cell.remove("b"))
+    await do(store, cell("p", "b") >> nuspace.cell.remove("b"))
     with pytest.raises(Removed):
         await do(store, nuspace.cell.move("b"))
     with pytest.raises(Removed):
@@ -269,61 +261,59 @@ async def test_move_raises(plane):
 
 async def test_transfer_takes_a_cell_to_another_plane_in_one_commit(plane):
     store = plane
-    await do(
-        store,
-        nuspace.cell.add("p", "s", id="a", key="ka")
-        >> nuspace.cell.add("p", "s", id="b")
-        >> nuspace.cell.add("q", "s", id="x")
-        >> nuspace.cell.add("q", "s", id="y"),
-    )
+    await do(store, cell("p", "a") >> cell("p", "b") >> cell("q", "x") >> cell("q", "y"))
     await do(store, nuspace.cell.transfer("a", "q", before="y"))
     assert await listed(store) == ["b"]
     assert await listed(store, "q") == ["x", "a", "y"]
-    assert await store.read(cells["a"].plane) == "q"
-    await do(store, nuspace.cell.transfer("b", "q"))
+    assert await store.read(nu.list(Space.indexes.by_node["a"].ids.keys())) == ["q"]
+    assert await store.read(names["p"].ids.extract()) == {"b": "b"}
+    assert await store.read(names["q"].ids["a"]) == "a"
+    await do(store, nuspace.cell.transfer("b", "q", name="bee"))
     assert await listed(store) == []
     assert await listed(store, "q") == ["x", "a", "y", "b"]
+    assert await store.read(nuspace.at.id("b").path) == "/q/bee"
 
 
 async def test_transfer_stamps_the_cell_and_both_planes(plane):
     store = plane
     await do(
         store,
-        nuspace.plane.add("r", backend="async")
-        >> nuspace.cell.add("p", "s", id="a", key="ka", spec="testing.plain"),
+        fixed.plane(ROOT, "s", id="r", name="r")
+        >> fixed.cell("p", UI_SRC, id="a", name="ka", classes=["prose"]),
     )
-    before = await store.read(cells["a"].extract())
-    await unstamped(store, cells["a"], planes["p"], planes["q"], planes["r"])
+    before = await store.read(nodes["a"].extract())
+    await unstamped(store, "a", "p", "q", "r")
     at = [await version(store, p) for p in "pqr"]
     await do(store, nuspace.cell.transfer("a", "q"))
-    rows = [cells["a"], planes["p"], planes["q"], planes["r"]]
-    assert await stamped(store, *rows) == [True, True, True, False]
+    assert await stamped(store, "a", "p", "q", "r") == [True, True, True, False]
     assert [await version(store, p) for p in "pqr"] == [at[0] + 1, at[1] + 1, at[2]]
-    after = await store.read(cells["a"].extract())
-    for k in ("version", "fabrics", "spec", "key", "prog", "name"):
+    after = await store.read(nodes["a"].extract())
+    for k in ("prog_version", "fabrics", "spec", "prog", "classes"):
         assert after[k] == before[k], k
+    assert await store.read(nuspace.cell.title("a")) == "ka"
 
 
 async def test_transfer_raises(plane):
     store = plane
     await do(
         store,
-        nuspace.plane.add("sys", backend="async", system=True)
-        >> nuspace.cell.add("p", "s", id="a")
-        >> nuspace.cell.add("p", "s", id="b")
-        >> nuspace.cell.add("q", "s", id="x")
-        >> nuspace.cell.add("sys", "s", id="z"),
+        fixed.plane(ROOT, "s", id="sys", name="sys", system=True)
+        >> cell("p", "a")
+        >> cell("p", "b")
+        >> cell("q", "x")
+        >> cell("q", "n", name="a")
+        >> cell("sys", "z"),
     )
     with pytest.raises(Refused, match="on plane p already"):
         await do(store, nuspace.cell.transfer("a", "p"))
     with pytest.raises(Refused, match="plane sys is a system plane"):
-        await do(store, nuspace.cell.transfer("a", "sys"))
+        await do(store, nuspace.cell.transfer("b", "sys"))
     with pytest.raises(Refused, match="plane root is a system plane"):
-        await do(store, nuspace.cell.transfer("a", ROOT))
+        await do(store, nuspace.cell.transfer("b", ROOT))
     with pytest.raises(Refused, match="plane sys is a system plane"):
         await do(store, nuspace.cell.transfer("z", "q"))
     with pytest.raises(Refused, match="not on plane q"):
-        await do(store, nuspace.cell.transfer("a", "q", before="b"))
+        await do(store, nuspace.cell.transfer("b", "q", before="a"))
     with pytest.raises(Refused, match="itself"):
         nuspace.cell.transfer("a", "q", after="a")
     with pytest.raises(Missing):
@@ -331,8 +321,13 @@ async def test_transfer_raises(plane):
     with pytest.raises(Missing):
         await do(store, nuspace.cell.transfer("nope", "q"))
     with pytest.raises(Missing):
-        await do(store, nuspace.cell.transfer("a", "q", before="nope"))
-    await do(store, nuspace.plane.add("r") >> nuspace.plane.remove("r"))
+        await do(store, nuspace.cell.transfer("b", "q", before="nope"))
+    # A name taken in the target: refused, no suffix.
+    with pytest.raises(Exists, match="name a is taken in plane q"):
+        await do(store, nuspace.cell.transfer("a", "q"))
+    with pytest.raises(Refused, match="cell x is not a plane"):
+        await do(store, nuspace.cell.transfer("a", "x"))
+    await do(store, fixed.plane(ROOT, "s", id="r", name="r") >> nuspace.cell.remove("r"))
     with pytest.raises(Removed):
         await do(store, nuspace.cell.transfer("a", "r"))
     await do(store, nuspace.cell.remove("b"))
@@ -341,46 +336,52 @@ async def test_transfer_raises(plane):
     with pytest.raises(TypeError):
         nuspace.cell.transfer("a", "q", before="x", after="x")
     assert await listed(store) == ["a"]
-    assert await listed(store, "q") == ["x"]
+    assert await listed(store, "q") == ["x", "n"]
     assert await listed(store, "sys") == ["z"]
 
 
-async def test_edits_move_plane_version_and_set_prog_moves_cell_version(plane):
+async def test_edits_move_plane_version_and_set_prog_moves_prog_version(plane):
     store = plane
-    await do(store, nuspace.cell.add("p", "s", id="a"))
+    await do(store, cell("p", "a"))
     at = await version(store)
     await do(
         store,
         nuspace.cell.rename("a", "A")
         >> nuspace.cell.set_meta("a", {"m": 1})
-        >> nuspace.cell.set_key("a", "ka"),
+        >> nuspace.cell.set_classes("a", ["prose"])
+        >> nuspace.cell.set_icon("a", "lucide:star"),
     )
-    assert await version(store) == at + 3
-    assert await store.read(cells["a"].version) == 1
-    await do(store, nuspace.cell.set_prog("a", UI_SRC))
-    row = await store.read(cells["a"].extract())
-    assert (row["prog"], row["fabrics"], row["version"], row["name"]) == (UI_SRC, ["ui"], 2, "A")
     assert await version(store) == at + 4
-    await do(store, nuspace.cell.remove_key("a"))
-    assert await store.read(Space.indexes.cell_keys.extract()) == {}
-    with pytest.raises(Missing, match="has no key"):
-        await do(store, nuspace.cell.remove_key("a"))
+    assert await store.read(nodes["a"].prog_version) == 1
+    await do(store, nuspace.cell.set_prog("a", UI_SRC))
+    row = await store.read(nodes["a"].extract())
+    assert (row["prog"], row["fabrics"], row["prog_version"]) == (UI_SRC, ["ui"], 2)
+    assert (row["classes"], row["icon"], row["meta"]) == (["prose"], "lucide:star", {"m": 1})
+    assert await store.read(nuspace.cell.title("a")) == "A"
+    assert await version(store) == at + 5
     await do(store, nuspace.cell.remove("a"))
     for op in (
         nuspace.cell.rename("a", "x"),
         nuspace.cell.set_prog("a", "s"),
         nuspace.cell.set_meta("a", {}),
-        nuspace.cell.set_key("a", "k"),
+        nuspace.cell.set_classes("a", []),
+        nuspace.cell.set_icon("a", ""),
     ):
         with pytest.raises(Removed):
             await do(store, op)
 
 
+def test_set_icon_takes_the_three_schemes_and_refuses_others_at_build():
+    for icon in ("lucide:star", "emoji:🌱", "gricon:k3Xa9P", ""):
+        nuspace.cell.set_icon("a", icon)
+    for icon in ("star", "gricon:", "mdi:home"):
+        with pytest.raises(Refused, match="gricon:<seed>"):
+            nuspace.cell.set_icon("a", icon)
+
+
 async def test_exists_and_title(plane):
     store = plane
-    await do(
-        store, nuspace.cell.add("p", "s", id="a") >> nuspace.cell.add("p", "s", id="b", name="Bee")
-    )
+    await do(store, cell("p", "a") >> cell("p", "b", name="Bee"))
     await do(store, nuspace.cell.remove("b"))
     assert await store.read(
         nu.List.of(
@@ -389,6 +390,7 @@ async def test_exists_and_title(plane):
             nuspace.cell.exists("b", removed=True),
         )
     ) == [True, False, True]
+    # A removed cell keeps its name.
     assert await store.read(nu.List.of(nuspace.cell.title("a"), nuspace.cell.title("b"))) == [
         "a",
         "Bee",
@@ -399,62 +401,165 @@ async def test_exists_and_title(plane):
 
 async def test_add_and_remove_stamp_the_plane_and_no_bystander(plane):
     store = plane
-    await unstamped(store, planes["p"], planes["q"])
-    await do(store, nuspace.cell.add("p", "s", id="a"))
-    assert await stamped(store, planes["p"], planes["q"]) == [True, False]
-    await unstamped(store, planes["p"], cells["a"])
+    await unstamped(store, "p", "q")
+    await do(store, cell("p", "a"))
+    assert await stamped(store, "p", "q") == [True, False]
+    await unstamped(store, "p", "a")
     await do(store, nuspace.cell.remove("a"))
-    assert await stamped(store, planes["p"], planes["q"]) == [True, False]
+    assert await stamped(store, "p", "q") == [True, False]
 
 
-async def test_restore_takes_back_the_remove_and_lands_last(plane):
+async def test_restore_takes_back_the_remove_where_it_was(plane):
     store = plane
-    await do(
-        store,
-        nuspace.cell.add("p", "s", id="a", key="ka")
-        >> nuspace.cell.add("p", "s", id="b")
-        >> nuspace.cell.add("p", "s", id="c"),
-    )
+    await do(store, cell("p", "a", name="ka") >> cell("p", "b") >> cell("p", "c"))
     await do(store, nuspace.cell.remove("a"))
     at = await version(store)
-    born = await store.read(cells["a"].version)
+    born = await store.read(nodes["a"].prog_version)
     await do(store, nuspace.cell.restore("a"))
-    assert await listed(store) == ["b", "c", "a"]
-    assert await store.read(cells["a"].removed_at.exists()) is False
-    assert await store.read(cells["a"].removed_by.exists()) is False
-    assert await store.read(Space.indexes.cell_keys.extract()) == {"ka": "a"}
-    assert await store.read(nu.list(Space.indexes.removed.keys())) == []
+    assert await listed(store) == ["a", "b", "c"]
+    assert await store.read(Space.entries["p"].children["a"].removed_at.exists()) is False
+    assert await store.read(names["p"].ids["ka"]) == "a"
+    assert await store.read(nu.list(Space.removed.keys())) == []
     assert await store.read(nuspace.cell.exists("a")) is True
-    # Its own version moves, so reload runs it again in a live plane run.
-    assert await store.read(cells["a"].version) == born + 1
+    # Its prog version moves, so its plane's live run runs it again.
+    assert await store.read(nodes["a"].prog_version) == born + 1
     assert await version(store) == at + 1
 
 
 async def test_restore_refuses_what_is_not_removed_by_itself(plane):
     store = plane
-    await do(store, nuspace.cell.add("p", "s", id="a") >> nuspace.cell.add("q", "s", id="b"))
+    await do(store, cell("p", "a") >> cell("q", "b"))
     with pytest.raises(Missing):
         await do(store, nuspace.cell.restore("nope"))
     with pytest.raises(Refused, match="not removed"):
         await do(store, nuspace.cell.restore("a"))
     # Went with its plane: the plane is what comes back.
-    await do(store, nuspace.plane.remove("q"))
+    await do(store, nuspace.cell.remove("q"))
     with pytest.raises(Refused, match="went with q"):
         await do(store, nuspace.cell.restore("b"))
 
 
-async def test_restore_refuses_a_removed_plane_or_a_taken_key(plane):
+async def test_restore_refuses_a_removed_plane_or_a_taken_name(plane):
+    store = plane
+    await do(store, cell("p", "a", name="k") >> cell("q", "b"))
+    await do(store, nuspace.cell.remove("a"))
+    await do(store, cell("p", "other", name="k"))
+    with pytest.raises(Exists, match="name k is taken"):
+        await do(store, nuspace.cell.restore("a"))
+    assert await store.read(Space.entries["p"].children["a"].removed_at.exists()) is True
+    assert await listed(store) == ["other"]
+    await do(store, nuspace.cell.remove("b") >> nuspace.cell.remove("q"))
+    with pytest.raises(Removed):
+        await do(store, nuspace.cell.restore("b"))
+
+
+# --- Links ------------------------------------------------------------------------------------
+
+
+async def test_link_puts_a_cell_in_one_more_plane(plane):
+    store = plane
+    await do(store, cell("p", "a", name="teaser") >> cell("q", "x"))
+    await unstamped(store, "p", "q")
+    at = await version(store, "q")
+    await do(store, nuspace.cell.link("a", "q", before="x"))
+    assert await listed(store, "q") == ["a", "x"]
+    assert await stamped(store, "p", "q") == [False, True]
+    assert await version(store, "q") == at + 1
+    # Named as it was reached, unless told; both paths reach one node.
+    assert await store.read(names["q"].ids["teaser"]) == "a"
+    assert await store.read(nu.list(Space.indexes.by_node["a"].ids.keys())) == ["p", "q"]
+    assert await store.read(nuspace.at("/p/teaser").id) == "a"
+    assert await store.read(nuspace.at("/q/teaser").id) == "a"
+    await do(store, fixed.plane(ROOT, "s", id="r", name="r"))
+    await do(store, nuspace.cell.link(nuspace.at("/q/teaser"), "r", name="t2"))
+    assert await store.read(nuspace.at("/r/t2").chain_term) == [ROOT, "r", "a"]
+
+
+async def test_a_linked_cells_write_bumps_every_parent(plane):
+    store = plane
+    await do(store, cell("p", "a") >> nuspace.cell.link("a", "q"))
+    at = [await version(store, "p"), await version(store, "q")]
+    await do(store, nuspace.cell.set_meta("a", {"x": 1}))
+    assert [await version(store, "p"), await version(store, "q")] == [at[0] + 1, at[1] + 1]
+
+
+async def test_removing_one_link_leaves_the_other(plane):
+    store = plane
+    await do(store, cell("p", "a") >> nuspace.cell.link("a", "q"))
+    await do(store, nuspace.cell.remove(nuspace.Cell.of("a", via="q")))
+    assert await listed(store, "q") == []
+    assert await listed(store) == ["a"]
+    assert await store.read(nuspace.cell.exists("a")) is True
+    assert await store.read(nuspace.cell.exists(nuspace.Cell((ROOT, "q", "a")))) is False
+    assert await store.read(nuspace.cell.exists(nuspace.Cell((ROOT, "p", "a")))) is True
+    assert await store.read(nu.list(Space.removed.keys())) == ["q/a"]
+    # Its canonical path follows the live entry.
+    assert await store.read(nuspace.at.id("a").path) == "/p/a"
+    # Gone once every entry is stamped.
+    await do(store, nuspace.cell.remove("a"))
+    assert await store.read(nuspace.cell.exists("a")) is False
+    # Restore one: it is back, through that plane only.
+    await do(store, nuspace.cell.restore(nuspace.Cell.of("a", via="q")))
+    assert await store.read(nuspace.cell.exists("a")) is True
+    assert await store.read(nuspace.at.id("a").path) == "/q/a"
+
+
+async def test_transferring_a_linked_cell_moves_only_the_entry_reached(plane):
     store = plane
     await do(
         store,
-        nuspace.cell.add("p", "s", id="a", key="k") >> nuspace.cell.add("q", "s", id="b"),
+        fixed.plane(ROOT, "s", id="r", name="r") >> cell("p", "a") >> nuspace.cell.link("a", "q"),
     )
-    await do(store, nuspace.cell.remove("a"))
-    await do(store, nuspace.cell.add("p", "s", id="other", key="k"))
-    with pytest.raises(Exists, match="taken"):
-        await do(store, nuspace.cell.restore("a"))
-    assert await store.read(cells["a"].removed_by) == "a"
-    assert await listed(store) == ["other"]
-    await do(store, nuspace.cell.remove("b") >> nuspace.plane.remove("q"))
+    await do(store, nuspace.cell.transfer(nuspace.at("/q/a"), "r"))
+    assert await store.read(nu.list(Space.indexes.by_node["a"].ids.keys())) == ["p", "r"]
+    assert await listed(store, "q") == []
+    assert await listed(store, "r") == ["a"]
+    with pytest.raises(Exists, match="on plane p already"):
+        await do(store, nuspace.cell.transfer(nuspace.at("/r/a"), "p"))
+
+
+async def test_link_refuses(plane):
+    store = plane
+    await do(
+        store,
+        cell("p", "a")
+        >> cell("q", "n", name="a")
+        >> fixed.plane("p", "s", id="k", name="k")
+        >> cell("p", "gone")
+        >> nuspace.cell.remove("gone"),
+    )
+    with pytest.raises(Refused, match="plane k cannot be linked"):
+        await do(store, nuspace.cell.link("k", "q"))
+    with pytest.raises(Exists, match="cell a is on plane p already"):
+        await do(store, nuspace.cell.link("a", "p"))
+    with pytest.raises(Exists, match="name a is taken in plane q"):
+        await do(store, nuspace.cell.link("a", "q"))
+    with pytest.raises(Refused, match="cell n is not a plane"):
+        await do(store, nuspace.cell.link("a", "n"))
+    with pytest.raises(Missing):
+        await do(store, nuspace.cell.link("a", "nope"))
+    with pytest.raises(Missing):
+        await do(store, nuspace.cell.link("nope", "q"))
     with pytest.raises(Removed):
-        await do(store, nuspace.cell.restore("b"))
+        await do(store, nuspace.cell.link("gone", "q", name="g"))
+    with pytest.raises(Refused, match="names"):
+        nuspace.cell.link("a", "q", name="a/b")
+    assert await listed(store, "q") == ["n"]
+
+
+async def test_ops_by_path_act_on_the_entry_reached(plane):
+    store = plane
+    await do(store, cell("p", "a", name="notes") >> nuspace.cell.link("a", "q", name="also"))
+    await do(store, nuspace.cell.rename(nuspace.at("/q/also"), "renamed"))
+    assert await store.read(names["q"].ids.extract()) == {"renamed": "a"}
+    assert await store.read(names["p"].ids.extract()) == {"notes": "a"}
+    await do(store, nuspace.cell.move(nuspace.at("/p/notes")))
+    with pytest.raises(Missing, match="no cell nope under p"):
+        await do(store, nuspace.cell.remove(nuspace.at("/p/nope")))
+
+
+async def test_add_with_a_prog_records_a_spec_name_given(store):
+    await do(store, fixed.plane(ROOT, "s", id="p"))
+    await do(store, fixed.cell("p", "x = 1", id="c", spec="mine.counter", fabrics=[]))
+    assert await store.read(Space.nodes["c"].spec) == "mine.counter"
+    assert await store.read(nu.list(Space.indexes.by_spec["mine.counter"].ids.keys())) == ["c"]

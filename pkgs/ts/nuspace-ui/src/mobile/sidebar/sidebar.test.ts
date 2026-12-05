@@ -1,12 +1,12 @@
 // The sidebar screen's logic: open as a history entry, a desk's rows on the
-// phone and the pages they open, a strip row's composite icon and +N, what a plane's long-press offers, the add
+// phone and the panes they open, a strip row's composite icon and +N, what a plane's long-press offers, the add
 // sheet's groups.
 
 import { History } from "@nustackdev/ui-kit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Desk, Item } from "../../desk/model";
 import type { PlaneTree, TreeRow } from "../../sidebar/types";
-import { pageOf, pagesOf } from "../desk/model";
+import { paneIndexOf, panesOf } from "../desk/model";
 import { addGroups } from "./AddPlaneSheet";
 import { compositeOf, deskPlanes, deskRows, hiddenTitles, ICON_BOX, planeActions } from "./model";
 import { leaveThen, openSidebar, sidebarOpen } from "./open";
@@ -47,14 +47,14 @@ describe("deskRows", () => {
 		const [plane, row] = deskRows(desk);
 		expect(plane.planes).toEqual(["deploys"]);
 		expect(row.planes).toEqual(["logs", "errors", "alerts"]);
-		expect(row.planes).toEqual(pagesOf(strip).map((p) => p.plane));
+		expect(row.planes).toEqual(panesOf(strip).map((p) => p.plane));
 	});
 
-	it("opens a strip on the pager's first page, a plane item as itself", () => {
+	it("opens a strip on the pager's first pane, a plane item as itself", () => {
 		const [plane, row] = deskRows(desk);
 		expect(plane.pane).toBe("");
 		expect(row.pane).toBe("logs");
-		expect(pageOf(pagesOf(strip), row.pane)).toBe(0);
+		expect(paneIndexOf(panesOf(strip), row.pane)).toBe(0);
 	});
 
 	it("names every plane the rows can show, for their looks", () => {
@@ -152,6 +152,8 @@ const row = (id: string, system = false): TreeRow => ({
 	id,
 	kind: "plane",
 	title: id,
+	name: id,
+	hidden: false,
 	parent: "space",
 	children: [],
 	spec: "",
@@ -162,15 +164,15 @@ const row = (id: string, system = false): TreeRow => ({
 describe("planeActions", () => {
 	const tree: PlaneTree = { mine: row("mine"), sys: row("sys", true) };
 
-	it("offers a floating window, rename, add inside and delete", () => {
-		expect(planeActions(tree, "mine")).toEqual(["float", "rename", "inside", "delete"]);
+	it("offers a tray pane, rename, add inside and delete", () => {
+		expect(planeActions(tree, "mine")).toEqual(["tray", "rename", "inside", "delete"]);
 	});
 
 	it("offers no delete on a system plane", () => {
-		expect(planeActions(tree, "sys")).toEqual(["float", "rename", "inside"]);
+		expect(planeActions(tree, "sys")).toEqual(["tray", "rename", "inside"]);
 	});
 
-	it("offers no floating window for the plane on the screen", () => {
+	it("offers no tray pane for the plane on the screen", () => {
 		expect(planeActions(tree, "mine", true)).toEqual(["rename", "inside", "delete"]);
 	});
 
@@ -192,7 +194,7 @@ describe("addGroups", () => {
 
 describe("the sidebar as a history mark", () => {
 	beforeEach(() => {
-		window.history.replaceState(null, "", "/p/home");
+		window.history.replaceState(null, "", "/c/~home");
 	});
 	afterEach(() => {
 		window.history.replaceState(null, "", "/");
@@ -202,7 +204,7 @@ describe("the sidebar as a history mark", () => {
 		const before = window.history.length;
 		openSidebar();
 		expect(window.history.length).toBe(before + 1);
-		expect(History.current().url).toBe("/p/home");
+		expect(History.current().url).toBe("/c/~home");
 		expect(sidebarOpen()).toBe(true);
 		// Open already: no second entry.
 		openSidebar();
@@ -214,13 +216,13 @@ describe("the sidebar as a history mark", () => {
 		const moved = new Promise<string>((resolve) => {
 			leaveThen(() => {
 				resolve(History.current().url);
-				History.push("/p/notes");
+				History.push("/c/~notes");
 			});
 		});
 		// Back landed on the entry under the sidebar's, before the move.
-		expect(await moved).toBe("/p/home");
+		expect(await moved).toBe("/c/~home");
 		expect(sidebarOpen()).toBe(false);
-		expect(History.current().url).toBe("/p/notes");
+		expect(History.current().url).toBe("/c/~notes");
 	});
 
 	it("moves on at once when closed", () => {
