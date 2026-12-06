@@ -85,6 +85,7 @@ def add(
     id_into: nu.Ref | Unset = UNSET,
     name_into: nu.Ref | Unset = UNSET,
     origin: Literal["", "spec", "system"] = "",
+    skip_validation: nu.BoolArg = False,
 ) -> nu.Nu:
     """Create a cell in a plane. Its id is minted, a slug (``quiet-breeze-k3XaPq``). Does not run it.
 
@@ -99,9 +100,12 @@ def add(
     goes through the spec's own install.
 
     Working out the fabrics builds the prog in this process (its module
-    code runs). A caller that brackets more than this op, or retries it,
-    works them out first in its own step outside the bracket and passes
-    ``fabrics=``, so no build runs inside a commit.
+    code runs), then compiles and validates it: the one check a prog gets,
+    runs do not validate. A prog that does not build or validate is stored
+    all the same, with no fabric. A caller that brackets more than this op,
+    or retries it, works them out first in its own step outside the bracket
+    (:func:`~nuspace.utils.fabrics.written`) and passes ``fabrics=`` and
+    ``skip_validation=True``, so no build runs inside a commit.
 
     Args:
         plane: The plane it goes in: its id (``ref.id`` for a Cell).
@@ -115,13 +119,16 @@ def add(
         classes: What it is, the tags selectors match on.
         meta: The free dict, for programs. nuspace never reads it.
         fabrics: The fabrics the prog uses, worked out already, eg a ref
-            set from :data:`~nuspace.utils.fabrics.GetFabricsList` with the
+            set from :func:`~nuspace.utils.fabrics.written` with the
             same prog, plane and id. Stored as given. Absent: worked out here.
         id_into: A ref set to its minted id, in the same commit.
         name_into: A ref set to its name, in the same commit.
         origin: What made it, for telemetry only, stored nowhere: ``system``
             for what nuspace seeds itself, ``spec`` for a spec's install.
             ``""``: by hand.
+        skip_validation: True, or a term yielding it: no compile, no
+            validate, for progs checked already (spec installs, builtin
+            code). With ``fabrics`` given as well, the prog is not built.
 
     Raises:
         Exists: The name is taken in the plane.
@@ -144,4 +151,5 @@ def add(
         id_into=id_into,
         name_into=name_into,
         origin=origin,
+        skip_validation=skip_validation,
     )

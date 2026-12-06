@@ -45,6 +45,7 @@ def add(
     id_into: nu.Ref | Unset = UNSET,
     name_into: nu.Ref | Unset = UNSET,
     origin: Literal["", "spec", "system"] = "",
+    skip_validation: nu.BoolArg = False,
 ) -> nu.Nu:
     """Create a plane, with no children, in ``parent``. Its id is minted, a slug (``quiet-breeze-k3XaPq``).
 
@@ -74,6 +75,11 @@ def add(
         name_into: A ref set to its name, in the same commit.
         origin: What made it, for telemetry only: ``system`` for an install
             tree, ``spec`` for a spec's planes. ``""``: by hand.
+        skip_validation: True, or a term yielding it: the prog is built
+            for its fabrics only, no compile, no validate, for progs checked
+            already (spec installs, builtin code). Otherwise validated here, the one
+            check it gets (runs do not validate); a prog that fails it is
+            stored all the same, with no fabric.
 
     Raises:
         Exists: The name is taken in ``parent``.
@@ -98,4 +104,5 @@ def add(
         id_into=id_into,
         name_into=name_into,
         origin=origin,
+        skip_validation=skip_validation,
     )

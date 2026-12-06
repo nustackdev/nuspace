@@ -107,13 +107,13 @@ def test_the_first_transform_is_innermost():
 
     pairs = ordered([{".x": (wrap("inner"),)}], {".x": (wrap("outer"),)})
     program = nu.MNu.of(nu.Literal(1)).transform(selected(["x"], ["root", "c"], nu.Dict({})))
-    out, _ = nu.run(program.run(), nu.Context().bind(Selectors, Selectors(pairs)))
+    out, _ = nu.run(program.compile().eval(), nu.Context().bind(Selectors, Selectors(pairs)))
     assert out == ("outer", ("inner", 1))
 
 
 def test_with_no_selectors_bound_the_program_runs_as_constructed():
     program = nu.MNu.of(nu.Int(6) * 7).transform(selected(["x"], ["root", "c"], nu.Dict({})))
-    assert nu.run(program.run())[0] == 42
+    assert nu.run(program.compile().eval())[0] == 42
 
 
 def test_selectors_pickle_to_reach_every_carrier():

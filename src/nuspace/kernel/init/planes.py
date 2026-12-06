@@ -25,6 +25,7 @@ from nuspace.cell import Cell
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.node import PLANE
+from nuspace.utils.fabrics import UI
 
 from . import ops as _ops
 from . import plane as _plane
@@ -44,6 +45,12 @@ INIT_ID = "init"
 #: What ``/.init``'s own run is recorded as ``by`` when :func:`start` asks for it.
 START_BY = "host"
 
+#: The class a drawing cell carries (``nuspace.web.selectors.CLASS``): its fabrics are ``["ui"]``.
+_WEB = "web"
+
+#: A system cell: ``(name, prog)``, or ``(name, prog, classes)``.
+SystemCell = tuple[str, str] | tuple[str, str, "Sequence[str]"]
+
 
 class _Plane(nu.Shape):
     """The id a system plane's add hands back, for its cells' adds."""
@@ -59,15 +66,19 @@ def plane_named(name: str) -> nu.Str:
 
 def _made(
     name: str,
-    cells: Sequence[tuple[str, str]],
+    cells: Sequence[SystemCell],
     *,
     prog: str,
     spec: str = "",
+    classes: Sequence[str] = (),
+    skip_validation: nu.BoolArg = True,
     fixed: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
     """A system plane under root and its cells, when root has no child of that name. One commit.
 
     Its id is minted, or ``fixed`` (``/.init``'s, the kernel's private path).
+    Builtin progs: never validated, never built, their fabrics given (the
+    plane's and a headless cell's ``[]``, a ``web`` cell's ``["ui"]``).
     """
     held = _Plane.id
     adds = ops.node.add(
@@ -77,12 +88,24 @@ def _made(
         name=name,
         system=True,
         spec=spec,
+        classes=list(classes),
+        fabrics=[],
         origin="system",
         id_into=held,
+        skip_validation=skip_validation,
         _id=fixed,
     )
-    for cell, source in cells:
-        adds = adds >> ops.cell.add(nu.Str(held), source, name=cell, fabrics=[], origin="system")
+    for cell, source, *rest in cells:
+        tags = list(rest[0]) if rest else []
+        adds = adds >> ops.cell.add(
+            nu.Str(held),
+            source,
+            name=cell,
+            classes=tags,
+            fabrics=[UI] if _WEB in tags else [],
+            origin="system",
+            skip_validation=skip_validation,
+        )
     return atomic(nu.IfDo(plane_named(name) == "", nu.let(_Plane, adds, id="")))
 
 
@@ -99,11 +122,13 @@ def ensure() -> nu.Nu:
 
 def install(
     name: str,
-    cells: Sequence[tuple[str, str]],
+    cells: Sequence[SystemCell],
     *,
     prog: str,
     boot: bool = True,
     spec: str = "",
+    classes: Sequence[str] = (),
+    skip_validation: nu.BoolArg = True,
 ) -> nu.Nu:
     """A system plane's install tree: made under root where missing, then on the boot list.
 
@@ -112,13 +137,21 @@ def install(
 
     Args:
         name: Its name under root, dot-named so the sidebar hides it.
-        cells: ``(name, prog)`` per cell.
+        cells: ``(name, prog)`` per cell, or ``(name, prog, classes)``. A
+            cell classed ``web`` draws: its fabrics are ``["ui"]``, any
+            other's ``[]``. Given, never worked out from the prog.
         prog: Its prog, mandatory as for every plane (eg nuverse's ``parallel.serve.async``).
         boot: Put it on ``/.init``'s boot list, so it runs in every open.
         spec: The registered name of the spec it is made from, recorded on
             its node (``Node.spec``). None when absent.
+        classes: The plane's classes. Its fabrics are ``[]``: headless.
+        skip_validation: True, or a term yielding it. Builtin code: True,
+            no prog is built or validated. False validates every prog as a
+            user's write does.
     """
-    made = _made(name, cells, prog=prog, spec=spec)
+    made = _made(
+        name, cells, prog=prog, spec=spec, classes=classes, skip_validation=skip_validation
+    )
     if not boot:
         return made
     return made >> atomic(_ops.boot(plane_named(name), exists_ok=True))

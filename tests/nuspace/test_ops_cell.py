@@ -10,7 +10,10 @@ from _support.made import MADE
 
 import nu
 import nuspace
+from nu.meta.construct import MConstruct
+from nu.meta.validate import MValidate
 from nuspace.errors import Exists, Missing, Refused, Removed
+from nuspace.kernel.body import load
 from nuspace.ops.run import chain_term
 from nuspace.shapes import ROOT, Space
 from nuspace.utils.fabrics import GetFabricsList
@@ -24,6 +27,13 @@ names = Space.indexes.by_name
 
 #: A prog that draws: its built term holds a ui ref. Built with the cell's id offered.
 UI_SRC = "import nustd.ui\n\n\ndef out(cell):\n    return nustd.ui.StatRef(cell).set_label('n')\n"
+
+#: A prog that builds and draws, and breaks a core law: a query where a command goes.
+INVALID_SRC = (
+    "import nu, nustd.ui\n\n\n"
+    "def out(cell):\n"
+    "    return nu.Sequential(nustd.ui.StatRef(cell).set_label('n'), nu.Int(1) + 2, nu.Int(3))\n"
+)
 
 
 def cell(plane, id, **kw):
@@ -98,7 +108,7 @@ async def test_add_works_out_the_fabrics_from_the_prog(plane):
 
 async def test_add_and_set_prog_store_fabrics_worked_out_already(plane):
     store = plane
-    # Given fabrics are stored as they are: the prog is not built.
+    # Given fabrics are stored as they are; the prog is built only to validate it.
     await do(store, cell("p", "a", fabrics=["ui"]))
     assert await store.read(nodes["a"].fabrics) == ["ui"]
     found = GetFabricsList(nu.MSource(UI_SRC).construct(scope={"plane": "p", "cell": "b"}))
@@ -110,6 +120,85 @@ async def test_add_and_set_prog_store_fabrics_worked_out_already(plane):
     await do(store, nuspace.cell.remove(nuspace.Cell.from_id("b")))
     with pytest.raises(Removed):
         await do(store, nuspace.cell.set_prog("b", "s", fabrics=[]))
+
+
+async def test_a_prog_that_does_not_build_or_validate_still_saves(plane):
+    store = plane
+    await do(store, fixed.cell("p", "not python (", id="a", name="a"))
+    await do(store, fixed.cell("p", INVALID_SRC, id="b", name="b"))
+    # Stored as written, no fabric: the draw in ``b`` is not counted, it does not validate.
+    for c, src in (("a", "not python ("), ("b", INVALID_SRC)):
+        row = await store.read(nodes[c].extract())
+        assert (row["prog"], row["fabrics"], row["prog_version"]) == (src, [], 1)
+    # The tab saves on every keystroke: a set_prog that breaks it lands all the same.
+    await do(store, fixed.cell("p", UI_SRC, id="c", name="c"))
+    await do(store, nuspace.cell.set_prog("c", INVALID_SRC))
+    row = await store.read(nodes["c"].extract())
+    assert (row["prog"], row["fabrics"], row["prog_version"]) == (INVALID_SRC, [], 2)
+    await do(store, nuspace.cell.set_prog("c", "not python ("))
+    assert await store.read(nodes["c"].prog_version) == 3
+
+
+@pytest.fixture
+def counted(monkeypatch):
+    """How many builds and validations ran, by counting ``MConstruct`` and ``MValidate``."""
+    seen = {"built": 0, "validated": 0}
+    term, judge = MConstruct._term, MValidate._judge
+
+    def built(result):
+        seen["built"] += 1
+        return term(result)
+
+    def validated(program, laws):
+        seen["validated"] += 1
+        return judge(program, laws)
+
+    monkeypatch.setattr(MConstruct, "_term", staticmethod(built))
+    monkeypatch.setattr(MValidate, "_judge", staticmethod(validated))
+    return seen
+
+
+async def test_a_write_builds_once_and_validates_unless_skipped(plane, counted):
+    store = plane
+
+    async def costs(term):
+        before = dict(counted)
+        await do(store, term)
+        return counted["built"] - before["built"], counted["validated"] - before["validated"]
+
+    # One build serves the fabrics and the check.
+    assert await costs(fixed.cell("p", UI_SRC, id="a", name="a")) == (1, 1)
+    assert await costs(nuspace.cell.set_prog("a", UI_SRC)) == (1, 1)
+    # Fabrics given: still built, to validate.
+    assert await costs(fixed.cell("p", UI_SRC, id="b", name="b", fabrics=["ui"])) == (1, 1)
+    # Skipped: built for its fabrics only.
+    assert await costs(fixed.cell("p", UI_SRC, id="c", name="c", skip_validation=True)) == (1, 0)
+    assert await store.read(nodes["c"].fabrics) == ["ui"]
+    assert await costs(nuspace.cell.set_prog("c", UI_SRC, skip_validation=True)) == (1, 0)
+    # Skipped with fabrics given: nothing built at all, the fabrics stored as given.
+    skipped = nuspace.cell.add("p", INVALID_SRC, name="d", fabrics=["ui"], skip_validation=True)
+    assert await costs(skipped) == (0, 0)
+    assert await costs(nuspace.cell.set_prog("c", "x", fabrics=[], skip_validation=True)) == (0, 0)
+    plane_add = nuspace.plane.add("p", "s", name="e", skip_validation=True)
+    assert await costs(plane_add) == (1, 0)
+    # A term, read when the write runs.
+    termed = nuspace.cell.add("p", UI_SRC, name="f", fabrics=[], skip_validation=nu.Literal(True))
+    assert await costs(termed) == (0, 0)
+    termed = nuspace.cell.add("p", UI_SRC, name="g", fabrics=[], skip_validation=nu.Literal(False))
+    assert await costs(termed) == (1, 1)
+
+
+async def test_a_run_drives_the_prog_with_no_law_check(plane, counted):
+    store = plane
+    ok = "import nu\n\n\ndef out(cell):\n    return nu.Str(cell) + '!'\n"
+    await do(store, fixed.cell("p", ok, id="ok", name="ok"))
+    # Stored past the check: it breaks a law, and a run still drives it.
+    broken = "import nu\n\nout = nu.Sequential(nu.Int(1) + 2, nu.Int(3))\n"
+    await do(store, fixed.cell("p", broken, id="bad", name="bad", skip_validation=True))
+    before = counted["validated"]
+    assert await store.run(load([ROOT, "p", "ok"]).compile().eval()) == "ok!"
+    await store.run(load([ROOT, "p", "bad"]).compile().eval())
+    assert counted["validated"] == before
 
 
 async def test_names_keep_case_and_are_unique_per_plane_only(plane):
@@ -462,7 +551,8 @@ async def test_restore_refuses_a_removed_plane_or_a_taken_name(plane):
     assert await listed(store) == ["other"]
     await do(
         store,
-        nuspace.cell.remove(nuspace.Cell.from_id("b")) >> nuspace.cell.remove(nuspace.Cell.from_id("q")),
+        nuspace.cell.remove(nuspace.Cell.from_id("b"))
+        >> nuspace.cell.remove(nuspace.Cell.from_id("q")),
     )
     with pytest.raises(Removed):
         await do(store, nuspace.cell.restore(nuspace.Cell.from_id("b")))
@@ -568,7 +658,8 @@ async def test_ops_by_path_act_on_the_entry_reached(plane):
     store = plane
     await do(
         store,
-        cell("p", "a", name="notes") >> nuspace.cell.link(nuspace.Cell.from_id("a"), "q", name="also"),
+        cell("p", "a", name="notes")
+        >> nuspace.cell.link(nuspace.Cell.from_id("a"), "q", name="also"),
     )
     await do(store, nuspace.cell.rename(nuspace.Cell.from_path("/q/also"), "renamed"))
     assert await store.read(names["q"].ids.extract()) == {"renamed": "a"}

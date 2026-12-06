@@ -90,7 +90,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-import nu.meta
 import nuspace
 from nu.lang import UNSET
 from nuspace.cell import Cell
@@ -107,7 +106,7 @@ from nuspace.shapes import (
 from nuspace.shapes.node import CELL, ROOT
 from nuspace.specs import registered_name
 from nuspace.utils import keys_of
-from nuspace.utils.fabrics import GetFabricsList
+from nuspace.utils.fabrics import written
 from nuspace.utils.tree import entry, parent_of
 from nuspace.web import layout
 from nuspace.web import ops as web
@@ -625,6 +624,7 @@ def _create(
                     fabrics=nu.Object(fabrics),
                     id_into=id_into,
                     name_into=name_into,
+                    skip_validation=True,
                 )
             )
 
@@ -639,13 +639,8 @@ def _create(
             known,
             default=nu.let(
                 starter,
-                fabrics=nu.TryCatch(
-                    GetFabricsList(
-                        nu.MSource(PROGRAM).construct(scope={"plane": plane, "cell": ""})
-                    ),
-                    errors=nu.meta.ConstructionError,
-                    catch=nu.Literal([]),
-                ),
+                # Builtin: built for its fabrics only, never validated.
+                fabrics=written(PROGRAM, scope={"plane": plane, "cell": ""}, skip_validation=True),
             ),
         )
 
@@ -660,7 +655,10 @@ def _create(
 
 
 def _update(cell: nu.Str, event: nu.Nu) -> nu.Nu:
-    """A cell's prog replaced, its fabrics worked out first, outside the commit.
+    """A cell's prog replaced, built and validated first, outside the commit.
+
+    A source that does not build or validate is saved all the same (the
+    tab saves on every keystroke), with no fabric.
 
     The pane's live run restarts it through its prog's reconcile.
     """
@@ -670,16 +668,13 @@ def _update(cell: nu.Str, event: nu.Nu) -> nu.Nu:
         plane = nu.Str(held)
 
         def write(fabrics: nu.ObjectRef) -> nu.Nu:
-            return atomic(nuspace.cell.set_prog(cell, source, fabrics=nu.Object(fabrics)))
+            return atomic(
+                nuspace.cell.set_prog(
+                    cell, source, fabrics=nu.Object(fabrics), skip_validation=True
+                )
+            )
 
-        return nu.let(
-            write,
-            fabrics=nu.TryCatch(
-                GetFabricsList(nu.MSource(source).construct(scope={"plane": plane, "cell": cell})),
-                errors=nu.meta.ConstructionError,
-                catch=nu.Literal([]),
-            ),
-        )
+        return nu.let(write, fabrics=written(source, scope={"plane": plane, "cell": cell}))
 
     return nu.let(on, held=atomic(parent_of(cell)))
 

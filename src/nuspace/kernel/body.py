@@ -13,7 +13,9 @@
 
 The program is ``load(cell, env)``: the node's prog fetched from the store
 as it is now, constructed where the body runs, through the transforms its
-classes select (``nuspace.selector``). The dispatcher runs a run's own body on the carrier it
+classes select (``nuspace.selector``), then compiled and evaluated. Never
+validated: a prog is checked when it is written (``cell.add``,
+``set_prog``), not on every run. The dispatcher runs a run's own body on the carrier it
 hosts the run on; a plane's prog runs a child's wherever it places it
 (nuverse's core progs: ``supervise``). Its ids ride in as values,
 so the body works in any process holding the stores.
@@ -86,7 +88,8 @@ def load(cell: nu.ListArg, env: nu.DictArg[str, object] | Unset = UNSET) -> nu.M
     namespace means no transform. Used by the dispatcher and by
     ``cell_body`` for every child, in any process holding the selectors:
     nothing runs untransformed. With none bound there, the program runs as
-    constructed. ``.run()`` drives it.
+    constructed. ``.compile().eval()`` drives it, with no law check: the
+    prog was validated when it was written.
 
     Args:
         cell: The chain from root, a list of ids or a term yielding one.
@@ -138,7 +141,7 @@ def _run_body(run: nu.Str, cell: nu.Nu, env: nu.Nu) -> nu.Nu:
     def ending(exit: nu.StrArg, why: nu.StrArg = "") -> nu.Nu:
         return nu.IfDo(open_, end_run(run, exit, why))
 
-    program = nu.ParallelAsync(load(cell, env).run())
+    program = nu.ParallelAsync(load(cell, env).compile().eval())
     exit = nu.If(atomic(asked), EXIT_INTERRUPTED, EXIT_OK)
     done = nu.Race(program, interrupted, nu.ForeverDo(nu.Delay(FLUSH_SECONDS) >> _flush(row.out)))
     finished = done >> _finish(ending(exit), row.out)
@@ -202,7 +205,7 @@ def _exec_body(
     def ending(exit: nu.StrArg, why: nu.StrArg = "") -> nu.Nu:
         return ops.execs.end(run, key, attempt, exit, why)
 
-    program = nu.ParallelAsync(load(cell, env).run())
+    program = nu.ParallelAsync(load(cell, env).compile().eval())
     exit = nu.If(atomic(asked), EXIT_INTERRUPTED, EXIT_OK)
     flusher = nu.ForeverDo(nu.Delay(FLUSH_SECONDS) >> _flush(row.out))
     finished = nu.Race(program, interrupted, flusher) >> _finish(ending(exit), row.out)

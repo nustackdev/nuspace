@@ -27,7 +27,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Literal
 
 import nu
-import nu.meta
 import nustd.time
 from nu.lang import UNSET, Unset
 from nuspace.errors import Exists, Missing, Refused, Removed
@@ -48,7 +47,7 @@ from nuspace.utils.checks import (
     text,
     when,
 )
-from nuspace.utils.fabrics import GetFabricsList
+from nuspace.utils.fabrics import written
 from nuspace.utils.names import NAME_TRIES, generated_name
 from nuspace.utils.tree import entry, no_cycle, parent_of, parents, stamped, stamped_above
 from nustd.functools import reduce
@@ -254,6 +253,7 @@ def add(
     id_into: nu.Ref | Unset = UNSET,
     name_into: nu.Ref | Unset = UNSET,
     origin: Literal["", "spec", "system"] = "",
+    skip_validation: nu.BoolArg = False,
     _id: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
     """Create a node of ``kind`` in plane ``container``, under a minted id. Hands the id and name back by ref.
@@ -270,6 +270,12 @@ def add(
     the id in ``by_spec[spec]`` when given, the container's ``modified_at``
     stamped and ``version`` +1. Told to telemetry. Cost: O(depth) for the
     container check, about 25 keys written.
+
+    The prog is built once (:func:`~nuspace.utils.fabrics.written`): its
+    fabrics, then compiled and validated, the one check it gets (runs do
+    not validate). A prog that does not build or validate is stored all
+    the same, with no fabric. ``skip_validation`` (a term) builds it for
+    its fabrics only; with ``fabrics`` given as well, nothing builds.
 
     See :func:`nuspace.plane.add` and :func:`nuspace.cell.add` for the args.
     ``_id`` is the kernel's: a fixed id (``/.init``), never a caller's.
@@ -344,16 +350,15 @@ def add(
     )
 
     def analysed(nid: nu.Str, called: nu.Str) -> nu.Nu:
-        if fabrics is not UNSET:
-            return write(nid, fabrics, called)
-        return nu.let(
-            lambda found: write(nid, found, called),
-            found=nu.TryCatch(
-                GetFabricsList(nu.MSource(prog).construct(scope={"plane": container, "cell": nid})),
-                errors=nu.meta.ConstructionError,
-                catch=nu.Literal([]),
-            ),
+        scope = {"plane": container, "cell": nid}
+        if fabrics is UNSET:
+            found = written(prog, scope=scope, skip_validation=skip_validation)
+            return nu.let(lambda used: write(nid, used, called), used=found)
+        # Fabrics given: skipped, nothing builds; else built to validate, its own fabrics unread.
+        checked = nu.let(
+            lambda _found: write(nid, fabrics, called), _found=written(prog, scope=scope)
         )
+        return nu.IfDo(skip_validation, write(nid, fabrics, called), checked)
 
     def named(nid: nu.Str) -> nu.Nu:
         if name is UNSET:
@@ -726,18 +731,29 @@ def restore(cell: Cell) -> nu.Nu:
 
 
 def set_prog(
-    cell: nu.StrArg, prog: nu.StrArg, *, fabrics: nu.ListArg[str] | Unset = UNSET
+    cell: nu.StrArg,
+    prog: nu.StrArg,
+    *,
+    fabrics: nu.ListArg[str] | Unset = UNSET,
+    skip_validation: nu.BoolArg = False,
 ) -> nu.Nu:
     """Replace a node's prog, a plane's or a cell's. Live runs keep the old one.
 
     One commit: prog, fabrics (worked out from the prog, which builds it in
     this process), ``prog_version`` +1, ``modified_at``, every parent's
-    ``version`` +1. Nothing validates: a prog that does not build stores
-    fine and uses no fabric. Cost: O(depth), about 5 keys written.
+    ``version`` +1. Cost: O(depth), about 5 keys written.
+
+    The prog is built once (:func:`~nuspace.utils.fabrics.written`): its
+    fabrics, then compiled and validated, the one check it gets (runs do
+    not validate). Validation never fails the write: a prog that does not
+    build or validate stores fine and uses no fabric. ``skip_validation``
+    (a term) builds it for its fabrics only; with ``fabrics`` given as
+    well, nothing builds.
 
     Worked out here, the build runs inside the caller's commit. A caller
     that brackets it works the fabrics out first, in its own step outside
-    the bracket, and passes ``fabrics=``.
+    the bracket (``written``), and passes ``fabrics=`` and
+    ``skip_validation=True``.
 
     Raises:
         Missing: No node with that id.
@@ -747,7 +763,7 @@ def set_prog(
     def body(node: nu.Str) -> nu.Nu:
         row = Space.nodes[node]
 
-        def written(used: nu.ListArg[str]) -> nu.Nu:
+        def stored(used: nu.ListArg[str]) -> nu.Nu:
             return (
                 row.prog.set(prog)
                 >> row.fabrics.set(used)
@@ -755,19 +771,14 @@ def set_prog(
                 >> _edited(node)
             )
 
-        checked = node_live(node)
-        if fabrics is not UNSET:
-            return checked >> written(fabrics)
-        return checked >> nu.let(
-            written,
-            used=nu.TryCatch(
-                GetFabricsList(
-                    nu.MSource(prog).construct(scope={"plane": parent_of(node), "cell": node})
-                ),
-                errors=nu.meta.ConstructionError,
-                catch=nu.Literal([]),
-            ),
-        )
+        live = node_live(node)
+        scope = {"plane": parent_of(node), "cell": node}
+        if fabrics is UNSET:
+            found = written(prog, scope=scope, skip_validation=skip_validation)
+            return live >> nu.let(stored, used=found)
+        # Fabrics given: skipped, nothing builds; else built to validate, its own fabrics unread.
+        checked = nu.let(lambda _found: stored(fabrics), _found=written(prog, scope=scope))
+        return live >> nu.IfDo(skip_validation, stored(fabrics), checked)
 
     return _on_node(cell, body)
 
