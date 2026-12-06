@@ -6,8 +6,9 @@ import nu
 import nuspace
 import nustd.kv
 from nu.lang import UNSET
-from nuspace.shapes import State
+from nuspace.shapes import ROOT, State
 from nuspace.shapes.stores import STATE_STORE
+from nuspace.utils import Typed
 from nuspace.utils.policies import isolated, report, restarting
 from nuspace.web.utils import Arms, field_str
 
@@ -71,7 +72,8 @@ class _Tick(nu.Shape):
     b = nustd.kv.IntRef.slot()
 
 
-TICK = nuspace.at("/").state(_Tick)
+#: Root's state, reached by id: these arms read State only, no Space to resolve a path in.
+TICK = Typed(State.nodes[ROOT], _Tick)
 
 
 def _stores(body: nu.Nu) -> nu.Nu:

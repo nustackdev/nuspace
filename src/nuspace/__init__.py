@@ -9,9 +9,8 @@ The top level holds the everyday names only:
   ``nuspace.plane.add(...)``. They are attributes, not submodules:
   ``import nuspace.plane`` does not work.
 - cells: :class:`CellRef` (a cell by path, resolved when it runs: its
-  ``.state(Shape)`` and ``.entity(Kind)`` reach its data), :class:`Here`
-  (where a body runs), and ``nuspace.at``, the bridge to CellRef
-  (``at(path)``, ``at.id(x)``).
+  ``.state(Shape)`` and ``.entity(Kind)`` reach its data) and
+  :class:`Here` (where a body runs: ``CellRef.of(Here.cell)`` is its cell).
 - blobs: ``nuspace.Blobs`` (the space's blob store) and ``nuspace.blobs``
   (where the web device serves it: ``nuspace.blobs.url(id)``).
 - brackets: ``nuspace.atomic``, ``nuspace.bracketed``.
@@ -31,7 +30,7 @@ Workers import this package: nothing here may pull in a server.
 from nuspace import errors, specs
 from nuspace.cell.ref import CellRef
 from nuspace.kernel.body import cell_body, load
-from nuspace.kernel.here import Here, at
+from nuspace.kernel.here import Here
 from nuspace.ops import cell, execs, plane, run
 from nuspace.ops.brackets import atomic, bracketed
 from nuspace.shapes import Blobs, Space, State, blobs
@@ -43,7 +42,6 @@ __all__ = [
     "Here",
     "Space",
     "State",
-    "at",
     "atomic",
     "blobs",
     "bracketed",

@@ -1,9 +1,9 @@
-"""``CellRef``: a cell by path, resolved when it runs; its exits; the ``at`` bridge over it.
+"""``CellRef``: a cell by path, resolved when it runs; its exits; a run's own cell through Here.
 
 Arithmetic appends a segment and reads nothing. Resolving is strict: a
-name or an id that finds nothing raises ``Missing``, from every exit. The
-relative paths of ``at`` need Here, bound here with :func:`inside` as the
-kernel binds it around a cell run.
+name or an id that finds nothing raises ``Missing``, from every exit. A
+run's own cell is ``CellRef.of(Here.cell)``, Here bound here with
+:func:`inside` as the kernel binds it around a cell run.
 """
 
 from __future__ import annotations
@@ -24,8 +24,6 @@ from nuspace.shapes import ROOT, Space, State
 
 
 STORES = ("memory", "sqlite")
-
-at = nuspace.at
 
 
 class Counter(nu.Shape):
@@ -80,7 +78,9 @@ def test_arithmetic_appends_one_segment_and_reads_nothing():
 def test_a_cellref_travels_as_a_term():
     term = CellRef.of("/team") / nu.Str("x")
     assert isinstance(wire.loads(wire.dumps(term)), CellRef)
-    held = at(".").state(Counter).value.set(1) >> at("/team").entity(NoteContent)["t"].body.set("x")
+    held = CellRef.of(Here.cell).state(Counter).value.set(1) >> CellRef.of("/team").entity(
+        NoteContent
+    )["t"].body.set("x")
     assert isinstance(wire.loads(wire.dumps(held)), nu.Nu)
 
 
@@ -115,7 +115,7 @@ async def test_an_id_anchor_climbs_its_canonical_parents(space):
 
 async def test_an_entry_anchor_keeps_the_plane_it_was_reached_through(space):
     store = space
-    await do(store, nuspace.cell.link("c1", "q", name="again"))
+    await do(store, nuspace.cell.link(CellRef.of("~c1"), "q", name="again"))
     # Canonical: the oldest live entry. Through q: q.
     assert await store.read(entry_of(CellRef.of("~c1"))) == ["p", "c1"]
     assert await store.read(entry_of(CellRef.of_entry("q", "c1"))) == ["q", "c1"]
@@ -142,7 +142,7 @@ async def test_resolving_is_strict(space):
     with pytest.raises(ValueError, match="no anchor"):
         await store.read(CellRef.of("notes").id)
     # A removed entry no longer resolves by name.
-    await do(store, nuspace.cell.remove("c2"))
+    await do(store, nuspace.cell.remove(CellRef.of("~c2")))
     with pytest.raises(Missing):
         await store.read(CellRef.of("/team/notes").id)
 
@@ -187,7 +187,11 @@ async def test_the_exits_are_kv_refs_keyed_by_the_resolved_entry(space):
     assert await store.read(CellRef.of("~q/..").state(Prefs).theme) == "dark"
     assert await store.read(nu.list(notes.entity(NoteContent).keys())) == ["t"]
     # State follows the node: a rename or a move leaves it where it was.
-    await do(store, nuspace.cell.rename("c2", "jots") >> nuspace.cell.transfer("c2", "q"))
+    await do(
+        store,
+        nuspace.cell.rename(CellRef.of("~c2"), "jots")
+        >> nuspace.cell.transfer(CellRef.of("~c2"), "q"),
+    )
     assert await store.read(CellRef.of("/team/sub/jots").state(Counter).value) == 3
 
 
@@ -243,62 +247,56 @@ async def test_resolving_reads_no_more_as_the_space_grows(store, monkeypatch):
     assert await cost(3, "n") == await cost(40, "w")
 
 
-# --- The at bridge ------------------------------------------------------------------------------
-
-
-def test_at_gives_a_cellref_and_checks_a_literal_at_build():
-    assert isinstance(at("/team"), CellRef)
-    assert isinstance(at("."), CellRef)
-    assert isinstance(at.id("p"), CellRef)
-    assert at.id("p")._segments == ("~", "p")
-    assert at("/team")._segments == ("/team",)
-    assert at("../x")._segments[1:] == ("../x",)
-    with pytest.raises(ValueError, match="cell path"):
-        at("a//b")
+# --- A run's own cell, through Here ---------------------------------------------------------
 
 
 async def test_relative_paths_start_at_the_running_cell_as_reached(space):
     store = space
-    read = nu.List.of(at(".").id, at("../notes").id, at("..").id, at("../sub/deep").id)
-    assert await store.run(inside(nuspace.atomic(read), cell="c1")) == ["c1", "c2", "p", "c3"]
+    here = CellRef.of(Here.cell)
+    read = nu.List.of(here.id, (here / "../notes").id, here.parent().id, (here / "../sub/deep").id)
+    c1 = CellRef.of("~c1")
+    assert await store.run(inside(nuspace.atomic(read), cell=c1)) == ["c1", "c2", "p", "c3"]
     # Under a leaf there is nothing: a sibling is ../notes.
     with pytest.raises(Missing, match="no cell notes under c1"):
-        await store.run(inside(nuspace.atomic(at("notes").id), cell="c1"))
+        await store.run(inside(nuspace.atomic((here / "notes").id), cell=c1))
     # A plane's own run: . is the plane.
-    assert await store.run(inside(nuspace.atomic(at("sub").id), cell="p")) == "q"
+    assert await store.run(inside(nuspace.atomic((here / "sub").id), cell=CellRef.of("~p"))) == "q"
     # .. follows the chain the run was reached through, not the canonical parent.
-    await do(store, nuspace.cell.link("c1", "q", name="again"))
-    up = inside(nuspace.atomic(at("..").id), cell=("root", "p", "q", "c1"))
+    await do(store, nuspace.cell.link(c1, "q", name="again"))
+    up = inside(nuspace.atomic(here.parent().id), cell=CellRef.of(["root", "p", "q", "c1"]))
     assert await store.run(up) == "q"
     # Outside a run there is no Here; absolute paths and ids work anywhere.
     with pytest.raises(LookupError):
-        await store.read(at("notes").id)
-    assert await store.read(at("/team").id) == "p"
-    assert await store.read(at.id("c3").parent().id) == "q"
+        await store.read((here / "notes").id)
+    assert await store.read(CellRef.of("/team").id) == "p"
+    assert await store.read(CellRef.of("~c3").parent().id) == "q"
 
 
 async def test_this_cell_and_its_plane_through_here(space):
     store = space
-    mine = at(".").state(Counter).value
-    shared = at("..").state(Counter).value
+    here = CellRef.of(Here.cell)
+    mine = here.state(Counter).value
+    shared = here.parent().state(Counter).value
     step = mine.set(mine.fallback(0) + 1) >> shared.set(7)
-    await store.run(inside(nuspace.atomic(step), cell="c1"))
-    await store.run(inside(nuspace.atomic(step), cell="c1"))
+    await store.run(inside(nuspace.atomic(step), cell=CellRef.of("~c1")))
+    await store.run(inside(nuspace.atomic(step), cell=CellRef.of("~c1")))
     assert await store.read(State.nodes.extract()) == {"c1": {"value": 2}, "p": {"value": 7}}
-    own = at(".").state(Counter).value.set(8) >> at("..").state(Prefs).theme.set("up")
-    await store.run(inside(nuspace.atomic(own), cell="q"))
+    own = here.state(Counter).value.set(8) >> here.parent().state(Prefs).theme.set("up")
+    await store.run(inside(nuspace.atomic(own), cell=CellRef.of("~q")))
     assert await store.read(Counter.value.with_parent(State.nodes["q"])) == 8
     assert await store.read(Prefs.theme.with_parent(State.nodes["p"])) == "up"
-    own = at(".").entity(NoteContent)["title"].body
-    await store.run(inside(nuspace.atomic(own.set("hey")), cell="c1"))
-    assert await store.read(at("/team/summary").entity(NoteContent)["title"].body) == "hey"
+    own = here.entity(NoteContent)["title"].body
+    await store.run(inside(nuspace.atomic(own.set("hey")), cell=CellRef.of("~c1")))
+    assert await store.read(CellRef.of("/team/summary").entity(NoteContent)["title"].body) == "hey"
 
 
-async def test_inside_takes_a_cellref_a_chain_or_an_id(space):
+async def test_inside_binds_the_chain_its_cellref_reaches(space):
     store = space
     read = nu.List.of(Here.cell, Here.run, Here.env)
-    held = inside(read, cell=("root", "p", "c"), run="r", env={"web": {"sid": "s"}})
-    assert nu.run(held)[0] == [["root", "p", "c"], "r", {"web": {"sid": "s"}}]
-    assert await store.run(inside(Here.cell, cell="c3")) == ["root", "p", "q", "c3"]
-    by_ref = inside(Here.cell, cell=CellRef.of("/team/sub/deep"))
-    assert await store.run(by_ref) == ["root", "p", "q", "c3"]
+    held = inside(read, cell=CellRef.of(["root", "p", "c1"]), run="r", env={"web": {"sid": "s"}})
+    assert await store.run(held) == [["root", "p", "c1"], "r", {"web": {"sid": "s"}}]
+    assert await store.run(inside(Here.cell, cell=CellRef.of("~c3"))) == ["root", "p", "q", "c3"]
+    by_path = inside(Here.cell, cell=CellRef.of("/team/sub/deep"))
+    assert await store.run(by_path) == ["root", "p", "q", "c3"]
+    with pytest.raises(Missing):
+        await store.run(inside(Here.cell, cell=CellRef.of(["root", "p", "nope"])))

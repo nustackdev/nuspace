@@ -43,6 +43,6 @@ def plane_of(spec: PlaneSpec, plane: nu.Ref) -> nu.Nu:
     ``plane`` is a ref in memory: the install sets it in its own commit.
     """
     newest = Space.indexes.by_spec[registered_name(spec)].ids.last(default="")
-    gone = nuspace.cell.exists(nu.Str(plane)).not_()
+    gone = nuspace.cell.exists(nuspace.CellRef.of("~", plane)).not_()
     made = spec.install(spec, parent=ROOT, name=UNSET, id_into=plane, name_into=UNSET)
     return plane.set(atomic(newest)) >> nu.IfDo(atomic(gone), made)

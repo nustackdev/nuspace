@@ -94,29 +94,30 @@ def prog(*lines: str) -> str:
     return _HEAD + "".join(f"    {line}\n" for line in lines)
 
 
-SET_42 = prog("return nuspace.atomic(nuspace.at('.').state(Tick).n.set(42))")
+SET_42 = prog("return nuspace.atomic(nuspace.CellRef.of(nuspace.Here.cell).state(Tick).n.set(42))")
 RAISES = prog('raise ValueError("boom")')
 FOREVER = prog('print("built")', 'return nu.print("tick") >> nu.ForeverDo(nu.Delay(0.05))')
 READS_TAG = prog(
     "from _support.kernel_selectors import Tag",
-    "return nuspace.atomic(nuspace.at('.').state(Tick).s.set(Tag.value))",
+    "return nuspace.atomic(nuspace.CellRef.of(nuspace.Here.cell).state(Tick).s.set(Tag.value))",
 )
 #: Writes its own path into ``Tick.s``, then ticks forever: the test sees where it ran from.
 PATH = prog(
-    "here = nuspace.at('.')",
-    "path = nuspace.atomic(here.state(Tick).s.set(here.path))",
+    "from nuspace.utils.tree import path_of",
+    "mine = nuspace.CellRef.of(nuspace.Here.cell).state(Tick).s",
+    "path = nuspace.atomic(mine.set(path_of(nuspace.Here.cell)))",
     "return path >> nu.ForeverDo(nu.Delay(0.05))",
 )
 #: Holds its worker's loop, so it never hears an interrupt.
 BLOCKS = prog(
     "from _support.actions import Block",
-    "set_n = nuspace.atomic(nuspace.at('.').state(Tick).n.set(1))",
+    "set_n = nuspace.atomic(nuspace.CellRef.of(nuspace.Here.cell).state(Tick).n.set(1))",
     "return set_n >> nu.let(lambda _: nu.Noop(), _=Block(60))",
 )
 #: Writes its process id into ``Tick.n``, then ticks forever: the test finds the leaf's process.
 PID = prog(
     "import os",
-    "pid = nuspace.atomic(nuspace.at('.').state(Tick).n.set(os.getpid()))",
+    "pid = nuspace.atomic(nuspace.CellRef.of(nuspace.Here.cell).state(Tick).n.set(os.getpid()))",
     "return pid >> nu.ForeverDo(nu.Delay(0.05))",
 )
 #: Takes its own worker process down, a moment in.
@@ -273,7 +274,7 @@ class Kernel:
 
     async def start(self, cell: str, **kwargs: object) -> str:
         """A run of ``cell`` asked for: its id."""
-        return await self.made(nuspace.run.add(cell, into=MADE, **kwargs))
+        return await self.made(nuspace.run.add(nuspace.CellRef.of("~", cell), into=MADE, **kwargs))
 
     async def close(self) -> None:
         if not self.task.done():

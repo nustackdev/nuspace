@@ -57,7 +57,7 @@ async def test_set_view_raises_for_a_missing_removed_or_cell(store):
     with pytest.raises(Missing):
         await do(store, web.set_view("nope", width="board"))
     await plane(store, "p2")
-    await do(store, nuspace.cell.remove("p2"))
+    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~p2")))
     with pytest.raises(Removed):
         await do(store, web.set_view("p2", width="board"))
     await plane(store, "p3")
@@ -99,8 +99,8 @@ async def test_view_defaults_editable_off_for_a_system_plane(store):
 async def test_visit_moves_to_the_front_and_caps(store):
     for i in range(web.RECENTS_CAP + 2):
         await plane(store, f"p{i}")
-        await do(store, web.visit(f"p{i}"))
-    await do(store, web.visit("p5"))
+        await do(store, web.visit(nuspace.CellRef.of("~", f"p{i}")))
+    await do(store, web.visit(nuspace.CellRef.of("~p5")))
     recents = await store.read(nu.list(web.Web.recents))
     assert len(recents) == web.RECENTS_CAP
     assert recents[:2] == [[ROOT, "p5"], [ROOT, f"p{web.RECENTS_CAP + 1}"]]
@@ -112,33 +112,33 @@ async def test_visit_moves_to_the_front_and_caps(store):
 async def test_visit_keeps_the_chain_and_dedupes_by_its_last_id(store):
     await plane(store, "a")
     await plane(store, "b", parent="a")
-    await do(store, web.visit("b"))
-    await do(store, web.visit("a"))
-    await do(store, web.visit(nuspace.at("/a/b")))
+    await do(store, web.visit(nuspace.CellRef.of("~b")))
+    await do(store, web.visit(nuspace.CellRef.of("~a")))
+    await do(store, web.visit(nuspace.CellRef.of("/a/b")))
     assert await store.read(nu.list(web.Web.recents)) == [[ROOT, "a", "b"], [ROOT, "a"]]
 
 
 async def test_visit_skips_system_and_dot_named_planes(store):
     await plane(store, "sys", system=True)
     await plane(store, "dot", name=".hidden")
-    await do(store, web.visit("sys"))
-    await do(store, web.visit("dot"))
+    await do(store, web.visit(nuspace.CellRef.of("~sys")))
+    await do(store, web.visit(nuspace.CellRef.of("~dot")))
     assert await store.read(nu.list(web.Web.recents.fallback([]))) == []
 
 
 async def test_visit_raises_for_missing_removed_a_cell_or_root(store):
     with pytest.raises(Missing):
-        await do(store, web.visit("nope"))
+        await do(store, web.visit(nuspace.CellRef.of("~nope")))
     await plane(store, "gone")
-    await do(store, nuspace.cell.remove("gone"))
+    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~gone")))
     with pytest.raises(Removed):
-        await do(store, web.visit("gone"))
+        await do(store, web.visit(nuspace.CellRef.of("~gone")))
     await plane(store, "a")
     await do(store, fixed.cell("a", "x = 1", id="c1", fabrics=[]))
     with pytest.raises(Refused):
-        await do(store, web.visit("c1"))
+        await do(store, web.visit(nuspace.CellRef.of("~c1")))
     with pytest.raises((Refused, Missing)):
-        await do(store, web.visit(ROOT))
+        await do(store, web.visit(nuspace.CellRef.of("~", ROOT)))
 
 
 # --- Tabs and panes -----------------------------------------------------------------------
@@ -221,7 +221,7 @@ async def test_set_panes_keeps_a_pane_whose_plane_was_removed_since(store):
     await plane(store, "b")
     await do(store, web.open_tab("t"))
     await do(store, web.set_panes("t", *shown(pa="a")))
-    await do(store, nuspace.cell.remove("a"))
+    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~a")))
     await do(store, web.set_panes("t", *shown(pa="a", pb="b")))
     assert await store.read(nu.list(tabs["t"].order)) == ["pa", "pb"]
 
@@ -301,7 +301,9 @@ async def pane_on(
     await do(store, web.set_panes("t", *shown(pa="a")))
     if run:
         env = {"web": {"sid": "t", "pane": "pa"}}
-        made = await store.made(nuspace.atomic(nuspace.run.add("a", env=env, into=_made())))
+        made = await store.made(
+            nuspace.atomic(nuspace.run.add(nuspace.CellRef.of("~a"), env=env, into=_made()))
+        )
         await do(store, tabs["t"].panes["pa"].run.set(made))
         if started:
             await do(store, nuspace.run.start(made))
@@ -378,7 +380,9 @@ async def test_restart_cell_restarts_in_its_own_pane_only(store):
     run = await pane_on(store, run=True, started=True)
     await do(store, web.set_panes("t", *shown(pa="a", pb="a")))
     env = {"web": {"sid": "t", "pane": "pb"}}
-    other = await store.made(nuspace.atomic(nuspace.run.add("a", env=env, into=_made())))
+    other = await store.made(
+        nuspace.atomic(nuspace.run.add(nuspace.CellRef.of("~a"), env=env, into=_made()))
+    )
     await do(store, tabs["t"].panes["pb"].run.set(other))
     await do(store, nuspace.run.start(other))
     await do(
@@ -402,7 +406,7 @@ async def test_restart_cell_raises(store):
         await store.run(web.restart_cell("nope", "pa", "c1"))
     with pytest.raises(Missing):
         await store.run(web.restart_cell("t", "nope", "c1"))
-    await do(store, nuspace.cell.remove("c2"))
+    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~c2")))
     with pytest.raises(Removed):
         await store.run(web.restart_cell("t", "pa", "c2"))
     assert await store.read(tabs["t"].panes["pa"].restart) == ""
@@ -455,18 +459,27 @@ async def test_params_read_the_running_cells_own_pane(store):
     await do(store, web.set_pane_params("t", "right", {"id": "7"}))
     for pane, want in (("left", {"id": "42"}), ("right", {"id": "7"})):
         env = on_tab("t", pane)
-        run = await store.made(nuspace.atomic(nuspace.run.add("a", env=env, into=_made())))
-        got = await store.run(inside(nuspace.atomic(web.params()), cell="a", run=run, env=env))
+        run = await store.made(
+            nuspace.atomic(nuspace.run.add(nuspace.CellRef.of("~a"), env=env, into=_made()))
+        )
+        got = await store.run(
+            inside(nuspace.atomic(web.params()), cell=nuspace.CellRef.of("~a"), run=run, env=env)
+        )
         assert got == want
-        assert await store.run(inside(web.pane_id(), cell="a", run=run, env=env)) == pane
+        assert (
+            await store.run(inside(web.pane_id(), cell=nuspace.CellRef.of("~a"), run=run, env=env))
+            == pane
+        )
 
 
 async def test_params_are_empty_for_a_run_on_no_tab(store):
     await plane(store, "a")
-    run = await store.made(nuspace.atomic(nuspace.run.add("a", into=_made())))
-    got = await store.run(inside(nuspace.atomic(web.params()), cell="a", run=run))
+    run = await store.made(nuspace.atomic(nuspace.run.add(nuspace.CellRef.of("~a"), into=_made())))
+    got = await store.run(
+        inside(nuspace.atomic(web.params()), cell=nuspace.CellRef.of("~a"), run=run)
+    )
     assert got == {}
-    assert await store.run(inside(web.pane_id(), cell="a", run=run)) == ""
+    assert await store.run(inside(web.pane_id(), cell=nuspace.CellRef.of("~a"), run=run)) == ""
 
 
 async def test_on_params_hears_params_move_without_a_rerun(store):
@@ -476,11 +489,15 @@ async def test_on_params_hears_params_move_without_a_rerun(store):
     await do(store, web.set_panes("t", *shown(left="a", right="a")))
     await do(store, web.set_pane_params("t", "left", {"id": "42"}))
     env = on_tab("t", "left")
-    run = await store.made(nuspace.atomic(nuspace.run.add("a", env=env, into=_made())))
+    run = await store.made(
+        nuspace.atomic(nuspace.run.add(nuspace.CellRef.of("~a"), env=env, into=_made()))
+    )
     seen = nu.WaitUntil(
         nuspace.atomic(web.on_params()), nuspace.atomic(web.params() == {"id": "43"})
     )
-    waiting = asyncio.create_task(store.run(inside(seen, cell="a", run=run, env=env)))
+    waiting = asyncio.create_task(
+        store.run(inside(seen, cell=nuspace.CellRef.of("~a"), run=run, env=env))
+    )
     await asyncio.sleep(0.1)
     # The other pane's params are not this cell's.
     await do(store, web.set_pane_params("t", "right", {"id": "43"}))

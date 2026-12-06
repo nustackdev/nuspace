@@ -36,7 +36,6 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.ui
 from nu.lang import UNSET, Unset
-from nuspace.cell import CellRef
 from nuspace.errors import Exists, Missing, Refused
 from nuspace.kernel.here import Here
 from nuspace.ops import execs
@@ -64,6 +63,7 @@ from .shapes import (
 
 
 if TYPE_CHECKING:
+    from nuspace.cell import CellRef
     from nustd.ui.core import Ref
 
 
@@ -233,20 +233,18 @@ def _recent(chain: nu.Nu) -> nu.Bool:
     return system.not_().and_(nu.Str(name).startswith(".").not_())
 
 
-def visit(plane: nu.StrArg | CellRef) -> nu.Nu:
+def visit(plane: CellRef) -> nu.Nu:
     """Move a plane to the front of ``Web.recents``, as its cell chain. Past :data:`RECENTS_CAP` the oldest drops.
 
-    A ``CellRef`` keeps the entry it was reached through, an id its canonical
-    one. A system plane, or one whose name starts with ``.``, is not kept.
-    Cost: O(depth + recents), a list of at most :data:`RECENTS_CAP`.
+    The chain through the entry ``plane`` reaches (``CellRef.of("~", id)``:
+    its canonical one). A system plane, or one whose name starts with
+    ``.``, is not kept. Cost: O(depth + recents), a list of at most :data:`RECENTS_CAP`.
 
     Raises:
         Missing: No plane with that id.
         Removed: It is removed.
         Refused: It is a cell, or root.
     """
-    node = plane.id if isinstance(plane, CellRef) else plane
-    chain = chain_term(plane)
     recents = Web.recents
 
     def moved(held: nu.ObjectRef) -> nu.Nu:
@@ -260,7 +258,10 @@ def visit(plane: nu.StrArg | CellRef) -> nu.Nu:
         listed = (nu.List.of(ids) + kept)[:RECENTS_CAP]
         return nu.IfDo(_recent(ids), recents.set(listed))
 
-    return _plane_live(node) >> not_root(node, "visit") >> nu.let(moved, held=chain)
+    def checked(node: nu.ObjectRef, chain: nu.ObjectRef) -> nu.Nu:
+        return _plane_live(nu.Str(node)) >> not_root(nu.Str(node), "visit") >> moved(chain)
+
+    return nu.let(checked, node=plane.id, chain=chain_term(plane))
 
 
 # --- Roles ------------------------------------------------------------------------------

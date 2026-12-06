@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING
 import nu
 import nuspace
 from nu.lang import UNSET, Unset
+from nuspace.cell import CellRef
 from nuspace.errors import Missing
 from nuspace.ops.brackets import atomic
 from nuspace.shapes.node import PLANE, ROOT
@@ -86,8 +87,8 @@ def _placed(
     same = nu.Str(under) == parent_of(plane)
     return nu.IfDo(
         same,
-        nuspace.cell.move(plane, before=before, after=after),
-        nuspace.cell.transfer(plane, under, before=before, after=after),
+        nuspace.cell.move(CellRef.of("~", plane), before=before, after=after),
+        nuspace.cell.transfer(CellRef.of("~", plane), under, before=before, after=after),
     )
 
 
@@ -287,12 +288,12 @@ def sidebar_feed(
         arms.plane_event(
             "rename",
             interactions.on_rename_plane(sidebar),
-            lambda p, ev: atomic(nuspace.cell.rename(p, field_str(ev, "title"))),
+            lambda p, ev: atomic(nuspace.cell.rename(CellRef.of("~", p), field_str(ev, "title"))),
         ),
         arms.plane_event(
             "delete",
             interactions.on_delete_plane(sidebar),
-            lambda p, _: atomic(nuspace.cell.remove(p)),
+            lambda p, _: atomic(nuspace.cell.remove(CellRef.of("~", p))),
         ),
         arms.plane_event("move", interactions.on_move_plane(sidebar), moved),
         arms.plane_event(

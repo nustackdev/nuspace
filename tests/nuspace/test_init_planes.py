@@ -104,7 +104,7 @@ async def test_system_planes_have_slug_ids_and_dot_names(space):
     assert await space.read(of(init.NAME)) == init.INIT_ID
     for name in (init.NAME, PARKED):
         pid = await space.read(of(name))
-        assert await space.read(nuspace.cell.title(pid)) == name
+        assert await space.read(nuspace.cell.title(nuspace.CellRef.of("~", pid))) == name
         assert await space.read(Space.nodes[pid].system) is True
 
 

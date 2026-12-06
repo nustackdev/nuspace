@@ -73,9 +73,9 @@ async def test_ensure_seeds_init_once_and_nothing_else(store):
     assert (node["system"], node["kind"], node["prog"]) == (True, "plane", init.PROG)
     (main,) = await cells_of(store, init.NAME)
     assert re.fullmatch(r"[a-z]+-[a-z]+-[1-9A-HJ-NP-Za-km-z]{6}", main)
-    assert await store.read(nuspace.cell.title(main)) == init.MAIN
+    assert await store.read(nuspace.cell.title(nuspace.CellRef.of("~", main))) == init.MAIN
     assert await store.read(Space.nodes[main].prog) == init.CELL
-    assert await store.read(nuspace.at(init.PATH).id) == init_id
+    assert await store.read(nuspace.CellRef.of(init.PATH).id) == init_id
     assert await store.read(nu.list(init.boot_list().keys())) == []
     assert await store.read(nu.list(init.held_list().keys())) == []
     # Idempotent, and an edited boot list is left as it is.
@@ -127,7 +127,11 @@ async def test_a_system_plane_cannot_be_removed(store):
     await installed(store)
     for name in (init.NAME, PARKED):
         with pytest.raises(Refused):
-            await store.run(nuspace.atomic(nuspace.cell.remove(await named(store, name))))
+            await store.run(
+                nuspace.atomic(
+                    nuspace.cell.remove(nuspace.CellRef.of("~", await named(store, name)))
+                )
+            )
 
 
 # --- init -----------------------------------------------------------------------------
@@ -153,7 +157,7 @@ async def test_boot_refuses_a_missing_or_removed_plane(store):
     with pytest.raises(Missing):
         await store.run(nuspace.atomic(init.boot("nope")))
     p = await made_plane(store)
-    await store.run(nuspace.atomic(nuspace.cell.remove(p)))
+    await store.run(nuspace.atomic(nuspace.cell.remove(nuspace.CellRef.of("~", p))))
     with pytest.raises(Removed):
         await store.run(nuspace.atomic(init.boot(p)))
 

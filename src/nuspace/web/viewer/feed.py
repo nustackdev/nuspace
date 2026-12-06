@@ -93,6 +93,7 @@ import nu
 import nu.meta
 import nuspace
 from nu.lang import UNSET
+from nuspace.cell import CellRef
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import (
     EXIT_CANCELLED,
@@ -332,7 +333,7 @@ def plane_head(plane: nu.StrArg) -> nu.Dict:
     a few reads.
     """
     row, flags = Space.nodes[plane], web.view(plane)
-    there = nuspace.cell.exists(plane).and_(row.kind == "plane")
+    there = nuspace.cell.exists(CellRef.of("~", plane)).and_(row.kind == "plane")
     return nu.Dict.of(
         absent=nu.If(there, "", ABSENT_MISSING),
         title=entry(parent_of(plane), plane).name.fallback(""),
@@ -360,7 +361,7 @@ def transfer_targets() -> nu.List:
         row = Space.nodes[plane]
         system = nu.Bool(row.system.fallback(False))
         kind = (row.kind.fallback("") == "plane").and_(system.not_())
-        return kind.and_(editable).and_(nuspace.cell.exists(plane))
+        return kind.and_(editable).and_(nuspace.cell.exists(CellRef.of("~", plane)))
 
     def look(at: nu.Nu) -> nu.Dict:
         plane = nu.Str(at)
@@ -539,7 +540,7 @@ def _status(arms: Arms, pane: Ref, sid: nu.StrArg, pane_id: nu.Str, plane: nu.St
     def watch(at: nu.Nu) -> nu.Nu:
         run = nu.Str(at)
         sheet = Space.execs[run]
-        read = nu.If(nuspace.cell.exists(plane), statuses(plane, run), [])
+        read = nu.If(nuspace.cell.exists(CellRef.of("~", plane)), statuses(plane, run), [])
         ship = nu.let(lambda held: interactions.set_status(pane, held), held=atomic(read))
         changes = [
             atomic(Space.nodes.on_descendants_change(plane, "version")),
@@ -583,7 +584,7 @@ def _inspected(
         changes = [atomic(Space.nodes.on_descendants_change(plane, "*"))]
         return nu.IfDo(inspected, arms.states("inspected", changes, ship))
 
-    viewer = nu.If(nuspace.cell.exists(plane), web.viewer_of(plane), "")
+    viewer = nu.If(nuspace.cell.exists(CellRef.of("~", plane)), web.viewer_of(plane), "")
     changed = Space.nodes.on_descendants_change(plane, "version")
     return arms.guard(nu.ReconcileLatest(atomic(viewer), atomic(changed), kind), "inspected")
 
@@ -699,7 +700,7 @@ def _web_flags(plane: nu.Str, event: nu.Nu) -> nu.Nu:
     return nu.IfDo(stray, bad, atomic(writes))
 
 
-def _transfer(cell: nu.StrArg, plane: nu.StrArg, rows: nu.ListArg[dict]) -> nu.Nu:
+def _transfer(cell: CellRef, plane: nu.StrArg, rows: nu.ListArg[dict]) -> nu.Nu:
     """A cell dropped on another plane: ``cell.transfer``, then that plane's rows. Two commits.
 
     Space then Web: a view write that fails leaves the cell transferred,
@@ -730,7 +731,9 @@ def _layout_events(arms: Arms, pane: Ref, plane: nu.Str) -> list[nu.Nu]:
             # The rows read first: a malformed event transfers nothing.
             lambda ev: nu.let(
                 lambda rows: _transfer(
-                    field_str(ev, "cell_id"), field_str(ev, "plane_id"), nu.List(rows)
+                    CellRef.of_entry(plane, field_str(ev, "cell_id")),
+                    field_str(ev, "plane_id"),
+                    nu.List(rows),
                 ),
                 rows=field_dicts(ev, "rows"),
             ),
@@ -756,7 +759,7 @@ def _events(
         arms.event(
             "rename",
             interactions.on_rename_plane(pane),
-            lambda ev: atomic(nuspace.cell.rename(plane, field_str(ev, "title"))),
+            lambda ev: atomic(nuspace.cell.rename(CellRef.of("~", plane), field_str(ev, "title"))),
         ),
         arms.event(
             "icon",
@@ -766,7 +769,7 @@ def _events(
         arms.event(
             "delete",
             interactions.on_delete_plane(pane),
-            lambda _: atomic(nuspace.cell.remove(plane)),
+            lambda _: atomic(nuspace.cell.remove(CellRef.of("~", plane))),
         ),
         arms.event("web", interactions.on_set_web(pane), lambda ev: _web_flags(plane, ev)),
         arms.event(
@@ -783,12 +786,14 @@ def _events(
         on_cell(
             "delete_cell",
             interactions.on_delete_cell(pane),
-            lambda c, _: atomic(nuspace.cell.remove(c)),
+            lambda c, _: atomic(nuspace.cell.remove(CellRef.of_entry(plane, c))),
         ),
         on_cell(
             "move",
             interactions.on_move_cell(pane),
-            lambda c, ev: placed(ev, lambda **at: atomic(nuspace.cell.move(c, **at))),
+            lambda c, ev: placed(
+                ev, lambda **at: atomic(nuspace.cell.move(CellRef.of_entry(plane, c), **at))
+            ),
         ),
         arms.event(
             "plane_info",
@@ -819,7 +824,11 @@ def _events(
             interactions.on_transfer_cell(pane),
             lambda c, ev: placed(
                 ev,
-                lambda **at: atomic(nuspace.cell.transfer(c, field_str(ev, "plane_id"), **at)),
+                lambda **at: atomic(
+                    nuspace.cell.transfer(
+                        CellRef.of_entry(plane, c), field_str(ev, "plane_id"), **at
+                    )
+                ),
             ),
         ),
         on_cell(

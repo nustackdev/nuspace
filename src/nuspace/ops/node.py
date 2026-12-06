@@ -5,10 +5,12 @@ and the two modules are facades over it: generic ops (any node) under
 ``nuspace.cell``, container ops under ``nuspace.plane``. A kind-specific
 check lives in the op, never in a second op.
 
-What an op acts on is a cell: a :class:`~nuspace.cell.CellRef` (the entry it
-was reached through) or a node id (its canonical chain: a plane's one, a
-linked cell's oldest live entry). An op on an entry (move, transfer,
-rename, remove, restore) acts on the entry the cell was reached through.
+One input type per op. An op on an entry (link, move, transfer, rename,
+remove, restore, title, exists) takes a :class:`~nuspace.cell.CellRef` and
+acts on the entry it was reached through; ``CellRef.of("~", id)`` is a
+node's canonical one (a plane's one, a linked cell's oldest live entry).
+An op on the node alone (set_prog, set_meta, set_icon, set_classes, and
+the reads and watches of a plane's children) takes a node id term.
 
 Versions: a write to an entry bumps its container's ``version`` and stamps
 its ``modified_at``; a write to a node stamps its ``modified_at`` and bumps
@@ -28,7 +30,6 @@ import nu
 import nu.meta
 import nustd.time
 from nu.lang import UNSET, Unset
-from nuspace.cell import CellRef
 from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.ops.run import chain_term
 from nuspace.shapes.node import CELL, PLANE, ROOT, UNTITLED
@@ -49,20 +50,20 @@ from nuspace.utils.checks import (
 )
 from nuspace.utils.fabrics import GetFabricsList
 from nuspace.utils.names import NAME_TRIES, generated_name
-from nuspace.utils.tree import alive, entry, no_cycle, parent_of, parents, stamped, stamped_above
+from nuspace.utils.tree import entry, no_cycle, parent_of, parents, stamped, stamped_above
 from nustd.functools import reduce
 
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from nuspace.cell import CellRef
     from nustd.kv import LogDictRef
 
 
 __all__ = [
     "DEFAULT_ICON",
     "ICON_PREFIXES",
-    "CellArg",
     "add",
     "children",
     "exists",
@@ -84,9 +85,6 @@ __all__ = [
 ]
 
 
-#: What an op takes for the cell it acts on: a handle, or a node id.
-CellArg = CellRef | str | nu.Nu
-
 #: The prefixes an icon is spelled with: a lucide name, an emoji, or a gricon seed after it.
 #: A bare lucide name (no prefix) is refused here: writes spell the prefix.
 ICON_PREFIXES = ("lucide:", "emoji:", "gricon:")
@@ -95,22 +93,25 @@ ICON_PREFIXES = ("lucide:", "emoji:", "gricon:")
 DEFAULT_ICON = ""
 
 
-def on(cell: CellArg, body: Callable[[nu.Str, nu.Str], nu.Nu]) -> nu.Nu:
-    """``body(node, container)``: the node acted on and the plane it was reached through, read once.
+def on(cell: CellRef, body: Callable[[nu.Str, nu.Str], nu.Nu]) -> nu.Nu:
+    """``body(node, container)``: the entry ``cell`` reaches, its node and plane (``""`` for root).
 
-    A :class:`CellRef` gives the entry it reaches; an id its canonical parent
-    (``""`` for root). Both are read once into a frame held for the whole
-    op, so a write in the op never moves what it reads.
+    Both are read once into a frame held for the whole op, so a write in
+    the op never moves what it reads.
+
+    Raises:
+        Missing: When it runs: nothing at ``cell``.
     """
-    if isinstance(cell, CellRef):
-        node, container = cell.id, cell.container
-    else:
-        node, container = cell, parent_of(cell)
     return nu.let(
         lambda node, container: body(nu.Str(node), nu.Str(container)),
-        node=node,
-        container=container,
+        node=cell.id,
+        container=cell.container,
     )
+
+
+def _on_node(node: nu.StrArg, body: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
+    """``body(node)``: the node id read once into a frame held for the whole op."""
+    return nu.let(lambda n: body(nu.Str(n)), n=node)
 
 
 def _icon_spelled(icon: nu.StrArg) -> nu.Nu:
@@ -369,7 +370,7 @@ def add(
 
 
 def link(
-    cell: CellArg,
+    cell: CellRef,
     plane: nu.StrArg,
     *,
     name: nu.StrArg | Unset = UNSET,
@@ -433,7 +434,7 @@ def link(
 
 
 def move(
-    cell: CellArg,
+    cell: CellRef,
     *,
     before: nu.StrArg | Unset = UNSET,
     after: nu.StrArg | Unset = UNSET,
@@ -494,7 +495,7 @@ def _system_checks(node: nu.StrArg, old: nu.StrArg, to: nu.StrArg) -> nu.Nu:
 
 
 def transfer(
-    cell: CellArg,
+    cell: CellRef,
     to: nu.StrArg,
     *,
     name: nu.StrArg | Unset = UNSET,
@@ -567,7 +568,7 @@ def transfer(
     return on(cell, body)
 
 
-def rename(cell: CellArg, name: nu.StrArg) -> nu.Nu:
+def rename(cell: CellRef, name: nu.StrArg) -> nu.Nu:
     """Rename the entry a cell was reached through. The node is the same; its id and prog stay.
 
     One commit: the name on the entry, moved in ``by_name``, the node's
@@ -605,7 +606,7 @@ def rename(cell: CellArg, name: nu.StrArg) -> nu.Nu:
     return on(cell, body)
 
 
-def remove(cell: CellArg) -> nu.Nu:
+def remove(cell: CellRef) -> nu.Nu:
     """Remove a cell softly, like ``rm``: the entry it was reached through is stamped.
 
     One commit: ``removed_at`` on the entry, its name freed in the plane,
@@ -658,7 +659,7 @@ def remove(cell: CellArg) -> nu.Nu:
     return on(cell, body)
 
 
-def restore(cell: CellArg) -> nu.Nu:
+def restore(cell: CellRef) -> nu.Nu:
     """Bring back a cell removed by itself: the stamp cleared, back where it was.
 
     Takes back what :func:`remove` wrote: the stamp erased, the name back
@@ -724,7 +725,9 @@ def restore(cell: CellArg) -> nu.Nu:
     return on(cell, body)
 
 
-def set_prog(cell: CellArg, prog: nu.StrArg, *, fabrics: nu.ListArg[str] | Unset = UNSET) -> nu.Nu:
+def set_prog(
+    cell: nu.StrArg, prog: nu.StrArg, *, fabrics: nu.ListArg[str] | Unset = UNSET
+) -> nu.Nu:
     """Replace a node's prog, a plane's or a cell's. Live runs keep the old one.
 
     One commit: prog, fabrics (worked out from the prog, which builds it in
@@ -741,7 +744,7 @@ def set_prog(cell: CellArg, prog: nu.StrArg, *, fabrics: nu.ListArg[str] | Unset
         Removed: It is removed.
     """
 
-    def body(node: nu.Str, container: nu.Str) -> nu.Nu:
+    def body(node: nu.Str) -> nu.Nu:
         row = Space.nodes[node]
 
         def written(used: nu.ListArg[str]) -> nu.Nu:
@@ -759,17 +762,17 @@ def set_prog(cell: CellArg, prog: nu.StrArg, *, fabrics: nu.ListArg[str] | Unset
             written,
             used=nu.TryCatch(
                 GetFabricsList(
-                    nu.MSource(prog).construct(scope={"plane": container, "cell": node})
+                    nu.MSource(prog).construct(scope={"plane": parent_of(node), "cell": node})
                 ),
                 errors=nu.meta.ConstructionError,
                 catch=nu.Literal([]),
             ),
         )
 
-    return on(cell, body)
+    return _on_node(cell, body)
 
 
-def set_meta(cell: CellArg, fields: nu.DictArg[str, Any]) -> nu.Nu:
+def set_meta(cell: nu.StrArg, fields: nu.DictArg[str, Any]) -> nu.Nu:
     """Merge ``fields`` into a node's free meta dict, shallow. Cost: O(fields + depth).
 
     Raises:
@@ -777,13 +780,13 @@ def set_meta(cell: CellArg, fields: nu.DictArg[str, Any]) -> nu.Nu:
         Removed: It is removed.
     """
 
-    def body(node: nu.Str, _container: nu.Str) -> nu.Nu:
+    def body(node: nu.Str) -> nu.Nu:
         return node_live(node) >> Space.nodes[node].meta.update(fields) >> _edited(node)
 
-    return on(cell, body)
+    return _on_node(cell, body)
 
 
-def set_icon(cell: CellArg, icon: nu.StrArg) -> nu.Nu:
+def set_icon(cell: nu.StrArg, icon: nu.StrArg) -> nu.Nu:
     """Set a node's icon: ``lucide:<name>``, ``emoji:<char>``, ``gricon:<seed>`` or ``""``. Cost: O(depth).
 
     Raises:
@@ -792,7 +795,7 @@ def set_icon(cell: CellArg, icon: nu.StrArg) -> nu.Nu:
         Refused: An icon spelled otherwise.
     """
 
-    def body(node: nu.Str, _container: nu.Str) -> nu.Nu:
+    def body(node: nu.Str) -> nu.Nu:
         return (
             node_live(node)
             >> _icon_spelled(icon)
@@ -800,10 +803,10 @@ def set_icon(cell: CellArg, icon: nu.StrArg) -> nu.Nu:
             >> _edited(node)
         )
 
-    return on(cell, body)
+    return _on_node(cell, body)
 
 
-def set_classes(cell: CellArg, classes: nu.ListArg[str]) -> nu.Nu:
+def set_classes(cell: nu.StrArg, classes: nu.ListArg[str]) -> nu.Nu:
     """Set a node's classes, the tags selectors match on: names, eg ``["web"]``. Cost: O(depth).
 
     Raises:
@@ -812,7 +815,7 @@ def set_classes(cell: CellArg, classes: nu.ListArg[str]) -> nu.Nu:
         TypeError: Classes spelled wrong.
     """
 
-    def body(node: nu.Str, _container: nu.Str) -> nu.Nu:
+    def body(node: nu.Str) -> nu.Nu:
         return (
             node_live(node)
             >> _classes_spelled(classes)
@@ -820,7 +823,7 @@ def set_classes(cell: CellArg, classes: nu.ListArg[str]) -> nu.Nu:
             >> _edited(node)
         )
 
-    return on(cell, body)
+    return _on_node(cell, body)
 
 
 def _chain_live(chain: nu.ListArg) -> nu.Bool:
@@ -838,25 +841,20 @@ def _chain_live(chain: nu.ListArg) -> nu.Bool:
     return nu.Bool(ok)
 
 
-def exists(cell: CellArg, *, removed: nu.BoolArg = False) -> nu.Bool:
-    """Whether the cell is in the space. A read, never raises.
+def exists(cell: CellRef, *, removed: nu.BoolArg = False) -> nu.Bool:
+    """Whether the cell is in the space: every entry along the chain to the entry it reaches is live.
 
-    An id: its node is reachable through live entries (any of its links).
-    A :class:`CellRef`: every entry along the chain through the entry it
-    reaches is live, False for a path that finds nothing. ``removed=True``
-    counts a removed node as well: only its node is asked for. Cost:
-    O(depth), O(links * depth) for an id.
+    A read, never raises: a path that finds nothing is False. ``~id`` asks
+    about its canonical entry (a linked cell's oldest live one).
+    ``removed=True`` counts a removed node as well: only its node is asked
+    for. Cost: O(depth).
     """
-    if isinstance(cell, CellRef):
-        # A path that finds nothing is not there: resolving it raises Missing.
-        found = Space.nodes.contains(cell.id).and_(
-            nu.Bool(removed).or_(_chain_live(chain_term(cell)))
-        )
-        return nu.Bool(nu.TryCatch(found, errors=(Missing,), catch=lambda _: nu.Literal(False)))
-    return Space.nodes.contains(cell).and_(nu.Bool(removed).or_(alive(cell)))
+    # A path that finds nothing is not there: resolving it raises Missing.
+    found = Space.nodes.contains(cell.id).and_(nu.Bool(removed).or_(_chain_live(chain_term(cell))))
+    return nu.Bool(nu.TryCatch(found, errors=(Missing,), catch=lambda _: nu.Literal(False)))
 
 
-def title(cell: CellArg) -> nu.Str:
+def title(cell: CellRef) -> nu.Str:
     """What a list or a header shows for a cell: its name, ``Untitled`` for root. Cost: O(links).
 
     A removed cell keeps its name.
@@ -874,36 +872,36 @@ def title(cell: CellArg) -> nu.Str:
     return nu.Str(on(cell, body))
 
 
-def children(plane: CellArg) -> nu.List:
+def children(plane: nu.StrArg) -> nu.List:
     """A plane's live children, cells and planes, in order. A read: ``[]`` for a plane with none.
 
     Cost: O(the plane's entries), live and stamped.
     """
-    node = plane.id if isinstance(plane, CellRef) else plane
-    listed: LogDictRef = Space.entries[node].children  # type: ignore[assignment]
-    live = reduce(
-        lambda kept, n: nu.If(stamped(node, n), kept, nu.List(kept) + nu.List.of(n)),
-        keys_of(listed),
-        nu.Literal([]),
-    )
-    return nu.List(live)
+
+    def live(node: nu.ObjectRef) -> nu.Nu:
+        listed: LogDictRef = Space.entries[node].children  # type: ignore[assignment]
+        return reduce(
+            lambda kept, n: nu.If(stamped(node, n), kept, nu.List(kept) + nu.List.of(n)),
+            keys_of(listed),
+            nu.Literal([]),
+        )
+
+    return nu.List(nu.let(live, node=plane))
 
 
-def on_change(plane: CellArg) -> nu.Nu:
+def on_change(plane: nu.StrArg) -> nu.Nu:
     """A watch over a node's row: every slot, ``version`` included. One kv subscription.
 
     For a plane, ``version`` moves on every write to one of its entries and
     every write to one of its cells, so this fires on those too. Never raises.
     """
-    node = plane.id if isinstance(plane, CellRef) else plane
-    return Space.nodes[node].on_change()
+    return Space.nodes[plane].on_change()
 
 
-def on_children_change(plane: CellArg) -> nu.Nu:
+def on_children_change(plane: nu.StrArg) -> nu.Nu:
     """A watch over a plane's entries: one added, moved in or out, reordered, renamed, stamped.
 
     One kv subscription. Not on a child's node: a prog edit is that child's
     :func:`on_change`, and its plane's ``version``. Never raises.
     """
-    node = plane.id if isinstance(plane, CellRef) else plane
-    return Space.entries[node].children.on_change()
+    return Space.entries[plane].children.on_change()

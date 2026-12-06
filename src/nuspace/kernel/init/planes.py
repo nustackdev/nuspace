@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 import nu
 from nu.lang import UNSET, Unset
 from nuspace import ops
+from nuspace.cell import CellRef
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import ROOT, Space
 from nuspace.shapes.node import PLANE
@@ -134,4 +135,4 @@ def start(*, by: nu.StrArg = START_BY) -> nu.Nu:
     """
     plane = plane_named(NAME)
     idle = ops.run.any_live(plane).not_()
-    return atomic(nu.IfDo(idle, ops.run.add(plane, by=by)))
+    return atomic(nu.IfDo(idle, ops.run.add(CellRef.of("~", plane), by=by)))

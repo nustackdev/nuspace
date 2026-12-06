@@ -1,9 +1,12 @@
 """``nuspace.cell``: the generic node ops. They work on any cell, planes included, like ``mv`` on a dir.
 
 A cell is a node with an entry in a plane; a plane is a cell that holds
-others. What an op acts on is a :class:`~nuspace.cell.CellRef` (the entry it
-was reached through, eg ``nuspace.at("/team/notes")``) or a node id (its
-canonical chain). Ops on an entry act on the entry it was reached through.
+others. An op on an entry (link, move, transfer, rename, remove, restore,
+title, exists) takes a :class:`~nuspace.cell.CellRef`, eg
+``CellRef.of("/team/notes")``, and acts on the entry it was reached
+through; ``CellRef.of("~", id)`` is a node's canonical one. An op on the
+node alone (add's plane, set_prog, set_meta, set_icon, set_classes,
+clear_state) takes a node id.
 
 Two versions move: ``prog_version`` only with the prog (what a run records
 and reload compares), a plane's ``version`` with any write to its entries or
@@ -26,7 +29,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Literal
 
 from nu.lang import UNSET, Unset
-from nuspace.cell import CellRef
 from nuspace.shapes.node import CELL
 
 from . import node
@@ -70,7 +72,7 @@ __all__ = [
 
 
 def add(
-    plane: nu.StrArg | CellRef,
+    plane: nu.StrArg,
     prog: nu.StrArg,
     *,
     spec: nu.StrArg = "",
@@ -102,7 +104,7 @@ def add(
     ``fabrics=``, so no build runs inside a commit.
 
     Args:
-        plane: The plane it goes in, an id or a cell.
+        plane: The plane it goes in: its id (``ref.id`` for a CellRef).
         prog: Its source.
         spec: The registered name of the spec it belongs to, recorded,
             nothing looked up. ``""``: none.
@@ -128,10 +130,9 @@ def add(
         Refused: The plane is a cell, an anchor elsewhere, a name spelled wrong.
         TypeError: Classes spelled wrong. Both ``before`` and ``after``, at build.
     """
-    container = plane.id if isinstance(plane, CellRef) else plane
     return node.add(
         CELL,
-        container,
+        plane,
         prog,
         name=name,
         before=before,

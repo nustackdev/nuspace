@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import nu
 import nuspace
+from nuspace.cell import CellRef
 from nuspace.kernel import CLOSED
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import EXIT_LOST
@@ -120,7 +121,7 @@ def _turn(sid: nu.Str, pane: nu.Str, token: nu.Str) -> nu.Nu:
     # only a pane the web viewer draws owns a run: wait for both. A plane
     # whose cells come to draw (a cell added or edited) is heard on its
     # node's version.
-    shown = nuspace.cell.exists(plane).and_(viewer_of(plane) == VIEWER_WEB)
+    shown = nuspace.cell.exists(CellRef.of("~", plane)).and_(viewer_of(plane) == VIEWER_WEB)
     landing = nu.OnAny(
         nuspace.Space.nodes.on_children_change(),
         nuspace.Space.nodes.on_descendants_change(plane, "version"),
@@ -129,7 +130,7 @@ def _turn(sid: nu.Str, pane: nu.Str, token: nu.Str) -> nu.Nu:
 
     def held(made: nu.ObjectRef) -> nu.Nu:
         run = nu.Str(made)
-        start = on_web >> atomic(nuspace.run.add(plane, by=BY, env=env, into=made))
+        start = on_web >> atomic(nuspace.run.add(CellRef.of("~", plane), by=BY, env=env, into=made))
         # The pane may have closed meanwhile: never write a pane back into being.
         open_now = nu.If(panes.exists(), panes.contains(pane), False)
         remember = atomic(nu.IfDo(open_now, panes[pane].run.set(run)))

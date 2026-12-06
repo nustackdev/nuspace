@@ -17,7 +17,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Literal
 
 from nu.lang import UNSET, Unset
-from nuspace.cell import CellRef
 from nuspace.shapes.node import PLANE
 
 from . import node
@@ -32,7 +31,7 @@ __all__ = ["add", "children", "on_change", "on_children_change"]
 
 
 def add(
-    parent: nu.StrArg | CellRef,
+    parent: nu.StrArg,
     prog: nu.StrArg,
     *,
     spec: nu.StrArg = "",
@@ -59,7 +58,7 @@ def add(
     A plane made from a spec goes through the spec's own install.
 
     Args:
-        parent: The plane it goes in, an id or a cell.
+        parent: The plane it goes in: its id (``ref.id`` for a CellRef).
         prog: Its program over its children. Mandatory, no default.
         spec: The registered name of the spec it belongs to, recorded,
             nothing looked up. ``""``: none.
@@ -84,10 +83,9 @@ def add(
             spelled wrong.
         TypeError: Classes spelled wrong. Both ``before`` and ``after``, at build.
     """
-    container = parent.id if isinstance(parent, CellRef) else parent
     return node.add(
         PLANE,
-        container,
+        parent,
         prog,
         name=name,
         before=before,

@@ -18,7 +18,6 @@ def test_the_top_level_is_the_everyday_list():
             "Here",
             "Space",
             "State",
-            "at",
             "atomic",
             "bracketed",
             "cell",
@@ -36,7 +35,7 @@ def test_the_top_level_is_the_everyday_list():
     assert nuspace.run is ops.run
     assert nuspace.cell_body is nuspace.kernel.cell_body
     assert not hasattr(nuspace.kernel, "supervise")
-    assert nuspace.at is here.at
+    assert not hasattr(nuspace, "at")
     assert nuspace.Here is here.Here
     assert nuspace.CellRef is CellRef
     assert not hasattr(nuspace.specs, "install")
@@ -49,23 +48,23 @@ def test_op_terms_go_over_the_wire_to_a_worker():
         nuspace.plane.add("root", "src", name="k"),
         nuspace.plane.add("root", "src"),
         nuspace.plane.children("p"),
-        nuspace.cell.remove("p"),
-        nuspace.cell.restore(nuspace.CellRef.of_entry("p", "c")),
-        nuspace.cell.move("p", before="q"),
-        nuspace.cell.transfer("p", "q"),
+        nuspace.cell.remove(CellRef.of("~p")),
+        nuspace.cell.restore(CellRef.of_entry("p", "c")),
+        nuspace.cell.move(CellRef.of("~p"), before="q"),
+        nuspace.cell.transfer(CellRef.of("~p"), "q"),
         nuspace.cell.add("p", "src"),
         nuspace.cell.set_prog("c", "src"),
-        nuspace.cell.move("c", after="d"),
-        nuspace.cell.transfer(nuspace.at("/a/c"), "p", name="n"),
-        nuspace.cell.rename("c", "n"),
-        nuspace.cell.link("c", "p"),
+        nuspace.cell.move(CellRef.of("~c"), after="d"),
+        nuspace.cell.transfer(CellRef.of("/a/c"), "p", name="n"),
+        nuspace.cell.rename(CellRef.of("~c"), "n"),
+        nuspace.cell.link(CellRef.of("~c"), "p"),
         nuspace.cell.set_classes("c", ["web"]),
-        nuspace.cell.exists("c"),
-        nuspace.cell.title("p"),
-        nuspace.at("../x").entry().name,
+        nuspace.cell.exists(CellRef.of("~c")),
+        nuspace.cell.title(CellRef.of("~p")),
+        (CellRef.of(nuspace.Here.cell) / "../x").entry().name,
         nuspace.cell.clear_state("c"),
-        nuspace.at("../x").state(nu.Shape).extract(),
-        nuspace.at.id("c").entity("testing.Note")["k"].extract(),
+        (CellRef.of(nuspace.Here.cell) / "../x").state(nu.Shape).extract(),
+        CellRef.of("~c").entity("testing.Note")["k"].extract(),
         spec.install(spec, parent="p", name=UNSET, id_into=UNSET, name_into=UNSET),
     ]
     for term in terms:
@@ -75,7 +74,7 @@ def test_op_terms_go_over_the_wire_to_a_worker():
 def test_run_op_terms_go_over_the_wire_to_a_worker():
     """The run ops' terms travel too, and so do the bodies the dispatcher and a plane's prog ship."""
     terms = [
-        nuspace.run.add("p"),
+        nuspace.run.add(CellRef.of("~p")),
         nuspace.run.wait("r"),
         nuspace.run.end("r", "ok"),
         nuspace.execs.restart("r", "c"),

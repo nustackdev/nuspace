@@ -21,7 +21,7 @@ one through ``with_parent``, typed, and nothing else shares its keys::
     Counter.value.with_parent(State.nodes[node_id])
     Text.value.with_parent(State.entities_by_kind[kind].nodes[node_id].entries["title"])
 
-Programs reach them through a cell (``nuspace.at(path).state(Counter)``,
+Programs reach them through a cell (``CellRef.of(path).state(Counter)``,
 ``.entity(TextContent)``), which builds exactly these chains.
 
 ``State`` is also the store's tag, as :class:`~nuspace.shapes.space.Space`

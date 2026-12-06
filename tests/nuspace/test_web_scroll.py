@@ -15,7 +15,7 @@ import pytest
 
 import nu
 import nuspace.web as web
-from nuspace.kernel.here import here_id, inside
+from nuspace.kernel.here import Here, here_id
 from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot
 from nuspace.web.viewer import PaneRef
@@ -35,9 +35,13 @@ class FakeSession(WsSession):
 
 
 def _inside(term: nu.Nu, pane: str, cell: str) -> nu.Nu:
-    """``term`` as a cell of p1 runs it in pane ``pane`` of tab ``t``: Here and env bound, rerooted."""
+    """``term`` as a cell of p1 runs it in pane ``pane`` of tab ``t``: Here and env bound, rerooted.
+
+    No store: Here is placed as the frame a run binds, nothing resolved.
+    """
     env = {"web": {"sid": "t", "pane": pane}}
-    return inside(CellRoot(Shell.viewer, pane, cell)(term), cell=("root", "p1", cell), env=env)
+    rooted = CellRoot(Shell.viewer, pane, cell)(term)
+    return nu.let(Here, rooted, cell=["root", "p1", cell], run="", env=env)
 
 
 async def _sent(term: nu.Nu, *, pane: str = "x1", cell: str = "c1") -> list[Frame]:

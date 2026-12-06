@@ -1,26 +1,29 @@
-"""Where a body runs: :class:`Here`, its reads, :func:`inside`, and the ``at`` bridge.
+"""Where a body runs: :class:`Here`, its reads, and :func:`inside`.
 
 ``cell_body`` binds :class:`Here` with ``let`` around every run and exec.
 Outside one (a service, the CLI, a plain script) nothing is bound, and a
 read of it raises ``LookupError``. :func:`inside` binds one, for tests.
 
-``at`` is a bridge: the old ``nuspace.at`` spelling built on
-:class:`~nuspace.cell.CellRef`, so its call sites keep working until they
-move to CellRef. Relative paths start at the running cell, as reached.
+A body reaches its own cell as ``CellRef.of(Here.cell)``, the entry it was
+reached through; relative paths are arithmetic on it
+(``CellRef.of(Here.cell) / "../notes"``).
 """
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import nu
 import nustd.kv
 from nu.lang import UNSET, Unset
-from nuspace.cell import CellRef
-from nuspace.cell.path import tokens
 from nuspace.ops.run import chain_term
-from nuspace.utils.tree import chain_of
 
 
-__all__ = ["Here", "at", "here_container", "here_id", "inside"]
+if TYPE_CHECKING:
+    from nuspace.cell import CellRef
+
+
+__all__ = ["Here", "here_container", "here_id", "inside"]
 
 
 class Here(nu.Shape):
@@ -54,7 +57,7 @@ def here_container() -> nu.Str:
 def inside(
     term: nu.Nu,
     *,
-    cell: CellRef | nu.ListArg[str] | nu.StrArg,
+    cell: CellRef,
     run: nu.StrArg = "",
     env: nu.DictArg[str, object] | Unset = UNSET,
 ) -> nu.Nu:
@@ -63,51 +66,16 @@ def inside(
     What ``cell_body`` does around every run and exec, and what a test does
     to run a cell's program, so relative paths resolve::
 
-        inside(nuspace.atomic(step), cell=("root", p, c))
-        inside(step, cell=c)        # an id: its canonical chain
+        inside(nuspace.atomic(step), cell=CellRef.of(["root", p, c]))
+        inside(step, cell=CellRef.of("~", c))     # its canonical chain
 
-    ``.`` is the cell, ``..`` the plane it was reached through. ``env``
-    absent is an empty one.
+    The chain is the one through the entry ``cell`` reaches, read in a
+    snapshot of its own. ``.`` is the cell, ``..`` the plane it was reached
+    through. ``env`` absent is an empty one.
+
+    Raises:
+        Missing: When it runs: nothing at ``cell``.
     """
-    if isinstance(cell, CellRef):
-        chain: object = nustd.kv.atomic(chain_term(cell))
-    else:
-        # An id's chain is read in a snapshot of its own: the term inside brackets its own access.
-        given = nu.IsInstance(cell, nu.Literal((list, tuple)))
-        chain = nu.If(given, nu.ToList(cell), nustd.kv.atomic(chain_of(cell)))
+    chain = nustd.kv.atomic(chain_term(cell))
     held = nu.Dict.create() if env is UNSET else env
     return nu.let(Here, term, cell=chain, run=run, env=held)
-
-
-class _At:
-    """``nuspace.at``, a bridge to :class:`~nuspace.cell.CellRef`.
-
-    - ``at("/a/b")``, ``at("~id/x")``: ``CellRef.of(path)``, anywhere.
-    - ``at(".")``, ``at("../x")``, a term: the running cell as reached
-      (:attr:`Here.cell`, an entry segment), then the path. Needs a run.
-    - ``at.id(x)``: ``CellRef.of("~", x)``.
-
-    A literal path the grammar refuses raises ``ValueError`` here, at build.
-    Goes away once the call sites move to CellRef.
-    """
-
-    __slots__ = ()
-
-    def __call__(self, path: str | nu.Nu) -> CellRef:
-        """The cell at ``path``, a relative one from the running cell."""
-        if isinstance(path, str):
-            tokens([path])
-            if path.startswith(("/", "~")):
-                return CellRef.of(path)
-        return CellRef.of(Here.cell, path)
-
-    def id(self, id: nu.StrArg) -> CellRef:
-        """The cell with this id, through its canonical parent."""
-        return CellRef.of("~", id)
-
-    def __repr__(self) -> str:
-        return "nuspace.at"
-
-
-#: The bridge: ``at(path)`` and ``at.id(x)`` give a :class:`~nuspace.cell.CellRef`.
-at = _At()

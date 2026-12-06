@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
 
-from nuspace.cell import CellRef
 from nuspace.ops import node
 from nuspace.shapes.node import CELL, PLANE
 
@@ -18,13 +17,11 @@ if TYPE_CHECKING:
     import nu
 
 
-def plane(parent: nu.StrArg | CellRef, prog: nu.StrArg, *, id: str, **kw: Any) -> nu.Nu:
+def plane(parent: nu.StrArg, prog: nu.StrArg, *, id: str, **kw: Any) -> nu.Nu:
     """A plane under ``id``, as ``nuspace.plane.add`` makes it."""
-    container = parent.id if isinstance(parent, CellRef) else parent
-    return node.add(PLANE, container, prog, _id=id, **kw)
+    return node.add(PLANE, parent, prog, _id=id, **kw)
 
 
-def cell(plane: nu.StrArg | CellRef, prog: nu.StrArg, *, id: str, **kw: Any) -> nu.Nu:
+def cell(plane: nu.StrArg, prog: nu.StrArg, *, id: str, **kw: Any) -> nu.Nu:
     """A cell under ``id``, as ``nuspace.cell.add`` makes it."""
-    container = plane.id if isinstance(plane, CellRef) else plane
-    return node.add(CELL, container, prog, _id=id, **kw)
+    return node.add(CELL, plane, prog, _id=id, **kw)

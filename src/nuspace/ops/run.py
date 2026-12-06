@@ -20,10 +20,11 @@ Every op is a bare term the caller brackets (see :mod:`nuspace.ops`).
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import nu
 import nustd.time
 from nu.lang import UNSET, Unset
-from nuspace.cell import CellRef
 from nuspace.errors import Missing, Refused
 from nuspace.shapes.node import ROOT
 from nuspace.shapes.run import (
@@ -35,7 +36,11 @@ from nuspace.shapes.run import (
 from nuspace.shapes.space import Space
 from nuspace.utils import MintId, Require, keys_of
 from nuspace.utils.checks import exit_known, node_live, not_ended, refuse, row_known, text
-from nuspace.utils.tree import chain_of, chain_through
+from nuspace.utils.tree import chain_through
+
+
+if TYPE_CHECKING:
+    from nuspace.cell import CellRef
 
 
 __all__ = [
@@ -58,15 +63,13 @@ STOP_GRACE = 10.0
 _idx = Space.run_indexes
 
 
-def chain_term(cell: CellRef | nu.StrArg) -> nu.List:
-    """The chain a run of ``cell`` carries: through the entry a :class:`CellRef` reaches, an id's canonical one."""
-    if isinstance(cell, CellRef):
-        return nu.List(nu.let(chain_through, container=cell.container, node=cell.id))
-    return chain_of(cell)
+def chain_term(cell: CellRef) -> nu.List:
+    """The chain a run of ``cell`` carries: through the entry it reaches (``~id``: the canonical one)."""
+    return nu.List(nu.let(chain_through, container=cell.container, node=cell.id))
 
 
 def add(
-    cell: CellRef | nu.StrArg,
+    cell: CellRef,
     *,
     env: nu.DictArg[str, object] | Unset = UNSET,
     by: nu.StrArg = "",
@@ -81,8 +84,8 @@ def add(
     12 keys written.
 
     Args:
-        cell: What to run: a :class:`~nuspace.cell.CellRef` (the chain
-            through the entry it reaches) or an id (its canonical chain).
+        cell: What to run: the chain through the entry it reaches
+            (``CellRef.of("~", id)``: the node's canonical one).
         env: A plain dict, like environment variables, read by selector entries
             (``{"web": {"sid": sid, "pane": pane}}``). Picklable data only.
             Absent: an empty one.
@@ -291,31 +294,31 @@ def end(run: nu.StrArg, exit: nu.StrArg, error: nu.StrArg = "") -> nu.Nu:
     )
 
 
-def any_live(cell: CellRef | nu.StrArg) -> nu.Bool:
+def any_live(cell: nu.StrArg) -> nu.Bool:
     """Whether the node has a live run (asked for and not ended). A read: about 3 reads.
 
     Raises:
         Missing: No node with that id.
     """
-    node = cell.id if isinstance(cell, CellRef) else cell
-    ids = _idx.live_by_node[node].ids
-    has = nu.If(ids.exists(), nu.Bool(nu.Not(ids)).not_(), False)
-    known = Space.nodes.contains(node)
-    return nu.Bool(Require(known, has, text("no cell ", node), exc_cls=Missing))
+
+    def read(node: nu.ObjectRef) -> nu.Nu:
+        ids = _idx.live_by_node[node].ids
+        has = nu.If(ids.exists(), nu.Bool(nu.Not(ids)).not_(), False)
+        return Require(Space.nodes.contains(node), has, text("no cell ", node), exc_cls=Missing)
+
+    return nu.Bool(nu.let(read, node=cell))
 
 
-def live_of(cell: CellRef | nu.StrArg) -> nu.Nu:
+def live_of(cell: nu.StrArg) -> nu.Nu:
     """The node's live runs' ids, as a list. A read."""
-    node = cell.id if isinstance(cell, CellRef) else cell
-    return keys_of(_idx.live_by_node[node].ids)
+    return keys_of(_idx.live_by_node[cell].ids)
 
 
-def on_live_change(*, cell: CellRef | nu.StrArg | Unset = UNSET) -> nu.Nu:
+def on_live_change(*, cell: nu.StrArg | Unset = UNSET) -> nu.Nu:
     """A watch: a run was added to or ended out of the live set. One kv subscription.
 
     Every node's runs, or one node's with ``cell``. Never raises.
     """
     if cell is UNSET:
         return _idx.live.on_change()
-    node = cell.id if isinstance(cell, CellRef) else cell
-    return _idx.live_by_node[node].ids.on_change()
+    return _idx.live_by_node[cell].ids.on_change()

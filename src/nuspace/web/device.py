@@ -64,6 +64,7 @@ from starlette.routing import Route
 import nu
 import nuspace
 from nuspace import _telemetry
+from nuspace.cell import CellRef
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import blobs as blob_mount
 from nustd.blob.http.serving import serve_blobs
@@ -118,7 +119,7 @@ def _landed(planes: nu.List) -> nu.Nu:
     shows on the web, its view is optional.
     """
     landing = nuspace.Space.nodes.on_children_change()
-    absent = planes.iter().filter(lambda p: nuspace.cell.exists(nu.Str(p)).not_())
+    absent = planes.iter().filter(lambda p: nuspace.cell.exists(CellRef.of("~", p)).not_())
     ready = nu.Int(nu.Count(absent)) == 0
     waited = nu.WaitUntil(atomic(landing), atomic(ready), after=(0.05, 0.2, 0.5))
     return nu.Timeout(OPEN_WAIT, waited, on_timeout=nu.Noop())
@@ -166,8 +167,10 @@ def pane_arm(viewer: Ref, sid: nu.StrArg, arms: Arms) -> nu.Nu:
                 skip = nu.list(Web.roles.values()).contains(plane)
                 # A pane told it is missing is no visit; nor is a cell (``visit`` refuses it).
                 row = nuspace.Space.nodes[plane]
-                shown = nuspace.cell.exists(plane).and_(row.kind.fallback("") == "plane")
-                return atomic(nu.IfDo(skip.not_().and_(shown), web.visit(plane)))
+                shown = nuspace.cell.exists(CellRef.of("~", plane)).and_(
+                    row.kind.fallback("") == "plane"
+                )
+                return atomic(nu.IfDo(skip.not_().and_(shown), web.visit(CellRef.of("~", plane))))
 
             return (
                 nu.ForEachDo(gone, lambda p: cells_ui(viewer, nu.Str(p)).erase())
@@ -203,13 +206,13 @@ def undo_feed(toasts: Ref) -> nu.Nu:
 
     def cells(ev: nu.Nu) -> nu.Nu:
         ids = field_ids(ev, "cell_ids")
-        return atomic(nu.ForEachDo(ids, lambda c: nuspace.cell.restore(nu.Str(c))))
+        return atomic(nu.ForEachDo(ids, lambda c: nuspace.cell.restore(CellRef.of("~", c))))
 
     return nu.ParallelAsync(
         arms.event(
             "plane.restore",
             toasts.on_restore_plane(),
-            lambda ev: atomic(nuspace.cell.restore(field_str(ev, "plane_id"))),
+            lambda ev: atomic(nuspace.cell.restore(CellRef.of("~", field_str(ev, "plane_id")))),
         ),
         arms.event("cell.restore", toasts.on_restore_cells(), cells),
     )

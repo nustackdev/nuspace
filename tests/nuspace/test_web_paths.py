@@ -45,7 +45,7 @@ async def test_a_path_resolves_by_names_and_by_id(store):
 async def test_a_rename_moves_the_path_and_keeps_the_permalink(store):
     await _tree(store)
     assert await store.read(web.path("p2")) == "/team/growth-notes"
-    await do(store, nuspace.cell.rename("p2", "growth"))
+    await do(store, nuspace.cell.rename(nuspace.CellRef.of("~p2"), "growth"))
     assert await store.read(web.path("p2")) == "/team/growth"
     assert await store.read(web.resolve("/c/team/growth")) == "p2"
     assert await store.read(web.resolve("/c/team/growth-notes")) == ""
@@ -54,6 +54,6 @@ async def test_a_rename_moves_the_path_and_keeps_the_permalink(store):
 
 async def test_a_removed_cell_resolves_to_nothing(store):
     await _tree(store)
-    await do(store, nuspace.cell.remove("p2"))
+    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~p2")))
     assert await store.read(web.resolve("/c/team/growth-notes")) == ""
     assert await store.read(web.resolve("/c/~c1")) == ""

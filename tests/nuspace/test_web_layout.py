@@ -196,7 +196,7 @@ async def test_get_reconciles_and_writes_only_when_it_changed(store):
     assert [list(r) for r in await stored(store)] == [["cell", "kind"], ["cell", "kind"]]
     # A cell made with the core op lands last on the next get, one removed goes.
     await do(store, fixed.cell("p1", "x = 1", id="c3", before="c1", fabrics=[]))
-    await do(store, nuspace.cell.remove("c1"))
+    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~c1")))
     assert await get(store) == [cell("c2"), cell("c3")]
     assert await stored(store) == [cell("c2"), cell("c3")]
 
@@ -216,7 +216,7 @@ async def test_set_writes_the_rows_reconciled(store):
     await do(store, L.set("p1", rows))
     assert await stored(store) == rows
     # Stale rows: a cell gone since, a cell twice, a cell left out, a one cell strip.
-    await do(store, nuspace.cell.remove("c3"))
+    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~c3")))
     stale = [strip(["c3"], ["c1"]), cell("c1"), strip(["c9"])]
     await do(store, L.set("p1", stale))
     assert await stored(store) == [cell("c1"), cell("c2")]
@@ -235,7 +235,7 @@ async def test_set_refuses_what_it_cannot_do(store):
             await do(store, term)
     assert await stored(store) is None
     assert not await store.read(Web.views.contains("c1"))
-    await do(store, nuspace.cell.remove("p1"))
+    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~p1")))
     with pytest.raises(Removed):
         await do(store, L.set("p1", []))
 
@@ -404,7 +404,7 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
         shipped = await settled()
         assert await settled() == shipped
         # A removed cell goes, by the strip rules.
-        await do(store, nuspace.cell.remove("c2"))
+        await do(store, nuspace.cell.remove(nuspace.CellRef.of("~c2")))
         await _until(lambda: view() == ["c1", "c3", "c4"])
 
         # cell.create: the browser's token where the cell goes in its rows, under c1 in a column.

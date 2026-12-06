@@ -95,7 +95,7 @@ class Tick(nu.Shape):
 
 PUTS = prog(
     "put = nuspace.Blobs.put(b'from a cell', mime='text/plain', name='c.txt')",
-    "return nu.let(lambda bid: nuspace.atomic(nuspace.at('.').state(Tick).s.set(bid)), bid=put)",
+    "return nu.let(lambda bid: nuspace.atomic(nuspace.CellRef.of(nuspace.Here.cell).state(Tick).s.set(bid)), bid=put)",
 )
 
 
@@ -109,7 +109,7 @@ async def test_a_cells_put_lands_in_the_store_the_host_reads(tmp_path, kind):
         r = await k.start(p)
         row = await k.run_row(r, ended, 20.0)
         assert only_cell(row)["exit"] == EXIT_OK, only_cell(row)
-        bid = await k.read(nuspace.at.id(c).state(Tick).s)
+        bid = await k.read(nuspace.CellRef.of("~", c).state(Tick).s)
         assert await k.run(nuspace.Blobs.get(bid)) == b"from a cell"
         meta = await k.run(nuspace.Blobs.meta(bid))
         assert (meta["mime"], meta["name"]) == ("text/plain", "c.txt")

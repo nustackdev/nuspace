@@ -9,13 +9,13 @@ from _support.contents import NoteContent
 import nu
 import nuspace
 import nustd.kv
+from nuspace import CellRef
 from nuspace.errors import Missing
 from nuspace.shapes import ROOT, State
+from nuspace.shapes.content import entries
 
 
 STORES = ("memory", "sqlite")
-
-at = nuspace.at
 
 
 class Counter(nu.Shape):
@@ -36,55 +36,58 @@ async def kept(store):
         >> fixed.cell("p", "s", id="c2", name="c2"),
     )
     writes = [
-        at("/").state(Counter).value.set(9),
-        at("/").entity(NoteContent)["n"].body.set("s"),
+        CellRef.of("/").state(Counter).value.set(9),
+        CellRef.of("/").entity(NoteContent)["n"].body.set("s"),
     ]
-    for cell in (at.id("c1"), at.id("c2"), at.id("p")):
+    for cell in (CellRef.of("~c1"), CellRef.of("~c2"), CellRef.of("~p")):
         writes += [cell.state(Counter).value.set(1), cell.entity(NoteContent)["n"].body.set("x")]
     await do(store, nu.Sequential(*writes))
     return store
 
 
 async def held(store, cell):
-    return await store.read(
-        nu.List.of(
-            cell.state(Counter).value.fallback(0),
-            cell.entity(NoteContent)["n"].body.fallback(""),
+    """The cell's slot and note, its id resolved once."""
+
+    def both(id: nu.ObjectRef) -> nu.Nu:
+        return nu.List.of(
+            Counter.value.with_parent(State.nodes[id]).fallback(0),
+            entries(NoteContent, id)["n"].body.fallback(""),
         )
-    )
+
+    return await store.read(nu.let(both, id=cell.id))
 
 
 async def test_clear_state_of_a_cell_wipes_its_slots_and_items_only(kept):
     store = kept
     await do(store, nuspace.cell.clear_state("c1"))
-    assert await held(store, at.id("c1")) == [0, ""]
-    assert await held(store, at.id("c2")) == [1, "x"]
-    assert await held(store, at.id("p")) == [1, "x"]
+    assert await held(store, CellRef.of("~c1")) == [0, ""]
+    assert await held(store, CellRef.of("~c2")) == [1, "x"]
+    assert await held(store, CellRef.of("~p")) == [1, "x"]
     # A cleared cell starts over: it writes as on a first run.
-    await do(store, at.id("c1").state(Counter).value.set(5))
-    assert await held(store, at.id("c1")) == [5, ""]
+    await do(store, CellRef.of("~c1").state(Counter).value.set(5))
+    assert await held(store, CellRef.of("~c1")) == [5, ""]
 
 
 async def test_clear_state_of_a_plane_leaves_its_cells_state(kept):
     store = kept
-    await do(store, nuspace.cell.clear_state(at("/p")))
-    assert await held(store, at.id("p")) == [0, ""]
-    assert await held(store, at.id("c1")) == [1, "x"]
+    await do(store, nuspace.cell.clear_state(CellRef.of("/p").id))
+    assert await held(store, CellRef.of("~p")) == [0, ""]
+    assert await held(store, CellRef.of("~c1")) == [1, "x"]
 
 
 async def test_clear_state_of_root_empties_the_spaces_state(kept):
     store = kept
-    await do(store, nuspace.cell.clear_state(at("/")))
-    assert await held(store, at("/")) == [0, ""]
+    await do(store, nuspace.cell.clear_state(CellRef.of("/").id))
+    assert await held(store, CellRef.of("/")) == [0, ""]
     assert await store.read(State.nodes[ROOT].exists()) is False
-    assert await held(store, at.id("c1")) == [1, "x"]
-    assert await held(store, at.id("p")) == [1, "x"]
+    assert await held(store, CellRef.of("~c1")) == [1, "x"]
+    assert await held(store, CellRef.of("~p")) == [1, "x"]
 
 
 async def test_clear_state_raises_on_a_missing_node_and_works_on_a_removed_one(kept):
     store = kept
     with pytest.raises(Missing):
         await do(store, nuspace.cell.clear_state("nope"))
-    await do(store, nuspace.cell.remove("c2"))
+    await do(store, nuspace.cell.remove(CellRef.of("~c2")))
     await do(store, nuspace.cell.clear_state("c2"))
-    assert await held(store, at.id("c2")) == [0, ""]
+    assert await held(store, CellRef.of("~c2")) == [0, ""]
