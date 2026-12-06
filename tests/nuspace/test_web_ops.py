@@ -18,7 +18,7 @@ import nuspace
 import nuspace.web as web
 import nustd.ui
 from nuspace.errors import Exists, Missing, Refused, Removed
-from nuspace.places import inside
+from nuspace.kernel.here import inside
 from nuspace.shapes import ROOT, Space
 from nustd.ui import Session
 

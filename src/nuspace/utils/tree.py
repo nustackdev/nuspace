@@ -11,6 +11,7 @@ included.
 - :func:`parent_of`: the canonical parent: a plane's one, a linked cell's
   oldest live entry (its oldest entry when every one is stamped).
 - :func:`chain_of`: the canonical chain of ids from root to a node.
+- :func:`chain_through`: the chain to a node reached through a plane.
 - :func:`stamped_above`: the nearest node above a plane (itself included)
   whose entry is stamped, ``""`` when its chain is live.
 - :func:`alive`: whether a node is in the space: root, or reachable through
@@ -44,6 +45,7 @@ if TYPE_CHECKING:
 __all__ = [
     "alive",
     "chain_of",
+    "chain_through",
     "entry",
     "no_cycle",
     "parent_of",
@@ -113,6 +115,15 @@ def chain_of(node: nu.StrArg) -> nu.List:
             exc_cls=Missing,
         )
     )
+
+
+def chain_through(container: nu.StrArg, node: nu.StrArg) -> nu.List:
+    """The chain to ``node`` reached through plane ``container``: its chain, then ``node``.
+
+    ``container`` ``""`` (root) gives ``[node]``. Cost: as :func:`chain_of` on the container.
+    """
+    above = chain_of(container) + nu.List.of(node)
+    return nu.List(nu.If(nu.Str(container) == "", nu.List.of(node), above))
 
 
 def stamped_above(plane: nu.StrArg) -> nu.Str:

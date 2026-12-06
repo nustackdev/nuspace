@@ -14,7 +14,7 @@ removed node keeps its state, so clearing one works.
 from __future__ import annotations
 
 import nu
-from nuspace.places import Cell
+from nuspace.cell import CellRef
 from nuspace.shapes.state import State
 from nuspace.specs.registry import content_specs
 from nuspace.utils.checks import node_known
@@ -28,7 +28,7 @@ def _kinds() -> tuple[str, ...]:
     return tuple(content_specs())
 
 
-def clear_state(cell: Cell | nu.StrArg) -> nu.Nu:
+def clear_state(cell: CellRef | nu.StrArg) -> nu.Nu:
     """Wipe a node's state, plane or cell: its plain slots and its items of every installed kind.
 
     ``State.nodes[node]`` and each ``entities_by_kind[kind].nodes[node]``
@@ -37,12 +37,12 @@ def clear_state(cell: Cell | nu.StrArg) -> nu.Nu:
     one point read per installed kind.
 
     Args:
-        cell: A :class:`~nuspace.places.Cell`, or a node id.
+        cell: A :class:`~nuspace.cell.CellRef`, or a node id.
 
     Raises:
         Missing: No node with that id.
     """
-    node = cell.state_id if isinstance(cell, Cell) else cell
+    node = cell.id if isinstance(cell, CellRef) else cell
 
     def body(id: nu.StrArg) -> nu.Nu:
         items = [State.entities_by_kind[kind].nodes[id].erase() for kind in _kinds()]

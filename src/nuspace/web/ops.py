@@ -35,11 +35,13 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.ui
+from nuspace.cell import CellRef
 from nuspace.errors import Exists, Missing, Refused
+from nuspace.kernel.here import Here
 from nuspace.ops import execs
 from nuspace.ops.brackets import atomic
 from nuspace.ops.node import children as nuspace_children
-from nuspace.places import Cell, Here
+from nuspace.ops.run import chain_term
 from nuspace.shapes.node import CELL, ROOT, UNTITLED
 from nuspace.shapes.space import Space
 from nuspace.utils import MintId
@@ -230,10 +232,10 @@ def _recent(chain: nu.Nu) -> nu.Bool:
     return system.not_().and_(nu.Str(name).startswith(".").not_())
 
 
-def visit(plane: nu.StrArg | Cell) -> nu.Nu:
+def visit(plane: nu.StrArg | CellRef) -> nu.Nu:
     """Move a plane to the front of ``Web.recents``, as its cell chain. Past :data:`RECENTS_CAP` the oldest drops.
 
-    A ``Cell`` keeps the chain it was reached through, an id its canonical
+    A ``CellRef`` keeps the entry it was reached through, an id its canonical
     one. A system plane, or one whose name starts with ``.``, is not kept.
     Cost: O(depth + recents), a list of at most :data:`RECENTS_CAP`.
 
@@ -242,8 +244,8 @@ def visit(plane: nu.StrArg | Cell) -> nu.Nu:
         Removed: It is removed.
         Refused: It is a cell, or root.
     """
-    node = plane.id if isinstance(plane, Cell) else plane
-    chain = plane.chain_term if isinstance(plane, Cell) else chain_of(plane)
+    node = plane.id if isinstance(plane, CellRef) else plane
+    chain = chain_term(plane)
     recents = Web.recents
 
     def moved(held: nu.ObjectRef) -> nu.Nu:

@@ -1,7 +1,7 @@
 """``nuspace.cell``: the generic node ops. They work on any cell, planes included, like ``mv`` on a dir.
 
 A cell is a node with an entry in a plane; a plane is a cell that holds
-others. What an op acts on is a :class:`~nuspace.places.Cell` (the chain it
+others. What an op acts on is a :class:`~nuspace.cell.CellRef` (the entry it
 was reached through, eg ``nuspace.at("/team/notes")``) or a node id (its
 canonical chain). Ops on an entry act on the entry it was reached through.
 
@@ -25,7 +25,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal
 
-from nuspace.places import Cell
+from nuspace.cell import CellRef
 from nuspace.shapes.node import CELL
 
 from . import node
@@ -69,7 +69,7 @@ __all__ = [
 
 
 def add(
-    plane: nu.StrArg | Cell,
+    plane: nu.StrArg | CellRef,
     prog: nu.StrArg,
     *,
     spec: nu.StrArg = "",
@@ -127,7 +127,7 @@ def add(
         Refused: The plane is a cell, an anchor elsewhere, a name spelled wrong (a literal at build).
         TypeError: Both ``before`` and ``after``, at build.
     """
-    container = plane.id if isinstance(plane, Cell) else plane
+    container = plane.id if isinstance(plane, CellRef) else plane
     return node.add(
         CELL,
         container,

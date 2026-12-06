@@ -5,15 +5,17 @@ from __future__ import annotations
 import nu
 import nuspace
 from nu.lang import wire
-from nuspace import ops, places
+from nuspace import ops
+from nuspace.cell import CellRef
+from nuspace.kernel import here
 
 
 def test_the_top_level_is_the_everyday_list():
     assert sorted(nuspace.__all__) == sorted(
         [
             "Blobs",
-            "Cell",
-            "CellPath",
+            "CellRef",
+            "Here",
             "Space",
             "State",
             "at",
@@ -34,9 +36,9 @@ def test_the_top_level_is_the_everyday_list():
     assert nuspace.run is ops.run
     assert nuspace.cell_body is nuspace.kernel.cell_body
     assert not hasattr(nuspace.kernel, "supervise")
-    assert nuspace.at is places.at
-    assert nuspace.Cell is places.Cell
-    assert nuspace.CellPath is places.CellPath
+    assert nuspace.at is here.at
+    assert nuspace.Here is here.Here
+    assert nuspace.CellRef is CellRef
     assert not hasattr(nuspace.specs, "install")
 
 
@@ -48,7 +50,7 @@ def test_op_terms_go_over_the_wire_to_a_worker():
         nuspace.plane.add("root", "src"),
         nuspace.plane.children("p"),
         nuspace.cell.remove("p"),
-        nuspace.cell.restore(nuspace.Cell.of("c", via="p")),
+        nuspace.cell.restore(nuspace.CellRef.of_entry("p", "c")),
         nuspace.cell.move("p", before="q"),
         nuspace.cell.transfer("p", "q"),
         nuspace.cell.add("p", "src"),
@@ -60,7 +62,7 @@ def test_op_terms_go_over_the_wire_to_a_worker():
         nuspace.cell.set_classes("c", ["web"]),
         nuspace.cell.exists("c"),
         nuspace.cell.title("p"),
-        nuspace.at("../x").path,
+        nuspace.at("../x").entry().name,
         nuspace.cell.clear_state("c"),
         nuspace.at("../x").state(nu.Shape).extract(),
         nuspace.at.id("c").entity("testing.Note")["k"].extract(),

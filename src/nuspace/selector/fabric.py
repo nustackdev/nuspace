@@ -19,7 +19,7 @@ from nu.context import Fabric, FabricRef
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
-    from nuspace.places import Cell
+    from nuspace.cell import CellRef
 
     from .selectors import Entry
 
@@ -28,7 +28,7 @@ __all__ = ["Selectors", "SelectorsRef", "bound"]
 
 
 def _given(
-    cls: str, entry: Entry, cell: Cell, env: Mapping[str, object]
+    cls: str, entry: Entry, cell: CellRef, env: Mapping[str, object]
 ) -> tuple[nu.Transform, ...]:
     """The transforms ``entry`` gives: itself, or what its function returns for ``cell`` and ``env``."""
     if not callable(entry):
@@ -52,7 +52,7 @@ class Selectors(Fabric):
         self.pairs: tuple[tuple[str, Entry], ...] = tuple((str(c), e) for c, e in pairs)
 
     def matching(
-        self, classes: Iterable[str], cell: Cell, env: Mapping[str, object]
+        self, classes: Iterable[str], cell: CellRef, env: Mapping[str, object]
     ) -> tuple[nu.Transform, ...]:
         """The transforms a node with ``classes`` gets, in order, its functions asked with ``cell`` and ``env``.
 

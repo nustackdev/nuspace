@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     import nu
-    from nuspace.places import Cell
+    from nuspace.cell import CellRef
     from nuspace.selector import Entry
 
 
@@ -81,12 +81,18 @@ class OnTab:
         self.address = address
         self.uploads = uploads
 
-    def __call__(self, cell: Cell, env: Mapping[str, object]) -> tuple[nu.Transform, ...]:
-        """The one transform drawing ``cell`` on the tab, or none when the run has no tab."""
+    def __call__(self, cell: CellRef, env: Mapping[str, object]) -> tuple[nu.Transform, ...]:
+        """The one transform drawing the running cell on the tab, or none when the run has no tab.
+
+        The node is :func:`~nuspace.kernel.here.here_id`, read where the
+        program runs, never ``cell``: that resolves only against Space.
+        """
+        from nuspace.kernel.here import here_id
+
         web = env.get(NAMESPACE)
         if not isinstance(web, Mapping) or not web.get("sid"):
             return ()
-        node, pane, sid = cell.id, str(web.get("pane") or ""), str(web["sid"])
+        node, pane, sid = here_id(), str(web.get("pane") or ""), str(web["sid"])
         address, uploads = self.address(), self.uploads
 
         def on_tab(term: nu.Nu) -> nu.Nu:

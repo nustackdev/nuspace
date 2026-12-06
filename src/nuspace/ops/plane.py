@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal
 
-from nuspace.places import Cell
+from nuspace.cell import CellRef
 from nuspace.shapes.node import PLANE
 
 from . import node
@@ -31,7 +31,7 @@ __all__ = ["add", "children", "on_change", "on_children_change"]
 
 
 def add(
-    parent: nu.StrArg | Cell,
+    parent: nu.StrArg | CellRef,
     prog: nu.StrArg,
     *,
     spec: nu.StrArg = "",
@@ -83,7 +83,7 @@ def add(
             spelled wrong (a literal at build).
         TypeError: Both ``before`` and ``after``, at build.
     """
-    container = parent.id if isinstance(parent, Cell) else parent
+    container = parent.id if isinstance(parent, CellRef) else parent
     return node.add(
         PLANE,
         container,

@@ -29,8 +29,8 @@ import nuspace.web as web
 import nustd.blob
 import nustd.ui
 from nu.lang import wire
+from nuspace.cell import CellRef
 from nuspace.ops.node import DEFAULT_ICON
-from nuspace.places import Cell
 from nuspace.shapes import (
     EXIT_CANCELLED,
     EXIT_FAILED,
@@ -100,7 +100,7 @@ def ensure() -> nu.Nu:
 
 #: A run nav adds for pane ``x1`` of tab ``tab-7``, and its cell.
 ENV = {"web": {"sid": "tab-7", "pane": "x1"}}
-CELL = Cell((ROOT, "p1", "c1"))
+CELL = CellRef.of([ROOT, "p1", "c1"])
 
 
 def _body():

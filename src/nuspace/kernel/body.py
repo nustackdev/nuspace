@@ -40,8 +40,8 @@ from typing import TYPE_CHECKING
 
 import nu
 from nuspace import ops
+from nuspace.kernel.here import Here
 from nuspace.ops.brackets import atomic
-from nuspace.places import Here
 from nuspace.selector import selected
 from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_OK, OUT_CAP, Space
 from nuspace.utils.tree import entry, stamped

@@ -5,7 +5,7 @@ and the two modules are facades over it: generic ops (any node) under
 ``nuspace.cell``, container ops under ``nuspace.plane``. A kind-specific
 check lives in the op, never in a second op.
 
-What an op acts on is a cell: a :class:`~nuspace.places.Cell` (the chain it
+What an op acts on is a cell: a :class:`~nuspace.cell.CellRef` (the entry it
 was reached through) or a node id (its canonical chain: a plane's one, a
 linked cell's oldest live entry). An op on an entry (move, transfer,
 rename, remove, restore) acts on the entry the cell was reached through.
@@ -27,8 +27,9 @@ from typing import TYPE_CHECKING, Any, Literal
 import nu
 import nu.meta
 import nustd.time
+from nuspace.cell import CellRef
 from nuspace.errors import Exists, Missing, Refused, Removed
-from nuspace.places import Cell
+from nuspace.ops.run import chain_term
 from nuspace.shapes.node import CELL, PLANE, ROOT, UNTITLED
 from nuspace.shapes.space import Space
 from nuspace.utils import Iterate, Require, anchor_of, keys_of, place
@@ -83,7 +84,7 @@ __all__ = [
 
 
 #: What an op takes for the cell it acts on: a handle, or a node id.
-CellArg = Cell | str | nu.Nu
+CellArg = CellRef | str | nu.Nu
 
 #: The prefixes an icon is spelled with: a lucide name, an emoji, or a gricon seed after it.
 #: A bare lucide name (no prefix) is refused here: writes spell the prefix.
@@ -96,21 +97,17 @@ DEFAULT_ICON = ""
 def on(cell: CellArg, body: Callable[[nu.StrArg, nu.StrArg | None], nu.Nu]) -> nu.Nu:
     """``body(node, container)``: the node acted on and the plane it was reached through, read once.
 
-    A :class:`Cell` gives its own; an id its canonical parent (``""`` for
+    A :class:`CellRef` gives the entry it reaches; an id its canonical parent (``""`` for
     root). Literals stay literals, so ``body`` checks them at build; a term
     is read once into a frame held for the whole op, so a write in the op
     never moves what it reads. Root as a literal has no container: None.
     """
-    if isinstance(cell, Cell):
-        if isinstance(cell.chain, tuple):
-            return body(cell.id, cell.container)
-
-        def held(chain: nu.ObjectRef) -> nu.Nu:
-            ids = nu.List(chain)
-            above = nu.If(nu.Int(nu.Len(ids)) > 1, ids[-2], "")
-            return body(nu.Str(ids[-1]), nu.Str(above))
-
-        return nu.let(held, chain=cell.chain_term)
+    if isinstance(cell, CellRef):
+        return nu.let(
+            lambda node, container: body(nu.Str(node), nu.Str(container)),
+            node=cell.id,
+            container=cell.container,
+        )
     if isinstance(cell, str):
         if cell == ROOT:
             return body(cell, None)
@@ -880,17 +877,21 @@ def exists(cell: CellArg, *, removed: bool = False) -> nu.Bool:
     """Whether the cell is in the space. A read, never raises.
 
     An id: its node is reachable through live entries (any of its links).
-    A :class:`Cell`: every entry along its chain is live. ``removed=True``
+    A :class:`CellRef`: every entry along the chain through the entry it
+    reaches is live, False for a path that finds nothing. ``removed=True``
     counts a removed node as well: only its node is asked for. Cost:
     O(depth), O(links * depth) for an id.
     """
-    node = cell.id if isinstance(cell, Cell) else cell
-    there = Space.nodes.contains(node)
+    if isinstance(cell, CellRef):
+        # A path that finds nothing is not there: resolving it raises Missing.
+        found = Space.nodes.contains(cell.id)
+        if not removed:
+            found = found.and_(_chain_live(chain_term(cell)))
+        return nu.Bool(nu.TryCatch(found, errors=(Missing,), catch=lambda _: nu.Literal(False)))
+    there = Space.nodes.contains(cell)
     if removed:
         return there
-    if isinstance(cell, Cell):
-        return there.and_(_chain_live(cell.chain_term))
-    return there.and_(alive(node))
+    return there.and_(alive(cell))
 
 
 def title(cell: CellArg) -> nu.Str:
@@ -918,7 +919,7 @@ def children(plane: CellArg) -> nu.List:
 
     Cost: O(the plane's entries), live and stamped.
     """
-    node = plane.id if isinstance(plane, Cell) else plane
+    node = plane.id if isinstance(plane, CellRef) else plane
     listed: LogDictRef = Space.entries[node].children  # type: ignore[assignment]
     live = reduce(
         lambda kept, n: nu.If(stamped(node, n), kept, nu.List(kept) + nu.List.of(n)),
@@ -934,7 +935,7 @@ def on_change(plane: CellArg) -> nu.Nu:
     For a plane, ``version`` moves on every write to one of its entries and
     every write to one of its cells, so this fires on those too. Never raises.
     """
-    node = plane.id if isinstance(plane, Cell) else plane
+    node = plane.id if isinstance(plane, CellRef) else plane
     return Space.nodes[node].on_change()
 
 
@@ -944,5 +945,5 @@ def on_children_change(plane: CellArg) -> nu.Nu:
     One kv subscription. Not on a child's node: a prog edit is that child's
     :func:`on_change`, and its plane's ``version``. Never raises.
     """
-    node = plane.id if isinstance(plane, Cell) else plane
+    node = plane.id if isinstance(plane, CellRef) else plane
     return Space.entries[node].children.on_change()

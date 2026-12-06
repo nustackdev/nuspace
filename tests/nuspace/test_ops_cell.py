@@ -11,8 +11,10 @@ from _support.made import MADE
 import nu
 import nuspace
 from nuspace.errors import Exists, Missing, Refused, Removed
+from nuspace.ops.run import chain_term
 from nuspace.shapes import ROOT, Space
 from nuspace.utils.fabrics import GetFabricsList
+from nuspace.utils.tree import chain_of, path_of
 
 
 STORES = ("memory", "sqlite")
@@ -83,7 +85,7 @@ async def test_add_writes_the_node_its_entry_and_counts_on_the_plane(plane):
     assert await store.read(names["p"].ids["Note"]) == c
     assert await store.read(nu.list(Space.indexes.by_node[c].ids.keys())) == ["p"]
     assert await version(store) == 1
-    assert await store.read(nuspace.at.id(c).path) == "/p/Note"
+    assert await store.read(path_of(chain_of(c))) == "/p/Note"
 
 
 async def test_add_works_out_the_fabrics_from_the_prog(plane):
@@ -271,7 +273,7 @@ async def test_transfer_takes_a_cell_to_another_plane_in_one_commit(plane):
     await do(store, nuspace.cell.transfer("b", "q", name="bee"))
     assert await listed(store) == []
     assert await listed(store, "q") == ["x", "a", "y", "b"]
-    assert await store.read(nuspace.at.id("b").path) == "/q/bee"
+    assert await store.read(path_of(chain_of("b"))) == "/q/bee"
 
 
 async def test_transfer_stamps_the_cell_and_both_planes(plane):
@@ -472,7 +474,7 @@ async def test_link_puts_a_cell_in_one_more_plane(plane):
     assert await store.read(nuspace.at("/q/teaser").id) == "a"
     await do(store, fixed.plane(ROOT, "s", id="r", name="r"))
     await do(store, nuspace.cell.link(nuspace.at("/q/teaser"), "r", name="t2"))
-    assert await store.read(nuspace.at("/r/t2").chain_term) == [ROOT, "r", "a"]
+    assert await store.read(chain_term(nuspace.at("/r/t2"))) == [ROOT, "r", "a"]
 
 
 async def test_a_linked_cells_write_bumps_every_parent(plane):
@@ -486,22 +488,22 @@ async def test_a_linked_cells_write_bumps_every_parent(plane):
 async def test_removing_one_link_leaves_the_other(plane):
     store = plane
     await do(store, cell("p", "a") >> nuspace.cell.link("a", "q"))
-    await do(store, nuspace.cell.remove(nuspace.Cell.of("a", via="q")))
+    await do(store, nuspace.cell.remove(nuspace.CellRef.of_entry("q", "a")))
     assert await listed(store, "q") == []
     assert await listed(store) == ["a"]
     assert await store.read(nuspace.cell.exists("a")) is True
-    assert await store.read(nuspace.cell.exists(nuspace.Cell((ROOT, "q", "a")))) is False
-    assert await store.read(nuspace.cell.exists(nuspace.Cell((ROOT, "p", "a")))) is True
+    assert await store.read(nuspace.cell.exists(nuspace.CellRef.of([ROOT, "q", "a"]))) is False
+    assert await store.read(nuspace.cell.exists(nuspace.CellRef.of([ROOT, "p", "a"]))) is True
     assert await store.read(nu.list(Space.removed.keys())) == ["q/a"]
     # Its canonical path follows the live entry.
-    assert await store.read(nuspace.at.id("a").path) == "/p/a"
+    assert await store.read(path_of(chain_of("a"))) == "/p/a"
     # Gone once every entry is stamped.
     await do(store, nuspace.cell.remove("a"))
     assert await store.read(nuspace.cell.exists("a")) is False
     # Restore one: it is back, through that plane only.
-    await do(store, nuspace.cell.restore(nuspace.Cell.of("a", via="q")))
+    await do(store, nuspace.cell.restore(nuspace.CellRef.of_entry("q", "a")))
     assert await store.read(nuspace.cell.exists("a")) is True
-    assert await store.read(nuspace.at.id("a").path) == "/q/a"
+    assert await store.read(path_of(chain_of("a"))) == "/q/a"
 
 
 async def test_transferring_a_linked_cell_moves_only_the_entry_reached(plane):

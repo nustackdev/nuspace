@@ -9,7 +9,7 @@ selector map says what to do with them, keyed by selector::
     }
 
 An entry is a tuple of :data:`nu.Transform` (``Nu -> Nu``), or a function
-of the :class:`~nuspace.places.Cell` the prog runs as and the run's env
+of the :class:`~nuspace.cell.CellRef` the prog runs as and the run's env
 (``Run.env``, a plain dict) giving one. The function reads its own
 namespace of the env; an empty tuple means no wrap, so the same cell runs
 headless from ``/.init``, an agent or a test. A bare callable is always
@@ -43,14 +43,14 @@ from .parse import class_of
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from nuspace.places import Cell
+    from nuspace.cell import CellRef
 
 
 __all__ = ["Entry", "ordered", "selected"]
 
 
 #: A selector entry: the transforms as they are, or ``(cell, env) -> transforms``.
-Entry = Sequence[nu.Transform] | Callable[["Cell", Mapping[str, object]], Sequence[nu.Transform]]
+Entry = Sequence[nu.Transform] | Callable[["CellRef", Mapping[str, object]], Sequence[nu.Transform]]
 
 
 def _checked(selector: str, entry: object) -> Entry:
@@ -94,10 +94,12 @@ def _selected(
 ) -> list[nu.Transform]:
     if not isinstance(selectors, Selectors):
         return []
-    from nuspace.places import Cell  # places imports the ops, which import the kernel
+    from nuspace.cell import CellRef
 
+    ids = list(chain)
+    cell = CellRef.of_entry(ids[-2] if len(ids) > 1 else "", ids[-1])
     held = dict(env) if isinstance(env, Mapping) else {}
-    return list(selectors.matching(list(classes or []), Cell(tuple(chain)), held))
+    return list(selectors.matching(list(classes or []), cell, held))
 
 
 #: Asks the entries for their transforms: host, as nu cannot call Python functions itself.

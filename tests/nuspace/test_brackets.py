@@ -8,7 +8,7 @@ from _support import fixed
 import nu
 import nuspace
 import nustd.kv
-from nuspace.places import inside
+from nuspace.kernel.here import inside
 from nuspace.shapes import Space
 
 

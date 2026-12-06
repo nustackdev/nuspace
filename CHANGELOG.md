@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Cells are addressed by a path ref, resolved strictly when it runs
 - Cell fabrics come from the built term; source that fails to build uses none
 - Cell output is caught by nustd capture; tracebacks print to stderr like Python
 - Selectors replace rules: classes pick nu transforms applied as each prog loads

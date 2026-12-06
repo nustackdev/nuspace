@@ -15,7 +15,7 @@ import pytest
 
 import nu
 import nuspace.web as web
-from nuspace.places import here_id, inside
+from nuspace.kernel.here import here_id, inside
 from nuspace.web.shell import Shell
 from nuspace.web.utils import CellRoot
 from nuspace.web.viewer import PaneRef

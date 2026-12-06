@@ -13,8 +13,8 @@ from __future__ import annotations
 
 import nu
 import nuspace
+from nuspace.kernel.here import Here, here_id
 from nuspace.ops.brackets import atomic
-from nuspace.places import Here, here_id
 from nuspace.shapes import Space
 from nustd.pool.pools import mp
 

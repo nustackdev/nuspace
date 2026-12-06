@@ -33,8 +33,8 @@ from __future__ import annotations
 
 import nu
 from nuspace import ops
+from nuspace.kernel.here import Here, here_id
 from nuspace.ops.brackets import atomic
-from nuspace.places import Here, here_id
 from nuspace.shapes import Space
 from nuspace.utils import keys_of
 from nuspace.utils.policies import report, restarting
