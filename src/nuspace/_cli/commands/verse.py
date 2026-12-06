@@ -2,7 +2,7 @@
 
 One line per package registering under the ``nuspace.extensions`` entry
 points: its name, its version, the short names of the planes it adds, and
-how many cells and content kinds. ``nuspace run --with`` takes a plane as
+how many cells and entity kinds. ``nuspace run --with`` takes a plane as
 ``pkg.plane``, the package and the short name. A package whose extension
 fails to load says why on a dim line under it.
 """
@@ -36,9 +36,9 @@ def _detail(package: Installed) -> dict[str, object]:
             {"name": s.name, "label": s.label, "description": s.description}
             for s in (ext.cells if ext else ())
         ],
-        "contents": [
+        "entities": [
             {"name": c.name, "label": c.label, "description": c.description}
-            for c in (ext.contents if ext else ())
+            for c in (ext.entities if ext else ())
         ],
         "error": package.error or None,
     }
@@ -56,8 +56,8 @@ def _line(package: Installed, name_width: int, version_width: int) -> Text:
         line.append(" · ".join(p.name for p in ext.planes), style=BLUE)
     if ext is not None and ext.cells:
         line.append(f"  +{len(ext.cells)} cells", style="dim")
-    if ext is not None and ext.contents:
-        line.append(f"  +{len(ext.contents)} content kinds", style="dim")
+    if ext is not None and ext.entities:
+        line.append(f"  +{len(ext.entities)} entities", style="dim")
     line.rstrip()
     return line
 
@@ -66,7 +66,7 @@ def _line(package: Installed, name_width: int, version_width: int) -> Text:
     short_help="List the installed packages and the planes they add.",
     help=(
         "List every installed package extending nuspace: its version, the planes it"
-        " adds and how many cells. Open one with: nuspace run --with <pkg>.<plane>"
+        " adds and how many cells and entities. Open one with: nuspace run --with <pkg>.<plane>"
     ),
 )
 @click.option(

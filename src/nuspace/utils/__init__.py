@@ -11,7 +11,7 @@ waiting to move into nu itself, so this package should shrink over time:
 - :mod:`.placement`: putting an id before or after an anchor, or at the end.
 - :mod:`.reads`: :func:`keys_of`, a mapping's keys or ``[]`` when absent.
 - :mod:`.typed`: :class:`Typed`, :class:`TypedItems`, a ref read through a
-  Shape with ``with_parent`` (places and content kinds).
+  Shape with ``with_parent`` (places and entity kinds).
 
 What the ops share, imported by module, not from here (they read
 :mod:`nuspace.shapes`, which reads this package):

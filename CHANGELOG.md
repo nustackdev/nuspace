@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Entity kinds are Shapes with written verbs for reading, writing, drawing and searching items
 - Content kinds name themselves in full, so naming one loads no installed packages
 - Progs are validated once when written, not on every run, so planes open faster
 - Children reads can leave out child planes, or list only child planes

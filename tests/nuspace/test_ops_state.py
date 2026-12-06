@@ -4,15 +4,15 @@ from __future__ import annotations
 
 import pytest
 from _support import fixed
-from _support.contents import NoteContent
+from _support.entities import Note
 
 import nu
 import nuspace
 import nustd.kv
 from nuspace import Cell
+from nuspace.entity import entries
 from nuspace.errors import Missing
 from nuspace.shapes import ROOT, State
-from nuspace.shapes.content import entries
 
 
 STORES = ("memory", "sqlite")
@@ -37,10 +37,10 @@ async def kept(store):
     )
     writes = [
         Cell.from_path("/").state(Counter).value.set(9),
-        Cell.from_path("/").entity(NoteContent)["n"].body.set("s"),
+        Cell.from_path("/").entity(Note).get("n").body.set("s"),
     ]
     for cell in (Cell.from_id("c1"), Cell.from_id("c2"), Cell.from_id("p")):
-        writes += [cell.state(Counter).value.set(1), cell.entity(NoteContent)["n"].body.set("x")]
+        writes += [cell.state(Counter).value.set(1), cell.entity(Note).get("n").body.set("x")]
     await do(store, nu.Sequential(*writes))
     return store
 
@@ -51,7 +51,7 @@ async def held(store, cell):
     def both(id: nu.ObjectRef) -> nu.Nu:
         return nu.List.of(
             Counter.value.with_parent(State.nodes[id]).fallback(0),
-            entries(NoteContent, id)["n"].body.fallback(""),
+            entries(Note, id)["n"].body.fallback(""),
         )
 
     return await store.read(nu.let(both, id=cell.id))

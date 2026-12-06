@@ -122,14 +122,14 @@ def init_space() -> nu.Nu:
 
 
 def init_state() -> nu.Nu:
-    """The State store ready: node state and the content root made where missing. Root's is the space's."""
+    """The State store ready: node state and the entities root made where missing. Root's is the space's."""
     return State.nodes.init(nu.Dict.create()) >> State.entities_by_kind.init(nu.Dict.create())
 
 
 #: What the space is: info, nodes, entries, indexes, removals, execution.
 SPACE_STORE = Store(Space, init_space)
 
-#: What programs keep: state per node, and content.
+#: What programs keep: state per node, and entities.
 STATE_STORE = Store(State, init_state)
 
 #: The stores every open of a space has, whatever its devices.

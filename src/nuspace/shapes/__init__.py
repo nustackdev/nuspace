@@ -1,7 +1,7 @@
 """The store layout: one entity per file, every op starts from a root here.
 
-Imports ``nu``, ``nustd`` and the specs registry (a content kind's name),
-nothing else of nuspace, so everything reads it and it reads nothing back. Two roots, each its own store and tag:
+Imports ``nu`` and ``nustd``, nothing else of nuspace, so everything reads
+it and it reads nothing back. Two roots, each its own store and tag:
 :class:`Space`, what the space is (``store/space.db``), and :class:`State`,
 what programs keep (``store/state.db``). Only ids cross between them::
 
@@ -19,7 +19,7 @@ what programs keep (``store/state.db``). Only ids cross between them::
 
     State
       nodes[id]                                       program slots, per node (root: the space's)
-      entities_by_kind[kind].nodes[id].entries[key]   content, kind first
+      entities_by_kind[kind].nodes[id].entries[key]   entities, kind first
 
 A dict's value is a Shape, so each dynamic level that holds a container has
 a named slot (``ids``, ``runs``, ``children``, ``nodes``, ``entries``).
@@ -34,7 +34,6 @@ shapes, in :mod:`nuspace.web.shapes`. Core never reads them.
 """
 
 from .blob import Blobs, blobs
-from .content import Content
 from .node import CELL, KINDS, NOOP, PLANE, ROOT, UNTITLED, Children, Entry, Node
 from .run import (
     EXIT_CANCELLED,
@@ -78,7 +77,6 @@ __all__ = [
     "UNTITLED",
     "Blobs",
     "Children",
-    "Content",
     "Entry",
     "Exec",
     "ExecIds",

@@ -1,6 +1,6 @@
 """A ref read through a Shape: each of the Shape's slots placed under it with ``with_parent``.
 
-State's levels are empty Shapes (a cell's scope, a content item), so a
+State's levels are empty Shapes (a node's state, an entity item), so a
 program's own Shape sits on one through ``with_parent``.
 :class:`Typed` spells that once: ``Typed(State.nodes[c], Counter).value``
 is ``Counter.value.with_parent(State.nodes[c])``. :class:`TypedItems` is a

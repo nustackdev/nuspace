@@ -16,11 +16,11 @@ imports this.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, TypeVar, cast
+from typing import TYPE_CHECKING, TypeVar, cast
 
 import nu
 from nu.lang import Surface
-from nuspace.shapes.content import entries
+from nuspace.entity import EntityHandle, kind_of
 from nuspace.shapes.space import Space
 from nuspace.shapes.state import State
 from nuspace.utils import Typed
@@ -30,9 +30,8 @@ from .interactions import Resolve
 
 
 if TYPE_CHECKING:
-    from nuspace.shapes.content import Content
+    from nuspace.entity import BaseEntity
     from nuspace.shapes.node import Entry, Node
-    from nuspace.utils import TypedItems
 
     from .form import Cell
 
@@ -41,6 +40,7 @@ __all__ = ["CellSurface"]
 
 
 S = TypeVar("S", bound=nu.Shape)
+E = TypeVar("E", bound="BaseEntity")
 
 
 class CellSurface(Surface):
@@ -100,10 +100,13 @@ class CellSurface(Surface):
         """The node's state, ``State.nodes[id]``, typed as ``shape``. A ref: ``.value.set(1)``."""
         return cast("S", Typed(State.nodes[self.id], shape))
 
-    def entity(self, kind: str | type[Content[Any]]) -> TypedItems:
-        """The node's items of a kind, a dict by content key, each typed as the kind's Shape.
+    def entity(self, kind: str | type[E]) -> EntityHandle[E]:
+        """The kind's store verbs with the node bound: ``.get(key)``, ``.add(item)``, ...
+
+        ``kind`` is the class, or its registered name (``nuverse.Text``).
+        See :class:`~nuspace.entity.EntityHandle`.
 
         Raises:
-            LookupError: ``kind`` is not an installed kind, at build.
+            Missing: ``kind`` is a name no installed package registers, at build.
         """
-        return entries(kind, self.id)
+        return EntityHandle(kind_of(kind), self.id)

@@ -60,7 +60,7 @@ class Counter(nu.Shape):
 
 
 class Note(nu.Shape):
-    """A content item's shape."""
+    """An entity item's shape."""
 
     body = nustd.kv.StrRef.slot()
 
@@ -375,7 +375,7 @@ async def test_a_name_read_from_space_places_a_state_chain(store):
         await store.run(nustd.kv.atomic(gone.set(1)))
 
 
-async def test_content_sits_kind_first_then_node_then_content_key(store):
+async def test_entities_sit_kind_first_then_node_then_key(store):
     kind = "testing.Note"
     at_cell = State.entities_by_kind[kind].nodes["c1"].entries
     at_plane = State.entities_by_kind[kind].nodes["p1"].entries

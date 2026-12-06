@@ -38,7 +38,7 @@ def test_a_bare_install_registers_nothing():
     specs = Specs(packages=())
     nu.run(listing(specs))
     reg = specs.registry
-    assert (reg.planes, reg.cells, reg.contents) == ({}, {}, {})
+    assert (reg.planes, reg.cells, reg.entities) == ({}, {}, {})
 
 
 def test_example_defines_nothing_of_its_own():

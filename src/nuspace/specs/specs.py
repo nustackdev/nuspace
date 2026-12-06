@@ -2,32 +2,32 @@
 
 - :class:`PlaneSpec`: a plane ``+`` creates.
 - :class:`CellSpec`: a cell ``/`` inserts.
-- :class:`ContentSpec`: a content kind cells keep items of and search finds.
+- :class:`EntitySpec`: an entity kind cells keep items of and search finds.
 
 A plane or cell spec is a named entry point and nothing more: its fields
 describe it (for the picker, the ``/`` menu, a device), and its ``install``
 makes whatever it stands for. The nodes, their names, classes, progs, child
 planes and web views are the install's, never the spec's.
 The install is the one way in, called directly:
-``spec.install(spec, parent=, name=, id_into=, name_into=)``. A content kind's behaviors
-live on its class (:class:`~nuspace.shapes.content.Content`); its spec says
-how a space presents it.
+``spec.install(spec, parent=, name=, id_into=, name_into=)``. An entity kind's verbs
+live on its class (:class:`~nuspace.entity.Entity`); its spec says how a
+space presents it.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     import nu
-    from nuspace.shapes.content import Content
+    from nuspace.entity import BaseEntity
 
 
-__all__ = ["CellSpec", "ContentSpec", "PlaneSpec"]
+__all__ = ["CellSpec", "EntitySpec", "PlaneSpec"]
 
 
 def _tuple(kind: str, name: str, tags: tuple[str, ...]) -> None:
@@ -129,45 +129,55 @@ class CellSpec:
 
 
 @dataclass(frozen=True)
-class ContentSpec:
-    """A content kind as a space presents it: the class, and what the search ui calls it.
+class EntitySpec:
+    """An entity kind as a space presents it: the class, and what the search ui calls it.
 
     The kind's name is declared on the class alone, in full,
-    ``class TextContent(Content[Text], name="nuverse.Text")``, and read here
-    as :attr:`name`: the name it registers under and the store keys its
-    items by (:func:`~nuspace.shapes.content.kind_name`). The package
-    listing it must be the one the name starts with.
+    ``class Text(Entity, name="nuverse.Text")``, and read here as
+    :attr:`name`: the name it registers under and the store keys its items
+    by. The package listing it must be the one the name starts with.
+
+    Made, it checks the kind writes every item verb its root asks for:
+    ``render`` and ``repr``, plus ``match``, ``search_fields`` and
+    ``render_form`` for an :class:`~nuspace.entity.Entity`.
 
     Args:
-        kind: The :class:`~nuspace.shapes.content.Content` subclass: the schema
-            and the behaviors.
-        label: What the search ui calls the kind. Empty takes the class
-            name, less a trailing ``Content``.
+        kind: The :class:`~nuspace.entity.BaseEntity` subclass: the Shape
+            and the verbs.
+        label: What the search ui calls the kind. Empty takes the class name.
         description: One line on what an item of the kind holds.
         icon: What the search ui draws beside it, spelled as
             :class:`PlaneSpec`'s ``icon``. ``""`` for the default.
 
     Raises:
-        TypeError: ``kind`` is no :class:`~nuspace.shapes.content.Content` subclass.
+        TypeError: ``kind`` is no named entity kind, or leaves an item verb
+            unwritten.
     """
 
-    kind: type[Content[Any]]
+    kind: type[BaseEntity]
     label: str = ""
     description: str = ""
     icon: str = ""
 
     def __post_init__(self) -> None:
-        from nuspace.shapes.content import Content  # content imports this package
+        from nuspace.entity import BaseEntity  # the entity package imports this one
 
-        if not (isinstance(self.kind, type) and issubclass(self.kind, Content)):
-            msg = f"ContentSpec kind {self.kind!r} is no Content subclass"
+        if not (isinstance(self.kind, type) and issubclass(self.kind, BaseEntity)):
+            msg = f"EntitySpec kind {self.kind!r} is no BaseEntity subclass"
+            raise TypeError(msg)
+        if not self.kind.__kind__:
+            msg = f"EntitySpec kind {self.kind.__qualname__} declares no name"
+            raise TypeError(msg)
+        missing = self.kind._missing_verbs()
+        if missing:
+            msg = (
+                f"EntitySpec {self.name!r}: {self.kind.__qualname__} writes no {', '.join(missing)}"
+            )
             raise TypeError(msg)
         if not self.label:
-            called = self.kind.__name__
-            trimmed = called.endswith("Content") and called != "Content"
-            object.__setattr__(self, "label", called[: -len("Content")] if trimmed else called)
+            object.__setattr__(self, "label", self.kind.__name__)
 
     @property
     def name(self) -> str:
         """The kind's full name, as its class declares it: ``nuverse.Text``."""
-        return self.kind.name
+        return self.kind.__kind__

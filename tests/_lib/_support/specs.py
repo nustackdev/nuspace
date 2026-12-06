@@ -13,10 +13,10 @@ import nuspace
 from nu.lang import UNSET
 from nuspace.ops.node import free_name
 from nuspace.shapes import ROOT, Space
-from nuspace.specs import CellSpec, ContentSpec, PlaneSpec, registered_name
+from nuspace.specs import CellSpec, EntitySpec, PlaneSpec, registered_name
 from nuspace.web import ops as web
 
-from .contents import NoteContent, PlainContent
+from .entities import Note, Plain
 
 
 #: The prog a text-like test cell runs.
@@ -195,7 +195,7 @@ CELLS = (
     ),
 )
 
-CONTENTS = (
-    ContentSpec(NoteContent, description="A note: its body, its stars, done or not."),
-    ContentSpec(PlainContent, label="Plain note"),
+ENTITIES = (
+    EntitySpec(Note, description="A note: its body, its stars, done or not."),
+    EntitySpec(Plain, label="Plain note"),
 )

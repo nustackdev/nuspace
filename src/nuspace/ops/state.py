@@ -2,7 +2,7 @@
 
 Programs read and write State through cells (``Cell.from_path(path).state(S)``,
 ``.entity(Kind)``): plain nu on the refs a cell builds. What is left here
-wipes a node's whole state, its plain slots and its items of every content
+wipes a node's whole state, its plain slots and its items of every entity
 kind, which means walking the installed kinds. The kinds are read when the
 op is built, so the walk is a fixed list, never a scan of the space.
 
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import nu
 from nuspace.shapes.state import State
-from nuspace.specs.registry import content_specs
+from nuspace.specs.registry import entity_specs
 from nuspace.utils.checks import node_known
 
 
@@ -23,8 +23,8 @@ __all__ = ["clear_state"]
 
 
 def _kinds() -> tuple[str, ...]:
-    """The installed content kinds' names, as the store keys them."""
-    return tuple(content_specs())
+    """The installed entity kinds' names, as the store keys them."""
+    return tuple(entity_specs())
 
 
 def clear_state(cell: nu.StrArg) -> nu.Nu:

@@ -18,6 +18,9 @@ The top level holds the everyday names only:
   (binds ``Here``, writes the run's or exec's end) and ``nuspace.load``
   (a node's prog, its selectors applied). How a plane runs its children is
   nuverse's (its core progs).
+- entities: :class:`BaseEntity` and :class:`Entity` (a Shape that is
+  indexed and carries verbs, reached through ``cell.entity(Kind)``) and
+  :class:`EntitySpec` (how an extension registers one).
 - ``nuspace.specs`` (PlaneSpec, CellSpec, the registry) and
   ``nuspace.errors`` (what an op raises).
 
@@ -29,16 +32,21 @@ Workers import this package: nothing here may pull in a server.
 
 from nuspace import errors, specs
 from nuspace.cell import Cell
+from nuspace.entity import BaseEntity, Entity
 from nuspace.kernel.body import cell_body, load
 from nuspace.kernel.here import Here
 from nuspace.ops import cell, execs, plane, run
 from nuspace.ops.brackets import atomic, bracketed
 from nuspace.shapes import Blobs, Space, State, blobs
+from nuspace.specs import EntitySpec
 
 
 __all__ = [
+    "BaseEntity",
     "Blobs",
     "Cell",
+    "Entity",
+    "EntitySpec",
     "Here",
     "Space",
     "State",
