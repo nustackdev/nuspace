@@ -132,11 +132,11 @@ class CellSpec:
 class ContentSpec:
     """A content kind as a space presents it: the class, and what the search ui calls it.
 
-    The kind's name is declared on the class alone,
-    ``class TextContent(Content[Text], name="Text")``, and read here as
-    :attr:`name`. Installed by a package, it registers as
-    ``<package>.<name>``, ``nuverse.Text``: the name the store keys its
-    items by (:func:`~nuspace.shapes.content.kind_name`).
+    The kind's name is declared on the class alone, in full,
+    ``class TextContent(Content[Text], name="nuverse.Text")``, and read here
+    as :attr:`name`: the name it registers under and the store keys its
+    items by (:func:`~nuspace.shapes.content.kind_name`). The package
+    listing it must be the one the name starts with.
 
     Args:
         kind: The :class:`~nuspace.shapes.content.Content` subclass: the schema
@@ -169,5 +169,5 @@ class ContentSpec:
 
     @property
     def name(self) -> str:
-        """The kind's own name, as its class declares it: ``Text``."""
+        """The kind's full name, as its class declares it: ``nuverse.Text``."""
         return self.kind.name

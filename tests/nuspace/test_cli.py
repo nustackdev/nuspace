@@ -798,7 +798,7 @@ def test_verse_json_gives_the_detail(verse):
     assert tools["version"] == "1.2.0"
     assert tools["planes"][0] == {"name": "tools.chat", "label": "Chat", "description": "Talk."}
     assert [s["name"] for s in tools["cells"]] == ["text"]
-    assert tools["contents"] == [{"name": "tools.Note", "label": "Note", "description": "Notes."}]
+    assert tools["contents"] == [{"name": "testing.Note", "label": "Note", "description": "Notes."}]
     assert tools["error"] is None
     assert [p["name"] for p in agents["planes"]] == ["agents.chat", "agents.crew"]
     assert broken["planes"] == []

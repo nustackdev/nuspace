@@ -37,7 +37,7 @@ def _detail(package: Installed) -> dict[str, object]:
             for s in (ext.cells if ext else ())
         ],
         "contents": [
-            {"name": f"{package.name}.{c.name}", "label": c.label, "description": c.description}
+            {"name": c.name, "label": c.label, "description": c.description}
             for c in (ext.contents if ext else ())
         ],
         "error": package.error or None,

@@ -24,7 +24,7 @@ class Shown(nustd.ui.Column):
     body = nustd.ui.TextRef.slot()
 
 
-class NoteContent(Content[Note], name="Note"):
+class NoteContent(Content[Note], name="testing.Note"):
     @classmethod
     def match(
         cls,
@@ -49,7 +49,7 @@ class NoteContent(Content[Note], name="Note"):
         return Shown.body.set(item.body)
 
 
-class PlainContent(Content[Note], name="Plain"):
+class PlainContent(Content[Note], name="testing.Plain"):
     pass
 
 

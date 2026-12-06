@@ -26,7 +26,7 @@ over:
 - :func:`content_spec`: a content kind's registered name to its spec, and
   through it to the kind; :func:`content_specs`, every one, for a reader
   that offers the kinds, eg a search form, built where it runs;
-- :func:`kind_name`: a content kind's class to the name it registers under;
+- :func:`kind_name`: a content kind's class to its name, read off the class;
 - :func:`registered_name`: the name a Plane or Cell spec object registers
   under, for code holding the package's own spec rather than the registry's.
 
@@ -178,12 +178,25 @@ def _merge(kind: str, entries: Iterable[tuple[str, str, object]]) -> dict[str, A
 
 
 def _contents(extensions: Iterable[tuple[str, Extension]]) -> dict[str, ContentSpec]:
-    """The content specs by registered name, first kept, one name per kind class.
+    """The content specs by the kinds' own names, first kept, one name per kind class.
 
-    A kind is keyed in the store by one name, so a class a second spec lists
-    again, under any name, is dropped with a warning.
+    A kind names itself in full (``nuverse.Text``). One listed by a package
+    its name does not start with is dropped with a warning, and so is a class
+    a second spec lists again.
     """
-    kept = _merge("content", ((f"{p}.{c.name}", p, c) for p, e in extensions for c in e.contents))
+
+    def owned(package: str, spec: ContentSpec) -> bool:
+        if spec.name.partition(".")[0] == package:
+            return True
+        warnings.warn(
+            f"Content {spec.name!r} ignored: listed by {package!r}, named for another package",
+            RegistryWarning,
+            stacklevel=4,
+        )
+        return False
+
+    listed = ((c.name, p, c) for p, e in extensions for c in e.contents if owned(p, c))
+    kept = _merge("content", listed)
     named: dict[type, str] = {}
     for name, spec in list(kept.items()):
         if spec.kind in named:
@@ -237,7 +250,6 @@ class _Installed:
 
     registry: Registry
     names: Mapping[int, tuple[object, str]]
-    kinds: Mapping[type, str]
 
 
 @functools.cache
@@ -251,8 +263,7 @@ def _installed(group: str = GROUP) -> _Installed:
     for package, ext in raw.items():
         for spec in (*ext.planes, *ext.cells):
             names.setdefault(id(spec), (spec, f"{package}.{spec.name}"))
-    kinds = {spec.kind: name for name, spec in reg.contents.items()}
-    return _Installed(reg, names, kinds)
+    return _Installed(reg, names)
 
 
 def content_spec(name: str) -> ContentSpec:
@@ -300,19 +311,11 @@ def content_specs() -> Mapping[str, ContentSpec]:
 
 
 def kind_name(kind: type[Content[Any]]) -> str:
-    """The name ``kind`` registers under, ``<package>.<kind.name>``: what the store keys its items by.
+    """``kind``'s full name, ``nuverse.Text``: what the store keys its items by.
 
-    From the installed extension listing that kind, so any process names it
-    alike, headless ones too.
-
-    Raises:
-        LookupError: No installed package's extension lists ``kind``.
+    Read off the class, so it loads nothing: no registry, no extension.
     """
-    found = _installed().kinds.get(kind)
-    if found is None:
-        msg = f"Content kind {kind.__qualname__} is not installed: no package's extension lists it"
-        raise LookupError(msg)
-    return found
+    return kind.name
 
 
 def registered_name(spec: PlaneSpec | CellSpec) -> str:

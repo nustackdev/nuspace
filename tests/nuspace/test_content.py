@@ -31,12 +31,12 @@ NOTE_SPEC, PLAIN_SPEC = CONTENTS
 
 
 def test_a_kind_is_its_declared_name_and_its_schema_comes_off_the_generic():
-    assert (NoteContent.name, kind_name(NoteContent)) == ("Note", NOTE)
+    assert NoteContent.name == kind_name(NoteContent) == NOTE
     assert content_spec(NOTE) is NOTE_SPEC
     assert NoteContent.schema() is Note
     assert PlainContent.schema() is Note
 
-    class Deeper(NoteContent, name="Deeper"):
+    class Deeper(NoteContent, name="testing.Deeper"):
         pass
 
     assert Deeper.schema() is Note
@@ -50,10 +50,11 @@ def test_a_kind_with_no_schema_or_no_name_is_refused():
         class Nameless(Content[Note]):
             pass
 
-    with pytest.raises(ValueError, match="no dots"):
+    for wrong in ("Note", "testing.", ".Note", "a.b.c"):
+        with pytest.raises(ValueError, match="<package>.<Name>"):
 
-        class Dotted(Content[Note], name="a.b"):
-            pass
+            class Misnamed(Content[Note], name=wrong):
+                pass
 
 
 def test_a_kind_has_no_scope_accessors():

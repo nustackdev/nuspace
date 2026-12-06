@@ -163,7 +163,7 @@ class Content(Generic[S]):
     """A kind: the behaviors of one kind of item and the Shape they read. Not a Shape.
 
     Subclass it over the item Shape,
-    ``class TextContent(Content[Text], name="Text")``, and register it in an
+    ``class TextContent(Content[Text], name="nuverse.Text")``, and register it in an
     extension with a ``ContentSpec``, which says how a space presents it.
     Every behavior is a classmethod; a kind is never instantiated.
 
@@ -179,16 +179,17 @@ class Content(Generic[S]):
     - :meth:`form`: the search form, generated from ``match``'s keywords.
     - :meth:`find`: every item ``match`` holds for, at every node.
 
-    Every kind names itself: its identity in the store, so one word, no
-    dots, by convention the class name less ``Content``. Installed, its
-    package goes in front (:func:`kind_name`).
+    Every kind names itself in full, ``<package>.<Name>``: its identity in
+    the store, read off the class alone, so naming a kind loads nothing. The
+    package is the one whose extension registers it; the name is by
+    convention the class name less ``Content``.
 
     Attributes:
-        name: The name, as declared.
+        name: The full name, as declared: ``nuverse.Text``.
 
     Raises:
         TypeError: A subclass declares no name.
-        ValueError: The name is empty or has a dot.
+        ValueError: The name is not ``<package>.<Name>``.
     """
 
     name: ClassVar[str] = ""
@@ -200,8 +201,9 @@ class Content(Generic[S]):
                 f"{cls.__qualname__} declares no name: class {cls.__name__}(Content[...], name=...)"
             )
             raise TypeError(msg)
-        if not name or "." in name:
-            msg = f"{cls.__qualname__}: a kind's name is one word with no dots, not {name!r}"
+        package, dot, word = name.partition(".")
+        if not (package and dot and word) or "." in word:
+            msg = f"{cls.__qualname__}: a kind's name is <package>.<Name>, not {name!r}"
             raise ValueError(msg)
         cls.name = name
 
