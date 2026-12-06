@@ -97,11 +97,11 @@ async def test_scroll_to_a_cell():
     assert frame.payload["smooth"] is False
 
 
-def test_a_bad_mode_or_place_refuses_at_build():
+async def test_a_bad_mode_or_place_refuses_when_it_runs():
     with pytest.raises(ValueError, match="follow"):
-        web.pane().follow("top")
+        await _sent(web.pane().follow("top"))
     with pytest.raises(ValueError, match="scroll_to"):
-        web.pane().scroll("cell")
+        await _sent(web.pane().scroll("cell"))
 
 
 async def test_outside_a_cell_run_there_is_no_pane():

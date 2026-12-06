@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Ops treat every argument as a term; checks raise when they run
 - Cells are addressed by a path ref, resolved strictly when it runs
 - Cell fabrics come from the built term; source that fails to build uses none
 - Cell output is caught by nustd capture; tracebacks print to stderr like Python

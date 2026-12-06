@@ -27,6 +27,7 @@ from typing import TYPE_CHECKING, Any, Literal
 import nu
 import nu.meta
 import nustd.time
+from nu.lang import UNSET, Unset
 from nuspace.cell import CellRef
 from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.ops.run import chain_term
@@ -94,63 +95,55 @@ ICON_PREFIXES = ("lucide:", "emoji:", "gricon:")
 DEFAULT_ICON = ""
 
 
-def on(cell: CellArg, body: Callable[[nu.StrArg, nu.StrArg | None], nu.Nu]) -> nu.Nu:
+def on(cell: CellArg, body: Callable[[nu.Str, nu.Str], nu.Nu]) -> nu.Nu:
     """``body(node, container)``: the node acted on and the plane it was reached through, read once.
 
-    A :class:`CellRef` gives the entry it reaches; an id its canonical parent (``""`` for
-    root). Literals stay literals, so ``body`` checks them at build; a term
-    is read once into a frame held for the whole op, so a write in the op
-    never moves what it reads. Root as a literal has no container: None.
+    A :class:`CellRef` gives the entry it reaches; an id its canonical parent
+    (``""`` for root). Both are read once into a frame held for the whole
+    op, so a write in the op never moves what it reads.
     """
     if isinstance(cell, CellRef):
-        return nu.let(
-            lambda node, container: body(nu.Str(node), nu.Str(container)),
-            node=cell.id,
-            container=cell.container,
-        )
-    if isinstance(cell, str):
-        if cell == ROOT:
-            return body(cell, None)
-        return nu.let(lambda container: body(cell, nu.Str(container)), container=parent_of(cell))
+        node, container = cell.id, cell.container
+    else:
+        node, container = cell, parent_of(cell)
     return nu.let(
         lambda node, container: body(nu.Str(node), nu.Str(container)),
-        node=cell,
-        container=parent_of(cell),
+        node=node,
+        container=container,
     )
 
 
-def _icon_spelled(icon: nu.StrArg) -> None:
-    """A literal icon is ``""`` or a prefix with something after it. A term is stored as it is.
+def _icon_spelled(icon: nu.StrArg) -> nu.Nu:
+    """``icon`` is ``""``, or one of :data:`ICON_PREFIXES` with something after it.
 
     Raises:
-        Refused: At build, a literal icon spelled otherwise.
+        Refused: It is spelled otherwise.
     """
-    if not isinstance(icon, str) or icon == "":
-        return
-    prefix, _, rest = icon.partition(":")
-    if f"{prefix}:" not in ICON_PREFIXES or not rest:
-        msg = (
-            f"icon {icon!r}: spell it lucide:<name>, emoji:<char> or gricon:<seed>, or '' for none"
-        )
-        raise Refused(msg)
+    i = nu.Str(icon)
+    head = nu.Str(i.split(":")[0]) + ":"
+    known = nu.List.of(*ICON_PREFIXES).contains(head)
+    ok = (i == "").or_(known.and_(i.len() > head.len()))
+    why = ": spell it lucide:<name>, emoji:<char> or gricon:<seed>, or '' for none"
+    return refuse(ok.not_(), Refused, "icon ", i, why)
 
 
-def _classes(classes: tuple[str, ...] | list[str] | nu.Nu) -> list[str] | nu.Nu:
-    """Classes as stored: a list of names. A literal is checked at build.
+def _classes_spelled(classes: nu.ListArg) -> nu.Nu:
+    """``classes`` is a list of names, each a non-empty str written without the selector's dot.
 
     Raises:
         TypeError: A bare string, or a class that is not a non-empty str.
     """
-    if isinstance(classes, nu.Nu):
-        return classes
-    if isinstance(classes, str):
-        msg = "classes is a list of names, eg ['web'], not a bare string"
-        raise TypeError(msg)
-    for c in classes:
-        if not isinstance(c, str) or not c or c.startswith("."):
-            msg = f"class {c!r}: a name, written without the selector's dot"
-            raise TypeError(msg)
-    return list(classes)
+    listed = nu.Bool(nu.IsInstance(classes, nu.Literal((list, tuple))))
+
+    def one(c: nu.ObjectRef) -> nu.Nu:
+        n = nu.Str(c)
+        bad = nu.Bool(nu.IsInstance(c, str)).not_().or_(n == "").or_(n.startswith("."))
+        why = ": a name, written without the selector's dot"
+        return refuse(bad, TypeError, "class ", nu.ToStr(c), why)
+
+    return refuse(
+        listed.not_(), TypeError, "classes is a list of names, eg ['web'], not a bare string"
+    ) >> nu.ForEachDo(classes, one)
 
 
 def _told(kind: nu.StrArg, what: str) -> nu.Nu:
@@ -197,17 +190,6 @@ def _entry_live(container: nu.StrArg, node: nu.StrArg) -> nu.Nu:
     )
 
 
-def _not_root(node: nu.StrArg, container: nu.StrArg | None, doing: str) -> nu.Nu:
-    """Refuse root, as a literal at build or a term (no container) when it runs.
-
-    Raises:
-        Refused: ``node`` is root.
-    """
-    if container is None:
-        return not_root(ROOT, doing)
-    return not_root(node, doing)
-
-
 def free_name(container: nu.StrArg, wanted: nu.StrArg) -> nu.Str:
     """``wanted`` when it is free in ``container``, else ``""``: no name, so the add names it by its id. One get."""
     names = Space.indexes.by_name[container].ids
@@ -237,8 +219,8 @@ def _placed(
     node: nu.StrArg,
     name: nu.StrArg,
     *,
-    before: nu.StrArg | None = None,
-    after: nu.StrArg | None = None,
+    before: nu.StrArg | Unset = UNSET,
+    after: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
     """A new entry ``(container, node)`` named ``name``, placed, indexed by name and by node."""
     return (
@@ -259,25 +241,25 @@ def add(
     container: nu.StrArg,
     prog: nu.StrArg,
     *,
-    name: nu.StrArg | None = None,
-    before: nu.StrArg | None = None,
-    after: nu.StrArg | None = None,
+    name: nu.StrArg | Unset = UNSET,
+    before: nu.StrArg | Unset = UNSET,
+    after: nu.StrArg | Unset = UNSET,
     icon: nu.StrArg = "",
-    classes: tuple[str, ...] | list[str] | nu.Nu = (),
+    classes: nu.ListArg[str] = (),
     system: nu.BoolArg = False,
     spec: nu.StrArg = "",
-    meta: dict[str, Any] | nu.Nu | None = None,
-    fabrics: list[str] | nu.Nu | None = None,
-    id_into: nu.Ref | None = None,
-    name_into: nu.Ref | None = None,
+    meta: nu.DictArg[str, Any] | Unset = UNSET,
+    fabrics: nu.ListArg[str] | Unset = UNSET,
+    id_into: nu.Ref | Unset = UNSET,
+    name_into: nu.Ref | Unset = UNSET,
     origin: Literal["", "spec", "system"] = "",
-    _id: str | None = None,
+    _id: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
     """Create a node of ``kind`` in plane ``container``, under a minted id. Hands the id and name back by ref.
 
     The id is a slug (``quiet-breeze-k3XaPq``) minted here, never changed:
     drawn again while ``Space.nodes`` holds it, a few tries at most. The
-    name is ``name``, else the id.
+    name is ``name``, else the id: a falsy one (``""``) is no name.
 
     One commit: the node (its prog, the fabrics worked out from it,
     ``prog_version`` 1, ``version`` 0), for a plane its empty entry list and
@@ -296,20 +278,13 @@ def add(
         Missing: No container or anchor with that id.
         Removed: The container or the anchor is removed.
         Refused: The container is a cell, an anchor elsewhere, a name or an
-            icon spelled wrong (a literal at build).
-        TypeError: Both ``before`` and ``after``, classes spelled wrong, at build.
+            icon spelled wrong, or the fixed id is root's.
+        TypeError: Classes spelled wrong. Both ``before`` and ``after``, at build.
     """
     anchor = anchor_of(before, after)
-    _icon_spelled(icon)
-    if isinstance(name, str) and name:
-        name_spelled(name)
-    held_classes = _classes(classes)
-    if _id == ROOT:
-        msg = f"{kind} id {_id!r} is root's"
-        raise Refused(msg)
     created = Space.indexes.planes if kind == PLANE else Space.indexes.cells
 
-    def write(nid: nu.StrArg, used: list[str] | nu.Nu, called: nu.StrArg) -> nu.Nu:
+    def write(nid: nu.Str, used: nu.ListArg[str], called: nu.Str) -> nu.Nu:
         nodes = Space.nodes
         row = nodes[nid]
 
@@ -318,10 +293,10 @@ def add(
                 row.kind.set(kind)
                 >> row.prog.set(prog)
                 >> row.fabrics.set(used)
-                >> row.classes.set(held_classes)
+                >> row.classes.set(nu.ToList(classes))
                 >> row.system.set(system)
                 >> row.icon.set(icon)
-                >> row.meta.set(nu.Dict.create() if meta is None else meta)
+                >> row.meta.set(nu.Dict.create() if meta is UNSET else meta)
                 >> row.prog_version.set(1)
                 >> row.version.set(0)
                 >> row.spec.set(spec)
@@ -337,10 +312,13 @@ def add(
             return fields
 
         writes = (
-            refuse(nodes.contains(nid), Exists, kind, " ", nid, " exists")
+            _icon_spelled(icon)
+            >> _classes_spelled(classes)
+            >> name_spelled(called)
+            >> refuse(nid == ROOT, Refused, kind, " id ", nid, " is root's")
+            >> refuse(nodes.contains(nid), Exists, kind, " ", nid, " exists")
             >> a_plane(container)
             >> anchored(container, anchor, nid)
-            >> (nu.Noop() if isinstance(called, str) else name_spelled(called))
             >> name_free(container, called)
             >> nu.let(made, now=nustd.time.time())
             >> _placed(container, nid, called, before=before, after=after)
@@ -348,9 +326,9 @@ def add(
             >> _touched(container)
             >> when(spec, Space.indexes.by_spec[spec].ids.set_item(nid, True))
         )
-        if id_into is not None:
+        if id_into is not UNSET:
             writes = writes >> id_into.set(nid)
-        if name_into is not None:
+        if name_into is not UNSET:
             writes = writes >> name_into.set(called)
         return writes >> told
 
@@ -364,8 +342,8 @@ def add(
         spec="spec" if origin == "spec" else spec,
     )
 
-    def analysed(nid: nu.StrArg, called: nu.StrArg) -> nu.Nu:
-        if fabrics is not None:
+    def analysed(nid: nu.Str, called: nu.Str) -> nu.Nu:
+        if fabrics is not UNSET:
             return write(nid, fabrics, called)
         return nu.let(
             lambda found: write(nid, found, called),
@@ -376,19 +354,17 @@ def add(
             ),
         )
 
-    def named(nid: nu.StrArg) -> nu.Nu:
-        if isinstance(name, str) and name:
-            return analysed(nid, name)
-        if name is None or isinstance(name, str):
+    def named(nid: nu.Str) -> nu.Nu:
+        if name is UNSET:
             return analysed(nid, nid)
-        # A term is read once: the name lands in several places. "" is no name: the id.
+        # Read once: the name lands in several places. A falsy one is no name: the id.
         return nu.let(
             lambda called: analysed(nid, nu.Str(called)),
-            called=nu.If(nu.Str(name) == "", nid, name),
+            called=nu.If(name, name, nid),
         )
 
-    if _id is not None:
-        return named(_id)
+    if _id is not UNSET:
+        return named(nu.Str(_id))
     return nu.let(lambda nid: named(nu.Str(nid)), nid=_minted())
 
 
@@ -396,9 +372,9 @@ def link(
     cell: CellArg,
     plane: nu.StrArg,
     *,
-    name: nu.StrArg | None = None,
-    before: nu.StrArg | None = None,
-    after: nu.StrArg | None = None,
+    name: nu.StrArg | Unset = UNSET,
+    before: nu.StrArg | Unset = UNSET,
+    after: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
     """Put a cell in one more plane: a new entry, a hard link. Leaf only: a plane has one parent.
 
@@ -417,11 +393,9 @@ def link(
     """
     anchor = anchor_of(before, after)
 
-    def body(node: nu.StrArg, container: nu.StrArg | None) -> nu.Nu:
-        if name is not None:
-            name_spelled(name)
-        current = entry(container if container is not None else "", node).name
-        called = current if name is None else name
+    def body(node: nu.Str, container: nu.Str) -> nu.Nu:
+        current = entry(container, node).name
+        called = current if name is UNSET else name
         checks = (
             node_live(node)
             >> refuse(
@@ -461,8 +435,8 @@ def link(
 def move(
     cell: CellArg,
     *,
-    before: nu.StrArg | None = None,
-    after: nu.StrArg | None = None,
+    before: nu.StrArg | Unset = UNSET,
+    after: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
     """Reorder a cell among its plane's entries: before or after a sibling, or to the end.
 
@@ -479,20 +453,17 @@ def move(
     """
     anchor = anchor_of(before, after)
 
-    def body(node: nu.StrArg, container: nu.StrArg | None) -> nu.Nu:
-        refused = _not_root(node, container, "moved")
-        if container is None:
-            return refused
+    def body(node: nu.Str, container: nu.Str) -> nu.Nu:
         listed = Space.entries[container].children
-        if before is not None:
+        if before is not UNSET:
             moved = listed.move(node, before=before)
-        elif after is not None:
+        elif after is not UNSET:
             moved = listed.move(node, after=after)
         else:
             last = nu.Str(listed.last())
             moved = nu.IfDo(last != node, listed.move(node, after=last))
         return (
-            refused
+            not_root(node, "moved")
             >> node_known(node)
             >> _entry_live(container, node)
             >> anchored(container, anchor, node)
@@ -526,9 +497,9 @@ def transfer(
     cell: CellArg,
     to: nu.StrArg,
     *,
-    name: nu.StrArg | None = None,
-    before: nu.StrArg | None = None,
-    after: nu.StrArg | None = None,
+    name: nu.StrArg | Unset = UNSET,
+    before: nu.StrArg | Unset = UNSET,
+    after: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
     """Transfer a cell, or a plane, to another plane: before or after a child there, or at the end.
 
@@ -553,15 +524,10 @@ def transfer(
     """
     anchor = anchor_of(before, after)
 
-    def body(node: nu.StrArg, old: nu.StrArg | None) -> nu.Nu:
-        refused = _not_root(node, old, "transferred")
-        if old is None:
-            return refused
-        if name is not None:
-            name_spelled(name)
+    def body(node: nu.Str, old: nu.Str) -> nu.Nu:
         kind = kind_of(node)
         checks = (
-            refused
+            not_root(node, "transferred")
             >> node_known(node)
             >> _entry_live(old, node)
             >> a_plane(to)
@@ -596,7 +562,7 @@ def transfer(
             )
 
         held = entry(old, node).name
-        return checks >> nu.let(moved, current=held, called=held if name is None else name)
+        return checks >> nu.let(moved, current=held, called=held if name is UNSET else name)
 
     return on(cell, body)
 
@@ -612,14 +578,10 @@ def rename(cell: CellArg, name: nu.StrArg) -> nu.Nu:
         Missing: No cell with that id.
         Removed: It is removed.
         Exists: Another live entry of the plane holds the name.
-        Refused: Root, which has no name, or a name spelled wrong (a literal at build).
+        Refused: Root, which has no name, or a name spelled wrong.
     """
-    name_spelled(name)
 
-    def body(node: nu.StrArg, container: nu.StrArg | None) -> nu.Nu:
-        refused = _not_root(node, container, "renamed")
-        if container is None:
-            return refused
+    def body(node: nu.Str, container: nu.Str) -> nu.Nu:
         names = Space.indexes.by_name[container].ids
         at = entry(container, node)
 
@@ -632,8 +594,8 @@ def rename(cell: CellArg, name: nu.StrArg) -> nu.Nu:
             )
 
         return (
-            refused
-            >> (nu.Noop() if isinstance(name, str) else name_spelled(name))
+            not_root(node, "renamed")
+            >> name_spelled(name)
             >> node_known(node)
             >> _entry_live(container, node)
             >> name_free(container, name, owner=node)
@@ -661,10 +623,7 @@ def remove(cell: CellArg) -> nu.Nu:
         Refused: Root, or a system node.
     """
 
-    def body(node: nu.StrArg, container: nu.StrArg | None) -> nu.Nu:
-        refused = _not_root(node, container, "removed")
-        if container is None:
-            return refused
+    def body(node: nu.Str, container: nu.Str) -> nu.Nu:
         at = entry(container, node)
         kind = kind_of(node)
 
@@ -681,7 +640,7 @@ def remove(cell: CellArg) -> nu.Nu:
             )
 
         return (
-            refused
+            not_root(node, "removed")
             >> node_known(node)
             >> _entry_live(container, node)
             >> refuse(
@@ -718,17 +677,14 @@ def restore(cell: CellArg) -> nu.Nu:
         Exists: Another live entry of the plane took its name since.
     """
 
-    def body(node: nu.StrArg, container: nu.StrArg | None) -> nu.Nu:
-        refused = _not_root(node, container, "restored")
-        if container is None:
-            return refused
+    def body(node: nu.Str, container: nu.Str) -> nu.Nu:
         at = entry(container, node)
         kind = kind_of(node)
         listed = Space.entries[container].children
         above = stamped_above(container)
         unstamped = stamped(container, node).not_()
         checks = (
-            refused
+            not_root(node, "restored")
             >> node_known(node)
             >> refuse(
                 listed.contains(node).not_(),
@@ -768,7 +724,7 @@ def restore(cell: CellArg) -> nu.Nu:
     return on(cell, body)
 
 
-def set_prog(cell: CellArg, prog: nu.StrArg, *, fabrics: list[str] | nu.Nu | None = None) -> nu.Nu:
+def set_prog(cell: CellArg, prog: nu.StrArg, *, fabrics: nu.ListArg[str] | Unset = UNSET) -> nu.Nu:
     """Replace a node's prog, a plane's or a cell's. Live runs keep the old one.
 
     One commit: prog, fabrics (worked out from the prog, which builds it in
@@ -785,10 +741,10 @@ def set_prog(cell: CellArg, prog: nu.StrArg, *, fabrics: list[str] | nu.Nu | Non
         Removed: It is removed.
     """
 
-    def body(node: nu.StrArg, container: nu.StrArg | None) -> nu.Nu:
+    def body(node: nu.Str, container: nu.Str) -> nu.Nu:
         row = Space.nodes[node]
 
-        def written(used: list[str] | nu.Nu) -> nu.Nu:
+        def written(used: nu.ListArg[str]) -> nu.Nu:
             return (
                 row.prog.set(prog)
                 >> row.fabrics.set(used)
@@ -797,13 +753,14 @@ def set_prog(cell: CellArg, prog: nu.StrArg, *, fabrics: list[str] | nu.Nu | Non
             )
 
         checked = node_live(node)
-        if fabrics is not None:
+        if fabrics is not UNSET:
             return checked >> written(fabrics)
-        scope = "" if container is None else container
         return checked >> nu.let(
             written,
             used=nu.TryCatch(
-                GetFabricsList(nu.MSource(prog).construct(scope={"plane": scope, "cell": node})),
+                GetFabricsList(
+                    nu.MSource(prog).construct(scope={"plane": container, "cell": node})
+                ),
                 errors=nu.meta.ConstructionError,
                 catch=nu.Literal([]),
             ),
@@ -812,7 +769,7 @@ def set_prog(cell: CellArg, prog: nu.StrArg, *, fabrics: list[str] | nu.Nu | Non
     return on(cell, body)
 
 
-def set_meta(cell: CellArg, fields: dict[str, Any] | nu.Nu) -> nu.Nu:
+def set_meta(cell: CellArg, fields: nu.DictArg[str, Any]) -> nu.Nu:
     """Merge ``fields`` into a node's free meta dict, shallow. Cost: O(fields + depth).
 
     Raises:
@@ -820,7 +777,7 @@ def set_meta(cell: CellArg, fields: dict[str, Any] | nu.Nu) -> nu.Nu:
         Removed: It is removed.
     """
 
-    def body(node: nu.StrArg, _container: nu.StrArg | None) -> nu.Nu:
+    def body(node: nu.Str, _container: nu.Str) -> nu.Nu:
         return node_live(node) >> Space.nodes[node].meta.update(fields) >> _edited(node)
 
     return on(cell, body)
@@ -832,28 +789,36 @@ def set_icon(cell: CellArg, icon: nu.StrArg) -> nu.Nu:
     Raises:
         Missing: No node with that id.
         Removed: It is removed.
-        Refused: A literal icon spelled otherwise, at build.
+        Refused: An icon spelled otherwise.
     """
-    _icon_spelled(icon)
 
-    def body(node: nu.StrArg, _container: nu.StrArg | None) -> nu.Nu:
-        return node_live(node) >> Space.nodes[node].icon.set(icon) >> _edited(node)
+    def body(node: nu.Str, _container: nu.Str) -> nu.Nu:
+        return (
+            node_live(node)
+            >> _icon_spelled(icon)
+            >> Space.nodes[node].icon.set(icon)
+            >> _edited(node)
+        )
 
     return on(cell, body)
 
 
-def set_classes(cell: CellArg, classes: tuple[str, ...] | list[str] | nu.Nu) -> nu.Nu:
+def set_classes(cell: CellArg, classes: nu.ListArg[str]) -> nu.Nu:
     """Set a node's classes, the tags selectors match on: names, eg ``["web"]``. Cost: O(depth).
 
     Raises:
         Missing: No node with that id.
         Removed: It is removed.
-        TypeError: Classes spelled wrong, at build.
+        TypeError: Classes spelled wrong.
     """
-    held = _classes(classes)
 
-    def body(node: nu.StrArg, _container: nu.StrArg | None) -> nu.Nu:
-        return node_live(node) >> Space.nodes[node].classes.set(held) >> _edited(node)
+    def body(node: nu.Str, _container: nu.Str) -> nu.Nu:
+        return (
+            node_live(node)
+            >> _classes_spelled(classes)
+            >> Space.nodes[node].classes.set(nu.ToList(classes))
+            >> _edited(node)
+        )
 
     return on(cell, body)
 
@@ -873,7 +838,7 @@ def _chain_live(chain: nu.ListArg) -> nu.Bool:
     return nu.Bool(ok)
 
 
-def exists(cell: CellArg, *, removed: bool = False) -> nu.Bool:
+def exists(cell: CellArg, *, removed: nu.BoolArg = False) -> nu.Bool:
     """Whether the cell is in the space. A read, never raises.
 
     An id: its node is reachable through live entries (any of its links).
@@ -884,14 +849,11 @@ def exists(cell: CellArg, *, removed: bool = False) -> nu.Bool:
     """
     if isinstance(cell, CellRef):
         # A path that finds nothing is not there: resolving it raises Missing.
-        found = Space.nodes.contains(cell.id)
-        if not removed:
-            found = found.and_(_chain_live(chain_term(cell)))
+        found = Space.nodes.contains(cell.id).and_(
+            nu.Bool(removed).or_(_chain_live(chain_term(cell)))
+        )
         return nu.Bool(nu.TryCatch(found, errors=(Missing,), catch=lambda _: nu.Literal(False)))
-    there = Space.nodes.contains(cell)
-    if removed:
-        return there
-    return there.and_(alive(cell))
+    return Space.nodes.contains(cell).and_(nu.Bool(removed).or_(alive(cell)))
 
 
 def title(cell: CellArg) -> nu.Str:
@@ -903,9 +865,7 @@ def title(cell: CellArg) -> nu.Str:
         Missing: No node with that id.
     """
 
-    def body(node: nu.StrArg, container: nu.StrArg | None) -> nu.Nu:
-        if container is None:
-            return nu.Str(UNTITLED)
+    def body(node: nu.Str, container: nu.Str) -> nu.Nu:
         shown = nu.If(nu.Str(node) == ROOT, UNTITLED, entry(container, node).name.fallback(""))
         return nu.Str(
             Require(Space.nodes.contains(node), shown, text("no cell ", node), exc_cls=Missing)

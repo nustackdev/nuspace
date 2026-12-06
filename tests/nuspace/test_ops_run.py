@@ -205,7 +205,7 @@ async def test_end_refuses_an_unknown_exit(plane):
     store = plane
     r = await run_of(store)
     with pytest.raises(Refused, match="exit"):
-        nuspace.run.end(r, "fine")
+        await do(store, nuspace.run.end(r, "fine"))
     with pytest.raises(Refused, match="exit"):
         await do(store, nuspace.run.end(r, nu.Str("fine")))
     with pytest.raises(Missing):
@@ -359,6 +359,8 @@ async def test_interrupt_restart_and_stop_write_the_control(running):
         await do(store, nuspace.execs.interrupt(r, "nope"))
 
 
-def test_exec_end_refuses_an_unknown_exit_at_build():
-    with pytest.raises(Refused):
-        nuspace.execs.end("r", "c1", "x", "maybe")
+async def test_exec_end_refuses_an_unknown_exit(running):
+    store, r = running
+    await begin(store, r)
+    with pytest.raises(Refused, match="exit"):
+        await do(store, nuspace.execs.end(r, "c1", "x", "maybe"))

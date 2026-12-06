@@ -142,7 +142,7 @@ def fresh(path: str | os.PathLike[str] | nu.Nu | None, on: Callable[[nu.Nu], nu.
     Yields nothing.
     """
     if path is not None:
-        return on(resolve_root(path))
+        return nu.let(lambda root: on(nu.Str(root)), root=resolve_root(path))
     return nustd.fs.tmp(tag=TMP, prefix="nuspace-", body=lambda root: initialized(root) >> on(root))
 
 

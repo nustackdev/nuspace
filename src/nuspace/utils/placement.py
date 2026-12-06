@@ -10,6 +10,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from nu.lang import UNSET, Unset
+
 
 if TYPE_CHECKING:
     import nu
@@ -19,24 +21,24 @@ if TYPE_CHECKING:
 __all__ = ["anchor_of", "place"]
 
 
-def anchor_of(before: nu.StrArg | None, after: nu.StrArg | None) -> nu.StrArg | None:
-    """The anchor named, ``before`` or ``after``, None for the end.
+def anchor_of(before: nu.StrArg | Unset, after: nu.StrArg | Unset) -> nu.StrArg | Unset:
+    """The anchor named, ``before`` or ``after``, UNSET for the end.
 
     Raises:
         TypeError: Both are given. Checked at build: a placement names one side.
     """
-    if before is not None and after is not None:
+    if before is not UNSET and after is not UNSET:
         msg = "placement takes before= or after=, not both"
         raise TypeError(msg)
-    return before if before is not None else after
+    return before if before is not UNSET else after
 
 
 def place(
     listed: nustd.kv.OrderedDictRef,
     id: nu.StrArg,
     *,
-    before: nu.StrArg | None = None,
-    after: nu.StrArg | None = None,
+    before: nu.StrArg | Unset = UNSET,
+    after: nu.StrArg | Unset = UNSET,
     value: object = True,
 ) -> nu.Nu:
     """Put ``id`` into ``listed`` before or after an anchor, or at the end. One view call.
@@ -48,8 +50,8 @@ def place(
         TypeError: Both ``before`` and ``after`` are given, at build.
     """
     anchor_of(before, after)
-    if before is not None:
+    if before is not UNSET:
         return listed.insert_before(before, id, value)
-    if after is not None:
+    if after is not UNSET:
         return listed.insert_after(after, id, value)
     return listed.set_item(id, value)

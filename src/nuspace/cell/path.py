@@ -9,7 +9,7 @@ A path is a list of segments, each a string or an entry::
     "."            here: dropped
     "team/notes"   several parts at once, split on "/"; a trailing "/" is ignored
     [.., c, n]     an entry anchor: a list of ids, the last the node, the one
-                   before it the container it was reached through ("" for one id)
+                   before it the container it was reached through ("" for none)
 
 An anchor anywhere resets: what came before it is dropped. ``name/..``
 cancels lexically, so a normalized path is an anchor, then the ``..`` left
@@ -79,8 +79,9 @@ def _refused(segments: object, why: str) -> ValueError:
 
 
 def _entry(segments: object, seg: list | tuple) -> Through:
-    """An entry anchor from a list of ids: the last is the node, the one before its container."""
-    if not seg or not all(isinstance(i, str) and i for i in seg):
+    """An entry anchor from a list of ids: the last is the node, the one before its container (``""`` for none)."""
+    ids = bool(seg) and all(isinstance(i, str) for i in seg) and all(seg[:-2]) and seg[-1] != ""
+    if not ids:
         raise _refused(segments, f"an entry is a list of ids, got {seg!r}")
     return Through(seg[-2] if len(seg) > 1 else "", seg[-1])
 

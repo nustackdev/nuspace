@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 import nu
 import nuspace
+from nu.lang import UNSET
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import ROOT, Space
 from nuspace.specs import plane_spec, registered_name
@@ -43,5 +44,5 @@ def plane_of(spec: PlaneSpec, plane: nu.Ref) -> nu.Nu:
     """
     newest = Space.indexes.by_spec[registered_name(spec)].ids.last(default="")
     gone = nuspace.cell.exists(nu.Str(plane)).not_()
-    made = spec.install(spec, parent=ROOT, name=None, id_into=plane, name_into=None)
+    made = spec.install(spec, parent=ROOT, name=UNSET, id_into=plane, name_into=UNSET)
     return plane.set(atomic(newest)) >> nu.IfDo(atomic(gone), made)

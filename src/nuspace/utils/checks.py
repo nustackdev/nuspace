@@ -6,8 +6,8 @@ point reads and raises, never writes. The error says why
 (:mod:`nuspace.errors`) and names the id or key, so a caller, a person or
 an agent, sees what was refused.
 
-Literal arguments are checked at build: a key spelled wrong raises before
-anything runs.
+Every argument is a term: a literal and a term take one path, and a
+check raises when it runs.
 
 One write ops share: :func:`when` (a write only for a value that is not
 ``""``).
@@ -23,12 +23,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
+from nu.lang import UNSET, Unset
 from nuspace.errors import Ended, Exists, Missing, Refused, Removed
 from nuspace.shapes.node import CELL, PLANE, ROOT
 from nuspace.shapes.run import EXITS
 from nuspace.shapes.space import Space
 
-from .interactions import InNameChars, in_name_chars
+from .interactions import InNameChars
 
 
 if TYPE_CHECKING:
@@ -55,9 +56,7 @@ __all__ = [
 
 
 def text(*parts: object) -> object:
-    """A message from parts, any of them a term: a plain str when every part is one."""
-    if all(isinstance(p, str) for p in parts):
-        return "".join(parts)  # type: ignore[arg-type]
+    """A message from parts, any of them a term."""
     out = nu.Str(parts[0])
     for part in parts[1:]:
         out = out + nu.Str(part)
@@ -103,22 +102,17 @@ def not_ended(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
 
 
 def exit_known(exit: nu.StrArg) -> nu.Nu:
-    """``exit`` is one of :data:`~nuspace.shapes.run.EXITS`. A literal is checked at build.
+    """``exit`` is one of :data:`~nuspace.shapes.run.EXITS`.
 
     Raises:
         Refused: Any other exit.
     """
-    if isinstance(exit, str):
-        if exit not in EXITS:
-            raise Refused(f"exit {exit!r} is none of {EXITS}")
-        return nu.Noop()
-    return refuse(nu.List.of(*EXITS).contains(exit).not_(), Refused, "exit ", exit, " is unknown")
+    known = nu.List.of(*EXITS).contains(exit)
+    return refuse(known.not_(), Refused, "exit ", exit, " is none of ", ", ".join(EXITS))
 
 
 def when(value: nu.StrArg, write: nu.Nu) -> nu.Nu:
-    """``write`` when ``value`` is not ``""``. A literal decides at build."""
-    if isinstance(value, str):
-        return write if value else nu.Noop()
+    """``write`` when ``value`` is not ``""``."""
     return nu.IfDo(nu.Str(value) != "", write)
 
 
@@ -169,39 +163,34 @@ def name_spelled(name: nu.StrArg) -> nu.Nu:
     """``name`` is slug-safe: letters, digits, ``_``, ``-`` and ``.`` only, and not ``.`` or ``..``.
 
     A leading ``.`` is an ordinary name (hidden in the sidebar only). No
-    spaces, ``/`` or ``~``: a name is a path segment. A literal is checked at
-    build, a term when it evaluates.
+    spaces, ``/`` or ``~``: a name is a path segment.
 
     Raises:
         Refused: The name is spelled otherwise.
     """
     rule = "names are letters, digits, _, - and . only, and not . or .."
-    if isinstance(name, str):
-        if name in (".", "..") or not in_name_chars(name):
-            raise Refused(f"name {name!r}: {rule}")
-        return nu.Noop()
     n = nu.Str(name)
     bad = (n == ".").or_(n == "..").or_(nu.Bool(InNameChars(n)).not_())
     return refuse(bad, Refused, "name ", n, ": ", rule)
 
 
-def name_free(container: nu.StrArg, name: nu.StrArg, owner: nu.StrArg | None = None) -> nu.Nu:
+def name_free(container: nu.StrArg, name: nu.StrArg, owner: nu.StrArg | Unset = UNSET) -> nu.Nu:
     """No live entry of ``container`` other than ``owner``'s holds ``name``. One point read.
 
     Raises:
         Exists: The name is taken in that plane.
     """
     held = Space.indexes.by_name[container].ids.get_item(name, "")
-    taken = held != "" if owner is None else (held != "").and_(held != owner)
+    taken = held != "" if owner is UNSET else (held != "").and_(held != owner)
     return refuse(taken, Exists, "name ", name, " is taken in plane ", container)
 
 
-def anchored(container: nu.StrArg, anchor: nu.StrArg | None, id: nu.StrArg) -> nu.Nu:
+def anchored(container: nu.StrArg, anchor: nu.StrArg | Unset, id: nu.StrArg) -> nu.Nu:
     """``anchor``, when one is given, is a live entry of ``container``, and not ``id`` itself.
 
     Args:
         container: The plane ``id`` goes into.
-        anchor: The ``before`` or ``after`` id, None for the end.
+        anchor: The ``before`` or ``after`` id, UNSET for the end.
         id: The id being placed.
 
     Raises:
@@ -209,11 +198,8 @@ def anchored(container: nu.StrArg, anchor: nu.StrArg | None, id: nu.StrArg) -> n
         Removed: The anchor's entry there is stamped.
         Refused: The anchor is the id itself, or is not in that plane.
     """
-    if anchor is None:
+    if anchor is UNSET:
         return nu.Noop()
-    if isinstance(anchor, str) and isinstance(id, str) and anchor == id:
-        msg = f"cell {id} cannot be placed next to itself"
-        raise Refused(msg)
     listed = Space.entries[container].children
     return (
         node_known(anchor)
@@ -236,14 +222,9 @@ def anchored(container: nu.StrArg, anchor: nu.StrArg | None, id: nu.StrArg) -> n
 
 
 def not_root(id: nu.StrArg, doing: str) -> nu.Nu:
-    """Refuse an op on root. A literal at build.
+    """Refuse an op on root.
 
     Raises:
         Refused: ``id`` is root.
     """
-    msg = f"root cannot be {doing}"
-    if isinstance(id, str):
-        if id == ROOT:
-            raise Refused(msg)
-        return nu.Noop()
-    return refuse(nu.Str(id) == ROOT, Refused, msg)
+    return refuse(nu.Str(id) == ROOT, Refused, "root cannot be ", doing)

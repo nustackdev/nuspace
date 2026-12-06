@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import nu
 import nuspace
+from nu.lang import UNSET
 from nuspace.ops.node import free_name
 from nuspace.shapes import ROOT, Space
 from nuspace.specs import CellSpec, ContentSpec, PlaneSpec, registered_name
@@ -96,7 +97,7 @@ def plane_install(
     """
     source = prog or PLANE_SRC
 
-    def install(spec, *, parent=None, name=None, id_into=None, name_into=None):
+    def install(spec, *, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET):
         def run(up):
             return nu.let(
                 _Made,
@@ -108,7 +109,9 @@ def plane_install(
             pid = _Made.id
             at = nu.Str(up)
             fallback = "" if own is None else free_name(at, own)
-            called = nu.Str(fallback if name is None else nu.If(nu.Str(name) == "", fallback, name))
+            called = nu.Str(
+                fallback if name is UNSET else nu.If(nu.Str(name) == "", fallback, name)
+            )
             adds = nuspace.plane.add(
                 at,
                 source,
@@ -124,11 +127,11 @@ def plane_install(
                 steps = steps >> nuspace.atomic(
                     web.set_view(nu.Str(pid), editable=True, width="doc")
                 )
-            if id_into is not None:
+            if id_into is not UNSET:
                 steps = steps >> nuspace.atomic(id_into.set(nu.Str(pid)))
             return steps
 
-        if parent is None:
+        if parent is UNSET:
             if own is None:
                 return run(ROOT)
             free = Space.indexes.by_name[ROOT].ids.get_item(own, "") == ""
@@ -141,9 +144,9 @@ def plane_install(
 def cell_install(source: str, classes: tuple[str, ...] = ()):
     """A test CellSpec's install: one cell in plane ``parent``, named ``name``, else its short name when free, else its id."""
 
-    def install(spec, *, parent=None, name=None, id_into=None, name_into=None):
+    def install(spec, *, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET):
         short = free_name(parent, spec.name.rpartition(".")[2])
-        called = short if name is None else nu.If(nu.Str(name) == "", short, name)
+        called = short if name is UNSET else nu.If(nu.Str(name) == "", short, name)
         return nuspace.atomic(
             nuspace.cell.add(
                 parent,

@@ -59,10 +59,10 @@ class PlaneSpec:
             ``install(spec, parent=, name=, id_into=, name_into=)``. With a
             ``parent`` (from ``+``, ``--with``, code) it makes its plane
             there, named ``name``, and sets ``id_into`` and ``name_into``
-            (refs, either None) to the plane's id and name. With no parent
-            (seeding) it places and dedups as it likes. The name is the
-            install's alone: ``name`` is one the caller really wants
-            (typed); None or ``""`` is none: the install's own, else the
+            (refs, either ``UNSET``) to the plane's id and name. With no
+            parent (``UNSET``, seeding) it places and dedups as it likes.
+            The name is the install's alone: ``name`` is one the caller
+            really wants (typed); ``UNSET`` or ``""`` is none: the install's own, else the
             id. It records the spec on the node (``spec=`` on the add), by
             convention. It brackets itself.
 
@@ -108,7 +108,7 @@ class CellSpec:
         install: Keyword, required. The nu tree that makes one cell in
             plane ``parent``, called ``install(spec, parent=, name=,
             id_into=, name_into=)``, setting those refs to the cell's id and
-            name. ``name`` is one the caller really wants; None or ``""``
+            name. ``name`` is one the caller really wants; ``UNSET`` or ``""``
             is none: the install's own, else the id. It records the spec on
             the cell, by convention. It brackets itself.
 

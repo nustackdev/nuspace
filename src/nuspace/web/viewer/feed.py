@@ -92,6 +92,7 @@ from typing import TYPE_CHECKING
 import nu
 import nu.meta
 import nuspace
+from nu.lang import UNSET
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import (
     EXIT_CANCELLED,
@@ -628,7 +629,7 @@ def _create(
 
         known = {
             registered_name(s): s.install(
-                s, parent=plane, name=None, id_into=id_into, name_into=name_into
+                s, parent=plane, name=UNSET, id_into=id_into, name_into=name_into
             )
             for s in specs
         }

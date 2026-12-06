@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import nu
 import nuspace
-from nu.lang import wire
+from nu.lang import UNSET, wire
 from nuspace import ops
 from nuspace.cell import CellRef
 from nuspace.kernel import here
@@ -66,7 +66,7 @@ def test_op_terms_go_over_the_wire_to_a_worker():
         nuspace.cell.clear_state("c"),
         nuspace.at("../x").state(nu.Shape).extract(),
         nuspace.at.id("c").entity("testing.Note")["k"].extract(),
-        spec.install(spec, parent="p", name=None, id_into=None, name_into=None),
+        spec.install(spec, parent="p", name=UNSET, id_into=UNSET, name_into=UNSET),
     ]
     for term in terms:
         assert isinstance(wire.loads(wire.dumps(term)), nu.Nu)

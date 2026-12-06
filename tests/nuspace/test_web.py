@@ -28,7 +28,7 @@ import nuspace
 import nuspace.web as web
 import nustd.blob
 import nustd.ui
-from nu.lang import wire
+from nu.lang import UNSET, wire
 from nuspace.cell import CellRef
 from nuspace.ops.node import DEFAULT_ICON
 from nuspace.shapes import (
@@ -389,7 +389,7 @@ def test_slash_entries_ship_tags():
     assert "classes" not in entries[0]
 
 
-async def run_of(store, cell, *, env=None, by=""):
+async def run_of(store, cell, *, env=UNSET, by=""):
     """A run of ``cell`` added by hand, as nav adds one: its id."""
     return await store.made(nuspace.atomic(nuspace.run.add(cell, env=env, by=by, into=MADE)))
 

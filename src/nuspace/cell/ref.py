@@ -113,8 +113,6 @@ class CellRef(ScalarQuery):
     @classmethod
     def of_entry(cls, container: nu.StrArg, node: nu.StrArg) -> CellRef:
         """``node`` as reached through plane ``container`` (``""`` for root)."""
-        if isinstance(container, str) and isinstance(node, str):
-            return cls(([container, node] if container else [node],))
         return cls((nu.List.of(container, node),))
 
     # --- arithmetic: one more segment, nothing read ------------------------------------------

@@ -7,6 +7,7 @@ directly: ``spec.install(spec, parent=, name=, id_into=, name_into=)``.
 from __future__ import annotations
 
 import nu
+from nu.lang import UNSET
 
 
 __all__ = ["autoseed"]
@@ -21,7 +22,7 @@ def autoseed() -> nu.Nu:
     from .registry import _installed
 
     seeded = [
-        s.install(s, parent=None, name=None, id_into=None, name_into=None)
+        s.install(s, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET)
         for s in _installed().registry.planes.values()
         if s.autoseed
     ]

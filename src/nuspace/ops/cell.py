@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal
 
+from nu.lang import UNSET, Unset
 from nuspace.cell import CellRef
 from nuspace.shapes.node import CELL
 
@@ -73,14 +74,14 @@ def add(
     prog: nu.StrArg,
     *,
     spec: nu.StrArg = "",
-    name: nu.StrArg | None = None,
-    before: nu.StrArg | None = None,
-    after: nu.StrArg | None = None,
-    classes: tuple[str, ...] | list[str] | nu.Nu = (),
-    meta: dict[str, Any] | nu.Nu | None = None,
-    fabrics: list[str] | nu.Nu | None = None,
-    id_into: nu.Ref | None = None,
-    name_into: nu.Ref | None = None,
+    name: nu.StrArg | Unset = UNSET,
+    before: nu.StrArg | Unset = UNSET,
+    after: nu.StrArg | Unset = UNSET,
+    classes: nu.ListArg[str] = (),
+    meta: nu.DictArg[str, Any] | Unset = UNSET,
+    fabrics: nu.ListArg[str] | Unset = UNSET,
+    id_into: nu.Ref | Unset = UNSET,
+    name_into: nu.Ref | Unset = UNSET,
     origin: Literal["", "spec", "system"] = "",
 ) -> nu.Nu:
     """Create a cell in a plane. Its id is minted, a slug (``quiet-breeze-k3XaPq``). Does not run it.
@@ -106,7 +107,7 @@ def add(
         spec: The registered name of the spec it belongs to, recorded,
             nothing looked up. ``""``: none.
         name: Its name in the plane, unique among the plane's live entries.
-            None or ``""``: its id.
+            Absent, or falsy (``""``): its id.
         before: A cell of the plane to place it before.
         after: A cell of the plane to place it after. Neither: the end.
         classes: What it is, the tags selectors match on.
@@ -124,8 +125,8 @@ def add(
         Exists: The name is taken in the plane.
         Missing: No plane or anchor with that id.
         Removed: The plane or the anchor is removed.
-        Refused: The plane is a cell, an anchor elsewhere, a name spelled wrong (a literal at build).
-        TypeError: Both ``before`` and ``after``, at build.
+        Refused: The plane is a cell, an anchor elsewhere, a name spelled wrong.
+        TypeError: Classes spelled wrong. Both ``before`` and ``after``, at build.
     """
     container = plane.id if isinstance(plane, CellRef) else plane
     return node.add(

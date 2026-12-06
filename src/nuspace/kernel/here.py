@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import nu
 import nustd.kv
+from nu.lang import UNSET, Unset
 from nuspace.cell import CellRef
 from nuspace.cell.path import tokens
 from nuspace.ops.run import chain_term
@@ -53,9 +54,9 @@ def here_container() -> nu.Str:
 def inside(
     term: nu.Nu,
     *,
-    cell: CellRef | tuple[str, ...] | list[str] | nu.StrArg,
+    cell: CellRef | nu.ListArg[str] | nu.StrArg,
     run: nu.StrArg = "",
-    env: dict[str, object] | nu.Nu | None = None,
+    env: nu.DictArg[str, object] | Unset = UNSET,
 ) -> nu.Nu:
     """``term`` run as if inside a run of ``cell``: :class:`Here` bound around it.
 
@@ -65,16 +66,16 @@ def inside(
         inside(nuspace.atomic(step), cell=("root", p, c))
         inside(step, cell=c)        # an id: its canonical chain
 
-    ``.`` is the cell, ``..`` the plane it was reached through.
+    ``.`` is the cell, ``..`` the plane it was reached through. ``env``
+    absent is an empty one.
     """
     if isinstance(cell, CellRef):
         chain: object = nustd.kv.atomic(chain_term(cell))
-    elif isinstance(cell, (tuple, list)):
-        chain = nu.Literal(list(cell))
     else:
-        # Read in a snapshot of its own: the term inside brackets its own access.
-        chain = nustd.kv.atomic(chain_of(cell))
-    held = env if isinstance(env, nu.Nu) else nu.Literal(dict(env or {}))
+        # An id's chain is read in a snapshot of its own: the term inside brackets its own access.
+        given = nu.IsInstance(cell, nu.Literal((list, tuple)))
+        chain = nu.If(given, nu.ToList(cell), nustd.kv.atomic(chain_of(cell)))
+    held = nu.Dict.create() if env is UNSET else env
     return nu.let(Here, term, cell=chain, run=run, env=held)
 
 

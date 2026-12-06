@@ -123,7 +123,7 @@ async def test_names_keep_case_and_are_unique_per_plane_only(plane):
     await do(store, nuspace.cell.rename("a", "Sum_2"))
     assert await store.read(names["p"].ids.extract()) == {"Sum_2": "a", "total": "b"}
     with pytest.raises(Refused, match="names"):
-        nuspace.cell.rename("a", "sum/2")
+        await do(store, nuspace.cell.rename("a", "sum/2"))
 
 
 async def test_add_places_and_raises(plane):
@@ -140,7 +140,7 @@ async def test_add_places_and_raises(plane):
     with pytest.raises(Exists, match="name a is taken in plane p"):
         await do(store, cell("q", "k", name="a") >> cell("p", "k2", name="a"))
     with pytest.raises(Refused, match="names"):
-        nuspace.cell.add("p", "s", name="no/slash")
+        await do(store, nuspace.cell.add("p", "s", name="no/slash"))
     with pytest.raises(Refused, match="names"):
         await do(store, nuspace.cell.add("p", "s", name=nu.Str("~x")))
     with pytest.raises(Refused, match="cell a is not a plane"):
@@ -191,7 +191,7 @@ async def test_rename_moves_the_name_index_and_refuses_a_name_another_cell_holds
         await do(store, nuspace.cell.rename("a", "taken"))
     assert await store.read(names["p"].ids.extract()) == {"second": "a", "taken": "b"}
     with pytest.raises(Refused, match="names"):
-        nuspace.cell.rename("a", "")
+        await do(store, nuspace.cell.rename("a", ""))
 
 
 async def unstamped(store, *ids):
@@ -244,7 +244,7 @@ async def test_move_raises(plane):
     with pytest.raises(Refused, match="not on plane p"):
         await do(store, nuspace.cell.move("a", before="x"))
     with pytest.raises(Refused, match="itself"):
-        nuspace.cell.move("a", after="a")
+        await do(store, nuspace.cell.move("a", after="a"))
     with pytest.raises(Refused, match="itself"):
         await do(store, nuspace.cell.move("a", after=nu.Str("a")))
     with pytest.raises(Missing):
@@ -317,7 +317,7 @@ async def test_transfer_raises(plane):
     with pytest.raises(Refused, match="not on plane q"):
         await do(store, nuspace.cell.transfer("b", "q", before="a"))
     with pytest.raises(Refused, match="itself"):
-        nuspace.cell.transfer("a", "q", after="a")
+        await do(store, nuspace.cell.transfer("a", "q", after="a"))
     with pytest.raises(Missing):
         await do(store, nuspace.cell.transfer("a", "nope"))
     with pytest.raises(Missing):
@@ -373,12 +373,14 @@ async def test_edits_move_plane_version_and_set_prog_moves_prog_version(plane):
             await do(store, op)
 
 
-def test_set_icon_takes_the_three_schemes_and_refuses_others_at_build():
+async def test_set_icon_takes_the_three_schemes_and_refuses_others(plane):
+    store = plane
+    await do(store, cell("p", "a"))
     for icon in ("lucide:star", "emoji:🌱", "gricon:k3Xa9P", ""):
-        nuspace.cell.set_icon("a", icon)
+        await do(store, nuspace.cell.set_icon("a", icon))
     for icon in ("star", "gricon:", "mdi:home"):
         with pytest.raises(Refused, match="gricon:<seed>"):
-            nuspace.cell.set_icon("a", icon)
+            await do(store, nuspace.cell.set_icon("a", icon))
 
 
 async def test_exists_and_title(plane):
@@ -545,7 +547,7 @@ async def test_link_refuses(plane):
     with pytest.raises(Removed):
         await do(store, nuspace.cell.link("gone", "q", name="g"))
     with pytest.raises(Refused, match="names"):
-        nuspace.cell.link("a", "q", name="a/b")
+        await do(store, nuspace.cell.link("a", "q", name="a/b"))
     assert await listed(store, "q") == ["n"]
 
 

@@ -17,7 +17,7 @@ from _support.made import MADE, MADE_STORE
 
 import nu
 import nustd.kv
-from nu.lang import ScalarQuery
+from nu.lang import UNSET, ScalarQuery
 from nuspace.kernel import seed_live
 from nuspace.shapes.stores import SPACE_STORE, STATE_STORE
 from nuspace.space.local.layout import STORES as PLACES
@@ -80,11 +80,13 @@ class Store:
         await self.run(term)
         return await self.run(MADE)
 
-    async def installed(self, spec: object, parent: nu.StrArg = "root", name: object = None) -> str:
+    async def installed(
+        self, spec: object, parent: nu.StrArg = "root", name: object = UNSET
+    ) -> str:
         """Run ``spec``'s install in ``parent`` and read the id it made."""
         await self.run(MADE.set(""))
         return await self.made(
-            spec.install(spec, parent=parent, name=name, id_into=MADE, name_into=None)
+            spec.install(spec, parent=parent, name=name, id_into=MADE, name_into=UNSET)
         )
 
 

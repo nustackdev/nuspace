@@ -11,6 +11,7 @@ from _support.specs import PLANE_SRC, TEXT_SRC, cell_install, plane_install
 
 import nu
 import nuspace
+from nu.lang import UNSET
 from nuspace.shapes import ROOT, Space
 from nuspace.specs import CellSpec, PlaneSpec, autoseed, cell_spec
 from nuspace.specs import registry as reg
@@ -77,11 +78,11 @@ async def test_install_with_no_name_names_the_plane_by_its_id(store):
 
 async def test_install_hands_back_the_name(store):
     spec = PlaneSpec("meter", "Meter", install=plane_install(own="meter"))
-    term = spec.install(spec, parent=ROOT, name=None, id_into=None, name_into=MADE)
+    term = spec.install(spec, parent=ROOT, name=UNSET, id_into=UNSET, name_into=MADE)
     assert await store.made(term) == "meter"
     # Its own name taken: its id.
     again = await store.made(
-        spec.install(spec, parent=ROOT, name=None, id_into=MADE, name_into=None)
+        spec.install(spec, parent=ROOT, name=UNSET, id_into=MADE, name_into=UNSET)
     )
     assert await store.read(nuspace.cell.title(again)) == again
 
@@ -110,7 +111,9 @@ async def test_an_install_nested_in_another_reads_its_own_placement(store):
         made = nuspace.atomic(
             nuspace.plane.add(parent, PLANE_SRC, name=name, spec="top", id_into=Top.id)
         )
-        inner = leaf.install(leaf, parent=nu.Str(Top.id), name="Leaf", id_into=None, name_into=None)
+        inner = leaf.install(
+            leaf, parent=nu.Str(Top.id), name="Leaf", id_into=UNSET, name_into=UNSET
+        )
         return nu.let(Top, made >> inner >> id_into.set(nu.Str(Top.id)), id="")
 
     t = await store.installed(PlaneSpec("top", "Top", install=outer), name="T")
@@ -129,7 +132,7 @@ async def test_install_with_no_parent_seeds(store):
         return nuspace.atomic(fixed.plane(ROOT, "s", id="side", name="side"))
 
     spec = PlaneSpec("own", "Own", install=mine)
-    await store.run(spec.install(spec, parent=None, name=None, id_into=None, name_into=None))
+    await store.run(spec.install(spec, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET))
     assert seen == [{"parent": None, "name": None, "id_into": None, "name_into": None}]
     assert await store.read(nodes["side"].spec) == ""
 

@@ -16,7 +16,7 @@ from _support.made import MADE
 
 import nu
 import nuspace
-from nu.lang import is_null
+from nu.lang import UNSET, is_null
 from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.shapes import ROOT, Space
 
@@ -34,9 +34,9 @@ SRC = "s"
 SLUG = r"[a-z]+-[a-z]+-[1-9A-HJ-NP-Za-km-z]{6}"
 
 
-def plane(id=None, parent=ROOT, **kw):
+def plane(id=UNSET, parent=ROOT, **kw):
     """``nuspace.plane.add`` with a prog, named after its id unless told otherwise."""
-    if id is not None:
+    if id is not UNSET:
         kw.setdefault("name", id)
     return fixed.plane(parent, SRC, id=id, **kw)
 
@@ -125,19 +125,14 @@ async def test_add_raises_on_a_parent_or_anchor_that_is_not_there(store):
         await do(store, plane("b", parent="leaf"))
 
 
-def test_add_refuses_bad_literals_at_build():
+async def test_add_refuses_bad_literals_when_it_runs(store):
     with pytest.raises(Refused, match="root's"):
-        plane(ROOT)
-    with pytest.raises(Refused, match="names"):
-        plane(name="a b")
-    with pytest.raises(Refused, match="names"):
-        plane(name="a/b")
-    with pytest.raises(Refused, match="names"):
-        plane(name="~a")
-    with pytest.raises(Refused, match="names"):
-        plane(name="..")
+        await do(store, plane(ROOT))
+    for bad in ("a b", "a/b", "~a", ".."):
+        with pytest.raises(Refused, match="names"):
+            await do(store, plane(name=bad))
     with pytest.raises(Refused, match="icon"):
-        plane(icon="book")
+        await do(store, plane(icon="book"))
     with pytest.raises(TypeError, match="not both"):
         plane(before="a", after="b")
     with pytest.raises(TypeError, match="prog"):
@@ -244,7 +239,7 @@ async def test_remove_raises_on_missing_removed_root_and_system(store):
     with pytest.raises(Refused, match="plane s is a system plane"):
         await do(store, nuspace.cell.remove("s"))
     with pytest.raises(Refused, match="root"):
-        nuspace.cell.remove(ROOT)
+        await do(store, nuspace.cell.remove(ROOT))
     with pytest.raises(Refused, match="root"):
         await do(store, nuspace.cell.remove(nu.Str(ROOT)))
 
@@ -297,7 +292,7 @@ async def test_move_refuses_root_and_a_bad_anchor(store):
         >> nuspace.cell.remove("e"),
     )
     with pytest.raises(Refused, match="root"):
-        nuspace.cell.move(ROOT)
+        await do(store, nuspace.cell.move(ROOT))
     with pytest.raises(Refused, match="root"):
         await do(store, nuspace.cell.move(nu.Str(ROOT)))
     with pytest.raises(Refused, match="not on"):
@@ -362,7 +357,7 @@ async def test_transfer_refuses(store):
         >> nuspace.cell.remove("e"),
     )
     with pytest.raises(Refused, match="root"):
-        nuspace.cell.transfer(ROOT, "a")
+        await do(store, nuspace.cell.transfer(ROOT, "a"))
     with pytest.raises(Refused, match="root"):
         await do(store, nuspace.cell.transfer(nu.Str(ROOT), "a"))
     with pytest.raises(Refused, match="plane d is on plane root already"):
@@ -420,11 +415,11 @@ async def test_rename_icon_classes_and_meta_write_the_node(store):
     # Each write to k bumped its parent's version.
     assert await store.read(nodes["a"].version) == at + 3
     with pytest.raises(Refused, match="root"):
-        nuspace.cell.rename(ROOT, "top")
+        await do(store, nuspace.cell.rename(ROOT, "top"))
     with pytest.raises(TypeError, match="class"):
-        nuspace.cell.set_classes("k", [".board"])
+        await do(store, nuspace.cell.set_classes("k", [".board"]))
     with pytest.raises(TypeError, match="bare string"):
-        nuspace.cell.set_classes("k", "board")
+        await do(store, nuspace.cell.set_classes("k", "board"))
     for op in (
         nuspace.cell.rename("nope", "x"),
         nuspace.cell.set_icon("nope", ""),
@@ -443,7 +438,7 @@ async def test_rename_moves_the_name_index_and_refuses_a_taken_name(store):
     with pytest.raises(Exists, match="name taken is taken"):
         await do(store, nuspace.cell.rename("a", "taken"))
     with pytest.raises(Refused, match="names"):
-        nuspace.cell.rename("a", "")
+        await do(store, nuspace.cell.rename("a", ""))
     with pytest.raises(Refused, match="names"):
         await do(store, nuspace.cell.rename("a", nu.Str("a/b")))
     assert await store.read(names[ROOT].ids.extract()) == {"second": "a", "taken": "b"}

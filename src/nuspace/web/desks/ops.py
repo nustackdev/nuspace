@@ -27,7 +27,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-from nu.lang import NULL
+from nu.lang import NULL, UNSET, Unset
 from nuspace.errors import Exists, Refused
 from nuspace.utils.checks import node_known, refuse, row_known
 from nuspace.utils.placement import anchor_of, place
@@ -97,15 +97,15 @@ def _item_shaped(item: nu.DictArg) -> nu.Nu:
     return refuse(problem != "", Refused, problem)
 
 
-def minted(id: nu.StrArg | None, size: int, write: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
-    """``write(id)``, with a fresh id of ``size`` chars when ``id`` is None."""
-    if id is None:
+def minted(id: nu.StrArg | Unset, size: int, write: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
+    """``write(id)``, with a fresh id of ``size`` chars when ``id`` is absent."""
+    if id is UNSET:
         return nu.let(lambda fresh: write(nu.Str(fresh)), fresh=NewId(size))
     return write(nu.Str(id))
 
 
 def anchor_known(
-    rows: nu.Nu, before: nu.StrArg | None, after: nu.StrArg | None, what: str
+    rows: nu.Nu, before: nu.StrArg | Unset, after: nu.StrArg | Unset, what: str
 ) -> nu.Nu:
     """The anchor named, if any, is in ``rows``.
 
@@ -114,7 +114,7 @@ def anchor_known(
         TypeError: Both ``before`` and ``after``, at build.
     """
     anchor = anchor_of(before, after)
-    return nu.Noop() if anchor is None else row_known(rows, anchor, what)  # type: ignore[arg-type]
+    return nu.Noop() if anchor is UNSET else row_known(rows, anchor, what)  # type: ignore[arg-type]
 
 
 def _to_end(rows: nu.Nu, id: nu.StrArg) -> nu.Nu:
@@ -123,11 +123,11 @@ def _to_end(rows: nu.Nu, id: nu.StrArg) -> nu.Nu:
     return nu.IfDo(last != id, rows.move(id, after=last))
 
 
-def moved(rows: nu.Nu, id: nu.StrArg, before: nu.StrArg | None, after: nu.StrArg | None) -> nu.Nu:
+def moved(rows: nu.Nu, id: nu.StrArg, before: nu.StrArg | Unset, after: nu.StrArg | Unset) -> nu.Nu:
     """Move ``id`` within ordered ``rows``, before or after an anchor, or to the end."""
-    if before is not None:
+    if before is not UNSET:
         return rows.move(id, before=before)
-    if after is not None:
+    if after is not UNSET:
         return rows.move(id, after=after)
     return _to_end(rows, id)
 
@@ -138,9 +138,9 @@ def moved(rows: nu.Nu, id: nu.StrArg, before: nu.StrArg | None, after: nu.StrArg
 def create_desk(
     name: nu.StrArg,
     *,
-    id: nu.StrArg | None = None,
-    before: nu.StrArg | None = None,
-    after: nu.StrArg | None = None,
+    id: nu.StrArg | Unset = UNSET,
+    before: nu.StrArg | Unset = UNSET,
+    after: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
     """A new, empty desk named ``name``, placed among the desks. Create only. Cost: O(1), a few keys.
 
@@ -184,7 +184,7 @@ def delete_desk(desk_id: nu.StrArg) -> nu.Nu:
 
 
 def move_desk(
-    desk_id: nu.StrArg, *, before: nu.StrArg | None = None, after: nu.StrArg | None = None
+    desk_id: nu.StrArg, *, before: nu.StrArg | Unset = UNSET, after: nu.StrArg | Unset = UNSET
 ) -> nu.Nu:
     """Move a desk in the sidebar's order, before or after another desk, or last. Cost: O(1), a few keys.
 
@@ -236,9 +236,9 @@ def add_item(
     desk_id: nu.StrArg,
     item: nu.DictArg,
     *,
-    id: nu.StrArg | None = None,
-    before: nu.StrArg | None = None,
-    after: nu.StrArg | None = None,
+    id: nu.StrArg | Unset = UNSET,
+    before: nu.StrArg | Unset = UNSET,
+    after: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
     """Put a plane item or a strip on a desk, before or after an item, or last. Cost: O(1), a few keys.
 
@@ -270,11 +270,11 @@ def add_item(
 def add_plane(
     desk_id: nu.StrArg,
     plane: nu.StrArg,
-    params: nu.DictArg | None = None,
+    params: nu.DictArg | Unset = UNSET,
     *,
-    id: nu.StrArg | None = None,
-    before: nu.StrArg | None = None,
-    after: nu.StrArg | None = None,
+    id: nu.StrArg | Unset = UNSET,
+    before: nu.StrArg | Unset = UNSET,
+    after: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
     """Put a plane on a desk as a plane item, with ``params`` (none: ``{}``). Cost: O(1), a few keys.
 
@@ -284,7 +284,7 @@ def add_plane(
         Exists: The desk holds an item with that id.
         TypeError: Both ``before`` and ``after``, at build.
     """
-    link = nu.Dict.of(plane=plane, params={} if params is None else params)
+    link = nu.Dict.of(plane=plane, params={} if params is UNSET else params)
     item = nu.Dict.of(kind=KIND_PLANE, original=link)
     added = add_item(desk_id, item, id=id, before=before, after=after)
     return node_known(plane, "plane") >> added
@@ -314,9 +314,9 @@ def move_item(
     desk_id: nu.StrArg,
     item_id: nu.StrArg,
     *,
-    to: nu.StrArg | None = None,
-    before: nu.StrArg | None = None,
-    after: nu.StrArg | None = None,
+    to: nu.StrArg | Unset = UNSET,
+    before: nu.StrArg | Unset = UNSET,
+    after: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
     """Move an item within its desk, or to desk ``to``, before or after an item there, or last. Its id stays.
 
@@ -329,12 +329,12 @@ def move_item(
         TypeError: Both ``before`` and ``after``, at build.
     """
     here = Web.desks[desk_id].entries
-    target = desk_id if to is None else to
+    target = desk_id if to is UNSET else to
     there = Web.desks[target].entries
     anchor = anchor_of(before, after)
     itself = (
         nu.Noop()
-        if anchor is None
+        if anchor is UNSET
         else refuse(
             nu.Str(anchor) == item_id, Refused, "item ", item_id, " cannot move next to itself"
         )
@@ -375,8 +375,8 @@ def reset_item(desk_id: nu.StrArg, item_id: nu.StrArg) -> nu.Nu:
 def write_items(
     desk_id: nu.StrArg,
     sets: nu.DictArg,
-    deletes: nu.ListArg[str] | None = None,
-    order: nu.ListArg[str] | None = None,
+    deletes: nu.ListArg[str] | Unset = UNSET,
+    order: nu.ListArg[str] | Unset = UNSET,
 ) -> nu.Nu:
     """Several item writes on one desk: ``deletes``, then ``sets``, then ``order``. What the browser sends.
 
@@ -392,10 +392,10 @@ def write_items(
         Refused: An item id spelled wrong, or an item not on the item shape.
     """
     entries = Web.desks[desk_id].entries
-    write = nu.Dict.of(desk_id=desk_id, sets=sets, deletes=[] if deletes is None else deletes)
+    write = nu.Dict.of(desk_id=desk_id, sets=sets, deletes=[] if deletes is UNSET else deletes)
     problem = nu.Str(WriteProblem(write))
     gone = nu.ForEachDo(
-        [] if deletes is None else deletes,
+        [] if deletes is UNSET else deletes,
         lambda d: nu.IfDo(entries.contains(nu.Str(d)), entries.del_item(nu.Str(d))),
     )
     held = nu.Dict(sets)
@@ -403,7 +403,7 @@ def write_items(
         nu.list(held.keys()), lambda i: entries.set_item(nu.Str(i), held[nu.Str(i)])
     )
     steps = _desk_known(desk_id) >> refuse(problem != "", Refused, problem) >> gone >> written
-    if order is None:
+    if order is UNSET:
         return steps
 
     def one(move: nu.Nu) -> nu.Nu:

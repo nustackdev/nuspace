@@ -34,14 +34,8 @@ live questions read ``live``, history questions one node's list.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import nu
 import nustd.kv
-
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
 
 
 __all__ = [
@@ -104,15 +98,13 @@ OUT_CAP = 200
 KEY_SEP = "/"
 
 
-def exec_key(below: str | Sequence[str]) -> str:
+def exec_key(below: nu.StrArg | nu.ListArg[str]) -> nu.Str:
     """An exec's key from the chain below its run's cell: the ids joined by ``/``.
 
-    A direct child of the run's cell is its own id. Ids are key chars, so
-    the key reads back unambiguously.
+    A direct child of the run's cell is its own id, given bare or as a list
+    of one. Ids are key chars, so the key reads back unambiguously.
     """
-    if isinstance(below, str):
-        return below
-    return KEY_SEP.join(below)
+    return nu.Str(nu.If(nu.IsInstance(below, str), below, nu.Str(KEY_SEP).join(below)))
 
 
 class Run(nu.Shape):

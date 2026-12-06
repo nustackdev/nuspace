@@ -20,10 +20,9 @@ Every op is a bare term the caller brackets (see :mod:`nuspace.ops`).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import nu
 import nustd.time
+from nu.lang import UNSET, Unset
 from nuspace.cell import CellRef
 from nuspace.errors import Missing, Refused
 from nuspace.shapes.node import ROOT
@@ -37,10 +36,6 @@ from nuspace.shapes.space import Space
 from nuspace.utils import MintId, Require, keys_of
 from nuspace.utils.checks import exit_known, node_live, not_ended, refuse, row_known, text
 from nuspace.utils.tree import chain_of, chain_through
-
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
 
 
 __all__ = [
@@ -73,9 +68,9 @@ def chain_term(cell: CellRef | nu.StrArg) -> nu.List:
 def add(
     cell: CellRef | nu.StrArg,
     *,
-    env: Mapping[str, object] | nu.Nu | None = None,
+    env: nu.DictArg[str, object] | Unset = UNSET,
     by: nu.StrArg = "",
-    into: nu.Ref | None = None,
+    into: nu.Ref | Unset = UNSET,
 ) -> nu.Nu:
     """Ask for a run of a cell or a plane: a new pending run record. Starts nothing.
 
@@ -90,6 +85,7 @@ def add(
             through the entry it reaches) or an id (its canonical chain).
         env: A plain dict, like environment variables, read by selector entries
             (``{"web": {"sid": sid, "pane": pane}}``). Picklable data only.
+            Absent: an empty one.
         by: Who asked, eg ``nav``, ``init``.
         into: A ref set to the new run's id in the same commit.
 
@@ -98,7 +94,7 @@ def add(
         Removed: It is removed (its chain passes a stamp).
         Refused: Root: its prog is a noop and it does not run.
     """
-    held = env if isinstance(env, nu.Nu) else nu.Literal(dict(env or {}))
+    held = nu.Dict.create() if env is UNSET else env
 
     def checked(chain: nu.ObjectRef) -> nu.Nu:
         ids = nu.List(chain)
@@ -121,7 +117,7 @@ def add(
                 >> _idx.live.set_item(r, True)
                 >> _idx.live_by_node[node].ids.set_item(r, True)
             )
-            return writes if into is None else writes >> into.set(r)
+            return writes if into is UNSET else writes >> into.set(r)
 
         return (
             refuse(node == ROOT, Refused, "root does not run: its prog is a noop")
@@ -140,8 +136,8 @@ def _live_out(run: nu.StrArg) -> nu.Nu:
     )
 
 
-def start(run: nu.StrArg, *, carrier: Mapping[str, object] | nu.Nu | None = None) -> nu.Nu:
-    """Observed, by the dispatcher: the run is up on ``carrier``. ``started_at`` once, the handle.
+def start(run: nu.StrArg, *, carrier: nu.DictArg[str, object] | Unset = UNSET) -> nu.Nu:
+    """Observed, by the dispatcher: the run is up on ``carrier``, an empty one when absent. ``started_at`` once, the handle.
 
     Cost: O(1), 2 keys.
 
@@ -151,7 +147,7 @@ def start(run: nu.StrArg, *, carrier: Mapping[str, object] | nu.Nu | None = None
     """
     rows = Space.runs
     row = rows[run]
-    held = carrier if isinstance(carrier, nu.Nu) else nu.Literal(dict(carrier or {}))
+    held = nu.Dict.create() if carrier is UNSET else carrier
     return (
         not_ended(rows, run, "run")
         >> row.started_at.init(nustd.time.time())
@@ -279,7 +275,7 @@ def end(run: nu.StrArg, exit: nu.StrArg, error: nu.StrArg = "") -> nu.Nu:
     Raises:
         Missing: No run with that id.
         Ended: It already ended: ending twice is a driver bug.
-        Refused: An exit none of ``EXITS`` (a literal at build).
+        Refused: An exit none of ``EXITS``.
     """
     rows = Space.runs
     row = rows[run]
@@ -314,12 +310,12 @@ def live_of(cell: CellRef | nu.StrArg) -> nu.Nu:
     return keys_of(_idx.live_by_node[node].ids)
 
 
-def on_live_change(*, cell: CellRef | nu.StrArg | None = None) -> nu.Nu:
+def on_live_change(*, cell: CellRef | nu.StrArg | Unset = UNSET) -> nu.Nu:
     """A watch: a run was added to or ended out of the live set. One kv subscription.
 
     Every node's runs, or one node's with ``cell``. Never raises.
     """
-    if cell is None:
+    if cell is UNSET:
         return _idx.live.on_change()
     node = cell.id if isinstance(cell, CellRef) else cell
     return _idx.live_by_node[node].ids.on_change()

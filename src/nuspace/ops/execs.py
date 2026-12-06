@@ -20,18 +20,12 @@ Every op is a bare term the caller brackets (see :mod:`nuspace.ops`).
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import nu
 import nustd.time
 from nuspace.shapes.run import EXIT_FAILED, KEY_SEP, exec_key
 from nuspace.shapes.space import Space
 from nuspace.utils import MintId
 from nuspace.utils.checks import exit_known, row_known
-
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
 
 
 __all__ = [
@@ -47,10 +41,8 @@ __all__ = [
 ]
 
 
-def key_of(below: str | Sequence[str] | nu.Nu) -> nu.StrArg:
-    """An exec's key from the chain below its run's cell, a literal or a term yielding a str."""
-    if isinstance(below, nu.Nu):
-        return below
+def key_of(below: nu.StrArg | nu.ListArg[str]) -> nu.Str:
+    """An exec's key from the chain below its run's cell: a str, or a list of ids joined."""
     return exec_key(below)
 
 

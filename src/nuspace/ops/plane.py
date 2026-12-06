@@ -16,6 +16,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal
 
+from nu.lang import UNSET, Unset
 from nuspace.cell import CellRef
 from nuspace.shapes.node import PLANE
 
@@ -35,15 +36,15 @@ def add(
     prog: nu.StrArg,
     *,
     spec: nu.StrArg = "",
-    name: nu.StrArg | None = None,
-    before: nu.StrArg | None = None,
-    after: nu.StrArg | None = None,
+    name: nu.StrArg | Unset = UNSET,
+    before: nu.StrArg | Unset = UNSET,
+    after: nu.StrArg | Unset = UNSET,
     icon: nu.StrArg = "",
-    classes: tuple[str, ...] | list[str] | nu.Nu = (),
+    classes: nu.ListArg[str] = (),
     system: nu.BoolArg = False,
-    meta: dict[str, Any] | nu.Nu | None = None,
-    id_into: nu.Ref | None = None,
-    name_into: nu.Ref | None = None,
+    meta: nu.DictArg[str, Any] | Unset = UNSET,
+    id_into: nu.Ref | Unset = UNSET,
+    name_into: nu.Ref | Unset = UNSET,
     origin: Literal["", "spec", "system"] = "",
 ) -> nu.Nu:
     """Create a plane, with no children, in ``parent``. Its id is minted, a slug (``quiet-breeze-k3XaPq``).
@@ -63,7 +64,7 @@ def add(
         spec: The registered name of the spec it belongs to, recorded,
             nothing looked up. ``""``: none.
         name: Its name in ``parent``, unique among its live entries.
-            None or ``""``: its id.
+            Absent, or falsy (``""``): its id.
         before: A child of ``parent`` to place it before.
         after: A child of ``parent`` to place it after. Neither: the end.
         icon: ``lucide:<name>``, ``emoji:<char>`` or ``gricon:<seed>``. ``""``: a default.
@@ -80,8 +81,8 @@ def add(
         Missing: No parent or anchor with that id.
         Removed: The parent or the anchor is removed.
         Refused: The parent is a cell, an anchor elsewhere, a name or an icon
-            spelled wrong (a literal at build).
-        TypeError: Both ``before`` and ``after``, at build.
+            spelled wrong.
+        TypeError: Classes spelled wrong. Both ``before`` and ``after``, at build.
     """
     container = parent.id if isinstance(parent, CellRef) else parent
     return node.add(

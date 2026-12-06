@@ -26,8 +26,10 @@ from typing import TYPE_CHECKING, ClassVar
 
 from typing_extensions import Self
 
+import nu
 from nuspace.specs import registered_name
 from nuspace.utils import MintId
+from nuspace.utils.checks import refuse
 from nuspace.web.utils import PANES, SpaceRef
 from nuspace.web.viewer import interactions
 
@@ -153,12 +155,12 @@ class PaneRef(SpaceRef):
         end resumes it.
 
         Raises:
-            ValueError: ``mode`` is a str and not one of those two, at build.
+            ValueError: ``mode`` is not one of those two.
         """
-        if isinstance(mode, str) and mode not in interactions.FOLLOWS:
-            msg = f"follow takes one of {interactions.FOLLOWS}, not {mode!r}"
-            raise ValueError(msg)
-        return interactions.set_follow(self, mode)
+        modes = interactions.FOLLOWS
+        known = nu.List.of(*modes).contains(mode)
+        why = f"follow takes one of {', '.join(modes)}, not "
+        return refuse(known.not_(), ValueError, why, mode) >> interactions.set_follow(self, mode)
 
     def scroll(self, to: StrArg = interactions.SCROLL_BOTTOM, *, smooth: BoolArg = False) -> Nu:
         """Scroll the pane's body once, to ``"top"`` or ``"bottom"``.
@@ -166,13 +168,13 @@ class PaneRef(SpaceRef):
         Each run mints its own ``seq``, so running it twice scrolls twice.
 
         Raises:
-            ValueError: ``to`` is a str and not one of those two, at build.
+            ValueError: ``to`` is not one of those two.
         """
         ends = (interactions.SCROLL_TOP, interactions.SCROLL_BOTTOM)
-        if isinstance(to, str) and to not in ends:
-            msg = f"scroll goes to one of {ends}, not {to!r}; a cell is scroll_to"
-            raise ValueError(msg)
-        return interactions.scroll(self, to=to, cell_id="", smooth=smooth, seq=MintId("sc"))
+        known = nu.List.of(*ends).contains(to)
+        why = f"scroll goes to one of {', '.join(ends)}, not "
+        scrolled = interactions.scroll(self, to=to, cell_id="", smooth=smooth, seq=MintId("sc"))
+        return refuse(known.not_(), ValueError, why, to, "; a cell is scroll_to") >> scrolled
 
     def scroll_to(self, cell: StrArg, *, smooth: BoolArg = False) -> Nu:
         """Scroll the pane's body once, so the cell ``cell`` (an id, eg ``Here.cell``) starts at its top."""

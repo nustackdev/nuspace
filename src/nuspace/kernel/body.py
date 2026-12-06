@@ -36,9 +36,8 @@ body's own reads and writes are short brackets, never held while it runs.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import nu
+from nu.lang import UNSET, Unset
 from nuspace import ops
 from nuspace.kernel.here import Here
 from nuspace.ops.brackets import atomic
@@ -48,10 +47,6 @@ from nuspace.utils.tree import entry, stamped
 from nustd.capture import Capture, OutputRef
 
 from .records import Traceback, end_run, error_text
-
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
 
 
 __all__ = ["FLUSH_SECONDS", "cell_body", "load"]
@@ -79,7 +74,7 @@ class _Attempt(nu.Shape):
     id = nu.StrRef.slot()
 
 
-def load(cell: nu.ListArg, env: Mapping[str, object] | nu.Nu | None = None) -> nu.MNu:
+def load(cell: nu.ListArg, env: nu.DictArg[str, object] | Unset = UNSET) -> nu.MNu:
     """The prog of the node ``cell`` names, constructed and transformed by its selectors: an ``MNu``.
 
     Fetches the prog and the node's classes as they are now (in a snapshot
@@ -95,7 +90,7 @@ def load(cell: nu.ListArg, env: Mapping[str, object] | nu.Nu | None = None) -> n
 
     Args:
         cell: The chain from root, a list of ids or a term yielding one.
-        env: The run's env, what selector entries read. None is an empty one.
+        env: The run's env, what selector entries read. Absent: an empty one.
     """
     ids = nu.List(cell)
     node = nu.Str(ids[-1])
@@ -103,7 +98,8 @@ def load(cell: nu.ListArg, env: Mapping[str, object] | nu.Nu | None = None) -> n
     row = Space.nodes[node]
     term = nu.MNu(atomic(row.prog.construct(scope={"plane": plane, "cell": node})))
     classes = atomic(row.classes.fallback([]))
-    return term.transform(selected(classes, ids, nu.Dict({} if env is None else env)))
+    held = nu.Dict.create() if env is UNSET else nu.Dict(env)
+    return term.transform(selected(classes, ids, held))
 
 
 def _flush(out: nu.Nu) -> nu.Nu:
@@ -112,7 +108,7 @@ def _flush(out: nu.Nu) -> nu.Nu:
     return nu.IfDo(_CAUGHT.pending(), nu.let(lambda t: atomic(out.extend(t)), t=taken))
 
 
-def _finish(end: nu.Nu, out: nu.Nu, *, error: nu.Nu | None = None) -> nu.Nu:
+def _finish(end: nu.Nu, out: nu.Nu, *, error: nu.Nu | Unset = UNSET) -> nu.Nu:
     """The last write: the output left, then ``end``. One commit, its own guard inside.
 
     The output and the error text are worked out before the commit, so a
@@ -120,7 +116,7 @@ def _finish(end: nu.Nu, out: nu.Nu, *, error: nu.Nu | None = None) -> nu.Nu:
     """
     commit = atomic(out.extend(_Ending.out) >> end)
     fields: dict[str, object] = {"out": _CAUGHT.take(final=True)}
-    if error is not None:
+    if error is not UNSET:
         fields["why"] = error
     return nu.let(_Ending, commit, **fields)
 
@@ -228,8 +224,8 @@ def cell_body(
     cell: nu.ListArg,
     *,
     run: nu.StrArg,
-    env: Mapping[str, object] | nu.Nu | None = None,
-    key: nu.StrArg | None = None,
+    env: nu.DictArg[str, object] | Unset = UNSET,
+    key: nu.StrArg | Unset = UNSET,
     version: nu.IntArg = 0,
     ran: nu.StrArg = "",
 ) -> nu.Nu:
@@ -239,7 +235,7 @@ def cell_body(
         cell: The chain from root to the node it runs: a list or a term.
         run: The kernel run it executes under.
         env: The env it runs with; children inherit it.
-        key: None for the run's own body (the dispatcher's); the exec's key
+        key: Absent for the run's own body (the dispatcher's); the exec's key
             (the chain below the run's cell) for a cell inside the run.
         version: An exec's ``prog_version``, from its reconcile key.
         ran: An exec's restart token, from its reconcile key.
@@ -248,9 +244,9 @@ def cell_body(
         A term to run in any process holding the stores: every id is a
         value or a term read where it runs.
     """
-    held = nu.Dict({} if env is None else env)
+    held = nu.Dict.create() if env is UNSET else nu.Dict(env)
     r = nu.Str(run)
-    if key is None:
+    if key is UNSET:
         body = Capture(OUT_CAP, body=_run_body(r, Here.cell, Here.env))
     else:
         body = _exec_body(r, Here.cell, Here.env, nu.Str(key), version, ran)

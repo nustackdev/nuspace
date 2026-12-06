@@ -39,6 +39,7 @@ from typing import TYPE_CHECKING
 
 import nu
 import nuspace
+from nu.lang import UNSET, Unset
 from nuspace.errors import Missing
 from nuspace.ops.brackets import atomic
 from nuspace.shapes.node import PLANE, ROOT
@@ -74,8 +75,8 @@ def _placed(
     plane: nu.StrArg,
     under: nu.StrArg,
     *,
-    before: nu.StrArg | None = None,
-    after: nu.StrArg | None = None,
+    before: nu.StrArg | Unset = UNSET,
+    after: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
     """A drag in the tree: a move among siblings under its own parent, a transfer under another.
 

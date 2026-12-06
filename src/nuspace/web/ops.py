@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.ui
+from nu.lang import UNSET, Unset
 from nuspace.cell import CellRef
 from nuspace.errors import Exists, Missing, Refused
 from nuspace.kernel.here import Here
@@ -152,9 +153,9 @@ def view(plane: nu.StrArg) -> nu.Dict:
 def set_view(
     plane: nu.StrArg,
     *,
-    layout: nu.ListArg[dict] | None = None,
-    editable: nu.BoolArg | None = None,
-    width: nu.StrArg | None = None,
+    layout: nu.ListArg[dict] | Unset = UNSET,
+    editable: nu.BoolArg | Unset = UNSET,
+    width: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
     """Set how a plane shows on the web, only what is given: its ``Web.views`` row.
 
@@ -177,11 +178,11 @@ def set_view(
     """
     row = Web.views[plane]
     term = _plane_live(plane)
-    if editable is not None:
+    if editable is not UNSET:
         term = term >> row.editable.set(editable)
-    if width is not None:
+    if width is not UNSET:
         term = term >> _width_ok(width) >> row.width.set(width)
-    if layout is not None:
+    if layout is not UNSET:
         from .layout.ops import set as set_layout  # layout reads this module's shapes
 
         term = term >> set_layout(plane, layout)
@@ -548,7 +549,7 @@ def on_params() -> nu.Nu:
     return _tabs[_sid()].panes[pane_id()].params.on_change()
 
 
-def href(plane: nu.StrArg, params: nu.DictArg[str, object] | None = None) -> nu.Str:
+def href(plane: nu.StrArg, params: nu.DictArg[str, object] | Unset = UNSET) -> nu.Str:
     """A plane's permalink: ``/c/~<id>``, or ``/c/~<id>?<params>``. Encoded the way the browser does.
 
     By id, so a link survives renames and moves; the browser's address bar
@@ -556,7 +557,7 @@ def href(plane: nu.StrArg, params: nu.DictArg[str, object] | None = None) -> nu.
     ``nustd.ui.encode_query``'s: a None value drops its key. A read of
     nothing: no store is touched.
     """
-    return nu.Str(Href(plane, {} if params is None else params))
+    return nu.Str(Href(plane, nu.Dict.create() if params is UNSET else params))
 
 
 def path(cell: nu.StrArg) -> nu.Str:
@@ -591,7 +592,7 @@ def resolve(url: nu.StrArg) -> nu.Str:
     return nu.Str(nu.If(found == "", "", nu.If(alive(found), found, "")))
 
 
-def plane_link(plane: nu.StrArg, params: nu.DictArg[str, object] | None = None) -> nu.Dict:
+def plane_link(plane: nu.StrArg, params: nu.DictArg[str, object] | Unset = UNSET) -> nu.Dict:
     """A plane as a link shows it: ``{id, title, icon, href}``. Never raises at run time.
 
     The value a ``PageLinkRef`` table cell takes, and what :func:`link`
@@ -614,9 +615,9 @@ def link(
     ref: Ref,
     plane: nu.StrArg,
     *,
-    params: nu.DictArg[str, object] | None = None,
-    label: nu.StrArg | None = None,
-    description: nu.StrArg | None = None,
+    params: nu.DictArg[str, object] | Unset = UNSET,
+    label: nu.StrArg | Unset = UNSET,
+    description: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
     """Draw a link to ``plane`` on ``ref``, titled and marked off the store. Never raises at run time.
 
@@ -632,9 +633,9 @@ def link(
         TypeError: ``ref`` is neither, at build.
     """
     shown = plane_link(plane, params)
-    title = nu.Str(shown["title"]) if label is None else nu.Str(label)
+    title = nu.Str(shown["title"]) if label is UNSET else nu.Str(label)
     if isinstance(ref, nustd.ui.PageLinkRef):
-        extra = {} if description is None else {"description": description}
+        extra = {} if description is UNSET else {"description": description}
         return ref.set(href=shown["href"], title=title, icon=shown["icon"], **extra)
     if isinstance(ref, nustd.ui.LinkRef):
         return ref.set(href=shown["href"], label=title)

@@ -44,10 +44,8 @@ def clear_state(cell: CellRef | nu.StrArg) -> nu.Nu:
     """
     node = cell.id if isinstance(cell, CellRef) else cell
 
-    def body(id: nu.StrArg) -> nu.Nu:
+    def body(id: nu.Str) -> nu.Nu:
         items = [State.entities_by_kind[kind].nodes[id].erase() for kind in _kinds()]
         return node_known(id) >> State.nodes[id].erase() >> nu.Sequential(nu.Noop(), *items)
 
-    if isinstance(node, str):
-        return body(node)
     return nu.let(lambda id: body(nu.Str(id)), id=node)

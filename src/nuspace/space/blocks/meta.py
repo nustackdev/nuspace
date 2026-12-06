@@ -27,13 +27,13 @@ The command line reads it the same way, over a mount of its own.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import nu
 import nustd.json
 from nuspace.errors import Refused
 from nustd.datetime import datetime, timezone
+from nustd.pathlib import Path
 
 from .required import refused
 
@@ -265,12 +265,14 @@ def init_done(file: FileRef) -> nu.Bool:
     return nu.Bool(nu.let(lambda meta: ran(meta), meta=meta_in(file)))
 
 
-def resolve_root(path: str | os.PathLike[str] | nu.Nu) -> str | nu.Nu:
-    """The root an entry point runs on: a term as it is (eg a temp dir's mount), a path absolute, ``~`` expanded.
+def resolve_root(path: nu.StrArg | os.PathLike[str]) -> nu.Str:
+    """The root an entry point runs on, a path or a term yielding one: absolute, a leading ``~`` expanded.
 
     Nothing on disk is looked at: the mount over the root resolves it when
     it opens, and says where it is with ``where()``.
     """
-    if isinstance(path, nu.Nu):
-        return path
-    return str(Path(path).expanduser().absolute())
+    given = nu.Str(Path.of(path).as_posix())
+    home = nu.Str(Path.home().as_posix())
+    tilde = (given == "~").or_(given.startswith("~/"))
+    held = Path.of(nu.If(tilde, home + given[1:], given))
+    return nu.Str(nu.If(held.is_absolute(), held.as_posix(), (Path.cwd() / held).as_posix()))

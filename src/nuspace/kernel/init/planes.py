@@ -19,6 +19,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
+from nu.lang import UNSET, Unset
 from nuspace import ops
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import ROOT, Space
@@ -61,7 +62,7 @@ def _made(
     *,
     prog: str,
     spec: str = "",
-    fixed: str | None = None,
+    fixed: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
     """A system plane under root and its cells, when root has no child of that name. One commit.
 

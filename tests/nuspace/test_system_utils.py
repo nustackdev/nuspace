@@ -5,6 +5,7 @@ from __future__ import annotations
 import nu
 import nuspace
 import nustd.kv
+from nu.lang import UNSET
 from nuspace.shapes import State
 from nuspace.shapes.stores import STATE_STORE
 from nuspace.utils.policies import isolated, report, restarting
@@ -28,7 +29,7 @@ async def _run(term: nu.Nu) -> object:
 
 
 async def test_report_says_name_id_and_error_on_one_line(capsys):
-    await _run(report("reload", "p1", nu.Str("boom")) >> report("init", None, nu.Str("gone")))
+    await _run(report("reload", "p1", nu.Str("boom")) >> report("init", UNSET, nu.Str("gone")))
     assert _lines(capsys) == ["nuspace reload p1: boom", "nuspace init: gone"]
 
 
