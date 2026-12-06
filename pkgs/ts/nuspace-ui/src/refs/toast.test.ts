@@ -1,7 +1,8 @@
 import { toast } from "@nustackdev/ui-kit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { typePath } from "../core/surfaces";
+import { typePath } from "../core/regions";
 import { notifyOp } from "../core/wire";
+import { onCreated } from "../plane/create";
 import { applyToastWrite, deletedCells, deletedPlane } from "./toast";
 
 vi.mock("@nustackdev/ui-kit", async (real) => ({
@@ -9,7 +10,7 @@ vi.mock("@nustackdev/ui-kit", async (real) => ({
 	toast: vi.fn(),
 }));
 vi.mock("../core/wire", () => ({ notifyOp: vi.fn() }));
-vi.mock("../core/surfaces", () => ({ typePath: vi.fn() }));
+vi.mock("../core/regions", () => ({ typePath: vi.fn() }));
 
 /** The action of the one toast shown, clicked. */
 function undo(): void {
@@ -27,6 +28,22 @@ describe("ToastRef", () => {
 			title: "Refused",
 			description: "plane home is a system plane",
 		});
+	});
+
+	it("hands a created write to what waits on its token, once, and never toasts it", () => {
+		const then = vi.fn();
+		onCreated("t1", then);
+		applyToastWrite({ op: "created", token: "t1", id: "quiet-lynx-a1b2c3", name: "notes" });
+		applyToastWrite({ op: "created", token: "t1", id: "quiet-lynx-a1b2c3", name: "notes" });
+		expect(then).toHaveBeenCalledExactlyOnceWith("quiet-lynx-a1b2c3", "notes");
+		expect(toast).not.toHaveBeenCalled();
+	});
+
+	it("calls nothing for a create that made nothing", () => {
+		const then = vi.fn();
+		onCreated("t2", then);
+		applyToastWrite({ op: "created", token: "t2", id: "", name: "" });
+		expect(then).not.toHaveBeenCalled();
 	});
 
 	it("ignores any other write", () => {

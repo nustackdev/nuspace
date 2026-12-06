@@ -1,5 +1,5 @@
-// The plane's icon next to its title, rendered in jsdom: always there, and a
-// click opens the picker.
+// The plane's icon next to its title, rendered in jsdom: always there (its
+// own, else its gricon), and a click opens the picker.
 
 import { TooltipProvider } from "@nustackdev/ui-kit";
 import { act } from "react";
@@ -17,7 +17,7 @@ function render(value: unknown) {
 	act(() => {
 		root.render(
 			<TooltipProvider>
-				<TitleIcon value={value} onChange={onChange} />
+				<TitleIcon value={value} id="p_7f2a" onChange={onChange} />
 			</TooltipProvider>,
 		);
 	});
@@ -29,8 +29,10 @@ const button = () => {
 	return el;
 };
 
-/** The glyph drawn: a lucide svg's class names it, an emoji is its text. */
+/** The glyph drawn: a lucide svg's class names it, an emoji is its text, a gricon its slot. */
 const drawn = () => {
+	const mark = button().querySelector('[data-kind="gricon"]');
+	if (mark) return "gricon";
 	const svg = button().querySelector("svg");
 	return svg ? (svg.getAttribute("class") ?? "") : (button().textContent ?? "");
 };
@@ -63,10 +65,10 @@ afterEach(() => {
 });
 
 describe("title icon", () => {
-	it("always shows a button, falling back to the page icon", () => {
+	it("always shows a button, falling back to the gricon of the plane's id", () => {
 		render(undefined);
 		expect(button().type).toBe("button");
-		expect(drawn()).toContain("lucide-file-text");
+		expect(drawn()).toBe("gricon");
 	});
 
 	it("draws the plane's own icon, an emoji as text", () => {
@@ -86,10 +88,10 @@ describe("title icon", () => {
 		expect(button().getAttribute("aria-expanded")).toBe("false");
 	});
 
-	it("puts the default icon back on remove", async () => {
+	it("clears the icon on remove, so the gricon shows again", async () => {
 		render("lucide:cpu");
 		await open();
 		act(() => inPicker("Remove")?.click());
-		expect(onChange).toHaveBeenCalledWith("lucide:file-text");
+		expect(onChange).toHaveBeenCalledWith("");
 	});
 });

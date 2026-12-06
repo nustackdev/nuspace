@@ -1,15 +1,15 @@
-"""How local tells the kernel where web's tab sessions answer: a file web writes, the kernel reads.
+"""How local tells the ``.web`` selector where web's tab sessions answer: a file web writes, the entry reads.
 
-Env factories run in the kernel's process as plain calls, so they cannot
-read a store, nor run a term: :class:`AddressFile` reads the file as plain
-Python. Web picks a free port when it starts and holds ``host:port`` in
+A selector entry runs as a plain call where a prog loads, so it cannot read a store,
+nor run a term: :class:`AddressFile` reads the file as plain Python. Web
+picks a free port when it starts and holds ``host:port`` in
 ``devices/web/session.addr`` for as long as it runs (``nustd.fs.Hold`` on
-local's mount, removed at a clean stop while it is still web's); the session env local hands
-the kernel reads that file at every cell run. So the kernel never holds a
-port of a web process: a web restarted on another port is found by the
-next cell run. No file (no web started, or it stopped cleanly) fails that
-cell run, and so does an address nobody answers at (a web that crashed);
-the kernel goes on.
+local's mount, removed at a clean stop while it is still web's); the
+``.web`` entry local hands the kernel reads that file at every load. So no
+process holds a port of a web process: a web restarted on another port is
+found by the next load. No file (no web started, or it stopped cleanly)
+fails that cell, and so does an address nobody answers at (a web that
+crashed); the kernel goes on.
 """
 
 from __future__ import annotations
@@ -18,16 +18,16 @@ import socket
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from nuspace.web.env import session_env as _session_env
+from nuspace.web.selectors import selectors as _web_selectors
 
 
 if TYPE_CHECKING:
     import os
 
-    from nuspace.kernel import EnvFactory
+    from nuspace.selector import Entry
 
 
-__all__ = ["AddressFile", "free_address", "session_env"]
+__all__ = ["AddressFile", "free_address", "web_selectors"]
 
 
 def free_address(host: str = "127.0.0.1") -> str:
@@ -66,17 +66,16 @@ class AddressFile:
         return address
 
 
-def session_env(address: str, uploads: str) -> EnvFactory:
-    """The session env factory local hands the kernel: the address read from ``address`` at every cell run.
+def web_selectors(address: str, uploads: str) -> dict[str, Entry]:
+    """Web's selector map as local hands it to the kernel: the address read from ``address`` at every load.
 
     Both paths are absolute, asked of local's mount of the data dir where
-    the kernel's config is bound (:data:`~.layout.SESSION_ADDR`,
-    :data:`~.layout.UPLOADS_DIR`): the same two web is handed. Built with
-    ``nu.Literal(factory=session_env, ...)``, so it is made from those
-    values when the config opens.
+    the kernel opens (:data:`~.layout.SESSION_ADDR`,
+    :data:`~.layout.UPLOADS_DIR`): the same two web is handed. Carriers run
+    on this machine, so the paths hold in every process a prog loads in.
 
     Args:
         address: The file web holds its address in, absolute.
         uploads: The upload area's dir, absolute.
     """
-    return _session_env(AddressFile(address), uploads=uploads)
+    return _web_selectors(AddressFile(address), uploads=uploads)

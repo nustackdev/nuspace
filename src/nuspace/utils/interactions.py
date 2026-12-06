@@ -4,6 +4,8 @@
 - :class:`InKeyChars`: whether a key is spelled in key chars.
 - :class:`Require`: a value, or a raise when a condition does not hold. The
   query form of ``IfDo(check, Raise)``, for a read that must yield.
+- :class:`Iterate`: a value stepped until a condition holds, as a query:
+  a walk of unknown length (up a tree, along a chain) that yields its end.
 
 Each is hand written rather than ``nu.host``, so a term holding it pickles.
 """
@@ -17,6 +19,7 @@ import uuid
 from typing import TYPE_CHECKING
 
 from nu.lang import ScalarQuery, is_null
+from nu.lang.binding import Binding
 
 
 if TYPE_CHECKING:
@@ -26,7 +29,18 @@ if TYPE_CHECKING:
     from nu.lang.runtime import Runtime
 
 
-__all__ = ["KEY_CHARS", "InKeyChars", "MintId", "Require", "in_key_chars", "mint_ordered_id"]
+__all__ = [
+    "KEY_CHARS",
+    "NAME_CHARS",
+    "InKeyChars",
+    "InNameChars",
+    "Iterate",
+    "MintId",
+    "Require",
+    "in_key_chars",
+    "in_name_chars",
+    "mint_ordered_id",
+]
 
 
 _ORDER_COUNTER = itertools.count()
@@ -34,6 +48,15 @@ _ORDER_COUNTER = itertools.count()
 #: A key's spelling, the key chars: letters of either case, digits, ``_`` and ``-``,
 #: one at least. No ``/``. Keys are case-sensitive: ``Notes`` and ``notes`` are two keys.
 KEY_CHARS = re.compile(r"[A-Za-z0-9_-]+")
+
+
+#: A name's spelling, slug-safe: :data:`KEY_CHARS` and ``.``. ``.`` and ``..`` are refused apart.
+NAME_CHARS = re.compile(r"[A-Za-z0-9_.-]+")
+
+
+def in_name_chars(name: object) -> bool:
+    """Whether ``name`` is a str spelled in name chars (:data:`NAME_CHARS`)."""
+    return isinstance(name, str) and NAME_CHARS.fullmatch(name) is not None
 
 
 def mint_ordered_id(prefix: str) -> str:
@@ -118,6 +141,22 @@ class InKeyChars(ScalarQuery):
         return athunk
 
 
+class InNameChars(ScalarQuery):
+    """Whether a name is spelled in name chars (:func:`in_name_chars`). False for NULL."""
+
+    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        (name,) = children
+        return lambda rt: in_name_chars(name(rt))
+
+    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        (name,) = children
+
+        async def athunk(rt: Runtime) -> object:
+            return in_name_chars(await name(rt))
+
+        return athunk
+
+
 class Require(ScalarQuery):
     """``value`` when ``cond`` holds, else raise ``exc_cls(msg)``.
 
@@ -158,5 +197,77 @@ class Require(ScalarQuery):
             if await cond(rt):
                 return await value(rt)
             raise (await exc_cls(rt))(await msg(rt))
+
+        return athunk
+
+
+class Iterate(ScalarQuery):
+    """``initial`` stepped by ``step`` until ``until`` holds; yields the value it stops at.
+
+    ``step`` and ``until`` are lambdas over the current value, called once
+    at construction with a ref to it (as ``nustd.functools.reduce``'s
+    function is): each builds a query, run per step. ``until`` is checked
+    first, so a value that holds already is yielded as is, with no step.
+    The steps may read stores: a walk up a tree is one read per step.
+
+    Args:
+        initial: The starting value, any term.
+        step: ``lambda value: next_value``.
+        until: ``lambda value: Bool``. NULL counts as not holding.
+        limit: The most values checked; past it, a raise. A guard against a
+            walk that never ends, which a sound store never takes, or a cap
+            on retries.
+        exc_cls: What it raises past ``limit``.
+        msg: The raise's message. Absent: a generic one naming ``limit``.
+
+    Raises:
+        RuntimeError: ``until`` did not hold within ``limit`` steps, or
+            ``exc_cls`` when given.
+    """
+
+    def __init__(
+        self,
+        initial: object,
+        step: object,
+        until: object,
+        *,
+        limit: int = 10_000,
+        exc_cls: type[BaseException] = RuntimeError,
+        msg: str | None = None,
+    ) -> None:
+        body, self._step = Binding.of_lambda("Iterate", step, 1)
+        done, self._until = Binding.of_lambda("Iterate", until, 1)
+        self._limit = limit
+        self._exc_cls = exc_cls
+        self._msg = msg or f"Iterate: no end within {limit} steps"
+        super().__init__(initial, body, done)
+
+    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        initial, step, until = children
+        sb, ub, limit = self._step, self._until, self._limit
+        exc_cls, msg = self._exc_cls, self._msg
+
+        def thunk(rt: Runtime) -> object:
+            value = initial(rt)
+            for _ in range(limit):
+                if until(rt.on(ub.push(rt.ctx, value))) is True:
+                    return value
+                value = step(rt.on(sb.push(rt.ctx, value)))
+            raise exc_cls(msg)
+
+        return thunk
+
+    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
+        initial, step, until = children
+        sb, ub, limit = self._step, self._until, self._limit
+        exc_cls, msg = self._exc_cls, self._msg
+
+        async def athunk(rt: Runtime) -> object:
+            value = await initial(rt)
+            for _ in range(limit):
+                if await until(rt.on(ub.push(rt.ctx, value))) is True:
+                    return value
+                value = await step(rt.on(sb.push(rt.ctx, value)))
+            raise exc_cls(msg)
 
         return athunk

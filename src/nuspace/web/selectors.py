@@ -1,0 +1,113 @@
+"""The web device's own selector, ``.web``: a cell drawing on the tab its run was asked from.
+
+Declared as data, importable without starting the device: the kernel and
+every carrier import this module, never the web server. An assembly hands
+:func:`selectors` the two things only it knows, where web's tab sessions
+answer and where uploads land, and puts the result first in the kernel's
+selector map (``nuspace.selector.ordered``), so a web started later needs no
+kernel restart.
+
+:class:`OnTab` is the ``.web`` entry: for a cell of class ``web`` whose run
+has ``env["web"] = {"sid": ..., "pane": ...}`` (nav asks for it on every
+web-viewer pane's run), it gives the one transform that, where the prog
+loads (``nuspace.load``), makes::
+
+    piped_session(address now, sid, uploads)    the socket proxy to the tab
+      the cell's ui node erased                 what its last run drew goes
+      the program, its bare ui refs landed      CellRoot, under the cell's
+        under the cell's node in the pane       node in the pane on the viewer
+
+Rooted under the pane, so one plane in two panes of a tab is two runs
+drawing in two places, never over each other.
+
+No ``web`` namespace in the env (a run from ``/.init``, an agent, a test):
+no transform, the cell runs headless. The address is asked at every load, so
+a web restarted on another port is found by the next one; asking it raises
+when no web says where it is, and that fails the cell loading.
+
+Safe for a worker to import.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from typing import TYPE_CHECKING
+
+from .session import piped_session
+from .shell import Shell
+from .utils import CellRoot, cell_ui
+
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    import nu
+    from nuspace.cell import Cell
+    from nuspace.selector import Entry
+
+
+__all__ = ["CLASS", "NAMESPACE", "SELECTOR", "OnTab", "selectors"]
+
+
+#: The class the web device's entry wraps: a cell that draws on a tab.
+#:
+#: Given at creation, never derived. A spec's install gives it to the
+#: drawing cells it makes; the starter cell added from a tab (the viewer's
+#: ``cell.create`` with no spec) gets it; code adding a drawing cell by hand
+#: passes ``classes=["web"]``. A cell without it runs headless, from a tab
+#: too.
+CLASS = "web"
+
+#: The selector the web device's entry is declared under: cells of class ``web``.
+SELECTOR = f".{CLASS}"
+
+#: The env namespace it reads: ``env["web"] = {"sid": ..., "pane": ...}``.
+NAMESPACE = "web"
+
+
+class OnTab:
+    """``(cell, env) -> transforms``: the program inside tab ``env["web"]["sid"]``, its ui under the cell in pane ``env["web"]["pane"]``.
+
+    Args:
+        address: ``() -> "host:port"``, where web serves its tab sessions
+            now, asked at every load. Raises when no web says where it is.
+        uploads: The upload area's root, where the tab's posted files land.
+            None binds no upload view.
+    """
+
+    __slots__ = ("address", "uploads")
+
+    def __init__(self, address: Callable[[], str], uploads: str | None = None) -> None:
+        self.address = address
+        self.uploads = uploads
+
+    def __call__(self, cell: Cell, env: Mapping[str, object]) -> tuple[nu.Transform, ...]:
+        """The one transform drawing the running cell on the tab, or none when the run has no tab.
+
+        The node is :func:`~nuspace.kernel.here.here_id`, read where the
+        program runs, never ``cell``: that resolves only against Space.
+        """
+        from nuspace.kernel.here import here_id
+
+        web = env.get(NAMESPACE)
+        if not isinstance(web, Mapping) or not web.get("sid"):
+            return ()
+        node, pane, sid = here_id(), str(web.get("pane") or ""), str(web["sid"])
+        address, uploads = self.address(), self.uploads
+
+        def on_tab(term: nu.Nu) -> nu.Nu:
+            rooted = CellRoot(Shell.viewer, pane, node)(term)
+            erase = cell_ui(Shell.viewer, pane, node).erase()
+            return piped_session(address, sid, erase >> rooted, uploads=uploads)
+
+        return (on_tab,)
+
+
+def selectors(address: Callable[[], str], uploads: str | None = None) -> dict[str, Entry]:
+    """The web device's selector map, for the kernel's: ``{".web": OnTab(address, uploads)}``.
+
+    Args:
+        address: ``() -> "host:port"``, asked at every load.
+        uploads: The upload area's root. None binds no upload view.
+    """
+    return {SELECTOR: OnTab(address, uploads)}

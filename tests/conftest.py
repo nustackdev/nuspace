@@ -17,8 +17,8 @@ from _support.made import MADE, MADE_STORE
 
 import nu
 import nustd.kv
-from nu.lang import ScalarQuery
-from nuspace.kernel import init_live
+from nu.lang import UNSET, ScalarQuery
+from nuspace.kernel import seed_live
 from nuspace.shapes.stores import SPACE_STORE, STATE_STORE
 from nuspace.space.local.layout import STORES as PLACES
 from nuspace.web.stores import CONN_STORE, WEB_STORE
@@ -76,9 +76,18 @@ class Store:
         return await self.run(nustd.kv.atomic(term))
 
     async def made(self, term: nu.Nu) -> object:
-        """Run ``term``, an op given ``into=MADE``, and read what it set there."""
+        """Run ``term``, an op given ``id_into=MADE``, and read what it set there."""
         await self.run(term)
         return await self.run(MADE)
+
+    async def installed(
+        self, spec: object, parent: nu.StrArg = "root", name: object = UNSET
+    ) -> str:
+        """Run ``spec``'s install in ``parent`` and read the id it made."""
+        await self.run(MADE.set(""))
+        return await self.made(
+            spec.install(spec, parent=parent, name=name, id_into=MADE, name_into=UNSET)
+        )
 
 
 def pytest_generate_tests(metafunc):
@@ -105,7 +114,7 @@ def _navigators(backend: str, root: Path) -> tuple[nu.Nu, ...]:
 def init_stores() -> nu.Nu:
     """Every store's fixed containers, made where missing: one commit per store, then live's."""
     stores = (nustd.kv.atomic(s.init()) for s in STORES_OF_A_SPACE)
-    return nu.Sequential(*stores, nustd.kv.atomic(init_live()))
+    return nu.Sequential(*stores, nustd.kv.atomic(seed_live()))
 
 
 @pytest_asyncio.fixture

@@ -3,6 +3,7 @@
 // dialog as the absence of one.
 
 import { useCallback, useState } from "react";
+import { slugName } from "../core/names";
 import type { Notify } from "./ops";
 import type { VisibleRow } from "./tree";
 
@@ -32,7 +33,7 @@ export function useDraft({
 			const d = draft;
 			setDraft(null);
 			if (!d) return;
-			const next = title.trim();
+			const next = slugName(title);
 			if (!next || next === d.initial.trim()) return;
 			notify("plane.rename", { plane_id: d.id, title: next });
 		},

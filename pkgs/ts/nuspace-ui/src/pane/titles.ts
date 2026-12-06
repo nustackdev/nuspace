@@ -12,5 +12,4 @@ export const TITLE_FALLBACK = "Untitled";
 /** What an absent pane says, per reason. */
 export const ABSENT_TEXT: Record<AbsentReason, string> = {
 	missing: NOT_FOUND_TEXT.plane,
-	headless: "This plane runs without a view",
 };

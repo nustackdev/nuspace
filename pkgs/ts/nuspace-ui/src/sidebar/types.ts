@@ -12,7 +12,7 @@
 // itself.
 //
 // There is no path to a Plane. It is addressed by id at a fixed depth however
-// deep it is nested, so the URL is /p/<plane id> and an op carries an id.
+// deep it is nested, so its permalink is /c/@<plane id> and an op carries an id.
 //
 // ## Two kinds of row
 //
@@ -40,6 +40,17 @@ export type TreeRow = {
 	id: string;
 	kind: RowKind;
 	title: string;
+	/**
+	 * The plane's name in its parent. The feed's `name`, its title while the
+	 * feed sends none (the title is the name).
+	 */
+	name: string;
+	/**
+	 * Whether its name starts with `.`: hidden in the sidebar unless the
+	 * device shows them. The feed's `hidden`, read off the name when it sends
+	 * none.
+	 */
+	hidden: boolean;
 	parent: string;
 	/** Already in sibling order. */
 	children: string[];
@@ -58,9 +69,11 @@ export type Registered = {
 	label: string;
 	/** The picker heading it sits under, "" for none. */
 	group: string;
-	/** A lucide icon name, "" for the default. Any spelling ../icon/parse.ts reads. */
+	/** Any spelling ../icon/parse.ts reads, "" for its gricon. */
 	icon: string;
 	description: string;
+	/** Free strings the spec carries; the browser gives them meaning. */
+	tags?: string[];
 };
 
 /** Every Plane that draws, keyed by id. What the sidebar walks. */
@@ -119,6 +132,29 @@ export function ancestorsOf(tree: PlaneTree, id: string): TreeRow[] {
 	return out.reverse();
 }
 
+/** Whether a row is dot-named: hidden in the sidebar unless the device shows them. */
+export function isDotted(row: TreeRow): boolean {
+	return row.hidden;
+}
+
+/**
+ * The tree as the sidebar draws it with dot-named planes hidden: each one
+ * left out of its parent's children, so it and everything under it drop out
+ * of the walk. The rows stay in the map: a lookup by id (a title, a tray
+ * item) still finds them. The same tree when none is dot-named.
+ */
+export function withoutDotted(tree: PlaneTree): PlaneTree {
+	let out: PlaneTree | null = null;
+	for (const id in tree) {
+		const row = tree[id];
+		const kids = row.children.filter((kid) => !tree[kid] || !isDotted(tree[kid]));
+		if (kids.length === row.children.length) continue;
+		out ??= { ...tree };
+		out[id] = { ...row, children: kids };
+	}
+	return out ?? tree;
+}
+
 // -- Coercion ----------------------------------------------------------------
 
 export function coerceStrs(raw: unknown): string[] {
@@ -137,10 +173,13 @@ export function coerceTree(raw: unknown): PlaneTree {
 		// rule for what it looks like.
 		const kind = String(r.kind ?? KIND_PLANE);
 		if (!KINDS.includes(kind)) continue;
+		const name = typeof r.name === "string" ? r.name : String(r.title ?? "");
 		out[id] = {
 			id,
 			kind: kind as RowKind,
 			title: String(r.title ?? ""),
+			name,
+			hidden: typeof r.hidden === "boolean" ? r.hidden : name.startsWith("."),
 			parent: String(r.parent ?? id),
 			children: coerceStrs(r.children),
 			spec: String(r.spec ?? ""),
@@ -151,6 +190,23 @@ export function coerceTree(raw: unknown): PlaneTree {
 	return out;
 }
 
+/** The spec a bare new plane is made from: nuverse's empty plane, first in the Add plane popup. */
+export const EMPTY_SPEC = "nuverse.empty";
+
+/**
+ * Whether a registered Plane is dot-named: its name past the package
+ * (`<package>.<name>`) starts with `.`, as `nuverse..supervisor` does. A
+ * service plane's spec, hidden from the plane creation box.
+ */
+export function isDottedSpec(name: string): boolean {
+	const dot = name.indexOf(".");
+	return (dot > 0 ? name.slice(dot + 1) : name).startsWith(".");
+}
+
+/**
+ * The wire's registered Planes, the ones a user may make: dot-named specs
+ * dropped. What the Add plane popup and the Specs section offer.
+ */
 export function coerceRegistered(raw: unknown): Registered[] {
 	if (!Array.isArray(raw)) return [];
 	const out: Registered[] = [];
@@ -158,13 +214,14 @@ export function coerceRegistered(raw: unknown): Registered[] {
 		if (!e || typeof e !== "object") continue;
 		const r = e as Record<string, unknown>;
 		const name = String(r.name ?? "");
-		if (!name) continue;
+		if (!name || isDottedSpec(name)) continue;
 		out.push({
 			name,
 			label: String(r.label ?? name),
 			group: String(r.group ?? ""),
 			icon: String(r.icon ?? ""),
 			description: String(r.description ?? ""),
+			tags: Array.isArray(r.tags) ? r.tags.map(String) : [],
 		});
 	}
 	return out;

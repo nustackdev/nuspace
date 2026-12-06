@@ -15,8 +15,8 @@ import { type MarkdownHandle, type MarkdownIntent, pathKey, register } from "@nu
 import { act, useEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
 import type { PlaneApi } from "./api";
-import { retriedCreate } from "./create";
 import {
+	answer,
 	cell,
 	createdAt,
 	draw,
@@ -166,7 +166,7 @@ describe("the input line, with no sugar", () => {
 		press(lines()[0], "Enter");
 		const [op, args] = notify.mock.calls.at(-1) ?? [];
 		expect(op).toBe("cell.create");
-		const id = args.cell_id as string;
+		const id = args.token as string;
 		expect(args.rows).toEqual([
 			{ kind: "cell", cell: "a" },
 			{
@@ -180,23 +180,30 @@ describe("the input line, with no sugar", () => {
 		]);
 	});
 
-	it("sends a create whose id was taken once more under a fresh id, then lets a second refusal toast", () => {
+	it("sends a token, never an id, standing where the new cell sits in the rows", () => {
 		render([cell("a")]);
 		press(endLine(), "/");
 		press(endLine(), "Enter");
-		const first = notify.mock.calls.at(-1)?.[1] as { cell_id: string; rows: LayoutRow[] };
-		expect(retriedCreate("Exists", `cell ${first.cell_id} exists`)).toBe(true);
-		const [op, again] = notify.mock.calls.at(-1) ?? [];
+		const [op, args] = notify.mock.calls.at(-1) ?? [];
 		expect(op).toBe("cell.create");
-		expect(again.cell_id).not.toBe(first.cell_id);
-		expect(again.rows).toEqual([
+		expect(args).not.toHaveProperty("cell_id");
+		expect(args.rows).toEqual([
 			{ kind: "cell", cell: "a" },
-			{ kind: "cell", cell: again.cell_id },
+			{ kind: "cell", cell: args.token },
 		]);
-		// Once only, and never for another refusal.
-		expect(retriedCreate("Exists", `cell ${first.cell_id} exists`)).toBe(false);
-		expect(retriedCreate("Exists", `cell ${again.cell_id} exists`)).toBe(false);
-		expect(retriedCreate("Refused", "cell x exists")).toBe(false);
+	});
+
+	it("lands on the made cell whether its id or the cell comes first", () => {
+		render([cell("a")]);
+		press(endLine(), "/");
+		typeInto(endLine(), "text");
+		press(endLine(), "Enter");
+		const args = notify.mock.calls.at(-1)?.[1];
+		// The cell ships before the answer: nothing to land on yet.
+		render([cell("a"), cell("late")]);
+		expect(selected()).toEqual([]);
+		answer(args, "late");
+		expect(selected()).toEqual(["late"]);
 	});
 
 	it("goes up into the cell above, selected, and into the title from an empty plane", () => {
@@ -439,7 +446,7 @@ describe("focus requests", () => {
 		press(endLine(), "Enter");
 		const [, args] = notify.mock.calls[0];
 		expect(args).toMatchObject({ name: "" });
-		const id = args.cell_id as string;
+		const id = answer(args);
 		await act(async () => render([cell(id, [])]));
 		const content = row(id).querySelector<HTMLElement>(".cm-content");
 		expect(content).not.toBeNull();
@@ -451,7 +458,7 @@ describe("focus requests", () => {
 		press(endLine(), "/");
 		typeInto(endLine(), "text");
 		press(endLine(), "Enter");
-		const id = notify.mock.calls[0][1].cell_id as string;
+		const id = answer(notify.mock.calls[0][1]);
 		render([cell("a"), cell(id)]);
 		expect(selected()).toEqual([id]);
 		const doc = mountDoc(id);
@@ -464,7 +471,7 @@ describe("focus requests", () => {
 		press(endLine(), "/");
 		typeInto(endLine(), "text");
 		press(endLine(), "Enter");
-		const id = notify.mock.calls[0][1].cell_id as string;
+		const id = answer(notify.mock.calls[0][1]);
 		render([cell("a", []), cell(id)]);
 		press(planeRoot(), "ArrowUp");
 		expect(selected()).toEqual(["a"]);
@@ -603,20 +610,20 @@ describe("the plane api, from a sugar", () => {
 
 	it("create with markdown and a hook: appended, focused, and the caller hears the document (split-shaped)", () => {
 		const then = vi.fn();
-		let made = "";
 		render([cell("a"), cell("z")], {
 			sugars: [
 				on((c, api) => {
-					made = api.create({ after: c }, "text", { at: "start", markdown: "tail", landed: then });
+					api.create({ after: c }, "text", { at: "start", markdown: "tail", landed: then });
 				}),
 			],
 		});
 		poke(mountDoc("a"));
 		const [op, args] = notify.mock.calls.find(([o]) => o === "cell.create") ?? [];
 		expect(op).toBe("cell.create");
-		expect(createdAt(args)).toMatchObject({ cell_id: made, after: "a" });
+		expect(createdAt(args)).toMatchObject({ after: "a" });
 		// A set_cells without the new cell yet must not drop its request.
 		render([cell("a"), cell("z")], { sugars: [] });
+		const made = answer(args);
 		render([cell("a"), cell(made), cell("z")], { sugars: [] });
 		const d = mountDoc(made);
 		expect(d.doc.append).toHaveBeenCalledWith("tail");
@@ -653,10 +660,12 @@ describe("the plane api, from a sugar", () => {
 		// The create is anchored on "a": its delete waits for the new cell,
 		// since the server may run the two in either order.
 		expect(ops().map(([op]) => op)).toEqual(["cell.create"]);
-		const made = createdAt(notify.mock.calls[0][1]) as { cell_id: string; after?: string };
-		expect(made).toMatchObject({ after: "a" });
+		const args = notify.mock.calls[0][1];
+		expect(createdAt(args)).toMatchObject({ after: "a" });
 		expect(row("a").hidden).toBe(true);
-		render([cell("a"), cell(made.cell_id), cell("b")], { sugars });
+		const made = answer(args);
+		expect(ops().map(([op]) => op)).toEqual(["cell.create"]);
+		render([cell("a"), cell(made), cell("b")], { sugars });
 		expect(ops().map(([op]) => op)).toEqual(["cell.create", "cell.delete"]);
 		expect(notify.mock.calls[1][1]).toEqual({ cell_id: "a" });
 		expect(row("a").hidden).toBe(true);
@@ -705,7 +714,7 @@ describe("a create fed by the input line", () => {
 		expect(endLine().value).toBe("");
 		typeInto(endLine(), "w");
 
-		const id = args.cell_id as string;
+		const id = answer(args);
 		render([cell(id)], { sugars: [write], specs: WITH_DEFAULT });
 		// The line stands in for it until its document has the text.
 		expect(row(id).hidden).toBe(true);
@@ -730,7 +739,7 @@ describe("a create fed by the input line", () => {
 		act(() => endLine().focus());
 		typeInto(endLine(), "hi");
 		act(() => endLine().blur());
-		const id = notify.mock.calls[0][1].cell_id as string;
+		const id = answer(notify.mock.calls[0][1]);
 		render([cell(id)], { sugars: [write], specs: WITH_DEFAULT });
 		const d = mountDoc(id);
 		expect(d.doc.type).toHaveBeenCalledWith("hi");
@@ -741,7 +750,7 @@ describe("a create fed by the input line", () => {
 		render([], { sugars: [write], specs: WITH_DEFAULT });
 		act(() => endLine().focus());
 		typeInto(endLine(), "hi");
-		const id = notify.mock.calls[0][1].cell_id as string;
+		const id = answer(notify.mock.calls[0][1]);
 		render([cell(id, ["prose"], "boom")], { sugars: [write], specs: WITH_DEFAULT });
 		// Its error shows; the line holds the text again, plain, no longer pending.
 		expect(row(id).hidden).toBe(false);
@@ -757,7 +766,7 @@ describe("a create fed by the input line", () => {
 		render([], { sugars: [write], specs: WITH_DEFAULT });
 		act(() => endLine().focus());
 		typeInto(endLine(), "hi");
-		const id = notify.mock.calls[0][1].cell_id as string;
+		const id = answer(notify.mock.calls[0][1]);
 		render([{ ...cell(id), draws: false }], { sugars: [write], specs: WITH_DEFAULT });
 		expect(row(id).hidden).toBe(false);
 		expect(endLine().value).toBe("hi");
@@ -773,7 +782,7 @@ describe("a create fed by the input line", () => {
 		typeInto(endLine(), "hello");
 		press(endLine(), "Enter");
 		typeInto(endLine(), "there");
-		const id = notify.mock.calls[0][1].cell_id as string;
+		const id = answer(notify.mock.calls[0][1]);
 		render([cell(id)], { sugars: [write], specs: WITH_DEFAULT });
 		expect(row(id).hidden).toBe(true);
 		await draw(id, "TestPlain");
@@ -788,7 +797,7 @@ describe("a create fed by the input line", () => {
 		render([], { sugars: [write], specs: WITH_DEFAULT });
 		act(() => endLine().focus());
 		typeInto(endLine(), "hi");
-		const id = notify.mock.calls[0][1].cell_id as string;
+		const id = answer(notify.mock.calls[0][1]);
 		render([cell(id)], { sugars: [write], specs: WITH_DEFAULT });
 		await draw(id, "TestDoc");
 		drawnDoc = null;
@@ -804,7 +813,7 @@ describe("one request pulls", () => {
 		press(endLine(), "/");
 		typeInto(endLine(), "text");
 		press(endLine(), "Enter");
-		const id = notify.mock.calls[0][1].cell_id as string;
+		const id = answer(notify.mock.calls[0][1]);
 		render([cell("a"), cell(id)]);
 		expect(selected()).toEqual([id]);
 		// Tab from the selection into the end line: nothing else settles it.

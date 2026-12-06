@@ -1,15 +1,16 @@
 // The structural ops: save a cell's source, create, remove, reorder.
 //
-// A create round-trips through the server. The id does not: the browser mints
-// it and sends it, so focus is aimed at a known id rather than guessed at from
-// a position once `set_cells` comes back.
+// A create round-trips through the server, and so does its id: the browser
+// sends a throwaway token and hears back the id the server minted
+// (../create.ts). The token stands where the new cell goes in the rows.
 //
-// A create that asks for focus parks its request at once (../focus), and
-// the new cell's markdown editor takes it, and whatever text it carries,
-// when it takes commands. One that does not is landed on when the server confirms it: an
-// empty program opens its source for typing, a cell from a spec is selected
-// with a request for its markdown editor, so a cell that draws one gets the caret
-// and one that does not stays selected, Enter away from what it draws.
+// A create that asks for focus parks its request at once under the token
+// (../focus), which then names the made cell, whose markdown editor takes
+// it, and whatever text it carries, when it takes commands. One that does not
+// is landed on once the cell is both made and shipped: an empty program opens
+// its source for typing, a cell from a spec is selected with a request for
+// its markdown editor, so a cell that draws one gets the caret and one that
+// does not stays selected, Enter away from what it draws.
 //
 // `remove` is the one delete path. Every gesture that deletes cells goes
 // through it, so they all hide the cells until the server drops them, close
@@ -22,28 +23,27 @@
 // rows (`layout.set`), never a cell move, and the keyboard moves the rows
 // holding the selection, a strip as one. A create sends its rows too, the
 // new cell already in place: under a cell of a strip it goes into the
-// column under it, at any depth (`withNewCell`). An id taken is tried once
-// more under a fresh one (../create.ts).
+// column under it, at any depth (`withNewCell`).
 
 import type { MarkdownHandle } from "@nustackdev/ui-kit";
 import { useCallback, useEffect, useRef } from "react";
-import { mintId } from "../../core/ids";
 import type { FocusRequest, FocusTarget, Place, PlaneModel } from "../api";
-import { awaitCreate, createLanded } from "../create";
+import { createToken, onCreated } from "../create";
 import type { Ask } from "../focus/useFocusRouting";
 import { rowsInOrder, stepRows, withNewCell } from "../layout/model";
 import type { FocusReq, InputLine } from "../state";
-import type { LayoutRow } from "../types";
 
 export function useStructure(
 	{ cells, layout, patch, read, notify, rootRef, elRefs, index }: PlaneModel,
 	{
 		request,
+		rekey,
 		drop,
 		focus,
 		select,
 	}: {
 		request: (cellId: string, ask: Ask, landed?: (doc: MarkdownHandle) => void) => number;
+		rekey: (token: string, cellId: string) => void;
 		drop: (gone: (r: FocusReq) => boolean) => void;
 		focus: (target: FocusTarget) => void;
 		select: (ids: string[], anchor?: string) => void;
@@ -53,15 +53,13 @@ export function useStructure(
 	 *  `set_cells` prunes selection naming a cell it does not carry, so this
 	 *  waits here rather than in the editor state. */
 	const landing = useRef<{ id: string; open: boolean } | null>(null);
+	/** The cells as last drawn, for a create answered after they shipped. */
+	const drawn = useRef(cells);
+	drawn.current = cells;
 
-	// A create that landed waits for no `Exists` any more.
-	useEffect(() => {
-		for (const c of cells) createLanded(c.id);
-	}, [cells]);
-
-	useEffect(() => {
+	const land = useCallback(() => {
 		const want = landing.current;
-		if (!want || !cells.some((b) => b.id === want.id)) return;
+		if (!want || !drawn.current.some((b) => b.id === want.id)) return;
 		landing.current = null;
 		const id = want.id;
 		if (want.open) {
@@ -77,7 +75,11 @@ export function useStructure(
 		patch({ column: null });
 		elRefs.current.get(id)?.scrollIntoView({ block: "nearest" });
 		request(id, { to: "document", at: "end" });
-	}, [cells, patch, request, select, elRefs]);
+	}, [patch, request, select, elRefs]);
+
+	// The id and the cell come in either order: whichever is second lands it.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: new cells may carry the one waited on
+	useEffect(() => land(), [cells, land]);
 
 	const commitSource = useCallback(
 		(id: string, source: string) => {
@@ -90,28 +92,32 @@ export function useStructure(
 	 * A cell made from the Cell `spec` at `at` (last when its `after` is
 	 * gone). The server stores the Cell's program; a name no Cell has makes
 	 * the starter program. `line` is the input line feeding the request.
-	 * Returns the new id.
+	 * `then` gets the new id once the server made it.
 	 */
 	const create = useCallback(
-		(at: Place, spec: string, want?: FocusRequest, line?: InputLine): string => {
-			const id = mintId("c");
-			const rowsFor = (cell: string): LayoutRow[] => withNewCell(layout, cell, at.after);
-			notify("cell.create", { cell_id: id, name: spec, rows: rowsFor(id) });
-			// Taken: once more under a fresh id. What waits on this one's id
-			// (its focus, its landing) is not moved over.
-			awaitCreate(id, () => {
-				const again = mintId("c");
-				notify("cell.create", { cell_id: again, name: spec, rows: rowsFor(again) });
-			});
+		(
+			at: Place,
+			spec: string,
+			want?: FocusRequest,
+			line?: InputLine,
+			then?: (id: string) => void,
+		): void => {
+			const token = createToken();
 			if (want) {
 				const { landed, ...carry } = want;
-				request(id, { ...carry, to: "document", fresh: true, line }, landed);
-			} else {
-				landing.current = { id, open: spec === "" };
+				request(token, { ...carry, to: "document", fresh: true, line }, landed);
 			}
-			return id;
+			onCreated(token, (id) => {
+				if (want) rekey(token, id);
+				else {
+					landing.current = { id, open: spec === "" };
+					land();
+				}
+				then?.(id);
+			});
+			notify("cell.create", { token, name: spec, rows: withNewCell(layout, token, at.after) });
 		},
-		[layout, notify, request],
+		[land, layout, notify, rekey, request],
 	);
 
 	/** The cells out of sight: hidden, their sources closed, out of the selection. */

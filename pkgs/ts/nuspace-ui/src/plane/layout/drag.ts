@@ -60,6 +60,7 @@ import type * as React from "react";
 import { useMemo, useSyncExternalStore } from "react";
 import { dragScroll } from "../../desk/autoscroll";
 import { CHIP_GRAB, dragChipOf } from "../../desk/drag";
+import { paneIdOf } from "../../pane/id";
 import { clearPaneTargets, paneLayout, panePath, paneTargets } from "../../pane/state";
 import { type LayoutOp, type Notify, sendOp } from "../ops";
 import type { LayoutRow } from "../types";
@@ -267,7 +268,7 @@ export function useSidebarAim(): SidebarAim | null {
 /** What a drag needs of the plane it starts on. */
 export type DragFrom = {
 	/** The ViewerRef node: every pane, and so every layout, hangs under it. */
-	viewerPath: Path;
+	stagePath: Path;
 	/** The source pane's ops: a drop goes out here, a transfer too. */
 	notify: Notify;
 	/** The drag began (past the slop). */
@@ -277,17 +278,17 @@ export type DragFrom = {
 };
 
 /** Where a drag of `source` at (`x`, `y`) is aimed, null for nowhere. */
-export function aimAt(source: Source, viewerPath: Path, x: number, y: number): Aim | null {
+export function aimAt(source: Source, stagePath: Path, x: number, y: number): Aim | null {
 	const el = document.elementFromPoint(x, y);
 	if (!el) return null;
-	const layoutOf = (plane: string) => paneLayout(panePath(viewerPath, plane)) ?? [];
+	const layoutOf = (plane: string) => paneLayout(panePath(stagePath, paneIdOf(plane))) ?? [];
 	const row = el.closest(`[${PLANE_ROW}]`);
 	if (row) {
 		const plane = row.getAttribute(PLANE_ROW) ?? "";
 		if (!plane) return null;
 		const spot: Spot = { kind: "end", plane };
 		if (plane === source.plane) return { spot, op: null, refused: ALREADY_HERE };
-		const targets = paneTargets(panePath(viewerPath, source.plane));
+		const targets = paneTargets(panePath(stagePath, paneIdOf(source.plane)));
 		if (!targets) return null;
 		if (!targets.some((t) => t.id === plane)) return { spot, op: null, refused: NOT_A_TARGET };
 		const op = dropOp(source, spot, layoutOf(source.plane), []);
@@ -329,9 +330,11 @@ export function startDrag(e: React.PointerEvent, source: Source, from: DragFrom)
 
 	const aim = (x: number, y: number) => {
 		if (!now) return;
-		const next = aimAt(source, from.viewerPath, x, y);
+		const next = aimAt(source, from.stagePath, x, y);
 		if (sameAim(now.aim, next)) return;
-		const layout = next ? (paneLayout(panePath(from.viewerPath, next.spot.plane)) ?? []) : [];
+		const layout = next
+			? (paneLayout(panePath(from.stagePath, paneIdOf(next.spot.plane))) ?? [])
+			: [];
 		set({ source, aim: next, mark: next?.op ? markOf(next.spot, layout) : null });
 	};
 	const move = (ev: PointerEvent) => {
@@ -344,7 +347,7 @@ export function startDrag(e: React.PointerEvent, source: Source, from: DragFrom)
 			// Over the panes and the sidebar, which stack above the page.
 			chip.style.zIndex = "50";
 			document.body.append(chip);
-			clearPaneTargets(panePath(from.viewerPath, source.plane));
+			clearPaneTargets(panePath(from.stagePath, paneIdOf(source.plane)));
 			from.notify("cell.targets", {});
 			from.onStart?.();
 		}

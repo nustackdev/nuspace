@@ -20,6 +20,7 @@ from types import SimpleNamespace
 
 import pytest
 from _support.contents import NoteContent
+from _support.specs import cell_install, plane_install
 from click.testing import CliRunner
 
 import nu
@@ -146,7 +147,7 @@ def entries(monkeypatch):
 
 
 def _plane(name: str, description: str = "") -> PlaneSpec:
-    return PlaneSpec(name, name.capitalize(), description=description, backend="async")
+    return PlaneSpec(name, name.capitalize(), description=description, install=plane_install())
 
 
 def _point(name: str, version: str, load):
@@ -167,7 +168,7 @@ def verse(monkeypatch):
             "1.2.0",
             lambda: Extension(
                 (_plane("chat", "Talk."), _plane("jobs")),
-                (CellSpec("text", "Text", "1"),),
+                (CellSpec("text", "Text", install=cell_install("1")),),
                 (ContentSpec(NoteContent, description="Notes."),),
             ),
         ),
@@ -705,7 +706,10 @@ def test_init_makes_a_space_and_seeds_it(tmp_path):
     assert "Initialized" in result.output
     assert (path / DATA_DIR / SPACE_FILE).is_file()
     assert _meta(path)["assembly"] == "local"
-    assert _read(path, nuspace.plane.exists(Web.roles["home"])) is True
+    # The role is read first: unset, it is NULL, and a NULL id is no cell path.
+    home = _read(path, Web.roles["home"])
+    assert isinstance(home, str) and home
+    assert _read(path, nuspace.cell.exists(nuspace.Cell.from_id(home))) is True
 
     assert _meta(path)["init"] is True
 

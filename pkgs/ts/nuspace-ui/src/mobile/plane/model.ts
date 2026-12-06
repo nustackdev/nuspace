@@ -1,11 +1,9 @@
 // The plane screen's decisions, as plain functions: what a cell's options
 // and the plane's ⋯ sheet offer, where an added cell goes, what the add sheet
-// lists, and how an id reaches the clipboard. The screen (./MobilePlane.tsx)
+// lists. The screen (./MobilePlane.tsx)
 // and its sheets only draw them.
 
-import { copyText } from "../../core/clipboard";
-import { mintId } from "../../core/ids";
-import { awaitCreate } from "../../plane/create";
+import { createToken, onCreated } from "../../plane/create";
 import { slashPackages } from "../../plane/input/slash";
 import type { Notify } from "../../plane/ops";
 import type { CellSpec, LayoutRow } from "../../plane/types";
@@ -29,12 +27,18 @@ export type PlaneInfoAction = "inside" | "edit" | "rename" | "icon" | "restart" 
  * cells after Add plane inside: every plane can take a child, a new title
  * and icon, a restart; one with cells can have them edited (a plane that
  * cannot be written still has options per cell: restart, copy, source); a
- * system plane cannot be deleted.
+ * system plane cannot be deleted. One the inspector draws (`inspected`)
+ * runs nothing and its cells are read-only: no restart, no Edit cells.
  */
-export function planeInfoActions(system: boolean, hasCells = false): PlaneInfoAction[] {
+export function planeInfoActions(
+	system: boolean,
+	hasCells = false,
+	inspected = false,
+): PlaneInfoAction[] {
 	const out: PlaneInfoAction[] = ["inside"];
-	if (hasCells) out.push("edit");
-	out.push("rename", "icon", "restart");
+	if (hasCells && !inspected) out.push("edit");
+	out.push("rename", "icon");
+	if (!inspected) out.push("restart");
 	if (!system) out.push("delete");
 	return out;
 }
@@ -50,17 +54,18 @@ export function appendRows(layout: readonly LayoutRow[], cell: string): LayoutRo
 
 /**
  * Add a cell made from the Cell named `spec` at the end of the plane, "" for
- * the empty program. The id is minted here, as on desktop, and an id taken is
- * tried once more under a fresh one (../../plane/create.ts). Returns the id.
+ * the empty program. `then` gets its id once the server made it
+ * (../../plane/create.ts).
  */
-export function appendCell(notify: Notify, layout: readonly LayoutRow[], spec: string): string {
-	const id = mintId("c");
-	notify("cell.create", { cell_id: id, name: spec, rows: appendRows(layout, id) });
-	awaitCreate(id, () => {
-		const again = mintId("c");
-		notify("cell.create", { cell_id: again, name: spec, rows: appendRows(layout, again) });
-	});
-	return id;
+export function appendCell(
+	notify: Notify,
+	layout: readonly LayoutRow[],
+	spec: string,
+	then: (id: string) => void = () => {},
+): void {
+	const token = createToken();
+	onCreated(token, then);
+	notify("cell.create", { token, name: spec, rows: appendRows(layout, token) });
 }
 
 /** One block of the + sheet: a package's title (none for the top rows), then its sections. */
@@ -79,27 +84,4 @@ export function addCellGroups(cellSpecs: CellSpec[]): AddGroup[] {
 		title: pkg.key === null ? null : pkg.label,
 		sections: pkg.sections,
 	}));
-}
-
-/**
- * `text` onto the clipboard. The async clipboard needs a secure page, and a
- * phone on the tailnet is often on plain http, so the old copy command is the
- * fallback. False when neither would.
- */
-export async function copyToClipboard(text: string): Promise<boolean> {
-	if (navigator.clipboard && (await copyText(text))) return true;
-	try {
-		const area = document.createElement("textarea");
-		area.value = text;
-		area.setAttribute("readonly", "");
-		area.style.position = "fixed";
-		area.style.opacity = "0";
-		document.body.appendChild(area);
-		area.select();
-		const ok = document.execCommand("copy");
-		area.remove();
-		return ok;
-	} catch {
-		return false;
-	}
 }

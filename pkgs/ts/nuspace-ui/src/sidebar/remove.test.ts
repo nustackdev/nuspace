@@ -24,11 +24,11 @@ describe("deleting a plane", () => {
 	});
 
 	it("sends one op at once, toasts an Undo, and leaves the tab where it is", () => {
-		window.history.replaceState(null, "", "/p/a1");
+		window.history.replaceState(null, "", "/c/@a1");
 		const notify = vi.fn();
 		deletePlane(notify, "a", "A");
 		expect(notify).toHaveBeenCalledExactlyOnceWith("plane.delete", { plane_id: "a" });
 		expect(deletedPlane).toHaveBeenCalledWith("a", "A");
-		expect(window.location.pathname).toBe("/p/a1");
+		expect(window.location.pathname).toBe("/c/@a1");
 	});
 });

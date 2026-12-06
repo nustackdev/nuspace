@@ -5,8 +5,9 @@
   an ``op`` key.
 
 Nothing here reads or writes a store. Which op an event runs is
-:mod:`.feed`. Ids are minted by the browser: ``plane.create`` carries the id
-of the plane being created.
+:mod:`.feed`. The browser never mints ids: ``plane.create`` carries a
+throwaway token, and what it made comes back on the tab's toast ref as
+``created`` under that token.
 """
 
 from __future__ import annotations
@@ -31,8 +32,10 @@ __all__ = [
     "on_delete_plane",
     "on_expand",
     "on_move_plane",
+    "on_reload_specs",
     "on_rename_plane",
     "on_set_icon",
+    "set_registered",
     "set_tree",
 ]
 
@@ -56,7 +59,10 @@ ROOT_ID = "space"
 
 
 def set_tree(sidebar: Ref, rows: ListArg[dict]) -> Nu:
-    """Replace the sidebar. A row is ``{id, kind, title, parent, children, spec, icon, system}``.
+    """Replace the sidebar. A row is ``{id, kind, title, parent, children, spec, icon, system, hidden}``.
+
+    ``hidden`` is whether the plane's name starts with ``.``: the feed sends
+    every plane, the browser hides those behind its switch.
 
     The tree is lazy: ``children`` is filled only for the space row and the
     branches the tab has open; every other row ships ``[]``.
@@ -64,11 +70,20 @@ def set_tree(sidebar: Ref, rows: ListArg[dict]) -> Nu:
     return write(sidebar, "set_tree", planes=rows)
 
 
+def set_registered(sidebar: Ref, entries: ListArg[dict]) -> Nu:
+    """Replace what the add plane popup offers: ``{name, label, group, icon, description}`` in order.
+
+    The tab was seeded with them at boot; a rescan (the reload chip) ships
+    them again.
+    """
+    return write(sidebar, "set_registered", registered=entries)
+
+
 # --- Events: browser -> host --------------------------------------------------
 
 
 def on_create_plane(sidebar: Ref) -> Changed:
-    """``{plane_id, parent_id, spec, title}``. The browser minted ``plane_id``.
+    """``{token, parent_id, spec, title}``. ``token`` is the browser's, what the made plane comes back under.
 
     ``spec`` names the registered PlaneSpec to create, ``""`` for the empty
     plane; ``parent_id`` is a plane id or :data:`ROOT_ID`.
@@ -95,13 +110,18 @@ def on_move_plane(sidebar: Ref) -> Changed:
 
 
 def on_set_icon(sidebar: Ref) -> Changed:
-    """``{plane_id, icon}``. ``icon`` is ``lucide:<name>``, ``emoji:<char>`` or ``""``."""
+    """``{plane_id, icon}``. ``icon`` is ``lucide:<name>``, ``emoji:<char>``, ``gricon:<seed>`` or ``""``."""
     return event(sidebar, "plane.icon")
 
 
 def on_expand(sidebar: Ref) -> Changed:
     """``{plane_id}``. The tab opened the branch: its children load."""
     return event(sidebar, "plane.expand")
+
+
+def on_reload_specs(sidebar: Ref) -> Changed:
+    """``{}``. The Specs section's reload chip: scan the installed packages again."""
+    return event(sidebar, "specs.reload")
 
 
 def on_collapse(sidebar: Ref) -> Changed:

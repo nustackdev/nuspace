@@ -394,7 +394,7 @@ describe("dropOnSolo", () => {
 		resetRouter();
 		setRoles({ home: "p_home" });
 		setDesks(world());
-		window.history.replaceState(null, "", "/p/solo");
+		window.history.replaceState(null, "", "/c/@solo");
 	});
 
 	const made = () =>
@@ -431,7 +431,7 @@ describe("dropOnSolo", () => {
 		dropOnSolo({ kind: "plane", link: L("solo") }, L("solo"), "right");
 		dropOnSolo({ kind: "item", desk: DESK, item: "ssssss" }, L("solo"), "right");
 		expect(made()).toEqual([]);
-		expect(window.location.pathname).toBe("/p/solo");
+		expect(window.location.pathname).toBe("/c/@solo");
 	});
 });
 
@@ -453,11 +453,11 @@ describe("what a drop says", () => {
 		const onto = (edge: "left" | "top") => ({ kind: "onto" as const, desk: DESK, item: "a", edge });
 		const strip = (drop: Drop): Target => ({ kind: "strip", desk: DESK, item: "s", drop });
 		expect(dropDoes(plane, onto("left")).label).toBe("Side by side");
-		expect(dropDoes(plane, onto("top")).label).toBe("Stack above");
+		expect(dropDoes(plane, onto("top")).label).toBe("Place above");
 		expect(dropDoes(plane, strip({ plane: "y", edge: "right" })).label).toBe("New column");
-		expect(dropDoes(plane, strip({ plane: "y", edge: "bottom" })).label).toBe("Stack below");
+		expect(dropDoes(plane, strip({ plane: "y", edge: "bottom" })).label).toBe("Place below");
 		expect(dropDoes(plane, strip({ at: 0 })).label).toBe("New column");
-		expect(dropDoes(plane, strip({ column: 0 })).label).toBe("Stack in column");
+		expect(dropDoes(plane, strip({ column: 0 })).label).toBe("Add to column");
 	});
 });
 

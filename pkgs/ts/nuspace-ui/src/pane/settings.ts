@@ -39,7 +39,7 @@ export const PLANE_SETTINGS: readonly PlaneSetting[] = [
 		key: "width",
 		label: "Width",
 		options: [
-			{ value: "page", label: "Page", hint: "The reading measure" },
+			{ value: "doc", label: "Doc", hint: "The reading measure" },
 			{ value: "board", label: "Board", hint: "Room for a dashboard" },
 			{ value: "full", label: "Full", hint: "The whole pane" },
 		],

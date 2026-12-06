@@ -1,6 +1,6 @@
 // Plane icon class recipes: the button beside the title, and a tab's icon.
 //
-// The icon itself is the kit's `IconMark`, and the picker the kit's
+// The icon itself is the kit's `Icon`, and the picker the kit's
 // `IconPickerContent`; what is left here is where nuspace puts them.
 //
 // Source docs (do not paraphrase without re-reading):

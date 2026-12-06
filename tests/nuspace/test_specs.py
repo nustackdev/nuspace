@@ -1,206 +1,158 @@
-"""Specs: the recipe data, and making planes and cells from it with ``nuspace.specs``."""
+"""Specs: named entry points to an install, the one way in, called directly."""
 
 from __future__ import annotations
 
+import re
+
 import pytest
+from _support import fixed
 from _support.made import MADE
+from _support.specs import PLANE_SRC, TEXT_SRC, cell_install, plane_install
 
 import nu
 import nuspace
-import nustd.kv
-from nuspace.errors import Exists, Missing
-from nuspace.ops.interactions import Fabrics
-from nuspace.shapes import ROOT, Space, State
-from nuspace.specs import EMPTY_PLANE, CellSpec, PlaneSpec, SpecCells, WebOptions
+from nu.lang import UNSET
+from nuspace.shapes import ROOT, Space
+from nuspace.specs import CellSpec, PlaneSpec, autoseed, cell_spec
+from nuspace.specs import registry as reg
 from nuspace.web.shapes import Web
 
 
 STORES = ("memory", "sqlite")
 
-planes = Space.planes
-specs = nuspace.specs
-
-
-#: A source that draws: its built term holds a ui ref.
-UI_SRC = "import nustd.ui\n\n\ndef out(cell):\n    return nustd.ui.StatRef(cell).set_label('n')\n"
-
-
-def bracketed_builds(term):
-    """The prog builds (``Fabrics``) in ``term``: all of them, and those inside a kv bracket."""
-    builds = nu.tree.find(term, lambda n: isinstance(n, Fabrics))
-    brackets = nu.tree.find(
-        term, lambda n: isinstance(n, (nustd.kv.Transaction, nustd.kv.Snapshot))
-    )
-    inside = [b for br in brackets for b in nu.tree.find(br, lambda n: isinstance(n, Fabrics))]
-    return builds, inside
+nodes = Space.nodes
 
 
 async def kids(store, p):
-    return await store.read(nu.list(planes[p].children.keys()))
+    return await store.read(nuspace.plane.children(p))
 
 
 async def cell_names(store, p):
-    ids = await store.read(nu.list(planes[p].cells.keys()))
-    return [await store.read(Space.cells[c].name) for c in ids]
+    return [await store.read(nuspace.cell.title(nuspace.Cell.from_id(c))) for c in await kids(store, p)]
 
 
-def test_plane_spec_requires_a_backend():
-    with pytest.raises(TypeError, match="backend"):
+def test_a_spec_is_its_fields_and_an_install():
+    with pytest.raises(TypeError, match="install"):
         PlaneSpec("x", "X")  # type: ignore[call-arg]
-    with pytest.raises(ValueError, match="backend is required"):
-        PlaneSpec("x", "X", backend="")
-
-
-def test_cell_spec_default_is_one_of_its_classes():
-    assert CellSpec("x", "X", "").classes == ()
-    with pytest.raises(ValueError, match="default_for"):
-        CellSpec("x", "X", "", default_for=("prose",))
-    with pytest.raises(TypeError, match="tuples"):
-        CellSpec("x", "X", "", classes="prose")  # type: ignore[arg-type]
-
-
-def test_the_empty_plane_shows_on_the_web_and_records_no_spec():
-    assert EMPTY_PLANE.web == WebOptions(editable=True, width="page")
-    assert (EMPTY_PLANE.name, EMPTY_PLANE.cells, EMPTY_PLANE.key) == ("", (), "")
-
-
-async def test_add_plane_makes_the_whole_tree_and_records_each_cells_id(store):
-    leaf = PlaneSpec("leaf", "Leaf", cells=(("note", "n"),), backend="mp")
-    spec = PlaneSpec(
-        "tracker",
-        "Tracker",
-        icon="list",
-        meta={"k": 1},
-        cells=(("form", "f"), ("list", "l")),
-        children=(leaf,),
-        backend="async",
+    with pytest.raises(TypeError, match="install"):
+        CellSpec("x", "X")  # type: ignore[call-arg]
+    with pytest.raises(TypeError, match="tuple"):
+        PlaneSpec("x", "X", tags="web", install=plane_install())  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="tuple"):
+        CellSpec("x", "X", tags="prose", install=cell_install("s"))  # type: ignore[arg-type]
+    spec = PlaneSpec("x", "X", install=plane_install())
+    assert (spec.group, spec.icon, spec.description, spec.tags, spec.autoseed) == (
+        "",
+        "",
+        "",
+        (),
+        False,
     )
-    top = await store.made(specs.add_plane(spec, into=MADE))
-    row = await store.read(planes[top].extract())
-    assert {k: row[k] for k in ("name", "icon", "spec", "backend", "meta", "parent")} == {
-        "name": "Tracker",
-        "icon": "lucide:list",
-        "spec": "tracker",
-        "backend": "async",
-        "meta": {"k": 1},
-        "parent": ROOT,
-    }
-    assert await cell_names(store, top) == ["form", "list"]
-    (child,) = await kids(store, top)
-    assert (await store.read(planes[child].spec), await store.read(planes[child].backend)) == (
-        "leaf",
-        "mp",
+    assert cell_spec("testing.text").tags == ("default-for-prose",)
+
+
+SLUG = r"[a-z]+-[a-z]+-[1-9A-HJ-NP-Za-km-z]{6}"
+
+
+async def test_install_makes_the_plane_in_its_parent_and_records_its_spec(store):
+    spec = PlaneSpec("meter", "Meter", install=plane_install())
+    await store.run(nuspace.atomic(fixed.plane(ROOT, "s", id="side", name="side")))
+    m = await store.installed(spec, parent="side", name="Mine")
+    assert await store.read(nuspace.Cell.from_path("/side/Mine").id) == m
+    assert re.fullmatch(SLUG, m), m
+    # The install records its own spec.
+    assert await store.read(nodes[m].spec) == "meter"
+    assert await store.read(Space.indexes.by_spec["meter"].ids.last()) == m
+    assert await store.read(Web.views[m].extract()) == {"editable": True, "width": "doc"}
+
+
+async def test_install_with_no_name_names_the_plane_by_its_id(store):
+    spec = PlaneSpec("meter", "Meter", install=plane_install())
+    first = await store.installed(spec)
+    second = await store.installed(spec, name="")
+    assert first != second
+    # No name wanted: its id, never the label.
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(first))) == first
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(second))) == second
+
+
+async def test_install_hands_back_the_name(store):
+    spec = PlaneSpec("meter", "Meter", install=plane_install(own="meter"))
+    term = spec.install(spec, parent=ROOT, name=UNSET, id_into=UNSET, name_into=MADE)
+    assert await store.made(term) == "meter"
+    # Its own name taken: its id.
+    again = await store.made(
+        spec.install(spec, parent=ROOT, name=UNSET, id_into=MADE, name_into=UNSET)
     )
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(again))) == again
+
+
+async def test_a_cell_spec_installs_one_cell_in_the_plane(store):
+    await store.run(nuspace.atomic(fixed.plane(ROOT, "s", id="p", name="p")))
+    text = cell_spec("testing.text")
+    c = await store.installed(text, parent="p")
+    row = await store.read(nodes[c].extract())
+    assert (row["spec"], row["classes"], row["prog"]) == ("testing.text", ["prose"], TEXT_SRC)
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(c))) == "text"
+    assert re.fullmatch(SLUG, c), c
+    x = await store.installed(text, parent="p")
+    assert await kids(store, "p") == [c, x]
+    # Its short name taken: its id.
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(x))) == x
+
+
+async def test_an_install_nested_in_another_reads_its_own_placement(store):
+    leaf = PlaneSpec("leaf", "Leaf", install=plane_install(cells=(("note", "n"),)))
+
+    class Top(nu.Shape):
+        id = nu.ObjectRef.slot()
+
+    def outer(spec, *, parent, name, id_into, name_into):
+        made = nuspace.atomic(
+            nuspace.plane.add(parent, PLANE_SRC, name=name, spec="top", id_into=Top.id)
+        )
+        inner = leaf.install(
+            leaf, parent=nu.Str(Top.id), name="Leaf", id_into=UNSET, name_into=UNSET
+        )
+        return nu.let(Top, made >> inner >> id_into.set(nu.Str(Top.id)), id="")
+
+    t = await store.installed(PlaneSpec("top", "Top", install=outer), name="T")
+    child = await store.read(nuspace.Cell.from_path("/T/Leaf").id)
+    assert await store.read(nuspace.utils.tree.parent_of(child)) == t
+    assert await store.read(nodes[child].spec) == "leaf"
     assert await cell_names(store, child) == ["note"]
-    # Siblings find each other by name, in plane state.
-    named = await store.read(SpecCells.ids.with_parent(State.planes[top]).extract())
-    assert sorted(named) == ["form", "list"]
-    assert await store.read(Space.cells[named["form"]].name) == "form"
-    assert await store.read(nuspace.at.plane(id=child).state(SpecCells).ids["note"]) is not None
-    assert await store.read(Space.indexes.spec_planes["tracker"].ids.last()) == top
-    # No web= here: no web row.
-    assert await store.read(Web.planes.contains(top)) is False
+    assert await store.read(nodes[t].spec) == "top"
 
 
-async def test_add_plane_writes_the_web_row_and_seeds_the_key(store):
-    spec = PlaneSpec(
-        "meter", "Meter", key="testing_meter", web=WebOptions(width="board"), backend="async"
+async def test_install_with_no_parent_seeds(store):
+    seen = []
+
+    def mine(spec, **placement):
+        seen.append(placement)
+        return nuspace.atomic(fixed.plane(ROOT, "s", id="side", name="side"))
+
+    spec = PlaneSpec("own", "Own", install=mine)
+    await store.run(spec.install(spec, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET))
+    assert seen == [{"parent": UNSET, "name": UNSET, "id_into": UNSET, "name_into": UNSET}]
+    assert await store.read(nodes["side"].spec) == ""
+
+
+async def test_autoseed_installs_only_the_specs_that_ask(store, monkeypatch):
+    seeded = PlaneSpec("auto", "Auto", autoseed=True, install=plane_install(own="Auto"))
+    not_seeded = PlaneSpec("manual", "Manual", install=plane_install())
+    fake = reg._Installed(
+        reg.Registry(planes={"x.auto": seeded, "x.manual": not_seeded}), names={}, kinds={}
     )
-    p = await store.made(specs.add_plane(spec, id="m1", name="Mine", into=MADE))
-    assert p == "m1"
-    assert await store.read(planes["m1"].name) == "Mine"
-    assert await store.read(Space.indexes.plane_keys["testing_meter"]) == "m1"
-    assert await store.read(Web.planes["m1"].extract()) == {
-        "editable": True,
-        "width": "board",
+    monkeypatch.setattr(reg, "_installed", lambda group=reg.GROUP: fake)
+    await store.run(autoseed())
+    await store.run(autoseed())
+    assert await cell_names(store, ROOT) == ["Auto"]
+
+
+async def test_plane_and_cell_add_record_a_spec_name(store):
+    await store.run(nuspace.atomic(fixed.plane(ROOT, "s", id="p", spec="by.hand")))
+    await store.run(nuspace.atomic(fixed.cell("p", "s", id="c", spec="by.hand")))
+    assert await store.read(Space.indexes.by_spec["by.hand"].ids.extract()) == {
+        "p": True,
+        "c": True,
     }
-    with pytest.raises(Exists, match="testing_meter"):
-        await store.run(specs.add_plane(spec))
-
-
-class Kept(nu.Shape):
-    """Where a program keeps the plane it made, in State: a kv ``into``."""
-
-    plane = nustd.kv.StrRef.slot()
-
-
-async def test_add_plane_sets_a_kv_into_in_its_own_commit(store):
-    spec = PlaneSpec("t", "T", cells=(("a", "s"),), backend="async")
-    into = Kept.plane.with_parent(State.space)
-    await store.run(specs.add_plane(spec, into=into))
-    top = await store.read(into)
-    assert await store.read(planes[top].spec) == "t"
-    # The steps after it ran too: the cells' ids are in the plane's state.
-    assert list(await store.read(SpecCells.ids.with_parent(State.planes[top]).extract())) == ["a"]
-
-
-async def test_add_plane_by_registered_name_and_placed(store):
-    await store.run(specs.add_plane(EMPTY_PLANE, id="a") >> specs.add_plane(EMPTY_PLANE, id="c"))
-    await store.run(specs.add_plane("testing.jobs", id="b", before="c"))
-    assert await kids(store, ROOT) == ["a", "b", "c"]
-    assert await store.read(planes["b"].spec) == "testing.jobs"
-    assert await cell_names(store, "b") == ["list"]
-    with pytest.raises(Missing, match="no plane spec"):
-        specs.add_plane("testing.nope")
-
-
-async def test_add_plane_writes_nothing_when_the_space_commit_fails(store):
-    spec = PlaneSpec(
-        "t",
-        "T",
-        cells=(("a", "s"),),
-        children=(PlaneSpec("k", "K", backend="async"),),
-        backend="async",
-    )
-    with pytest.raises(Missing):
-        await store.run(specs.add_plane(spec, parent="nope"))
-    assert await kids(store, ROOT) == []
-    assert await store.read(Space.cells.extract()) == {}
-    assert await store.read(State.planes.extract()) == {}
-
-
-async def test_add_cell_from_a_spec_or_its_name(store):
-    await store.run(nuspace.atomic(nuspace.plane.add("p", backend="async")))
-    c = await store.made(nuspace.atomic(specs.add_cell("p", "testing.text", into=MADE)))
-    row = await store.read(Space.cells[c].extract())
-    assert (row["name"], row["spec"]) == ("text", "testing.text")
-    assert await store.read(Space.indexes.spec_cells["testing.text"].ids.last()) == c
-    plain = CellSpec("loose", "Loose", "src")
-    await store.run(nuspace.atomic(specs.add_cell("p", plain, id="x", before=c)))
-    assert await store.read(nu.list(planes["p"].cells.keys())) == ["x", c]
-    assert await store.read(Space.cells["x"].spec) == "loose"
-    with pytest.raises(Missing, match="no cell spec"):
-        specs.add_cell("p", "testing.nope")
-
-
-async def test_add_plane_works_out_every_cells_fabrics_before_its_brackets(store):
-    leaf = PlaneSpec("leaf", "Leaf", cells=(("stat", UI_SRC),), backend="async")
-    spec = PlaneSpec(
-        "t", "T", cells=(("stat", UI_SRC), ("note", "n")), children=(leaf,), backend="async"
-    )
-    term = specs.add_plane(spec, into=MADE)
-    builds, inside = bracketed_builds(term)
-    assert (len(builds), inside) == (3, [])
-    top = await store.made(term)
-    (child,) = await kids(store, top)
-    named = await store.read(SpecCells.ids.with_parent(State.planes[top]).extract())
-    assert await store.read(Space.cells[named["stat"]].fabrics) == ["ui"]
-    assert await store.read(Space.cells[named["note"]].fabrics) == []
-    (leaf_cell,) = await store.read(nu.list(planes[child].cells.keys()))
-    assert await store.read(Space.cells[leaf_cell].fabrics) == ["ui"]
-
-
-async def test_add_cell_works_out_the_fabrics_in_a_step_of_its_own(store):
-    await store.run(nuspace.atomic(nuspace.plane.add("p", backend="async")))
-    drawn = CellSpec("stat", "Stat", UI_SRC)
-    term = nuspace.bracketed(specs.add_cell("p", drawn, into=MADE))
-    builds, inside = bracketed_builds(term)
-    assert (len(builds), inside) == (1, [])
-    c = await store.made(term)
-    assert c.startswith("c_")
-    assert await store.read(Space.cells[c].fabrics) == ["ui"]
-    # Given fabrics: no build at all, stored as given.
-    given = specs.add_cell("p", drawn, id="x", fabrics=[])
-    assert nu.tree.find(given, lambda n: isinstance(n, Fabrics)) == []
-    await store.run(nuspace.atomic(given))
-    assert await store.read(Space.cells["x"].fabrics) == []

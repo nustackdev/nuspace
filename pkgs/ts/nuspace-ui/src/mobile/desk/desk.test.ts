@@ -1,12 +1,12 @@
-// The desk screen's pure parts: pages in reading order and the counter.
+// The desk screen's pure parts: panes in reading order and the counter.
 
 import { describe, expect, it } from "vitest";
 import type { Item } from "../../desk/model";
-import { pageCount, pageOf, pagesOf } from "./model";
+import { paneCount, paneIndexOf, panesOf } from "./model";
 
 const link = (plane: string) => ({ original: { plane, params: {} } });
 
-describe("pagesOf", () => {
+describe("panesOf", () => {
 	it("reads a strip column by column, top to bottom", () => {
 		const strip: Item = {
 			id: "item01",
@@ -27,7 +27,7 @@ describe("pagesOf", () => {
 				},
 			],
 		};
-		expect(pagesOf(strip).map((p) => p.plane)).toEqual(["a", "b", "c", "d", "e"]);
+		expect(panesOf(strip).map((p) => p.plane)).toEqual(["a", "b", "c", "d", "e"]);
 	});
 
 	it("shows a pane's recent over its original", () => {
@@ -38,31 +38,31 @@ describe("pagesOf", () => {
 				{ panes: [{ share: 1, ...link("a"), recent: { plane: "z", params: { q: "1" } } }] },
 			],
 		};
-		expect(pagesOf(strip)).toEqual([{ plane: "z", params: { q: "1" } }]);
+		expect(panesOf(strip)).toEqual([{ plane: "z", params: { q: "1" } }]);
 	});
 
-	it("makes a plane item one page", () => {
+	it("makes a plane item one pane", () => {
 		const item: Item = { id: "item02", kind: "plane", ...link("solo") };
-		expect(pagesOf(item).map((p) => p.plane)).toEqual(["solo"]);
+		expect(panesOf(item).map((p) => p.plane)).toEqual(["solo"]);
 	});
 });
 
-describe("pageOf", () => {
-	const pages = ["a", "b", "c"].map((plane) => ({ plane, params: {} }));
-	it("finds the focused pane's page", () => {
-		expect(pageOf(pages, "c")).toBe(2);
+describe("paneIndexOf", () => {
+	const panes = ["a", "b", "c"].map((plane) => ({ plane, params: {} }));
+	it("finds the focused pane's pane", () => {
+		expect(paneIndexOf(panes, "c")).toBe(2);
 	});
-	it("falls back to the first page", () => {
-		expect(pageOf(pages, "")).toBe(0);
-		expect(pageOf(pages, "gone")).toBe(0);
+	it("falls back to the first pane", () => {
+		expect(paneIndexOf(panes, "")).toBe(0);
+		expect(paneIndexOf(panes, "gone")).toBe(0);
 	});
 });
 
-describe("pageCount", () => {
+describe("paneCount", () => {
 	it("says n/m for a pager", () => {
-		expect(pageCount(1, 3)).toBe("2/3");
+		expect(paneCount(1, 3)).toBe("2/3");
 	});
-	it("says nothing for a single page", () => {
-		expect(pageCount(0, 1)).toBeNull();
+	it("says nothing for a single pane", () => {
+		expect(paneCount(0, 1)).toBeNull();
 	});
 });

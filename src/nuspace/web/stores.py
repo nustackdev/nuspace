@@ -1,6 +1,6 @@
 """Web's stores: their roots and inits, and Conn's reset, which web's driver runs as it starts.
 
-    Web    persistent: web planes, recents, desks, roles
+    Web    persistent: plane views, recents, desks, roles
     Conn   per web start: browser tabs, cleared by one commit when web starts
 
 Where each lives (a file, a channel) is an assembly's call
@@ -22,9 +22,9 @@ __all__ = ["CONN_STORE", "WEB_STORE", "init_conn", "init_web", "reset_conn"]
 
 
 def init_web() -> nu.Nu:
-    """The Web store ready: web planes, recents, desks and roles made where missing."""
+    """The Web store ready: views, recents, desks and roles made where missing."""
     return (
-        Web.planes.init(nu.Dict.create())
+        Web.views.init(nu.Dict.create())
         >> Web.recents.init(nu.List.create())
         >> Web.desks.init(nu.Dict.create())
         >> Web.roles.init(nu.Dict.create())
@@ -45,7 +45,7 @@ def reset_conn() -> nu.Nu:
     return Conn.connections.set(nu.Dict.create())
 
 
-#: Web planes, recents, desks, roles.
+#: Plane views, recents, desks, roles.
 WEB_STORE = Store(Web, init_web)
 
 #: Browser tabs: their panes and sidebar folds.

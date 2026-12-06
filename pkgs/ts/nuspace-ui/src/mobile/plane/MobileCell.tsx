@@ -63,7 +63,7 @@ export function MobileCell({
 		? ({
 				role: "button",
 				tabIndex: 0,
-				"aria-label": cell.key ? `Options for @${cell.key}` : "Cell options",
+				"aria-label": cell.name ? `Options for ${cell.name}` : "Cell options",
 				"aria-haspopup": "dialog",
 				onClick: onOptions,
 				onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {

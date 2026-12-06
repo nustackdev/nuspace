@@ -14,8 +14,8 @@
 // the plane with its params on a solo plane (../desk/drag.ts). The plane's icon
 // is not shown here, only carried hidden for the drag chip.
 //
-// Where it sits (`at`) also says whether its menu can move it into a floating
-// window (../float/open.ts `paneFloater`).
+// Where it sits (`at`) also says whether its menu can move it into the
+// tray (../tray/open.ts `paneTrayer`).
 
 import type { Path } from "@nustackdev/ui-core";
 import {
@@ -27,7 +27,6 @@ import {
 	BreadcrumbPage,
 	BreadcrumbSeparator,
 	IconButton,
-	IconMark,
 	OverflowTooltip,
 } from "@nustackdev/ui-kit";
 import { X } from "lucide-react";
@@ -46,9 +45,9 @@ import {
 	paneHeaderTitle,
 } from "../design";
 import { headerDragProps, type PaneAt } from "../desk/drag";
-import { paneFloater } from "../float/open";
-import { planeIcon } from "../icon/parse";
+import { NodeIcon } from "../icon/NodeIcon";
 import type { Crumb, PlaneMeta } from "../plane/types";
+import { paneTrayAgain, paneTrayer } from "../tray/open";
 import { PaneMenu } from "./PaneMenu";
 
 /** The parents a header shows: all of them up to two, else the top one, a fold, the nearest. */
@@ -71,7 +70,6 @@ export function PaneHeader({
 	focused = false,
 	panePath,
 	onAskInfo,
-	onKey,
 }: {
 	/** Where the pane sits: what the header drags as, and whether the menu has the column group. */
 	at?: PaneAt;
@@ -93,13 +91,11 @@ export function PaneHeader({
 	panePath?: Path;
 	/** Ask for the plane's info, as the menu opens. */
 	onAskInfo?: () => void;
-	/** Set the plane's key, "" to remove it. Left out on a read-only plane. */
-	onKey?: (key: string) => void;
 }) {
 	return (
 		<header className={paneHeader} data-pane-header={planeId} {...headerDragProps(at, planeId)}>
 			<span data-drag-icon hidden>
-				<IconMark icon={planeIcon(meta?.icon)} />
+				<NodeIcon icon={meta?.icon} id={planeId} />
 			</span>
 			<Breadcrumb className={paneCrumbs}>
 				<BreadcrumbList className={paneCrumbList}>
@@ -140,11 +136,11 @@ export function PaneHeader({
 					onChange={onMeta}
 					onDelete={onDelete}
 					onRestart={onRestart}
-					onFloat={paneFloater(at, planeId)}
+					onTray={paneTrayer(at, planeId)}
+					onTrayAgain={paneTrayAgain(at, planeId)}
 					onClose={onClose}
 					panePath={panePath}
 					onAskInfo={onAskInfo}
-					onKey={onKey}
 				/>
 				{onClose ? (
 					<IconButton

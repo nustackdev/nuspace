@@ -17,7 +17,7 @@ A container never written is absent, and reading one (its length, its keys,
 whether it holds an id) raises. So each store's fixed containers are made
 when the space is initialized, by its ``init`` term: only where missing,
 so it is safe to run again on an existing space. The live indexes the kernel folds over are
-the kernel's own, made by ``nuspace.kernel.init`` after these. A row's own
+the kernel's own, made by ``nuspace.kernel.seed`` after these. A row's own
 containers are made by the op that adds the row. Each store's init term is
 bare, as ops are; :func:`init` is core's whole init, the Space format
 checked first, one commit per store.
@@ -30,7 +30,7 @@ import nustd.kv
 import nustd.time
 from nuspace.errors import Refused
 
-from .plane import ROOT
+from .node import NOOP, PLANE, ROOT
 from .space import FORMAT, Space
 from .state import State
 from .store import Store
@@ -65,75 +65,71 @@ def _format() -> nu.Nu:
 
 
 def _root() -> nu.Nu:
-    """The root plane, made once: system (no remove), no backend (no run), no parent."""
-    root = Space.planes[ROOT]
+    """The root plane ``/``, made once: system, a noop prog, its entry list and name index empty.
+
+    It has no entry of its own: nothing contains it.
+    """
+    root = Space.nodes[ROOT]
 
     def made(now: nu.ObjectRef) -> nu.Nu:
         return (
-            root.name.set("")
-            >> root.key.set("")
-            >> root.icon.set("")
-            >> root.parent.set("")
-            >> root.version.set(0)
-            >> root.cells.set(nu.Dict.create())
-            >> root.children.set(nu.Dict.create())
+            root.kind.set(PLANE)
+            >> root.prog.set(NOOP)
+            >> root.fabrics.set([])
+            >> root.classes.set([])
             >> root.system.set(True)
-            >> root.backend.set("")
-            >> root.spec.set("")
+            >> root.icon.set("")
             >> root.meta.set(nu.Dict.create())
+            >> root.prog_version.set(1)
+            >> root.version.set(0)
+            >> root.spec.set("")
             >> root.created_at.set(now)
             >> root.modified_at.set(now)
+            >> Space.entries[ROOT].children.set(nu.Dict.create())
+            >> Space.indexes.by_name[ROOT].ids.set(nu.Dict.create())
         )
 
-    return nu.IfDo(root.exists().not_(), nu.let(made, now=nustd.time.time()))
+    return nu.IfDo(Space.nodes.contains(ROOT).not_(), nu.let(made, now=nustd.time.time()))
 
 
 def init_space() -> nu.Nu:
     """The Space store ready: format checked, every fixed container and the root plane made where missing.
 
     One term, one commit: the format, ``created_at``, the containers and the
-    root plane land together. ``info.path`` is the assembly's, ``info.opened_at``
-    the kernel's, written at every kernel start. ``exec.indexes.live`` is the
-    kernel's too: ``nuspace.kernel.init``, run after this.
+    root plane ``/`` land together. ``info.path`` is the assembly's, ``info.opened_at``
+    the kernel's, written at every kernel start. ``run_indexes.live`` is the
+    kernel's too: ``nuspace.kernel.seed``, run after this.
 
     Raises:
         Refused: The store holds another format.
     """
     indexes = Space.indexes
-    exec_ = Space.exec
     return (
         _format()
-        >> Space.planes.init(nu.Dict.create())
-        >> Space.cells.init(nu.Dict.create())
-        >> indexes.spec_planes.init(nu.Dict.create())
-        >> indexes.spec_cells.init(nu.Dict.create())
-        >> indexes.plane_keys.init(nu.Dict.create())
-        >> indexes.cell_keys.init(nu.Dict.create())
-        >> indexes.removed.init(nu.Dict.create())
-        >> exec_.plane_runs.init(nu.Dict.create())
-        >> exec_.cell_runs.init(nu.Dict.create())
-        >> exec_.workers.init(nu.Dict.create())
-        >> exec_.indexes.history.plane_to_plane_runs.init(nu.Dict.create())
+        >> Space.nodes.init(nu.Dict.create())
+        >> Space.entries.init(nu.Dict.create())
+        >> indexes.by_node.init(nu.Dict.create())
+        >> indexes.by_name.init(nu.Dict.create())
+        >> indexes.by_spec.init(nu.Dict.create())
+        >> indexes.planes.init(nu.Dict.create())
+        >> indexes.cells.init(nu.Dict.create())
+        >> Space.removed.init(nu.Dict.create())
+        >> Space.runs.init(nu.Dict.create())
+        >> Space.execs.init(nu.Dict.create())
+        >> Space.run_indexes.history.init(nu.Dict.create())
         >> _root()
     )
 
 
 def init_state() -> nu.Nu:
-    """The State store ready: the three scopes and the three content roots made where missing."""
-    return (
-        State.cells.init(nu.Dict.create())
-        >> State.planes.init(nu.Dict.create())
-        >> State.space.init(nu.Dict.create())
-        >> State.content_cells.init(nu.Dict.create())
-        >> State.content_planes.init(nu.Dict.create())
-        >> State.content_space.init(nu.Dict.create())
-    )
+    """The State store ready: node state and the content root made where missing. Root's is the space's."""
+    return State.nodes.init(nu.Dict.create()) >> State.entities_by_kind.init(nu.Dict.create())
 
 
-#: What the space is: info, planes, cells, indexes, execution.
+#: What the space is: info, nodes, entries, indexes, removals, execution.
 SPACE_STORE = Store(Space, init_space)
 
-#: What programs keep: state at three scopes, and content.
+#: What programs keep: state per node, and content.
 STATE_STORE = Store(State, init_state)
 
 #: The stores every open of a space has, whatever its devices.
@@ -144,7 +140,7 @@ def init() -> nu.Nu:
     """Core's init: the Space format checked, then Space's and State's containers. A commit per store.
 
     Idempotent: what is there is left as it is. An assembly runs it once,
-    when it inits a space, before the kernel's and every device's init.
+    when it inits a space, before the kernel's seed and every device's init.
 
     Raises:
         Refused: The Space store holds another format. Nothing is written.

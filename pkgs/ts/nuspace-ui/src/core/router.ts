@@ -1,11 +1,15 @@
 // The router: what the tab shows, off the kit's History entry, the desks and
 // the roles, and the ops that change them.
 //
-// The url names exactly what the canvas shows (the task's iteration-3.md):
+// The url names exactly what the stage shows (the task's iteration-3.md):
 //
 //   /                         replaced by the home role's plane url
-//   /p/<plane id>?<params>    solo: one plane outside any desk, its params in
-//                             the query. Navigation just moves the url
+//   /c/@<plane id>?<params>   a permalink, solo: one plane outside any desk,
+//                             by id, its params in the query. Navigation
+//                             just moves the url
+//   /c/<name>/<name>?<params> a path url, solo: the plane its names reach
+//   /c/@<id>/<name>...        from root or from the cell `@<id>`. The server
+//                             says which (`url.resolve`); pending until then
 //   /d/<desk id>/<item id>    a desk item: a plane item or a strip. Navigation
 //                             inside writes that plane item's or pane's recent
 //   /d/<desk id>              replaced by its first item's url, or the empty
@@ -16,12 +20,24 @@
 // checked for its shape: a desk id is 8 chars [a-z0-9], an item id 6
 // (../desk/model.ts), a plane id key chars [A-Za-z0-9_-] (the server refuses
 // any other id). A desk the desks do not hold is a desk not found, a known
-// desk with an unknown item an item not found. A plane url the server finds
-// no plane for is the pane's own not found. Any other path (no prefix, a
-// segment of no id's shape): a page not found. A plane url shows at once;
-// "/" waits for the roles and a desk url for the desks (`pending`). Not found
-// is never sent elsewhere: it stays on its url and says so
-// (../pane/NotFound.tsx).
+// desk with an unknown item an item not found. A permalink the server finds
+// no plane for is the pane's own not found; a path url it resolves to
+// nothing is a plane not found. Any other path (no prefix, a segment of no
+// id's shape, an old `/p/` url): a url not found. A permalink shows at once;
+// "/" waits for the roles, a desk url for the desks and a path url for its
+// answer (`pending`). Not found is never sent elsewhere: it stays on its url
+// and says so (../pane/NotFound.tsx).
+//
+// ## Path urls
+//
+// Names are the server's, so a path url is resolved there: landing asks
+// (`onResolveAsk`, sent by the stage as the viewer's `url.resolve`) and the
+// answer lands through `setResolved`. Answers are kept here, by url, for the
+// tab's life. The bar follows the shown plane: a solo plane's path, built
+// from its pane's trail and title (./paths.ts), is kept as known
+// (`showPath`) and replaces the url when it differs, so a rename or a move
+// while shown moves the bar too. Links and pushes use permalinks, which
+// survive both.
 //
 // History is the only writer of browser history. Every url move goes through
 // it; back and forward step between solo planes and desk items like pages.
@@ -39,12 +55,14 @@
 // its one pane is it.
 //
 // Links are the kit's AnchorCatcher on the shell with `paneRule` below. A
-// plane url decides by where the link sits: inside a pane of a desk item it
-// navigates that pane in place, anywhere else (a Planes tree or nav row, a
-// solo plane, the rest of the shell) it opens the plane solo. A desk or item
-// url opens it. A program's push to a plane url while on a desk item reads the
-// same way: the recent is written and the url goes back to the item's. A
-// program's query rewrite on an item url is the focused pane's params. A Cmd
+// plane url (a permalink, or a path url already resolved) decides by where
+// the link sits: inside a pane of a desk item it navigates that pane in
+// place, anywhere else (a Planes tree or nav row, a solo plane, the rest of
+// the shell) it opens the plane solo. A path url not resolved yet is pushed
+// as it is, and resolves on landing. A desk or item url opens it. A
+// program's push to a plane url while on a desk item reads the same way: the
+// recent is written and the url goes back to the item's. A program's query
+// rewrite on an item url is the focused pane's params. A Cmd
 // click stays the browser's. Option Cmd opens a plane to the side
 // (../desk/open.ts).
 //
@@ -60,14 +78,15 @@ import {
 import { useSyncExternalStore } from "react";
 import type { Desk, Item, Landed, Link, Params } from "../desk/model";
 import * as M from "../desk/model";
+import { planeOfPane } from "../pane/id";
 
 export type { Link, Params } from "../desk/model";
 
 /** What the tab shows. */
 export type Route =
-	/** "/" before the roles land, a desk url before the desks do, and an address on its way to landing elsewhere. */
+	/** "/" before the roles land, a desk url before the desks do, a path url before its answer, and an address on its way to landing elsewhere. */
 	| { kind: "pending" }
-	/** A path that is no plane, desk or item url, or "/" with no home role. */
+	/** A path that is no plane, desk or item url, "/" with no home role, or a path url naming nothing. */
 	| { kind: "missing"; what: Missing; id: string }
 	| { kind: "solo"; plane: string; params: Params }
 	/** An empty desk. */
@@ -80,7 +99,10 @@ export type Shape =
 	| { kind: "root" }
 	| { kind: "desk"; desk: string }
 	| { kind: "item"; desk: string; item: string }
+	/** A permalink, `/c/@<id>`. */
 	| { kind: "plane"; plane: string }
+	/** A path url, `/c/<names>` or `/c/@<id>/<names>`: `url` is its path, encoded the one way. */
+	| { kind: "path"; url: string }
 	| { kind: "none" };
 
 /** The roles the shell resolves through: role name to plane id. */
@@ -92,10 +114,16 @@ const ROUTER = "nuspace.router";
 // -- Shapes and urls (pure) ---------------------------------------------------
 
 /** What a not found is of: a plane, a desk, a desk's item, or a url that is none of them. */
-export type Missing = "plane" | "desk" | "item" | "page";
+export type Missing = "plane" | "desk" | "item" | "url";
 
 /** A plane id's shape in a url: key chars, as the core spells keys. */
 const PLANE_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+/** Where a cell url starts. `CELL_URL` in `nuspace/web/interactions.py`. */
+const CELL = "/c/";
+
+/** The anchor that starts a permalink, or a path from a cell by id. */
+const BY_ID = "@";
 
 function decode(raw: string): string | null {
 	try {
@@ -111,9 +139,7 @@ export function shapeOf(pathname: string): Shape {
 	const parts = pathname.split("/").slice(1).map(decode);
 	if (parts.some((p) => !p)) return { kind: "none" };
 	const [prefix, first, second] = parts as string[];
-	if (prefix === "p" && parts.length === 2) {
-		return PLANE_ID.test(first) ? { kind: "plane", plane: first } : { kind: "none" };
-	}
+	if (prefix === "c" && parts.length >= 2) return cellShape(parts.slice(1) as string[]);
 	if (prefix !== "d" || !M.isDeskId(first)) return { kind: "none" };
 	if (parts.length === 2) return { kind: "desk", desk: first };
 	return parts.length === 3 && M.isItemId(second)
@@ -121,10 +147,38 @@ export function shapeOf(pathname: string): Shape {
 		: { kind: "none" };
 }
 
-/** A plane url: `/p/<plane>`, with `?<params>` when it has any. */
-export function hrefFor(plane: string, params: Params = {}): string {
+/** A `/c/` url's segments, decoded: a permalink, or a path from root or from an id. */
+function cellShape(segments: string[]): Shape {
+	const [head, ...names] = segments;
+	if (head.startsWith(BY_ID)) {
+		if (!PLANE_ID.test(head.slice(BY_ID.length))) return { kind: "none" };
+		if (names.length === 0) return { kind: "plane", plane: head.slice(BY_ID.length) };
+	}
+	// The id anchor stays bare: encodeURIComponent would spell it %40.
+	const encoded = segments.map((s, i) =>
+		i === 0 && s.startsWith(BY_ID)
+			? BY_ID + encodeURIComponent(s.slice(BY_ID.length))
+			: encodeURIComponent(s),
+	);
+	return { kind: "path", url: CELL + encoded.join("/") };
+}
+
+function withQuery(url: string, params: Params): string {
 	const search = serializeQuery(params);
-	return `/p/${encodeURIComponent(plane)}${search ? `?${search}` : ""}`;
+	return `${url}${search ? `?${search}` : ""}`;
+}
+
+/** A plane's permalink: `/c/@<plane>`, with `?<params>` when it has any. Survives renames and moves. */
+export function hrefFor(plane: string, params: Params = {}): string {
+	return withQuery(`${CELL}${BY_ID}${encodeURIComponent(plane)}`, params);
+}
+
+/**
+ * A plane's path url: `/c/<name>/<name>`, its names from the top, root left
+ * out, with `?<params>` when it has any. What the bar shows.
+ */
+export function pathHref(names: readonly string[], params: Params = {}): string {
+	return withQuery(CELL + names.map(encodeURIComponent).join("/"), params);
 }
 
 /** A desk url. */
@@ -162,8 +216,9 @@ function itemRoute(desk: string, d: Desk, item: Item, focus: string): Route {
 
 /**
  * The route of an entry, given the desks and roles known (null: not landed
- * yet). A plane url needs neither, "/" waits for the roles, a desk or item url
- * for the desks. Focus is the first pane's: the router keeps each tab's own.
+ * yet). A permalink needs neither, "/" waits for the roles, a desk or item
+ * url for the desks, a path url for its answer (`setResolved`). Focus is the
+ * first pane's: the router keeps each tab's own.
  */
 export function resolve(
 	entry: Pick<Entry, "path" | "query">,
@@ -174,11 +229,18 @@ export function resolve(
 	switch (shape.kind) {
 		case "plane":
 			return { kind: "solo", plane: shape.plane, params: { ...entry.query } };
+		case "path": {
+			const id = resolved.get(shape.url);
+			if (id === undefined) return { kind: "pending" };
+			return id
+				? { kind: "solo", plane: id, params: { ...entry.query } }
+				: { kind: "missing", what: "plane", id: shape.url };
+		}
 		case "root":
 			if (!roles) return { kind: "pending" };
 			return roles.home
 				? { kind: "solo", plane: roles.home, params: {} }
-				: { kind: "missing", what: "page", id: "/" };
+				: { kind: "missing", what: "url", id: "/" };
 		case "desk": {
 			if (!desks) return { kind: "pending" };
 			const d = desks[shape.desk];
@@ -198,8 +260,67 @@ export function resolve(
 				: { kind: "missing", what: "item", id: `${d.name} / ${shape.item}` };
 		}
 		default:
-			return { kind: "missing", what: "page", id: entry.path };
+			return { kind: "missing", what: "url", id: entry.path };
 	}
+}
+
+// -- Path urls -----------------------------------------------------------------
+
+/** What each path url the tab has heard of names: a plane id, "" for nothing. */
+const resolved = new Map<string, string>();
+/** Path urls asked for and not answered yet. */
+const asked = new Set<string>();
+const askers = new Set<(url: string) => void>();
+
+/**
+ * Hear every path url landing needs resolved, to ask the server
+ * (`url.resolve`). Asks at once for the one the tab is on. Returns the
+ * unsubscribe; with no one left to ask, an ask in flight is asked again by
+ * the next one to listen.
+ */
+export function onResolveAsk(fn: (url: string) => void): () => void {
+	askers.add(fn);
+	askPending();
+	return () => {
+		askers.delete(fn);
+		if (askers.size === 0) asked.clear();
+	};
+}
+
+/** Ask once for the path url the tab is on, when nothing is known of it. */
+function askPending(): void {
+	const shape = shapeOf(History.current().path);
+	if (shape.kind !== "path" || resolved.has(shape.url) || asked.has(shape.url)) return;
+	if (askers.size === 0) return;
+	asked.add(shape.url);
+	for (const fn of [...askers]) fn(shape.url);
+}
+
+/** The server's answer to a `url.resolve`: the id `url` names, "" for nothing there. */
+export function setResolved(url: string, id: string): void {
+	asked.delete(url);
+	if (resolved.get(url) === id) return;
+	resolved.set(url, id);
+	changed();
+}
+
+/**
+ * The bar on plane `plane`'s path, `names` from the top: kept as known, and
+ * the url replaced by it (query kept) while the tab shows the plane solo
+ * and the url says otherwise. A path known for the plane before (a name
+ * since changed) is forgotten: it may name another plane now.
+ */
+export function showPath(plane: string, names: readonly string[]): void {
+	if (!plane || names.length === 0 || names.some((n) => !n)) return;
+	const url = pathHref(names);
+	for (const [known, id] of resolved) if (id === plane && known !== url) resolved.delete(known);
+	resolved.set(url, plane);
+	const route = currentRoute();
+	if (route.kind !== "solo" || route.plane !== plane) return;
+	const entry = History.current();
+	const now = shapeOf(entry.path);
+	if (now.kind === "path" && now.url === url) return;
+	go(`${url}${entry.url.slice(entry.path.length)}`, "replace");
 }
 
 // -- Inputs -------------------------------------------------------------------
@@ -314,7 +435,7 @@ export function currentRoute(): Route {
 	return snapshot().route;
 }
 
-/** The planes the canvas shows, in order: what `planes.open` reports. Callable outside a render. */
+/** The planes the stage shows, in order: what `planes.open` reports. Callable outside a render. */
 export function currentRoutes(): string[] {
 	return snapshot().routes;
 }
@@ -375,7 +496,7 @@ export function useRoute(): Route {
 	return useSyncExternalStore(subscribe, currentRoute, currentRoute);
 }
 
-/** The planes the canvas shows, in order. */
+/** The planes the stage shows, in order. */
 export function useRoutes(): string[] {
 	return useSyncExternalStore(subscribe, currentRoutes, currentRoutes);
 }
@@ -428,7 +549,7 @@ function isOn(desk: string, item?: string): boolean {
 }
 
 // A pane asked for while it is already shown (a sidebar click, a dedupe) takes
-// focus and should come on screen. The canvas listens here.
+// focus and should come on screen. The stage listens here.
 const revealers = new Set<(planeId: string) => void>();
 
 /** Listen for a shown pane being asked for again. Returns the unsubscribe. */
@@ -492,7 +613,7 @@ export function openPane(desk: string, item: string, plane: string): void {
  * A link followed inside what the tab shows: on a desk item it navigates the
  * plane item, or the pane showing `pane` (the focused one when not given), in
  * place and writes its recent; anywhere else it opens the plane solo. A
- * `pane` main does not show (a floating window's) counts as outside any
+ * `pane` the stage does not show (a tray pane's) counts as outside any
  * pane: the plane opens solo.
  */
 export function navigate(link: Link, pane = ""): void {
@@ -599,39 +720,46 @@ export function setShares(desk: string, item: string, plane: string, shares: num
 	deskMove(desk, (d) => M.setShares(d, item, plane, shares));
 }
 
+/** The plane a shape names now: a permalink's, a resolved path's. "" for none known. */
+function planeOfShape(shape: Shape): string {
+	if (shape.kind === "plane") return shape.plane;
+	return shape.kind === "path" ? (resolved.get(shape.url) ?? "") : "";
+}
+
 /**
- * The plane link `href` names: a plane url with its params, "/" as home's
- * plane. Null for anything else (a desk or item url, not the app's, "/"
- * before the roles land).
+ * The plane link `href` names: a permalink or a resolved path url with its
+ * params, "/" as home's plane. Null for anything else (a desk or item url, a
+ * path url not resolved yet, not the app's, "/" before the roles land).
  */
 export function planeLinkOf(href: string): Link | null {
 	const hit = shapeOfHref(href);
 	if (!hit) return null;
 	const { shape, params } = hit;
 	if (shape.kind === "root") return roles?.home ? { plane: roles.home, params: {} } : null;
-	return shape.kind === "plane" ? { plane: shape.plane, params } : null;
+	const plane = planeOfShape(shape);
+	return plane ? { plane, params } : null;
 }
 
 /**
- * The plane of the main pane `el` sits in (`[data-pane]`), "" outside any.
- * A pane in a floating window counts as outside: a link there never
- * navigates the float in place, it opens the way a link outside any pane
+ * The plane of the stage pane `el` sits in (`[data-pane]`), "" outside any.
+ * A pane in a tray pane counts as outside: a link there never
+ * navigates the tray in place, it opens the way a link outside any pane
  * does.
  */
 export function paneOf(el: Element | null | undefined): string {
 	const pane = el?.closest?.("[data-pane]");
-	if (!pane || pane.closest("[data-slot=float]")) return "";
-	return pane.getAttribute("data-pane") ?? "";
+	if (!pane || pane.closest("[data-slot=tray]")) return "";
+	return planeOfPane(pane.getAttribute("data-pane") ?? "");
 }
 
 /**
  * The rule for a plain click on an in app link, the AnchorCatcher's on the
  * shell (through ../desk/open.ts `linkRule`, which takes the Option
  * gestures). A plane url (or "/", home's) decides by where the anchor sits:
- * inside a main pane (`paneOf`) of the desk item the tab shows, it navigates
- * that pane in place; anywhere else, a floating window included, it opens
- * the plane solo. A desk or item url opens it. False, so native, for
- * anything else.
+ * inside a stage pane (`paneOf`) of the desk item the tab shows, it navigates
+ * that pane in place; anywhere else, a tray pane included, it opens
+ * the plane solo. A path url not resolved yet is pushed, to resolve on
+ * landing. A desk or item url opens it. False, so native, for anything else.
  */
 export const paneRule: AnchorRule = (href, _gesture, anchor) => {
 	const hit = shapeOfHref(href);
@@ -642,7 +770,7 @@ export const paneRule: AnchorRule = (href, _gesture, anchor) => {
 	else {
 		const link = planeLinkOf(href);
 		const pane = paneOf(anchor);
-		if (!link) go("/");
+		if (!link) go(shape.kind === "path" ? withQuery(shape.url, hit.params) : "/");
 		else if (pane) navigate(link, pane);
 		else openPlane(link);
 	}
@@ -653,9 +781,11 @@ export const paneRule: AnchorRule = (href, _gesture, anchor) => {
 
 /**
  * A program's move, heard as it lands, while the tab was on a desk item: a
- * push to a plane url navigates that item's focused pane (or the plane item)
- * and is held as that item until landing puts the item url back; a query on
- * the item url is the focused pane's params.
+ * push to a plane url (a permalink, or a path url already resolved) navigates
+ * that item's focused pane (or the plane item) and is held as that item
+ * until landing puts the item url back; a query on the item url is the
+ * focused pane's params. A path url not resolved yet stays pushed, and
+ * resolves on landing.
  */
 function lay(move: { kind: string; origin: unknown; entry: Entry; previous: Entry }): void {
 	if (move.kind === "pop" || move.origin === ROUTER || !desks || !roles) return;
@@ -666,8 +796,9 @@ function lay(move: { kind: string; origin: unknown; entry: Entry; previous: Entr
 	const shape = shapeOf(entry.path);
 	const focus = focusIn(desk, item);
 	let link: Link | null = null;
-	if (shape.kind === "plane") {
-		link = { plane: shape.plane, params: { ...entry.query } };
+	const plane = planeOfShape(shape);
+	if (plane) {
+		link = { plane, params: { ...entry.query } };
 		held = { entry, desk, item: item.id };
 	} else if (shape.kind === "item" && shape.desk === desk && shape.item === item.id) {
 		if (Object.keys(entry.query).length) link = { plane: focus, params: { ...entry.query } };
@@ -684,9 +815,11 @@ function lay(move: { kind: string; origin: unknown; entry: Entry; previous: Entr
  * url, `/d/<desk id>` as its first item's url, and a query or hash on a desk or
  * item url dropped. All replaces. What is not found (an unknown desk or item,
  * a url of no shape) stays on its url and draws the not found pane
- * (`resolve`).
+ * (`resolve`). A path url not known yet is asked for at once, desks and
+ * roles or not.
  */
 function land(): void {
+	askPending();
 	if (!desks || !roles) return;
 	const entry = History.current();
 	if (held) {
@@ -734,6 +867,9 @@ export function resetRouter(): void {
 	desks = null;
 	roles = null;
 	held = null;
+	resolved.clear();
+	asked.clear();
+	askers.clear();
 	writers.clear();
 	deleters.clear();
 	focusOf.clear();

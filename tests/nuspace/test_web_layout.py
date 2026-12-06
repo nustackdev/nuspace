@@ -1,8 +1,8 @@
-"""``nuspace.web.layout``: the rows' shape and the reconcile, ``get`` / ``set`` / ``transfer``, and the pane.
+"""``nuspace.web.layout``: the rows' shape and the reconcile, ``get`` / ``set``, the viewer's drop, and the pane.
 
 The ops are bare terms, run here inside ``nuspace.atomic`` as a caller
-would (``transfer`` brackets itself). The pane runs in one tab over a fake
-session, as ``test_web.py``.
+would (the drop, ``cell.transfer`` then ``web.set_view(layout=)``, brackets
+itself). The pane runs in one tab over a fake session, as ``test_web.py``.
 """
 
 from __future__ import annotations
@@ -11,16 +11,20 @@ import asyncio
 import copy
 
 import pytest
+from _support import fixed
 from _support.made import MADE
 
 import nu
 import nuspace
 import nuspace.web as web
+from nuspace import Cell
 from nuspace.errors import Missing, Refused, Removed
-from nuspace.shapes import Space
-from nuspace.specs import space_registry
+from nuspace.shapes import ROOT
+from nuspace.utils.tree import parent_of
 from nuspace.web.layout.model import reconcile, rows_problem
 from nuspace.web.shapes import Web
+from nuspace.web.specs import Specs, listing
+from nuspace.web.viewer.feed import _transfer
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 
@@ -53,12 +57,15 @@ async def do(store, term):
     return await store.run(nuspace.atomic(term))
 
 
-async def plane(store, pid: str, *cells: str) -> None:
-    """A web plane with ``cells``."""
-    await do(store, nuspace.plane.add(pid, backend="async"))
-    await do(store, web.add(pid, editable=True))
+#: A plane's prog: it runs no cell.
+PROG = "def out():\n    return nu.Noop()\n"
+
+
+async def plane(store, pid: str, *cells: str, **kw) -> None:
+    """A plane under root named after its id, with ``cells``."""
+    await do(store, fixed.plane(ROOT, PROG, id=pid, name=pid, **kw))
     for c in cells:
-        await do(store, nuspace.cell.add(pid, "x = 1", id=c, fabrics=[]))
+        await do(store, fixed.cell(pid, "x = 1", id=c, fabrics=[]))
 
 
 async def get(store, pid: str = "p1") -> list[dict]:
@@ -68,7 +75,7 @@ async def get(store, pid: str = "p1") -> list[dict]:
 
 async def stored(store, pid: str = "p1") -> list | None:
     """The raw slot, None when never written. Only a test reads it."""
-    slot = Web.planes[pid].layout
+    slot = Web.views[pid].layout
     return await store.read(nu.If(slot.exists(), slot, None))
 
 
@@ -185,22 +192,23 @@ async def test_get_reconciles_and_writes_only_when_it_changed(store):
     # In step: no write. The slot holds the same rows with their keys the other way
     # round, equal as values; a write would put the reconcile's key order back.
     turned = [{"cell": "c1", "kind": "cell"}, {"cell": "c2", "kind": "cell"}]
-    await do(store, Web.planes["p1"].layout.set(turned))
+    await do(store, Web.views["p1"].layout.set(turned))
     assert await get(store) == [cell("c1"), cell("c2")]
     assert [list(r) for r in await stored(store)] == [["cell", "kind"], ["cell", "kind"]]
     # A cell made with the core op lands last on the next get, one removed goes.
-    await do(store, nuspace.cell.add("p1", "x = 1", id="c3", before="c1", fabrics=[]))
-    await do(store, nuspace.cell.remove("c1"))
+    await do(store, fixed.cell("p1", "x = 1", id="c3", before="c1", fabrics=[]))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c1")))
     assert await get(store) == [cell("c2"), cell("c3")]
     assert await stored(store) == [cell("c2"), cell("c3")]
 
 
-async def test_get_on_a_plane_not_on_the_web_writes_nothing(store):
-    await do(store, nuspace.plane.add("bare", backend="async"))
-    await do(store, nuspace.cell.add("bare", "x = 1", id="b1", fabrics=[]))
+async def test_get_heals_a_plane_with_no_view_and_writes_nothing_for_none(store):
+    await plane(store, "bare", "b1")
+    assert not await store.read(Web.views.contains("bare"))
     assert await get(store, "bare") == [cell("b1")]
-    assert not await store.read(Web.planes.contains("bare"))
+    assert await stored(store, "bare") == [cell("b1")]
     assert await get(store, "nope") == []
+    assert not await store.read(Web.views.contains("nope"))
 
 
 async def test_set_writes_the_rows_reconciled(store):
@@ -209,7 +217,7 @@ async def test_set_writes_the_rows_reconciled(store):
     await do(store, L.set("p1", rows))
     assert await stored(store) == rows
     # Stale rows: a cell gone since, a cell twice, a cell left out, a one cell strip.
-    await do(store, nuspace.cell.remove("c3"))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c3")))
     stale = [strip(["c3"], ["c1"]), cell("c1"), strip(["c9"])]
     await do(store, L.set("p1", stale))
     assert await stored(store) == [cell("c1"), cell("c2")]
@@ -217,10 +225,9 @@ async def test_set_writes_the_rows_reconciled(store):
 
 async def test_set_refuses_what_it_cannot_do(store):
     await plane(store, "p1", "c1")
-    await do(store, nuspace.plane.add("bare", backend="async"))
     refusals = [
-        (L.set("nope", []), Missing, "no plane nope"),
-        (L.set("bare", []), Missing, "plane bare is not on the web"),
+        (L.set("nope", []), Missing, "nope"),
+        (L.set("c1", []), Refused, "is not a plane"),
         (L.set("p1", [{"kind": "x"}]), Refused, "row 0 kind"),
         (L.set("p1", [strip(["c1"], ["c2"], shares=[0.9, 0.9])]), Refused, "shares"),
     ]
@@ -228,13 +235,22 @@ async def test_set_refuses_what_it_cannot_do(store):
         with pytest.raises(exc, match=said):
             await do(store, term)
     assert await stored(store) is None
-    assert not await store.read(Web.planes.contains("bare"))
-    await do(store, nuspace.plane.remove("p1"))
+    assert not await store.read(Web.views.contains("c1"))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("p1")))
     with pytest.raises(Removed):
         await do(store, L.set("p1", []))
 
 
-# --- transfer ----------------------------------------------------------------------------
+async def test_set_view_with_a_layout_writes_it_as_set_does(store):
+    await plane(store, "p1", "c1", "c2")
+    await do(store, web.set_view("p1", layout=[strip(["c2"], ["c1"]), cell("c9")]))
+    assert await stored(store) == [strip(["c2"], ["c1"])]
+    with pytest.raises(Refused, match="row 0"):
+        await do(store, web.set_view("p1", layout=[{"kind": "x"}]))
+    assert await stored(store) == [strip(["c2"], ["c1"])]
+
+
+# --- The drop: cell.transfer, then the target's rows -------------------------------------
 
 
 async def test_transfer_brings_the_cell_then_sets_the_targets_rows(store):
@@ -242,14 +258,14 @@ async def test_transfer_brings_the_cell_then_sets_the_targets_rows(store):
     await plane(store, "p2", "d1", "d2")
     # Beside a cell on the target: a strip made there in the same drop.
     rows = [strip(["d1"], ["c1"]), cell("d2")]
-    await store.run(L.transfer("c1", "p2", rows))
-    assert await store.read(Space.cells["c1"].plane) == "p2"
+    await store.run(_transfer(Cell.from_entry("p1", "c1"), "p2", rows))
+    assert await store.read(parent_of("c1")) == "p2"
     assert await stored(store, "p2") == rows
     # The old plane heals on its next get.
     assert await get(store, "p1") == [cell("c2")]
     # Into a column, under a cell.
     rows = [strip(["d1", "c2"], ["c1"]), cell("d2")]
-    await store.run(L.transfer("c2", "p2", rows))
+    await store.run(_transfer(Cell.from_entry("p1", "c2"), "p2", rows))
     assert shown(await get(store, "p2")) == [[["d1", "c2"], ["c1"]], "d2"]
     assert await get(store, "p1") == []
 
@@ -257,14 +273,13 @@ async def test_transfer_brings_the_cell_then_sets_the_targets_rows(store):
 async def test_a_failed_transfer_writes_nothing_and_a_failed_set_keeps_the_transfer(store):
     await plane(store, "p1", "c1", "c2")
     await plane(store, "p2", "d1")
-    await do(store, nuspace.plane.add("sys", backend="async", system=True))
-    await do(store, web.add("sys", editable=True))
+    await plane(store, "sys", system=True)
     with pytest.raises(Refused):
-        await store.run(L.transfer("c1", "sys", [cell("c1")]))
-    assert await store.read(Space.cells["c1"].plane) == "p1"
+        await store.run(_transfer(Cell.from_entry("p1", "c1"), "sys", [cell("c1")]))
+    assert await store.read(parent_of("c1")) == "p1"
     with pytest.raises(Refused, match="row 0"):
-        await store.run(L.transfer("c1", "p2", [{"kind": "x"}]))
-    assert await store.read(Space.cells["c1"].plane) == "p2"
+        await store.run(_transfer(Cell.from_entry("p1", "c1"), "p2", [{"kind": "x"}]))
+    assert await store.read(parent_of("c1")) == "p2"
     assert await get(store, "p2") == [cell("d1"), cell("c1")]
 
 
@@ -285,7 +300,8 @@ class FakeSession(WsSession):
         self._dispatch(Frame(OP_NOTIFY, ref=path, payload=payload))
 
     def pane(self, plane: str, op: str) -> list[dict]:
-        at = ("viewer", "panes", plane)
+        """The writes of ``op`` on the pane on ``plane`` (pane ``x<plane>``)."""
+        at = ("viewer", "panes", f"x{plane}")
         return [
             f.payload
             for f in self.frames
@@ -293,17 +309,29 @@ class FakeSession(WsSession):
         ]
 
     def toasts(self) -> list[dict]:
+        return [p for p in self._on_toast() if p.get("op") == "show"]
+
+    def created(self) -> list[dict]:
+        """What creates this tab sent made: ``{op, token, id, name}``, oldest first."""
+        return [p for p in self._on_toast() if p.get("op") == "created"]
+
+    def _on_toast(self) -> list[dict]:
         return [f.payload for f in self.frames if f.ref == ("toast",) and f.payload]
 
 
 #: A tab compiles its whole term before the first frame: slow on a loaded machine.
 BOOT_TIMEOUT = 30.0
 
+#: The device's listing of the tests' specs, scanned once, as each tab is built from it.
+SPECS = Specs(packages=["testing"])
+nu.run(listing(SPECS))
+
 #: How long a pane is left to settle before its ships are counted.
 SETTLE = 0.3
 
-P1 = ("viewer", "panes", "p1", "ops")
-P2 = ("viewer", "panes", "p2", "ops")
+#: Where the panes on p1 and p2 hear their events: panes ``xp1`` and ``xp2``.
+P1 = ("viewer", "panes", "xp1", "ops")
+P2 = ("viewer", "panes", "xp2", "ops")
 
 
 async def _until(check, timeout: float = 3.0) -> None:
@@ -318,8 +346,7 @@ def _tab(store, sid):
 
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
-    registry = space_registry(extensions=["testing"])
-    task = asyncio.create_task(nu.arun(connection(nu.Str(sid), registry=registry), ctx))
+    task = asyncio.create_task(nu.arun(connection(nu.Str(sid), specs=SPECS), ctx))
     return session, task
 
 
@@ -343,7 +370,11 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
 
     try:
         await _until(lambda: session.frames, BOOT_TIMEOUT)
-        session.notify(("viewer", "ops", "planes.open"), {"plane_ids": ["p1", "p2"], "params": {}})
+        panes = {"xp1": "p1", "xp2": "p2"}
+        session.notify(
+            ("viewer", "ops", "planes.open"),
+            {"pane_ids": list(panes), "planes": panes, "params": {}},
+        )
         await _until(lambda: session.pane("p1", "set_cells") and session.pane("p2", "set_cells"))
         # Cells and layout in one write; the open healed the slot.
         assert [c["id"] for c in last()["cells"]] == ["c1", "c2", "c3"]
@@ -359,30 +390,32 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
         session.notify((*P1, "layout.set"), {"rows": [cell("c3"), strip(["c1"], ["c2"])]})
         await _until(lambda: view() == ["c3", [["c1"], ["c2"]]])
         assert await settled() == shipped + 1
-        assert await store.read(nu.list(Space.planes["p1"].cells.keys())) == ["c1", "c2", "c3"]
+        # A layout write never reships the head.
+        assert len(session.pane("p1", "set_head")) == heads
+        assert await store.read(nuspace.plane.children("p1")) == ["c1", "c2", "c3"]
         # Stale rows are reconciled: c9 is no cell, c3 left out goes last.
         session.notify((*P1, "layout.set"), {"rows": [strip(["c1"], ["c2", "c9"])]})
         await _until(lambda: view() == [[["c1"], ["c2"]], "c3"])
         shipped = await settled()
 
         # A core cell add: the version reships, get heals (the cell last), the heal reships.
-        await do(store, nuspace.cell.add("p1", "x = 1", id="c4", fabrics=[]))
+        await do(store, fixed.cell("p1", "x = 1", id="c4", fabrics=[]))
         await _until(lambda: view() == [[["c1"], ["c2"]], "c3", "c4"])
         assert await settled() <= shipped + 2
         shipped = await settled()
         assert await settled() == shipped
         # A removed cell goes, by the strip rules.
-        await do(store, nuspace.cell.remove("c2"))
+        await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c2")))
         await _until(lambda: view() == ["c1", "c3", "c4"])
 
-        # cell.create: the browser's id and its rows, the cell under c1 in a column.
-        rows = [strip(["c1", "c5"], ["c3"]), cell("c4")]
-        session.notify((*P1, "cell.create"), {"cell_id": "c5", "name": "", "rows": rows})
-        await _until(lambda: view() == [[["c1", "c5"], ["c3"]], "c4"])
-        # An id taken: Exists, nothing else written.
-        session.notify((*P1, "cell.create"), {"cell_id": "c5", "name": "", "rows": []})
-        await _until(lambda: len(session.toasts()) == 1)
-        assert session.toasts()[-1]["type"] == "Exists"
+        # cell.create: the browser's token where the cell goes in its rows, under c1 in a column.
+        rows = [strip(["c1", "t1"], ["c3"]), cell("c4")]
+        session.notify((*P1, "cell.create"), {"token": "t1", "name": "", "rows": rows})
+        await _until(lambda: len(session.created()) == 1)
+        made = session.created()[-1]
+        c5 = made["id"]
+        assert (made["token"], made["name"]) == ("t1", c5)
+        await _until(lambda: view() == [[["c1", c5], ["c3"]], "c4"])
 
         # layout.transfer: to the other pane, beside its cell, a strip made there.
         session.notify(
@@ -390,9 +423,7 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
             {"cell_id": "c4", "plane_id": "p2", "rows": [strip(["c4"], ["d1"])]},
         )
         await _until(lambda: view("p2") == [[["c4"], ["d1"]]] and "c4" not in view())
-        assert view() == [[["c1", "c5"], ["c3"]]]
-        # No layout write ever reshipped the head.
-        assert len(session.pane("p1", "set_head")) == heads
+        assert view() == [[["c1", c5], ["c3"]]]
 
         # Refusals toast, the arm keeps listening.
         toasts = len(session.toasts())
@@ -401,17 +432,17 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
             ("layout.set", {}, "ValueError"),
             ("layout.transfer", {"cell_id": "c1", "plane_id": "nope", "rows": []}, "Missing"),
             ("layout.transfer", {"cell_id": "c1", "plane_id": "p2"}, "ValueError"),
-            ("cell.create", {"cell_id": "c6", "name": ""}, "ValueError"),
+            ("cell.create", {"token": "t2", "name": ""}, "ValueError"),
         ]
         for n, (op, payload, kind) in enumerate(refused, start=toasts + 1):
             session.notify((*P1, op), payload)
             await _until(lambda n=n: len(session.toasts()) == n)
             assert session.toasts()[-1]["type"] == kind, (op, session.toasts()[-1])
         # The malformed create and transfer wrote nothing.
-        assert not await store.read(Space.cells.contains("c6"))
-        assert await store.read(Space.cells["c1"].plane) == "p1"
+        assert len(session.created()) == 1
+        assert await store.read(parent_of("c1")) == "p1"
         session.notify((*P1, "layout.set"), {"rows": [cell("c3")]})
-        await _until(lambda: view() == ["c3", "c1", "c5"])
+        await _until(lambda: view() == ["c3", "c1", c5])
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)

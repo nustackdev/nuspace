@@ -3,9 +3,9 @@
 // (../../pane/PlaneInfoBlock.tsx), read-only, then the plane actions of the
 // pane menu the phone has, in its order: Add plane inside, Edit cells where
 // it has cells, Rename, Change icon, Restart, and Delete with a confirm, not
-// on a system plane. Key editing stays on desktop.
+// on a system plane.
 //
-//   info     the facts and the run, the id and the key, then the actions
+//   info     the facts and the run, the id, then the actions
 //   rename   one input, Save (../RenameForm.tsx)
 //   icon     the kit's icon picker, filling the sheet: a pick sets it, Remove
 //            puts the default back, as desktop's title icon does
@@ -33,7 +33,6 @@ import {
 	Button,
 	DropdownMenuDetail,
 	DropdownMenuDetails,
-	formatIcon,
 	IconPicker,
 	pathKey,
 } from "@nustackdev/ui-kit";
@@ -41,7 +40,8 @@ import { FilePlus, Pencil, RotateCcw, SmilePlus, SquarePen, Trash2 } from "lucid
 import type * as React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { notifyOp } from "../../core/wire";
-import { DEFAULT_ICON, RECENT_ICONS } from "../../icon/parse";
+import { RECENT_ICONS } from "../../icon/parse";
+import { paneIdOf } from "../../pane/id";
 import { PlaneInfoBlock } from "../../pane/PlaneInfoBlock";
 import {
 	clearPanePlaneInfo,
@@ -62,19 +62,19 @@ import { type PlaneInfoAction, planeInfoActions } from "./model";
 type Step = "info" | "rename" | "icon" | "delete";
 
 export function PlaneInfoSheet({
-	viewerPath,
+	stagePath,
 	planeId,
 	open,
 	onClose,
 }: {
-	viewerPath: Path;
+	stagePath: Path;
 	planeId: string;
 	open: boolean;
 	onClose: () => void;
 }) {
-	const viewerKey = pathKey(viewerPath);
+	const stageKey = pathKey(stagePath);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
-	const path = useMemo(() => panePath(viewerPath, planeId), [viewerKey, planeId]);
+	const path = useMemo(() => panePath(stagePath, paneIdOf(planeId)), [stageKey, planeId]);
 	const head = usePaneHead(path);
 	const cells = usePaneCells(path);
 	const [step, setStep] = useState<Step>("info");
@@ -88,7 +88,6 @@ export function PlaneInfoSheet({
 	}, [open, path]);
 
 	const title = head?.title || TITLE_FALLBACK;
-	const key = head?.meta.key ?? "";
 	const icon = head?.meta.icon;
 
 	const act = (action: PlaneInfoAction) => {
@@ -103,7 +102,7 @@ export function PlaneInfoSheet({
 	};
 	const rename = (next: string) => {
 		onClose();
-		if (next === (head?.title ?? "")) return;
+		if (!next || next === (head?.title ?? "")) return;
 		patchPaneTitle(path, next);
 		notifyOp<Ops, "plane.rename">(path, "plane.rename", { title: next });
 	};
@@ -122,20 +121,19 @@ export function PlaneInfoSheet({
 			>
 				{!head ? null : step === "info" ? (
 					<>
-						<PlaneInfoBlock panePath={path} icon={String(icon ?? "")} />
+						<PlaneInfoBlock panePath={path} planeId={planeId} icon={String(icon ?? "")} />
 						<DropdownMenuDetails>
 							<DropdownMenuDetail label="ID" mono>
 								{planeId}
 							</DropdownMenuDetail>
-							{key ? (
-								<DropdownMenuDetail label="Key" mono>
-									@{key}
-								</DropdownMenuDetail>
-							) : null}
 						</DropdownMenuDetails>
 						<BottomSheetSeparator />
 						<div role="menu">
-							{planeInfoActions(head.system, (cells?.length ?? 0) > 0).map((action) => (
+							{planeInfoActions(
+								head.system,
+								(cells?.length ?? 0) > 0,
+								head.viewer === "inspector",
+							).map((action) => (
 								<ActionRow key={action} action={action} onClick={() => act(action)} />
 							))}
 						</div>
@@ -146,7 +144,7 @@ export function PlaneInfoSheet({
 					<IconPicker
 						value={typeof icon === "string" ? icon : ""}
 						onPick={setIcon}
-						onRemove={() => setIcon(formatIcon(DEFAULT_ICON))}
+						onRemove={() => setIcon("")}
 						recentKey={RECENT_ICONS}
 					/>
 				) : (

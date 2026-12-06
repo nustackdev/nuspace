@@ -91,17 +91,16 @@ const HEAD = {
 	op: "set_head",
 	title: "P",
 	icon: "",
-	key: "",
 	system: false,
 	editable: false,
-	width: "page",
+	width: "doc",
 };
 
 function draw() {
 	act(() => {
 		root.render(
 			<TooltipProvider>
-				<Pane viewerPath={VIEWER} planeId="p1" cellSpecs={[]} focused />
+				<Pane stagePath={VIEWER} paneId="p1" planeId="p1" cellSpecs={[]} focused />
 			</TooltipProvider>,
 		);
 	});

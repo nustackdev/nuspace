@@ -11,9 +11,10 @@ from typing import TYPE_CHECKING
 
 import nu
 import nuspace
+from nu.lang import UNSET
 from nuspace.ops.brackets import atomic
-from nuspace.shapes import Space
-from nuspace.specs import add_plane, plane_spec, registered_name
+from nuspace.shapes import ROOT, Space
+from nuspace.specs import plane_spec, registered_name
 
 
 if TYPE_CHECKING:
@@ -33,13 +34,17 @@ def found(spec: PlaneSpec | str) -> PlaneSpec:
 
 
 def plane_of(spec: PlaneSpec, plane: nu.Ref) -> nu.Nu:
-    """``plane`` set to the spec's newest plane, made from the spec first when there is none.
+    """``plane`` set to the spec's newest plane, installed under root first when there is none.
 
-    The newest is the last of ``Space.indexes.spec_planes[spec].ids``, one
-    seek. Removed, or never made, a new one is made (``specs.add_plane``,
-    its own commits) and becomes the newest. So the next open with the same
-    spec finds the same plane, with what was done to it.
+    The newest is the last of ``Space.indexes.by_spec[spec].ids``, one
+    seek. Removed, or never made, the spec's install runs under root (its
+    own commits) and sets ``plane`` to the id it made. So the next open
+    with the same spec finds the same plane, with what was done to it.
+    ``plane`` is a ref in memory: the install sets it in its own commit.
     """
-    newest = Space.indexes.spec_planes[registered_name(spec)].ids.last(default="")
-    gone = nuspace.plane.exists(nu.Str(plane)).not_()
-    return plane.set(atomic(newest)) >> nu.IfDo(atomic(gone), add_plane(spec, into=plane))
+    newest = Space.indexes.by_spec[registered_name(spec)].ids.last(default="")
+    # No newest yet is "": check it before it becomes a cell, "@" alone is no path.
+    held = nu.Str(plane)
+    gone = nu.Bool(nu.If(held == "", True, nuspace.cell.exists(nuspace.Cell.from_id(held)).not_()))
+    made = spec.install(spec, parent=ROOT, name=UNSET, id_into=plane, name_into=UNSET)
+    return plane.set(atomic(newest)) >> nu.IfDo(atomic(gone), made)

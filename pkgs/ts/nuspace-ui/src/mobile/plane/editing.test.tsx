@@ -14,7 +14,7 @@ import { MobileCell } from "./MobileCell";
 
 describe("editing cells as a history mark", () => {
 	beforeEach(() => {
-		window.history.replaceState(null, "", "/p/home");
+		window.history.replaceState(null, "", "/c/@home");
 	});
 	afterEach(() => {
 		window.history.replaceState(null, "", "/");
@@ -30,7 +30,7 @@ describe("editing cells as a history mark", () => {
 		const before = window.history.length;
 		editCells("home");
 		expect(window.history.length).toBe(before + 1);
-		expect(History.current().url).toBe("/p/home");
+		expect(History.current().url).toBe("/c/@home");
 		expect(editingNow()).toBe("home");
 		editCells("home");
 		expect(window.history.length).toBe(before + 1);
@@ -70,7 +70,6 @@ describe("a cell in and out of editing", () => {
 	const cell = {
 		id: "c1",
 		name: "welcome",
-		key: "hello",
 		source: "",
 		draws: false,
 		classes: [],
@@ -96,7 +95,7 @@ describe("a cell in and out of editing", () => {
 					<TooltipProvider>
 						<MobileCell
 							cell={cell}
-							uiPath={["viewer", "cells", "c1"]}
+							uiPath={["viewer", "cells", "p1", "c1"]}
 							pressed={false}
 							editing={editing}
 							onOptions={onOptions}
@@ -118,7 +117,7 @@ describe("a cell in and out of editing", () => {
 		const onOptions = vi.fn();
 		draw(true, onOptions);
 		expect(el().getAttribute("role")).toBe("button");
-		expect(el().getAttribute("aria-label")).toBe("Options for @hello");
+		expect(el().getAttribute("aria-label")).toBe("Options for welcome");
 		expect(el().firstElementChild?.hasAttribute("inert")).toBe(true);
 		act(() => el().click());
 		act(() => {

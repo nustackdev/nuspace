@@ -7,6 +7,7 @@
 // editor lets the keys it takes bubble on, default prevented: spent all the same.
 // On a read-only plane only Escape, Tab and copy do anything.
 
+import { copyText } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { useCallback } from "react";
 import { deletedCells } from "../../refs/toast";
@@ -25,17 +26,18 @@ function copyCells(ids: string[], cells: Cell[], elRefs: PlaneModel["elRefs"]): 
 		.filter((el): el is HTMLElement => el != null);
 	const html = drawn.map((el) => el.innerHTML).join("");
 	const plain = drawn.map((el) => el.innerText).join("\n");
-	const clip = navigator.clipboard;
-	if (!clip) return;
-	if (typeof ClipboardItem === "undefined" || !clip.write) {
-		clip.writeText(plain).catch(() => {});
+	// Rich copy needs the async clipboard, a secure page only. Elsewhere, or
+	// when it refuses, the plain text goes through the kit's fallback.
+	const clip = window.isSecureContext ? navigator.clipboard : undefined;
+	if (!clip?.write || typeof ClipboardItem === "undefined") {
+		void copyText(plain);
 		return;
 	}
 	const item = new ClipboardItem({
 		"text/html": new Blob([html], { type: "text/html" }),
 		"text/plain": new Blob([plain], { type: "text/plain" }),
 	});
-	clip.write([item]).catch(() => {});
+	clip.write([item]).catch(() => void copyText(plain));
 }
 
 export function useCellKeys(

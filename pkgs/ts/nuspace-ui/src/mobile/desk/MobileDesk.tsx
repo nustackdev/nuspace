@@ -1,26 +1,26 @@
-// The desk screen: one desk item, its panes as pages you swipe through, in
+// The desk screen: one desk item, its panes, swiped through one at a time, in
 // reading order (column by column, top to bottom). The layout stays as saved:
 // the phone only reads it. Switching item goes through the sidebar.
 //
 // On top the kit AppBar every screen wears: the desk's name as
 // the title, and under it the pane on screen and where the pager stands,
 // "Jobs · 2/5", the counter following a swipe as it moves. A plane item is
-// one page: its title alone. On the right the ⋯, the facts and actions of
-// the pane on screen (../plane/PlaneInfoSheet.tsx). Pages turn by swipe
+// one pane: its title alone. On the right the ⋯, the facts and actions of
+// the pane on screen (../plane/PlaneInfoSheet.tsx). Panes turn by swipe
 // only: no buttons.
 //
-// The pager is the kit Pager, each page a plane screen
+// The pager is the kit Pager, each pane a plane screen
 // (../plane/MobilePlane.tsx) scrolling up and down inside itself: the
-// browser's own sideways scroll with snapping, pages drawn lazily around the
+// browser's own sideways scroll with snapping, panes drawn lazily around the
 // one on screen.
 //
-// The page on screen is the item's focused pane, as a click on a pane is on
+// The pane on screen is the item's focused pane, as a click on a pane is on
 // desktop: a swipe that settles focuses its pane through the router, so the
 // header and the tab title follow it, and a focus that moves from elsewhere (a
-// link followed inside a pane, a pane asked for again) brings its page on
+// link followed inside a pane, a pane asked for again) brings its pane on
 // screen. The counter follows the finger before the swipe settles (the
-// pager's preview). Only the page on screen takes an added cell. While its
-// cells are edited (../plane/editing.ts) the pager holds on its page, no
+// pager's preview). Only the pane on screen takes an added cell. While its
+// cells are edited (../plane/editing.ts) the pager holds on its pane, no
 // swipe, and the header turns to the mode's (../plane/MobilePlane.tsx
 // `EditHeader`).
 
@@ -30,28 +30,29 @@ import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { usePlaneLooks } from "../../core/looks";
 import { focusPane, type Route } from "../../core/router";
 import { mobileDesk } from "../../design";
+import { paneIdOf } from "../../pane/id";
 import { panePath, usePaneHead } from "../../pane/state";
 import type { CellSpec } from "../../plane/types";
 import { useEditing } from "../plane/editing";
 import { EditHeader, InfoButton, MobilePlane } from "../plane/MobilePlane";
 import { PlaneInfoSheet } from "../plane/PlaneInfoSheet";
-import { pageCount, pageOf, pagesOf } from "./model";
+import { paneCount, paneIndexOf, panesOf } from "./model";
 
 export function MobileDesk({
-	viewerPath,
+	stagePath,
 	route,
 	cellSpecs,
 }: {
-	viewerPath: Path;
+	stagePath: Path;
 	route: Extract<Route, { kind: "item" }>;
 	cellSpecs: CellSpec[];
 }) {
 	const { desk, item, focus } = route;
-	const pages = useMemo(() => pagesOf(item), [item]);
-	const planes = useMemo(() => pages.map((p) => p.plane), [pages]);
-	const focused = pageOf(pages, focus);
+	const panes = useMemo(() => panesOf(item), [item]);
+	const planes = useMemo(() => panes.map((p) => p.plane), [panes]);
+	const focused = paneIndexOf(panes, focus);
 
-	// The page the scroll stands nearest, live while a swipe moves; the
+	// The pane the scroll stands nearest, live while a swipe moves; the
 	// focused one once it settles or the focus moves.
 	const [index, setIndex] = useState(focused);
 	useLayoutEffect(() => setIndex(focused), [focused]);
@@ -60,8 +61,8 @@ export function MobileDesk({
 		if (plane) focusPane(desk, item.id, plane);
 	};
 
-	const shown = Math.min(index, pages.length - 1);
-	// The page whose cells are edited holds the pager.
+	const shown = Math.min(index, panes.length - 1);
+	// The pane whose cells are edited holds the pager.
 	const locked = useEditing() === focus;
 	// The pane whose facts are open, held through the sheet's close.
 	const [info, setInfo] = useState<string | null>(null);
@@ -69,7 +70,7 @@ export function MobileDesk({
 	useEffect(() => {
 		if (info) setInfoPlane(info);
 	}, [info]);
-	const count = pageCount(shown, pages.length);
+	const count = paneCount(shown, panes.length);
 
 	return (
 		<section className={mobileDesk} aria-label={route.name} data-desk-screen="">
@@ -77,7 +78,7 @@ export function MobileDesk({
 				<EditHeader />
 			) : (
 				<DeskHeader
-					viewerPath={viewerPath}
+					stagePath={stagePath}
 					name={route.name}
 					plane={planes[shown] ?? ""}
 					count={count}
@@ -92,21 +93,21 @@ export function MobileDesk({
 				label={route.name}
 				data-desk-pager=""
 			>
-				{pages.map((page) => (
-					// The plane screen is the page as it is: it holds its own scroller.
+				{panes.map((pane) => (
+					// The plane screen is the pane as it is: it holds its own scroller.
 					<MobilePlane
-						key={page.plane}
-						viewerPath={viewerPath}
-						planeId={page.plane}
+						key={pane.plane}
+						stagePath={stagePath}
+						planeId={pane.plane}
 						cellSpecs={cellSpecs}
-						active={page.plane === focus}
+						active={pane.plane === focus}
 						titled={false}
 					/>
 				))}
 			</Pager>
 			{infoPlane ? (
 				<PlaneInfoSheet
-					viewerPath={viewerPath}
+					stagePath={stagePath}
 					planeId={infoPlane}
 					open={info !== null}
 					onClose={() => setInfo(null)}
@@ -123,19 +124,19 @@ const NO_PATH: string[] = [];
  * screen and the pager's n/m, and the ⋯ of the pane on screen.
  */
 function DeskHeader({
-	viewerPath,
+	stagePath,
 	name,
 	plane,
 	count,
 	onInfo,
 }: {
-	viewerPath: Path;
+	stagePath: Path;
 	name: string;
 	plane: string;
 	count: string | null;
 	onInfo: () => void;
 }) {
-	const head = usePaneHead(plane ? panePath(viewerPath, plane) : NO_PATH);
+	const head = usePaneHead(plane ? panePath(stagePath, paneIdOf(plane)) : NO_PATH);
 	const looks = usePlaneLooks(useMemo(() => (plane ? [plane] : []), [plane]));
 	const title = head?.title || looks[plane]?.title || "";
 	const where = [title, count].filter(Boolean).join(" · ");

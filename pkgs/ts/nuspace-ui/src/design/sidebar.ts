@@ -1,7 +1,7 @@
 // Sidebar class recipes + geometry. The sidebar's whole vocabulary.
 //
-// The sidebar floats on the canvas (`ground-deep`, the shell's root) with no
-// surfaces of its own: no fill, no border, its groups apart by spacing only
+// The sidebar sits on the shell's ground (`ground-deep`, its root) with
+// nothing of its own: no fill, no border, its groups apart by spacing only
 // (10px). A fixed header and footer, everything between in the kit's
 // `ScrollArea`.
 //
@@ -52,7 +52,7 @@ const sidebarControlWash = "data-[state=open]:bg-bg-press";
 
 /**
  * The sidebar itself, filling the split panel it sits in. The panel owns the
- * width and the fold (../shell/Shell.tsx). No fill: the canvas shows.
+ * width and the fold (../shell/Shell.tsx). No fill: the stage shows.
  */
 export const sidebarAside = "relative flex min-w-0 flex-1 flex-col";
 
@@ -121,7 +121,7 @@ export const sidebarStatus = cn(
 
 /*
  * What the sidebar folds to (../sidebar/SidebarRail.tsx): a 48px column of
- * 28px icon buttons, centered, on the canvas like the sidebar. Its toggle sits
+ * 28px icon buttons, centered, on the stage like the sidebar. Its toggle sits
  * in a bar as tall as the header, so it stays where the header had it.
  */
 
@@ -294,6 +294,11 @@ export function sidebarTwisty(swap: boolean): string {
 }
 
 /** The fold chevron as a glyph, for a row that is one button (a spec group): the controls' 12px. */
+/** The Specs title's reload chip glyph: it turns while a rescan is out. */
+export function sidebarReloadIcon(busy: boolean): string {
+	return cn(busy && "animate-spin motion-reduce:animate-none");
+}
+
 export function sidebarLaneChevron(open: boolean): string {
 	return cn(
 		"size-3 text-text-muted opacity-0 transition-[opacity,transform] duration-fast ease-out",

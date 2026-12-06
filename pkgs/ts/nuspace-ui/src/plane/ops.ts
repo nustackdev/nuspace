@@ -6,9 +6,9 @@
 // the path already answered that question, and the server binds one arm per
 // path rather than branching on a string.
 //
-// A pane's ops ride its own PaneRef node (`<viewer>/panes/<plane>`), so none
+// A pane's ops ride its own PaneRef node (`<viewer>/panes/<pane id>`), so none
 // names its plane: the path says it. Every Cell write is here, and every
-// Plane write a pane makes (rename, icon, delete, key, flags, restart). The
+// Plane write a pane makes (rename, icon, delete, flags, restart). The
 // sidebar has its own rename, icon and delete for its own rows
 // (../sidebar/ops.ts). `planes.open` is the viewer's, because which panes are
 // open is a fact about the viewer, not about one pane.
@@ -18,12 +18,10 @@
 // matching `nuspace.ops` call reads. Add an interaction on one side and this
 // file is where the other side fails to compile.
 //
-// ## Ids are minted here
+// ## Ids come from the server
 //
-// `cell.create` carries the id of the Cell being made. That makes a create
-// a pure function of its event on the server, and lets the caret aim at a
-// known id rather than guess at one from a position. Use `mintId` from
-// ../core/ids; do not invent a second scheme.
+// `cell.create` carries a throwaway token, never an id. The server mints the
+// Cell's id and answers under the token (./create.ts).
 //
 // ## The layout
 //
@@ -34,15 +32,26 @@
 
 import type { LayoutRow } from "./types";
 
-/** The viewer's one op. */
+/** The viewer's ops. */
 export type ViewerOps = {
 	/**
-	 * The full ordered list of open panes, left to right, and each one's
-	 * params by Plane, sent whenever either changes and on load. One way: the
-	 * server writes it as the tab's pane order and each pane's params (data:
-	 * nothing runs again), and answers on each pane's own node.
+	 * The full ordered list of open panes, left to right, the plane each
+	 * shows and each one's params, all by pane id (../pane/id.ts), sent
+	 * whenever any changes and on load. One way: the server writes it as the
+	 * tab's pane order and each pane's params (data: nothing runs again),
+	 * and answers on each pane's own node.
 	 */
-	"planes.open": { plane_ids: string[]; params: Record<string, Record<string, string>> };
+	"planes.open": {
+		pane_ids: string[];
+		planes: Record<string, string>;
+		params: Record<string, Record<string, string>>;
+	};
+	/**
+	 * Which plane a path url (`/c/<names>`, `/c/@<id>/<names>`) names: answered
+	 * once with `set_resolved {url, id}` on the viewer, `id` "" for nothing
+	 * there (../core/paths.ts). A permalink needs no ask.
+	 */
+	"url.resolve": { url: string };
 };
 
 /** Every op a pane sends, on its own node, with its argument shape. */
@@ -59,27 +68,19 @@ export type Ops = {
 	 */
 	"plane.web": { flags: Record<string, boolean | string> };
 	"cell.create": {
-		cell_id: string;
+		/** Throwaway: what the made cell comes back under (./create.ts). */
+		token: string;
 		/** The Cell it is made from. The server stores that Cell's
 		 *  program, or the starter program when no Cell has this name. */
 		name: string;
-		/** The plane's layout with the new cell in place. The cell is added
-		 *  first, then the layout set. An id taken is `Exists` (../plane/create.ts). */
+		/** The plane's layout with the token where the new cell sits. The
+		 *  cell is added first, then the layout set with its id for the token. */
 		rows: LayoutRow[];
 	};
 	/** Replaces the stored program. Nothing else about the cell moves. A cell
 	 *  id is unique across the space, so it is the whole address. */
 	"cell.update": { cell_id: string; source: string };
 	"cell.delete": { cell_id: string };
-	/** Set or change the cell's key. A key taken or misspelled is refused
-	 *  server side, and the refusal toasts. */
-	"cell.key": { cell_id: string; key: string };
-	/** Drop the cell's key, free for another cell. */
-	"cell.remove_key": { cell_id: string };
-	/** Set or change the plane's key, refused server side like a cell's. */
-	"plane.key": { key: string };
-	/** Drop the plane's key, free for another plane. */
-	"plane.remove_key": Record<string, never>;
 	/** One cell before or after another of its plane, neither for the end. Not
 	 *  sent from here: a web plane's reorder is `layout.set`. Kept as the
 	 *  server's, for non-web and headless use. */

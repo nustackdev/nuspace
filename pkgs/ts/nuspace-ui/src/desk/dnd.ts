@@ -5,17 +5,17 @@
 //   PLANE_MIME   a bare link, from the Planes tree or the nav section:
 //                `{ plane, params }` as JSON (a bare plane id reads too)
 //   ITEM_MIME    a desk item (a plane item or a strip): `{ desk, item }`
-//   PANE_MIME    a pane of a strip, from its row or its header on the canvas:
+//   PANE_MIME    a pane of a strip, from its row or its header on the stage:
 //                `{ desk, item, plane }`
 //
 // A fourth, DESK_MIME, carries a desk id for reordering the folders; it is
 // no drop for the table below.
 //
-// Where it lands (`Target`), from the sidebar or the canvas:
+// Where it lands (`Target`), from the sidebar or the stage:
 //
 //   { kind: "end", desk }                  a desk title: the end of the desk
 //   { kind: "between", desk, index }       between items in a folder
-//   { kind: "onto", desk, item, edge }     a plane item's row, or its canvas
+//   { kind: "onto", desk, item, edge }     a plane item's row, or its stage
 //                                          edge or half (top / bottom stacks)
 //   { kind: "strip", desk, item, drop }    inside a strip (../desk/model.ts `Drop`)
 //
@@ -25,14 +25,14 @@
 // is a pane there. A dragged item or pane keeps its original and recent. A
 // strip lands only between items. It answers the desks a drop writes, or
 // null for a drop that does nothing, and that null is the one answer to
-// "may this land here" (`canDrop`), for the sidebar and the canvas alike.
+// "may this land here" (`canDrop`), for the sidebar and the stage alike.
 // `dropOn` writes the plan: one desk write per desk the gesture touches.
 //
 // A drop on a solo plane's edge, and a new desk made of a drag, are the same
 // table on a desk not made yet (`planSolo`, `planNew`): written once, the new
 // desk as a create.
 //
-// No DOM handlers here: the canvas and the sidebar own their pointer side.
+// No DOM handlers here: the stage and the sidebar own their pointer side.
 // While dragging, a browser shows only the types on the drag, not the data,
 // so the writers also note the drag here (`dragging`) for a drop site that
 // needs to know what is coming. `endDrag` forgets it.
@@ -244,24 +244,24 @@ export function planDrop(
 // -- What a drop says --------------------------------------------------------
 
 /** What a drop does, the one word every drop site shows it by. */
-export type Does = "pin" | "move" | "side" | "column" | "stack";
+export type Does = "pin" | "move" | "side" | "column" | "place";
 
 /**
  * What a drop of `payload` on `target` does, and its label: the same words
- * on the canvas and in the sidebar.
+ * on the stage and in the sidebar.
  *
  *   between items, the end    "Pin" a link or pane as an item of its own,
  *                             "Move here" for an item already on a desk
- *   onto a plane item         "Side by side" on a side, "Stack above" /
- *                             "Stack below" on a half: a strip of the two
- *   in a strip                "New column", "Stack above" / "Stack below",
- *                             "Stack in column" at a column's bottom
+ *   onto a plane item         "Side by side" on a side, "Place above" /
+ *                             "Place below" on a half: a strip of the two
+ *   in a strip                "New column", "Place above" / "Place below",
+ *                             "Add to column" at a column's bottom
  */
 export function dropDoes(payload: Payload | null, target: Target): { does: Does; label: string } {
-	const stack = (edge: Edge) =>
+	const place = (edge: Edge) =>
 		edge === "top"
-			? { does: "stack" as const, label: "Stack above" }
-			: { does: "stack" as const, label: "Stack below" };
+			? { does: "place" as const, label: "Place above" }
+			: { does: "place" as const, label: "Place below" };
 	if (target.kind === "end" || target.kind === "between") {
 		return payload?.kind === "item"
 			? { does: "move", label: "Move here" }
@@ -270,11 +270,11 @@ export function dropDoes(payload: Payload | null, target: Target): { does: Does;
 	if (target.kind === "onto") {
 		return target.edge === "left" || target.edge === "right"
 			? { does: "side", label: "Side by side" }
-			: stack(target.edge);
+			: place(target.edge);
 	}
 	const drop = target.drop;
-	if ("column" in drop) return { does: "stack", label: "Stack in column" };
-	if ("plane" in drop && (drop.edge === "top" || drop.edge === "bottom")) return stack(drop.edge);
+	if ("column" in drop) return { does: "place", label: "Add to column" };
+	if ("plane" in drop && (drop.edge === "top" || drop.edge === "bottom")) return place(drop.edge);
 	return { does: "column", label: "New column" };
 }
 

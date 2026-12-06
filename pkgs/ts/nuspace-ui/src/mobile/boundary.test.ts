@@ -26,8 +26,14 @@ const FORBIDDEN = [
 	"refs/desktop.ts",
 	// The desktop sidebar (its state and tree are shared; the component is not).
 	"sidebar/Sidebar.tsx",
-	// The desk canvas: columns, resize, drop regions.
-	"main/",
+	// The stage and its desktop orchestrators: columns, resize, drop regions.
+	"stage/",
+	"solo/",
+	"tray/TrayLayer.tsx",
+	"desk/Desk.tsx",
+	"desk/DeskHeader.tsx",
+	"desk/Column.tsx",
+	"desk/Resize.tsx",
 	// Desk drag and drop.
 	"desk/drag*",
 	"desk/dnd*",
@@ -126,7 +132,8 @@ function violations(): string[] {
 
 describe("the mobile boundary", () => {
 	it("forbids what it says", () => {
-		expect(forbidden("main/Desk.tsx")).toBe("main/");
+		expect(forbidden("stage/Stage.tsx")).toBe("stage/");
+		expect(forbidden("desk/Desk.tsx")).toBe("desk/Desk.tsx");
 		expect(forbidden("desk/dnd.ts")).toBe("desk/dnd*");
 		expect(forbidden("desk/drag.ts")).toBe("desk/drag*");
 		expect(forbidden("desk/model.ts")).toBeNull();

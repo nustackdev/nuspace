@@ -5,14 +5,12 @@
 import { BottomSheet, BottomSheetContent, BottomSheetItem } from "@nustackdev/ui-kit";
 import { Fragment } from "react";
 import { mobileSheetGroup, mobileSheetLabel } from "../../design";
-import { PlaneIcon } from "../../icon/PlaneIcon";
-import { parseIcon } from "../../icon/parse";
+import { NodeIcon } from "../../icon/NodeIcon";
 import type { CellSpec } from "../../plane/types";
 import { closeAddCell, useAddCellOpen } from "../addCell";
 import { addCellGroups } from "./model";
 
 /** The glyph a Cell that names none shows, as in the `/` menu. */
-const CELL_ICON = { kind: "lucide", name: "square-terminal" } as const;
 
 export function AddCellSheet({
 	cellSpecs,
@@ -43,7 +41,7 @@ export function AddCellSheet({
 											onPick(spec);
 										}}
 									>
-										<PlaneIcon icon={parseIcon(spec.icon) ?? CELL_ICON} />
+										<NodeIcon icon={spec.icon} spec={spec.name} />
 										<span className={mobileSheetLabel}>{spec.label}</span>
 									</BottomSheetItem>
 								))}

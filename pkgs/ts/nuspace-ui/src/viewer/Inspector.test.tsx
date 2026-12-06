@@ -1,0 +1,190 @@
+// The inspector in a pane, rendered in jsdom: a head saying `inspector`
+// picks it, it draws the plane's info, prog and cells read-only, holds its
+// info through the menu's clear, offers no restart, and sends nothing on
+// its own. A head saying `web` keeps the web viewer.
+
+import { TooltipProvider, tree } from "@nustackdev/ui-kit";
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setDesks, setRoles } from "../core/router";
+import { notifyOp } from "../core/wire";
+import { Pane } from "../pane/Pane";
+import { applyPaneWrite, clearPanePlaneInfo, panePath } from "../pane/state";
+import { viewerFor } from "./Viewer";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+globalThis.ResizeObserver ??= class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+} as unknown as typeof ResizeObserver;
+
+// What the header was handed: the menu's restart row follows `onRestart`.
+const header = vi.hoisted(() => ({ onRestart: undefined as unknown }));
+vi.mock("../pane/PaneHeader", () => ({
+	PaneHeader: (props: { onRestart?: () => void }) => {
+		header.onRestart = props.onRestart;
+		return null;
+	},
+}));
+// Every op a pane sends goes through here.
+vi.mock("../core/wire", async (orig) => ({
+	...(await orig<typeof import("../core/wire")>()),
+	notifyOp: vi.fn(),
+}));
+
+const VIEWER = ["viewer"];
+const PLANE = "p1";
+
+let host: HTMLDivElement;
+let root: Root;
+
+function land(payload: Record<string, unknown>) {
+	act(() => {
+		const path = panePath(VIEWER, PLANE);
+		tree.getState().write(path.map((s) => [s, null]));
+		const props = { ...(tree.getState().getIn(path)?.props ?? {}) };
+		applyPaneWrite(props, payload);
+		tree.getState().setProps(path, props);
+	});
+}
+
+function head(viewer: "web" | "inspector") {
+	land({
+		op: "set_head",
+		title: "Workers",
+		icon: "",
+		system: false,
+		editable: true,
+		width: "doc",
+		viewer,
+	});
+}
+
+const CELLS = [
+	{ id: "c1", name: "poll-feed", source: "nu.print(1)", draws: false, classes: ["job"] },
+	{ id: "c2", name: "tidy-up", source: "", draws: false, classes: [] },
+];
+
+const INFO = {
+	plane_id: PLANE,
+	spec: "nuverse.workers",
+	label: "Workers",
+	prog: "core.mp(cells)",
+	classes: ["batch"],
+	cells: 2,
+	children: 1,
+	created_at: 1_700_000_000,
+	modified_at: 1_700_000_100,
+	run: { id: "" },
+};
+
+function draw() {
+	act(() => {
+		root.render(
+			<TooltipProvider>
+				<Pane
+					stagePath={VIEWER}
+					at={{ kind: "solo" }}
+					paneId={PLANE}
+					planeId={PLANE}
+					cellSpecs={[]}
+					focused
+				/>
+			</TooltipProvider>,
+		);
+	});
+}
+
+const inspector = () => host.querySelector('[data-viewer="inspector"]');
+
+beforeEach(() => {
+	setDesks({});
+	setRoles({ home: "", settings: "", search: "" });
+	host = document.createElement("div");
+	document.body.append(host);
+	root = createRoot(host);
+	vi.mocked(notifyOp).mockClear();
+	header.onRestart = undefined;
+});
+
+afterEach(() => {
+	act(() => root.unmount());
+	host.remove();
+	tree.getState().remove(VIEWER);
+	vi.restoreAllMocks();
+});
+
+describe("viewerFor", () => {
+	it("reads the head, the web viewer when it says nothing", () => {
+		const plane = {
+			plane_id: "x",
+			title: "",
+			meta: { editable: true, width: "doc" as const },
+			cells: [],
+		};
+		expect(viewerFor(plane)).toBe("web");
+		expect(viewerFor({ ...plane, viewer: "inspector" })).toBe("inspector");
+	});
+});
+
+describe("the inspector", () => {
+	it("draws a plane without ui read-only: info, prog and cells", () => {
+		head("inspector");
+		land({ op: "set_cells", cells: CELLS });
+		land({ op: "set_plane_info", info: INFO });
+		draw();
+		const el = inspector();
+		expect(el).not.toBeNull();
+		const text = el?.textContent ?? "";
+		expect(el?.querySelector("h1")?.textContent).toBe("Workers");
+		for (const s of ["nuverse.workers", "Workers", "batch", "poll-feed", "tidy-up", "job"]) {
+			expect(text).toContain(s);
+		}
+		expect(text).toContain("core.mp(cells)");
+		expect(text).toContain("nu.print(1)");
+		// Nothing to edit: no editable title, no icon picker, no editable code.
+		expect(el?.querySelector('[contenteditable="true"]')).toBeNull();
+		expect(host.querySelector('[aria-label="Change icon"]')).toBeNull();
+		expect(el?.querySelectorAll("[data-cell]").length).toBe(2);
+	});
+
+	it("offers no restart and sends nothing on its own", () => {
+		head("inspector");
+		land({ op: "set_cells", cells: CELLS });
+		land({ op: "set_plane_info", info: INFO });
+		draw();
+		expect(header.onRestart).toBeUndefined();
+		expect(vi.mocked(notifyOp)).not.toHaveBeenCalled();
+	});
+
+	it("waits for its info, then keeps it through the menu's clear", () => {
+		head("inspector");
+		land({ op: "set_cells", cells: [] });
+		draw();
+		expect(inspector()?.querySelector('[aria-busy="true"]')).not.toBeNull();
+		expect(inspector()?.textContent).toContain("No cells in this plane");
+		land({ op: "set_plane_info", info: { ...INFO, cells: 0 } });
+		expect(inspector()?.textContent).toContain("nuverse.workers");
+		act(() => clearPanePlaneInfo(panePath(VIEWER, PLANE)));
+		expect(inspector()?.textContent).toContain("nuverse.workers");
+	});
+
+	it("leaves a plane with ui to the web viewer, with its restart", () => {
+		head("web");
+		land({ op: "set_cells", cells: [] });
+		draw();
+		expect(inspector()).toBeNull();
+		expect(typeof header.onRestart).toBe("function");
+	});
+
+	it("flips to the web viewer when the head says so", () => {
+		head("inspector");
+		land({ op: "set_cells", cells: CELLS });
+		draw();
+		expect(inspector()).not.toBeNull();
+		head("web");
+		expect(inspector()).toBeNull();
+	});
+});

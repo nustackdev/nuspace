@@ -1,7 +1,10 @@
 """The core ops: nus over the stores, one module per shape, re-exported at the top.
 
-``ops/plane.py`` is ``nuspace.plane``, ``ops/cell.py`` is ``nuspace.cell``,
-and so on, mirroring :mod:`nuspace.shapes` file for file. Programs write the
+``ops/plane.py`` is ``nuspace.plane`` (container ops), ``ops/cell.py`` is
+``nuspace.cell`` (generic node ops, planes included), both facades over the
+one node implementation in ``ops/node.py``; ``ops/run.py`` is
+``nuspace.run`` (kernel-dispatched runs), ``ops/execs.py`` is
+``nuspace.execs`` (the cells executing inside one). Programs write the
 module in front, ``nuspace.plane.add(...)``, never ``from ... import add``.
 
 - **Bare terms.** An op carries no bracket. The caller brackets it:
@@ -13,8 +16,8 @@ module in front, ``nuspace.plane.add(...)``, never ``from ... import add``.
   :func:`~nuspace.ops.brackets.bracketed`). Something that needs two stores
   is two ops in a row, two commits.
 - **Declarative.** Ops touch only the stores. They write what is wanted
-  (``plane_run.add`` starts nothing, it adds a record) and what drivers
-  observed (``cell_run.end``); the kernel and the other drivers make
+  (``run.add`` starts nothing, it adds a record) and what drivers
+  observed (``run.end``); the kernel and the other drivers make
   reality match. The one thing past the stores: adding and removing planes
   and cells queues a telemetry event (:mod:`nuspace._telemetry.usage`),
   told again when a commit is retried.
@@ -28,7 +31,7 @@ module in front, ``nuspace.plane.add(...)``, never ``from ... import add``.
   and set ``into=`` in the same commit.
 """
 
-from . import cell, cell_run, plane, plane_run, state, worker
+from . import cell, execs, node, plane, run, state
 
 
-__all__ = ["cell", "cell_run", "plane", "plane_run", "state", "worker"]
+__all__ = ["cell", "execs", "node", "plane", "run", "state"]

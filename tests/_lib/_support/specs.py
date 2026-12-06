@@ -8,7 +8,13 @@ here and opens the space with ``extensions=["testing"]``.
 
 from __future__ import annotations
 
-from nuspace.specs import CellSpec, ContentSpec, PlaneSpec, WebOptions
+import nu
+import nuspace
+from nu.lang import UNSET
+from nuspace.ops.node import free_name
+from nuspace.shapes import ROOT, Space
+from nuspace.specs import CellSpec, ContentSpec, PlaneSpec, registered_name
+from nuspace.web import ops as web
 
 from .contents import NoteContent, PlainContent
 
@@ -72,18 +78,121 @@ def out():
     return nu.ReactEvery(Snap.drop.on_change(), lambda _: picked())
 """
 
+#: The prog a test plane runs: nothing. The core progs are nuverse's.
+PLANE_SRC = "def out():\n    return nu.Noop()\n"
+
+
+def plane_install(
+    prog: str = "",
+    cells: tuple[tuple[str, str], ...] = (),
+    *,
+    shown: bool = True,
+    own: str | None = None,
+):
+    """A test PlaneSpec's install: its plane and ``cells`` in one commit, then its view when ``shown``.
+
+    Placed in ``parent`` (root when absent), named the wanted ``name``,
+    else ``own`` when free, else its id. With no placement, under root:
+    once by ``own`` when given, else every time.
+    """
+    source = prog or PLANE_SRC
+
+    def install(spec, *, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET):
+        def run(up):
+            return nu.let(
+                _Made,
+                _body(up),
+                id="",
+            )
+
+        def _body(up):
+            pid = _Made.id
+            at = nu.Str(up)
+            fallback = "" if own is None else free_name(at, own)
+            called = nu.Str(
+                fallback if name is UNSET else nu.If(nu.Str(name) == "", fallback, name)
+            )
+            adds = nuspace.plane.add(
+                at,
+                source,
+                name=called,
+                spec=registered_name(spec),
+                id_into=pid,
+                name_into=name_into,
+            )
+            for n, src in cells:
+                adds = adds >> nuspace.cell.add(nu.Str(pid), src, name=n)
+            steps = nuspace.atomic(adds)
+            if shown:
+                steps = steps >> nuspace.atomic(
+                    web.set_view(nu.Str(pid), editable=True, width="doc")
+                )
+            if id_into is not UNSET:
+                steps = steps >> nuspace.atomic(id_into.set(nu.Str(pid)))
+            return steps
+
+        if parent is UNSET:
+            if own is None:
+                return run(ROOT)
+            free = Space.indexes.by_name[ROOT].ids.get_item(own, "") == ""
+            return nu.IfDo(nuspace.atomic(free), run(ROOT))
+        return nu.let(lambda up: run(nu.Str(up)), up=parent)
+
+    return install
+
+
+def cell_install(source: str, classes: tuple[str, ...] = ()):
+    """A test CellSpec's install: one cell in plane ``parent``, named ``name``, else its short name when free, else its id."""
+
+    def install(spec, *, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET):
+        short = free_name(parent, spec.name.rpartition(".")[2])
+        called = short if name is UNSET else nu.If(nu.Str(name) == "", short, name)
+        return nuspace.atomic(
+            nuspace.cell.add(
+                parent,
+                source,
+                name=nu.Str(called),
+                classes=list(classes),
+                spec=registered_name(spec),
+                id_into=id_into,
+                name_into=name_into,
+            )
+        )
+
+    return install
+
+
+class _Made(nu.Shape):
+    """The id a test plane install's add hands back, for its cells and its view."""
+
+    id = nu.ObjectRef.slot()
+
+
 PLANES = (
-    PlaneSpec("plain", "Plain", web=WebOptions(), backend="async"),
-    PlaneSpec(
-        "jobs", "Jobs", icon="list", cells=(("list", TEXT_SRC),), web=WebOptions(), backend="mp"
-    ),
+    PlaneSpec("plain", "Plain", install=plane_install()),
+    PlaneSpec("jobs", "Jobs", icon="list", install=plane_install(cells=(("list", TEXT_SRC),))),
 )
 
 CELLS = (
-    CellSpec("text", "Text", TEXT_SRC, classes=("prose",), default_for=("prose",)),
-    CellSpec("program", "Program", "def out():\n    return nu.Noop()\n"),
-    CellSpec("tail", "Tail", TAIL_SRC, description="Appends a line a second, the pane following."),
-    CellSpec("snap", "Snap", SNAP_SRC, description="Keeps a dropped image in the blob store."),
+    CellSpec(
+        "text",
+        "Text",
+        tags=("default-for-prose",),
+        install=cell_install(TEXT_SRC, ("prose",)),
+    ),
+    CellSpec("program", "Program", install=cell_install("def out():\n    return nu.Noop()\n")),
+    CellSpec(
+        "tail",
+        "Tail",
+        description="Appends a line a second, the pane following.",
+        install=cell_install(TAIL_SRC),
+    ),
+    CellSpec(
+        "snap",
+        "Snap",
+        description="Keeps a dropped image in the blob store.",
+        install=cell_install(SNAP_SRC),
+    ),
 )
 
 CONTENTS = (

@@ -23,6 +23,7 @@
 
 import type * as React from "react";
 import { useCallback, useEffect, useRef } from "react";
+import { slugName } from "../core/names";
 import { docTitle } from "../design";
 import type { TitleIntent } from "../plane/intents";
 
@@ -84,10 +85,11 @@ export function Title({
 	const commit = useCallback(() => {
 		const el = ref.current;
 		if (!el) return;
-		const next = clean(el.textContent);
+		// A name is a slug (../core/names.ts): what was typed, made one.
+		const next = slugName(clean(el.textContent));
 		const now = server.current;
 		// Empty is not a rename, it is a mistake: the old title comes back.
-		if (!next || next === clean(entry.current) || next === clean(now)) {
+		if (!next || next === slugName(clean(entry.current)) || next === slugName(clean(now))) {
 			el.textContent = now;
 			return;
 		}

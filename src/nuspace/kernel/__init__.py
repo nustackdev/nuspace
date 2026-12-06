@@ -1,80 +1,72 @@
-"""The kernel: the main driver. It runs plane runs and cell runs on workers, and records them.
+"""The kernel: a dispatcher plus a core library. It hosts top-level runs and records them.
 
-The ops write what is wanted to ``Space.exec`` (``plane_run.add``,
-``interrupt_at``, ``kill_at``); the kernel makes it true through the
-backends, never asking which kind, and writes what happened through the
-same ops. An assembly runs it as one term, :func:`driver`, inside what it
-binds, after its :func:`init` once per space::
+What it does: seed ``/`` and ``/.init`` once per space; reap what a crashed
+kernel left live; boot ``/.init``; dispatch one arm per live run (its own
+carrier, the body hosted, the kill deadline watched, removals, moves); wrap
+every run and exec in the body (``Here``, selectors, output, interrupt, end);
+close what is live at stop.
 
-    init()
-      live indexes, system planes
-    stores, worker pool, bound(backends, envs, space_envs)
+The ops write what is wanted to ``Space.runs`` (``run.add``,
+``interrupt_at``, ``kill_at``); the dispatcher hosts each run on a carrier
+of the kernel's pool and writes what happened through the same ops. What
+runs inside a run (which cells, where, how deep) is the prog's business,
+written with nuverse's core progs, or any prog over :func:`cell_body`.
+An assembly runs the kernel as one term, :func:`driver`, inside what it
+binds, after its :func:`seed` once per space::
+
+    seed()
+      live indexes, /.init
+    stores, the kernel's mp pool, bound()
       driver()
-        reap, stamp opened_at, system planes, loop, finally close
+        reap, stamp opened_at, /.init, loop, finally close
 
-The kernel names no file, path or process: the stores, the pool and its
-envs come from the assembly. Reap and close end only what a kernel
-started; a plane run asked for and never started stays pending, and the
-next kernel starts it.
+The kernel names no file, path or process: the stores and the pool come
+from the assembly. Reap and close end only what a kernel started; a run
+asked for and never started stays pending, and the next kernel starts it.
 
-- :mod:`.driver`: :func:`init`, what the kernel keeps in the stores, made
-  once per space; :func:`driver`, the kernel's whole life as one term.
-- :mod:`.kernel`: the loop, one arm per live plane run, and :func:`bound`,
-  what it needs around it.
-- :mod:`.reap`: at start, what an earlier kernel started and left live,
-  ended killed.
-- :mod:`.close`: at a clean close, what this kernel started and left live,
-  ended interrupted.
-- :mod:`.live`: the live indexes' sets, made by :func:`init`.
-- :mod:`.body`: one cell run's life on its worker.
-- :mod:`.envs`: named env factories, resolved per cell run in the kernel.
-- :mod:`.out`: a cell run's stdout and stderr, captured in the worker.
-- :mod:`.records`: the guarded end writes the kernel, reap and close share.
-- :mod:`.interactions`: the kernel's own nu interactions.
-- :mod:`.backends`: what runs cells on workers: the contract, ``mp``, ``async``.
+The kernel contract a plane's prog builds on: :func:`cell_body` (the
+built-in wrap of every run and exec, where ``Here`` is bound),
+:func:`load` (a node's prog, its selectors applied), the exec sheet's ops (``nuspace.execs``,
+:func:`~nuspace.ops.execs.key_below` for a child's key) and
+:func:`lost_text` (why a carrier lost its body). Also at the top:
+``nuspace.cell_body``, ``nuspace.load``. How a plane composes its children
+(which run, where, when it is over) is policy: nuverse's progs.
+
+- :mod:`.driver`: :func:`seed` and :func:`driver`.
+- :mod:`.dispatch`: the dispatcher's loop, one arm per live run, and :func:`bound`.
+- :mod:`.body`: :func:`cell_body` and :func:`load`, each body's output caught by ``nustd.capture``.
+- :mod:`.records`: the guarded end writes, the live sets (:func:`seed_live`), error text.
+- :mod:`.reap`: at start, what an earlier kernel started and left live, ended lost.
+- :mod:`.close`: at a clean close, what this kernel started and left live, ended interrupted.
+- :mod:`.init`: ``/.init``, the plane the kernel seeds and boots, and the
+  system planes installed through it. Namespaced: ``nuspace.kernel.init.boot(...)``.
 """
 
-from .backends import (
-    BACKENDS,
-    PER_CELL_RUN,
-    PER_PLANE_RUN,
-    AsyncBackend,
-    Backend,
-    MpBackend,
-    PoolBackend,
-    UnknownBackendError,
-)
-from .body import build_body
+from . import init
+from .body import FLUSH_SECONDS, cell_body, load
 from .close import CLOSED, close
-from .driver import driver, init
-from .envs import Env, EnvFactory, KernelConfig, UnknownEnvError
-from .kernel import ORPHAN, UNENDED, bound
-from .live import init_live
-from .reap import LEFT_OVER, reap
+from .dispatch import ORPHAN, POOL, UNENDED, bound, lost_text
+from .driver import driver, seed
+from .reap import LEFT_OVER, REAPERS, reap
+from .records import seed_live
 
 
 __all__ = [
-    "BACKENDS",
     "CLOSED",
+    "FLUSH_SECONDS",
     "LEFT_OVER",
     "ORPHAN",
-    "PER_CELL_RUN",
-    "PER_PLANE_RUN",
+    "POOL",
+    "REAPERS",
     "UNENDED",
-    "AsyncBackend",
-    "Backend",
-    "Env",
-    "EnvFactory",
-    "KernelConfig",
-    "MpBackend",
-    "PoolBackend",
-    "UnknownBackendError",
-    "UnknownEnvError",
     "bound",
-    "build_body",
+    "cell_body",
     "close",
     "driver",
     "init",
-    "init_live",
+    "load",
+    "lost_text",
     "reap",
+    "seed",
+    "seed_live",
 ]

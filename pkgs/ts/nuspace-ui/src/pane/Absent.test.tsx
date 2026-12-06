@@ -54,7 +54,14 @@ function draw(planeId: string, where: PaneAt) {
 	act(() => {
 		root.render(
 			<TooltipProvider>
-				<Pane viewerPath={VIEWER} at={where} planeId={planeId} cellSpecs={[]} focused />
+				<Pane
+					stagePath={VIEWER}
+					at={where}
+					paneId={planeId}
+					planeId={planeId}
+					cellSpecs={[]}
+					focused
+				/>
 			</TooltipProvider>,
 		);
 	});
@@ -90,14 +97,6 @@ describe("absent pane", () => {
 		expect(closeButton()).toBeDefined();
 	});
 
-	it("says a headless plane runs without a view, with no links", () => {
-		render("svc", "headless");
-		expect(host.textContent).toContain(ABSENT_TEXT.headless);
-		expect(host.querySelector("a")).toBeNull();
-		expect(host.querySelector("h1")).toBeNull();
-		expect(closeButton()).toBeDefined();
-	});
-
 	it("has no close on a solo plane", () => {
 		render("gone", "missing", { kind: "solo" });
 		expect(host.textContent).toContain(ABSENT_TEXT.missing);
@@ -114,7 +113,7 @@ describe("absent pane", () => {
 	it("leaves once its plane goes: a solo pane goes home", () => {
 		setDesks({});
 		setRoles({ home: "", settings: "", search: "" });
-		window.history.replaceState(null, "", "/p/gone");
+		window.history.replaceState(null, "", "/c/@gone");
 		land("gone", { op: "set_head", ...coerceHead({}), title: "Gone" });
 		draw("gone", { kind: "solo" });
 		expect(currentRoute().kind).toBe("solo");
@@ -125,9 +124,9 @@ describe("absent pane", () => {
 	it("stays when it never had its plane: a link to nothing says so", () => {
 		setDesks({});
 		setRoles({ home: "", settings: "", search: "" });
-		window.history.replaceState(null, "", "/p/never");
+		window.history.replaceState(null, "", "/c/@never");
 		render("never", "missing", { kind: "solo" });
-		expect(window.location.pathname).toBe("/p/never");
+		expect(window.location.pathname).toBe("/c/@never");
 		expect(host.textContent).toContain(ABSENT_TEXT.missing);
 	});
 });

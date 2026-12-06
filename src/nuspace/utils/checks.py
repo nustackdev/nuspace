@@ -1,4 +1,4 @@
-"""What the ops share: the checks they make before they write, and two guarded writes.
+"""What the ops share: the checks they make before they write, and one guarded write.
 
 An op reads what decides it inside its term, so under ``nuspace.atomic`` a
 check and the write it guards land in one commit. Each check is one or two
@@ -6,12 +6,16 @@ point reads and raises, never writes. The error says why
 (:mod:`nuspace.errors`) and names the id or key, so a caller, a person or
 an agent, sees what was refused.
 
-Literal arguments are checked at build: a key spelled wrong raises before
-anything runs.
+Every argument is a term: a literal and a term take one path, and a
+check raises when it runs.
 
-Two writes ops share: :func:`when` (a write only for a value that is not
-``""``) and :func:`unkey` (a key's index entry dropped, if it is still the
-row's).
+One write ops share: :func:`when` (a write only for a value that is not
+``""``).
+
+Node checks (:func:`node_known`, :func:`node_live`, :func:`a_plane`,
+:func:`name_spelled`, :func:`name_free`, :func:`anchored`,
+:func:`not_root`) read the node store and its indexes; a node's kind names
+it in a message.
 """
 
 from __future__ import annotations
@@ -19,10 +23,13 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
+from nu.lang import UNSET, Unset
 from nuspace.errors import Ended, Exists, Missing, Refused, Removed
-from nuspace.shapes.exec import EXITS
+from nuspace.shapes.node import CELL, PLANE, ROOT
+from nuspace.shapes.run import EXITS
+from nuspace.shapes.space import Space
 
-from .interactions import InKeyChars, in_key_chars
+from .interactions import InNameChars
 
 
 if TYPE_CHECKING:
@@ -30,26 +37,26 @@ if TYPE_CHECKING:
 
 
 __all__ = [
+    "a_plane",
     "anchored",
     "exit_known",
-    "id_spelled",
-    "key_free",
-    "key_spelled",
+    "kind_of",
     "live",
+    "name_free",
+    "name_spelled",
+    "node_known",
+    "node_live",
     "not_ended",
+    "not_root",
     "refuse",
-    "removed_alone",
     "row_known",
     "text",
-    "unkey",
     "when",
 ]
 
 
 def text(*parts: object) -> object:
-    """A message from parts, any of them a term: a plain str when every part is one."""
-    if all(isinstance(p, str) for p in parts):
-        return "".join(parts)  # type: ignore[arg-type]
+    """A message from parts, any of them a term."""
     out = nu.Str(parts[0])
     for part in parts[1:]:
         out = out + nu.Str(part)
@@ -82,132 +89,6 @@ def live(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
     )
 
 
-def removed_alone(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
-    """``id`` has a row in ``rows``, removed by itself: what a restore takes. Three point reads.
-
-    Raises:
-        Missing: No row with that id.
-        Refused: It is not removed, or it went with a plane removed above it.
-    """
-    row = rows[id]
-    return (
-        row_known(rows, id, what)
-        >> refuse(row.removed_at.exists().not_(), Refused, what, " ", id, " is not removed")
-        >> refuse(
-            row.removed_by.fallback("") != id,
-            Refused,
-            what,
-            " ",
-            id,
-            " went with ",
-            row.removed_by.fallback(""),
-            ": restore that one",
-        )
-    )
-
-
-def anchored(
-    listed: nustd.kv.OrderedDictRef,
-    rows: nustd.kv.DictRef,
-    anchor: nu.StrArg | None,
-    id: nu.StrArg,
-    what: str,
-    where: str,
-) -> nu.Nu:
-    """``anchor``, when one is given, is a live row listed in ``listed``, and not ``id`` itself.
-
-    Args:
-        listed: The list the id goes into: a plane's ``children`` or ``cells``.
-        rows: Where the anchor's row is: ``Space.planes`` or ``Space.cells``.
-        anchor: The ``before`` or ``after`` id, None for the end.
-        id: The id being placed.
-        what: The anchor's kind, for the message.
-        where: Where it must be listed, for the message.
-
-    Raises:
-        Missing: No row with the anchor's id.
-        Removed: The anchor is removed.
-        Refused: The anchor is the id itself, or is not listed there.
-    """
-    if anchor is None:
-        return nu.Noop()
-    if isinstance(anchor, str) and isinstance(id, str) and anchor == id:
-        msg = f"{what} {id} cannot be placed next to itself"
-        raise Refused(msg)
-    return (
-        live(rows, anchor, what)
-        >> refuse(nu.Str(anchor) == id, Refused, what, " ", id, " cannot be placed next to itself")
-        >> refuse(listed.contains(anchor).not_(), Refused, what, " ", anchor, " is not on ", where)
-    )
-
-
-def key_spelled(key: nu.StrArg, what: str, *, empty_ok: bool) -> nu.Nu:
-    """``key`` is key chars, or ``""`` (no key) when ``empty_ok``.
-
-    Key chars are letters of either case, digits, ``_`` and ``-``; case is
-    kept and compared. A literal key is checked at build, a term when it
-    evaluates.
-
-    Raises:
-        Refused: The key is empty (unless ``empty_ok``) or not key chars.
-    """
-    spelled = f"{what} keys are key chars: letters, digits, _ and -"
-    if isinstance(key, str):
-        if key == "" and empty_ok:
-            return nu.Noop()
-        if key == "":
-            raise Refused(f"empty {what} key")
-        if not in_key_chars(key):
-            raise Refused(f"{what} key {key!r}: {spelled}")
-        return nu.Noop()
-    bad = nu.Bool(InKeyChars(key)).not_()
-    if empty_ok:
-        bad = (nu.Str(key) != "").and_(bad)
-    else:
-        bad = (nu.Str(key) == "").or_(bad)
-    return refuse(bad, Refused, what, " key ", key, ": ", spelled)
-
-
-def id_spelled(id: nu.StrArg, what: str) -> nu.Nu:
-    """A caller given ``id`` is key chars, as keys are: ids are slugs.
-
-    An id lands in urls (``/p/<plane>``) and paths, so it holds only what
-    reads the same everywhere. Minted ids (``p_<hex>_<hex>_<hex>``) and the
-    system and reserved ones pass. A literal id is checked at build, a term
-    when it evaluates.
-
-    Raises:
-        Refused: The id is empty or not key chars.
-    """
-    spelled = f"{what} ids are key chars: letters, digits, _ and -"
-    if isinstance(id, str):
-        if not in_key_chars(id):
-            raise Refused(f"{what} id {id!r}: {spelled}")
-        return nu.Noop()
-    return refuse(nu.Bool(InKeyChars(id)).not_(), Refused, what, " id ", id, ": ", spelled)
-
-
-def key_free(index: nustd.kv.DictRef, key: nu.StrArg, owner: nu.StrArg | None, what: str) -> nu.Nu:
-    """No other live row holds ``key`` in ``index``. One point read.
-
-    Args:
-        index: ``Space.indexes.plane_keys`` or ``cell_keys``.
-        key: The key, ``""`` for none (nothing to check).
-        owner: The row that may hold it already, None for a new row.
-        what: The kind, for the message.
-
-    Raises:
-        Exists: Another row holds the key.
-    """
-    held = index.get_item(key, "")
-    taken = held != "" if owner is None else (held != "").and_(held != owner)
-    if not isinstance(key, str):
-        taken = (nu.Str(key) != "").and_(taken)
-    elif key == "":
-        return nu.Noop()
-    return refuse(taken, Exists, what, " key ", key, " is taken")
-
-
 def not_ended(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
     """``id`` has a row in ``rows`` and it has not ended.
 
@@ -221,36 +102,129 @@ def not_ended(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
 
 
 def exit_known(exit: nu.StrArg) -> nu.Nu:
-    """``exit`` is one of :data:`~nuspace.shapes.exec.EXITS`. A literal is checked at build.
+    """``exit`` is one of :data:`~nuspace.shapes.run.EXITS`.
 
     Raises:
         Refused: Any other exit.
     """
-    if isinstance(exit, str):
-        if exit not in EXITS:
-            raise Refused(f"exit {exit!r} is none of {EXITS}")
-        return nu.Noop()
-    return refuse(nu.List.of(*EXITS).contains(exit).not_(), Refused, "exit ", exit, " is unknown")
+    known = nu.List.of(*EXITS).contains(exit)
+    return refuse(known.not_(), Refused, "exit ", exit, " is none of ", ", ".join(EXITS))
 
 
 def when(value: nu.StrArg, write: nu.Nu) -> nu.Nu:
-    """``write`` when ``value`` is not ``""``. A literal decides at build."""
-    if isinstance(value, str):
-        return write if value else nu.Noop()
+    """``write`` when ``value`` is not ``""``."""
     return nu.IfDo(nu.Str(value) != "", write)
 
 
-def unkey(index: nustd.kv.DictRef, key: nu.Nu, owner: nu.StrArg) -> nu.Nu:
-    """Drop ``key`` from ``index`` when ``owner`` still holds it there. One point read.
+def kind_of(id: nu.StrArg) -> nu.Str:
+    """The word a message names a node by: its kind, ``cell`` for an id with no node."""
+    return nu.Str(Space.nodes[id].kind.fallback(CELL))
 
-    For a row being removed: its ``.key`` stays on the row, its index entry
-    goes, unless another row took the key since. A NULL or ``""`` key drops
-    nothing.
+
+def node_known(id: nu.StrArg, what: str = CELL) -> nu.Nu:
+    """``id`` is a node. One point read.
+
+    Raises:
+        Missing: No node with that id (``no <what> <id>``).
+    """
+    return refuse(Space.nodes.contains(id).not_(), Missing, "no ", what, " ", id)
+
+
+def node_live(id: nu.StrArg, what: str = CELL) -> nu.Nu:
+    """``id`` is a node in the space: reachable from root through live entries.
+
+    Reads its entries and the planes above them: O(links * depth).
+
+    Raises:
+        Missing: No node with that id.
+        Removed: Every way down to it passes a removal stamp.
+    """
+    from .tree import alive  # tree reads this module
+
+    return node_known(id, what) >> refuse(
+        alive(id).not_(), Removed, kind_of(id), " ", id, " is removed"
+    )
+
+
+def a_plane(id: nu.StrArg) -> nu.Nu:
+    """``id`` is a plane in the space: a node, a container, live.
+
+    Raises:
+        Missing: No node with that id.
+        Removed: It is removed.
+        Refused: It is a cell, which holds nothing.
+    """
+    return node_live(id, PLANE) >> refuse(
+        Space.nodes[id].kind != PLANE, Refused, "cell ", id, " is not a plane"
+    )
+
+
+def name_spelled(name: nu.StrArg) -> nu.Nu:
+    """``name`` is slug-safe: letters, digits, ``_``, ``-`` and ``.`` only, and not ``.`` or ``..``.
+
+    A leading ``.`` is an ordinary name (hidden in the sidebar only). No
+    spaces, ``/`` or ``@``: a name is a path segment.
+
+    Raises:
+        Refused: The name is spelled otherwise.
+    """
+    rule = "names are letters, digits, _, - and . only, and not . or .."
+    n = nu.Str(name)
+    bad = (n == ".").or_(n == "..").or_(nu.Bool(InNameChars(n)).not_())
+    return refuse(bad, Refused, "name ", n, ": ", rule)
+
+
+def name_free(container: nu.StrArg, name: nu.StrArg, owner: nu.StrArg | Unset = UNSET) -> nu.Nu:
+    """No live entry of ``container`` other than ``owner``'s holds ``name``. One point read.
+
+    Raises:
+        Exists: The name is taken in that plane.
+    """
+    held = Space.indexes.by_name[container].ids.get_item(name, "")
+    taken = held != "" if owner is UNSET else (held != "").and_(held != owner)
+    return refuse(taken, Exists, "name ", name, " is taken in plane ", container)
+
+
+def anchored(container: nu.StrArg, anchor: nu.StrArg | Unset, id: nu.StrArg) -> nu.Nu:
+    """``anchor``, when one is given, is a live entry of ``container``, and not ``id`` itself.
 
     Args:
-        index: ``Space.indexes.plane_keys`` or ``cell_keys``.
-        key: The row's ``.key`` ref.
-        owner: The row's id.
+        container: The plane ``id`` goes into.
+        anchor: The ``before`` or ``after`` id, UNSET for the end.
+        id: The id being placed.
+
+    Raises:
+        Missing: No node with the anchor's id.
+        Removed: The anchor's entry there is stamped.
+        Refused: The anchor is the id itself, or is not in that plane.
     """
-    held = key.fallback("")
-    return nu.IfDo((held != "").and_(index.get_item(held, "") == owner), index.del_item(held))
+    if anchor is UNSET:
+        return nu.Noop()
+    listed = Space.entries[container].children
+    return (
+        node_known(anchor)
+        >> refuse(
+            nu.Str(anchor) == id, Refused, kind_of(id), " ", id, " cannot be placed next to itself"
+        )
+        >> refuse(
+            listed.contains(anchor).not_(),
+            Refused,
+            kind_of(anchor),
+            " ",
+            anchor,
+            " is not on plane ",
+            container,
+        )
+        >> refuse(
+            listed[anchor].removed_at.exists(), Removed, kind_of(anchor), " ", anchor, " is removed"
+        )
+    )
+
+
+def not_root(id: nu.StrArg, doing: str) -> nu.Nu:
+    """Refuse an op on root.
+
+    Raises:
+        Refused: ``id`` is root.
+    """
+    return refuse(nu.Str(id) == ROOT, Refused, "root cannot be ", doing)

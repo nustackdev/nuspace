@@ -5,8 +5,10 @@ from __future__ import annotations
 import nu
 import nuspace
 import nustd.kv
-from nuspace.shapes import State
+from nu.lang import UNSET
+from nuspace.shapes import ROOT, State
 from nuspace.shapes.stores import STATE_STORE
+from nuspace.utils import Typed
 from nuspace.utils.policies import isolated, report, restarting
 from nuspace.web.utils import Arms, field_str
 
@@ -28,7 +30,7 @@ async def _run(term: nu.Nu) -> object:
 
 
 async def test_report_says_name_id_and_error_on_one_line(capsys):
-    await _run(report("reload", "p1", nu.Str("boom")) >> report("init", None, nu.Str("gone")))
+    await _run(report("reload", "p1", nu.Str("boom")) >> report("init", UNSET, nu.Str("gone")))
     assert _lines(capsys) == ["nuspace reload p1: boom", "nuspace init: gone"]
 
 
@@ -70,7 +72,8 @@ class _Tick(nu.Shape):
     b = nustd.kv.IntRef.slot()
 
 
-TICK = nuspace.at.space.state(_Tick)
+#: Root's state, reached by id: these arms read State only, no Space to resolve a path in.
+TICK = Typed(State.nodes[ROOT], _Tick)
 
 
 def _stores(body: nu.Nu) -> nu.Nu:

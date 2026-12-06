@@ -32,8 +32,8 @@ Every absolute path a driver hands on (a store's file, a log, the
 notification server's dir) is asked of the data dir's mount when the term
 runs. What leaves this process, or a nustd preset fixes when its tree is
 built, is made from those values where it opens (``nu.Literal(factory=...)``):
-the cell workers' context, the session env, web's upload area and the
-backend its blob routes serve.
+the cell workers' context, the selectors, web's upload area and the backend
+its blob routes serve.
 
 ``infra``::
 
@@ -50,9 +50,9 @@ backend its blob routes serve.
 
     path, telemetry       Space.info.path; the open told to telemetry
     worker pool           spare workers, each mounting the data dir and
-                          binding the same stores and blobs
-    kernel config         backends, the registry's envs, the session env
-                          reading session.addr at every cell run
+                          binding the same stores, blobs and selectors
+    selectors             web's .web entry (reading session.addr at every
+                          load) first, then the assembly's, in order
     race                  the kernel's driver (reap, stamp, system planes,
                           loop, finally close), and the body when given
 
@@ -76,7 +76,6 @@ re-import the main module.
 from __future__ import annotations
 
 import functools
-import warnings
 from typing import TYPE_CHECKING
 
 import nu
@@ -84,8 +83,7 @@ import nuspace.web
 import nustd.fs
 from nuspace import kernel as _kernel
 from nuspace._telemetry.usage import opened
-from nuspace.specs import RegistryWarning, space_registry
-from nuspace.web.env import SESSION_ENV
+from nuspace.selector import ordered as _ordered
 from nustd.webbrowser import tab_opened
 
 from ..blocks.logs import logged_to
@@ -109,7 +107,7 @@ from .layout import (
 )
 from .opening import ROOTS, bracketed, fresh, path_set
 from .plane import found, plane_of
-from .session import free_address, session_env
+from .session import free_address, web_selectors
 
 
 if TYPE_CHECKING:
@@ -117,7 +115,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from nu.context import Provide
-    from nuspace.kernel import Backend, EnvFactory
+    from nuspace.selector import Entry
     from nuspace.specs import PlaneSpec
     from nustd.blob import BlobBackend
 
@@ -125,17 +123,16 @@ if TYPE_CHECKING:
 __all__ = ["infra", "kernel", "web"]
 
 
-def merged_envs(registered: Mapping[str, EnvFactory], session: EnvFactory) -> dict[str, EnvFactory]:
-    """The registry's env factories with web's session env on top: web owns what it serves."""
-    merged = dict(registered)
-    if SESSION_ENV in merged:
-        warnings.warn(
-            f"Env {SESSION_ENV!r} is web's, the registered one is ignored",
-            RegistryWarning,
-            stacklevel=4,
-        )
-    merged[SESSION_ENV] = session
-    return merged
+def selectors_of(
+    address: str, uploads: str, selectors: Mapping[str, Entry]
+) -> tuple[tuple[str, Entry], ...]:
+    """Every selector entry a local space's progs load with: each device type's first, then the assembly's.
+
+    Local knows one device type, web: its ``.web`` entry reads ``address``
+    (the file web holds its session address in) at every load. Made where
+    the kernel opens, from local's mount of the data dir.
+    """
+    return _ordered([web_selectors(address, uploads)], selectors)
 
 
 def infra(
@@ -168,26 +165,24 @@ def infra(
     return fresh(path, lambda root: entered(root, told(DATA.mkdir(*DIRS) >> served)))
 
 
-def workers_on(data: str, blobs: nu.Nu) -> nu.Nu:
+def workers_on(data: str, blobs: nu.Nu, selectors: tuple[tuple[str, Entry], ...] = ()) -> nu.Nu:
     """What a cell worker enters: local's mount of the data dir at ``data``, then :func:`worker_context`.
 
     Called where the kernel's pool opens, ``data`` the data dir's
     ``where()`` there, so the bracket shipped holds it as a plain value and
-    every path under it is asked of the worker's own mount.
+    every path under it is asked of the worker's own mount. ``selectors`` as
+    :func:`selectors_of` made them there: a prog loads with them in any carrier.
     """
     return nu.With(
         nustd.fs.mount(data, tag=DATA, create=False),
-        worker_context(binding.stores(ROOTS), blobs),
+        worker_context(binding.stores(ROOTS), blobs, selectors=selectors),
     )
 
 
 def kernel(
     path: str | os.PathLike[str] | nu.Nu,
     *,
-    extensions: Sequence[str] | None = None,
-    envs: Mapping[str, EnvFactory] | None = None,
-    space_envs: Sequence[Sequence[str] | str] = (),
-    backends: Mapping[str, type[Backend]] | None = None,
+    selectors: Mapping[str, Entry] | None = None,
     spares: int = DEFAULT_SPARES,
     name: str = DEFAULT_NAME,
     blobs: Provide | None = None,
@@ -207,12 +202,10 @@ def kernel(
     Args:
         path: The space's root, initialized (``local.init``); its data in
             ``.nuspace/``. A path, or a term yielding one.
-        extensions: The installed packages whose extensions register, by
-            entry point name. None registers every installed one, ``()`` none.
-        envs: Env factories of the space's own, ahead of every package's.
-        space_envs: Env specs every plane run executes inside, outermost.
-        backends: Backend classes by name, on top of the built in ``async``
-            and ``mp``.
+        selectors: The assembly's selector map (``{".gpu": (on_gpu,)}``), on
+            top of the devices' own in declared order: the transforms a
+            class gets when a prog loads (:mod:`nuspace.selector`). It
+            reaches every carrier through cloudpickle.
         spares: Idle workers to keep up.
         name: Process name prefix for workers.
         blobs: The blob store (``nuspace.Blobs``): a ``nustd.blob`` spec,
@@ -221,21 +214,28 @@ def kernel(
         body: Nu run beside the kernel. The kernel closes when it returns.
 
     Raises:
+        ValueError: A selector this version does not take (one class, ``.web``), at build.
+        TypeError: An entry that is neither transforms nor a function, at build.
         Refused: A space not initialized, an older store format, another
             assembly's space, no infra running on it, or a kernel of this
             space running already.
     """
-    reg = space_registry(extensions=extensions, envs=envs)
+    own = dict(selectors or {})
+    _ordered((), own)  # refused at build, not at open
     blobs = binding.blobs() if blobs is None else blobs
-    session = nu.Literal(
-        factory=session_env, address=DATA.where(SESSION_ADDR), uploads=DATA.where(UPLOADS_DIR)
+    ordered = nu.Literal(
+        factory=selectors_of,
+        address=DATA.where(SESSION_ADDR),
+        uploads=DATA.where(UPLOADS_DIR),
+        selectors=nu.Literal(own),
     )
-    factories = nu.Literal(factory=functools.partial(merged_envs, reg.envs), session=session)
-    pool_init = nu.Literal(factory=workers_on, data=DATA.where(), blobs=nu.Literal(blobs))
+    pool_init = nu.Literal(
+        factory=workers_on, data=DATA.where(), blobs=nu.Literal(blobs), selectors=ordered
+    )
     driver = _kernel.driver()
     running = nu.With(
         worker_pool(pool_init, name=name, spares=spares),
-        _kernel.bound(backends=backends, envs=factories, space_envs=space_envs),  # type: ignore[arg-type]  # a config child, made at open
+        _kernel.bound(ordered),
         body=driver if body is None else nu.Race(driver, body),
     )
     return bracketed(
@@ -356,13 +356,12 @@ def web(
     if blobs is not None and blob_backend is None:
         msg = "local.web serves its blob routes over a backend: give blob_backend with blobs"
         raise TypeError(msg)
-    reg = space_registry(extensions=extensions)
     blobs = binding.blobs() if blobs is None else blobs
     blob_backend = binding.blob_backend() if blob_backend is None else blob_backend
     address = free_address()
     driver = functools.partial(
         nuspace.web.driver,
-        registry=reg,
+        extensions=extensions,
         host=host,
         port=port,
         static=static,
@@ -370,7 +369,7 @@ def web(
         log_level="warning",
         session_address=address,
     )
-    served = nu.Eval(
+    served = nu.MEval(
         nu.Literal(factory=driver, upload_root=DATA.where(UPLOADS_DIR), blobs=blob_backend)
     )
     beside = []

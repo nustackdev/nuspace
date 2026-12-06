@@ -14,18 +14,18 @@ import {
 	mobileStripMore,
 	mobileStripTitles,
 } from "../../design";
-import { PlaneIcon } from "../../icon/PlaneIcon";
-import { planeIcon } from "../../icon/parse";
+import { NodeIcon } from "../../icon/NodeIcon";
 import { compositeOf, hiddenTitles, ICON_BOX, TITLE_SEP } from "./model";
 
 /** A strip's planes' icons, in pager order, as one icon the size of any row's. */
-export function StripIcon({ icons }: { icons: string[] }) {
+export function StripIcon({ planes }: { planes: { id: string; icon: string }[] }) {
 	// A strip of one pane: its icon, as a plane row draws it.
-	if (icons.length === 1) return <PlaneIcon icon={planeIcon(icons[0])} />;
-	const { cells, shown, more } = compositeOf(icons.length);
+	const one = planes.length === 1 ? planes[0] : undefined;
+	if (one) return <NodeIcon icon={one.icon} id={one.id} />;
+	const { cells, shown, more } = compositeOf(planes.length);
 	return (
 		<span
-			data-composite={icons.length}
+			data-composite={planes.length}
 			className={mobileComposite}
 			style={{ width: ICON_BOX, height: ICON_BOX }}
 		>
@@ -37,7 +37,7 @@ export function StripIcon({ icons }: { icons: string[] }) {
 					style={{ left: c.x, top: c.y, width: c.w, height: c.h }}
 				>
 					{i < shown ? (
-						<PlaneIcon icon={planeIcon(icons[i])} />
+						<NodeIcon icon={planes[i]?.icon} id={planes[i]?.id ?? ""} />
 					) : (
 						<small className={mobileCompositeMore}>+{more}</small>
 					)}

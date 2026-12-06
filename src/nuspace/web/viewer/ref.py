@@ -1,19 +1,18 @@
 """The viewer and its panes as nodes on the browser's tree.
 
 :class:`ViewerRef` is the desk area. It keeps only what every pane shares:
-``cell_specs``, the ``/`` menu's entries in order, each with its classes and
-the classes it is the default of, which is how the input line finds what
-typing creates. It is mounted with them when the shell boots (D19), since the
+``cell_specs``, the ``/`` menu's entries in order, each with its tags, which
+is how the input line finds what typing creates. It is mounted with them when the shell boots (D19), since the
 Cells are the host's registry and the shell is a static class. It hears
 ``planes.open``, the tab's layout, and every cell's own ui hangs under it at
-``viewer/cells/<cell>``.
+``viewer/cells/<pane>/<cell>``.
 
-:class:`PaneRef` is one open plane, at ``viewer/panes/<plane>``: everything
+:class:`PaneRef` is one open pane, at ``viewer/panes/<pane>``: everything
 that pane shows, and everything it says. Its first write mounts it, the
 feed erases it when the pane closes. It never asks what kind of plane it
-draws; what it reads off the plane is its head (name, icon, key, ``system``)
-and its web flags (``editable``, ``width``), and those go back through the
-pane's own ops.
+draws; what it reads off the plane is its head (name, icon, ``system``),
+its web flags (``editable``, ``width``) and which viewer draws it, and those
+go back through the pane's own ops.
 
 A pane's body scroll is driven here too, by the server or by a cell on the
 pane (``nuspace.web.pane()``): :meth:`PaneRef.follow` keeps it at its end as
@@ -27,8 +26,10 @@ from typing import TYPE_CHECKING, ClassVar
 
 from typing_extensions import Self
 
+import nu
 from nuspace.specs import registered_name
 from nuspace.utils import MintId
+from nuspace.utils.checks import refuse
 from nuspace.web.utils import PANES, SpaceRef
 from nuspace.web.viewer import interactions
 
@@ -45,29 +46,22 @@ __all__ = ["PaneRef", "PanesRef", "ViewerRef", "pane_ref", "slash_entries"]
 
 
 def slash_entries(cells: Iterable[CellSpec]) -> list[dict]:
-    """The ``/`` menu's entries, ``{name, label, group, icon, description, classes, default_for}`` in registry order.
+    """The ``/`` menu's entries, ``{name, label, group, icon, description, tags}`` in registry order.
 
-    ``classes`` are the spec's own. ``default_for`` is resolved here, so the
-    browser finds a class's default by looking, never by choosing: a class
-    two specs claim is listed only under the first in registry order.
+    The browser reads the tags: the first entry tagged
+    ``default-for-<class>`` is what typing creates for that class.
     """
-    claimed: set[str] = set()
-    entries = []
-    for s in cells:
-        default_for = [c for c in s.default_for if c not in claimed]
-        claimed.update(default_for)
-        entries.append(
-            {
-                "name": registered_name(s),
-                "label": s.label,
-                "group": s.group,
-                "icon": s.icon,
-                "description": s.description,
-                "classes": list(s.classes),
-                "default_for": default_for,
-            }
-        )
-    return entries
+    return [
+        {
+            "name": registered_name(s),
+            "label": s.label,
+            "group": s.group,
+            "icon": s.icon,
+            "description": s.description,
+            "tags": list(s.tags),
+        }
+        for s in cells
+    ]
 
 
 class ViewerRef(SpaceRef):
@@ -81,8 +75,16 @@ class ViewerRef(SpaceRef):
         return super().slot(cell_specs=[dict(s) for s in cell_specs or ()])
 
     def on_open(self) -> Changed:
-        """``{plane_ids, params}``, the full ordered list."""
+        """``{pane_ids, planes, params}``, the full ordered list."""
         return interactions.on_open(self)
+
+    def on_resolve(self) -> Changed:
+        """``{url}``: a ``/c/`` URL to resolve."""
+        return interactions.on_resolve(self)
+
+    def set_resolved(self, url: StrArg, id: StrArg) -> Nu:
+        """Answer a ``url.resolve``: the id the URL names, ``""`` for nothing."""
+        return interactions.set_resolved(self, url, id)
 
 
 class PanesRef(SpaceRef):
@@ -101,14 +103,20 @@ class PaneRef(SpaceRef):
         *,
         title: StrArg,
         icon: StrArg,
-        key: StrArg,
         system: BoolArg,
         editable: BoolArg,
         width: StrArg,
+        viewer: StrArg,
     ) -> Nu:
-        """Replace how the pane heads its plane. Clears an absent."""
+        """Replace how the pane heads its plane, and which viewer draws it. Clears an absent."""
         return interactions.set_head(
-            self, title=title, icon=icon, key=key, system=system, editable=editable, width=width
+            self,
+            title=title,
+            icon=icon,
+            system=system,
+            editable=editable,
+            width=width,
+            viewer=viewer,
         )
 
     def set_cells(self, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
@@ -116,7 +124,7 @@ class PaneRef(SpaceRef):
         return interactions.set_cells(self, cells, layout)
 
     def set_absent(self, reason: StrArg) -> Nu:
-        """Say the pane has nothing to draw: its plane is missing or headless."""
+        """Say the pane has nothing to draw: its plane is missing."""
         return interactions.set_absent(self, reason)
 
     def set_status(self, statuses: ListArg[dict]) -> Nu:
@@ -147,12 +155,12 @@ class PaneRef(SpaceRef):
         end resumes it.
 
         Raises:
-            ValueError: ``mode`` is a str and not one of those two, at build.
+            ValueError: ``mode`` is not one of those two.
         """
-        if isinstance(mode, str) and mode not in interactions.FOLLOWS:
-            msg = f"follow takes one of {interactions.FOLLOWS}, not {mode!r}"
-            raise ValueError(msg)
-        return interactions.set_follow(self, mode)
+        modes = interactions.FOLLOWS
+        known = nu.List.of(*modes).contains(mode)
+        why = f"follow takes one of {', '.join(modes)}, not "
+        return refuse(known.not_(), ValueError, why, mode) >> interactions.set_follow(self, mode)
 
     def scroll(self, to: StrArg = interactions.SCROLL_BOTTOM, *, smooth: BoolArg = False) -> Nu:
         """Scroll the pane's body once, to ``"top"`` or ``"bottom"``.
@@ -160,13 +168,13 @@ class PaneRef(SpaceRef):
         Each run mints its own ``seq``, so running it twice scrolls twice.
 
         Raises:
-            ValueError: ``to`` is a str and not one of those two, at build.
+            ValueError: ``to`` is not one of those two.
         """
         ends = (interactions.SCROLL_TOP, interactions.SCROLL_BOTTOM)
-        if isinstance(to, str) and to not in ends:
-            msg = f"scroll goes to one of {ends}, not {to!r}; a cell is scroll_to"
-            raise ValueError(msg)
-        return interactions.scroll(self, to=to, cell_id="", smooth=smooth, seq=MintId("sc"))
+        known = nu.List.of(*ends).contains(to)
+        why = f"scroll goes to one of {', '.join(ends)}, not "
+        scrolled = interactions.scroll(self, to=to, cell_id="", smooth=smooth, seq=MintId("sc"))
+        return refuse(known.not_(), ValueError, why, to, "; a cell is scroll_to") >> scrolled
 
     def scroll_to(self, cell: StrArg, *, smooth: BoolArg = False) -> Nu:
         """Scroll the pane's body once, so the cell ``cell`` (an id, eg ``Here.cell``) starts at its top."""
@@ -185,14 +193,6 @@ class PaneRef(SpaceRef):
     def on_delete_plane(self) -> Changed:
         """``{}``."""
         return interactions.on_delete_plane(self)
-
-    def on_set_plane_key(self) -> Changed:
-        """``{key}``."""
-        return interactions.on_set_plane_key(self)
-
-    def on_remove_plane_key(self) -> Changed:
-        """``{}``."""
-        return interactions.on_remove_plane_key(self)
 
     def on_set_web(self) -> Changed:
         """``{flags}``."""
@@ -238,20 +238,12 @@ class PaneRef(SpaceRef):
         """``{cell_id}``."""
         return interactions.on_restart_cell(self)
 
-    def on_set_cell_key(self) -> Changed:
-        """``{cell_id, key}``."""
-        return interactions.on_set_cell_key(self)
 
-    def on_remove_cell_key(self) -> Changed:
-        """``{cell_id}``."""
-        return interactions.on_remove_cell_key(self)
-
-
-def pane_ref(viewer: Ref, plane: StrArg) -> PaneRef:
-    """The pane on ``plane`` under ``viewer``: ``viewer/panes/<plane>``.
+def pane_ref(viewer: Ref, pane: StrArg) -> PaneRef:
+    """The pane ``pane`` under ``viewer``: ``viewer/panes/<pane>``.
 
     Args:
         viewer: The ref panes are drawn on, bound to its place on the shell.
-        plane: The plane id, any ``StrArg`` (eg ``Here.plane``).
+        pane: The pane id, any ``StrArg`` (eg ``web.pane_id()``).
     """
-    return PaneRef(plane, parent_ref=PanesRef(PANES, parent_ref=viewer))
+    return PaneRef(pane, parent_ref=PanesRef(PANES, parent_ref=viewer))

@@ -19,26 +19,26 @@ import { cn, commandSurfaceClasses } from "@nustackdev/ui-kit";
 /* ============================== Plane + column ============================ */
 
 /**
- * Outer scroll surface, on the page: the plane IS the background.
+ * Outer scroll surface, on the pane: the plane IS the background.
  * The scrollbar's lane is always reserved, so the column doesn't jump sideways
  * when the plane grows past the window and the bar appears.
  */
 const docPlane = cn(
 	"relative h-full w-full overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]",
-	"bg-nuspace-page text-text-primary font-display",
+	"bg-nuspace-pane text-text-primary font-display",
 );
 
 /**
  * A plane's width setting: how wide its grid runs in its pane, at most. It
- * is a cap, never more than the pane: `page` is the reading measure,
+ * is a cap, never more than the pane: `doc` is the reading measure,
  * `board` a dashboard's, `full` the whole pane. The server keeps the same
- * three (`nuspace.web.shapes.WIDTHS`).
+ * three (`nuspace.web.shapes.WIDTHS`), spelled the same on the wire.
  */
-export const PLANE_WIDTHS = ["page", "board", "full"] as const;
+export const PLANE_WIDTHS = ["doc", "board", "full"] as const;
 export type PlaneWidth = (typeof PLANE_WIDTHS)[number];
 
 const PLANE_MAX: Record<PlaneWidth, string> = {
-	page: "max-w-doc-plane",
+	doc: "max-w-doc-plane",
 	board: "max-w-doc-board",
 	full: "max-w-none",
 };
@@ -49,7 +49,7 @@ const PLANE_MAX: Record<PlaneWidth, string> = {
  * line up track for track. The gutters keep their width at every one; the
  * content track takes the rest.
  */
-function docPlaneWidth(width: PlaneWidth): string {
+export function docPlaneWidth(width: PlaneWidth): string {
 	return cn("mx-auto w-full", PLANE_MAX[width]);
 }
 
@@ -70,13 +70,13 @@ export const docContentTrack = "col-[content] row-start-1 min-w-0";
 
 /**
  * The column of cells. Each child is a `docRow`, and the ones that are not
- * (the tail, the slash menu) span it or float over it.
+ * (the tail, the slash menu) span it or sit over it.
  *
  * The top pad is the air between the title and the first cell
  * (`--spacing-doc-lead`). Under the last cell the tail is the air, so there
  * is no bottom pad of its own.
  */
-export function docColumn(width: PlaneWidth = "page"): string {
+export function docColumn(width: PlaneWidth = "doc"): string {
 	return cn("relative", docPlaneWidth(width), "pt-doc-lead", "flex flex-col gap-doc-cell-gap");
 }
 
@@ -95,7 +95,7 @@ export const docPlaneSurface = cn(docPlane, "flex min-w-0 flex-1 flex-col px-2")
  * a view. The kit's `EmptyState` in the document grid's content track,
  * centred in the pane's height, with its one way out under it.
  */
-export const docPlaneAbsent = cn(docRow, docPlaneWidth("page"), "flex-1 content-center");
+export const docPlaneAbsent = cn(docRow, docPlaneWidth("doc"), "flex-1 content-center");
 
 /**
  * A ghost input: the line where a cell will be, before there is one.
@@ -130,9 +130,13 @@ export const docGhost = (hinted: boolean) =>
  * the window bottom reads as truncation -- and that air is also the only
  * large, obvious place to click to start writing, which is what every
  * document surface people already use does. `cursor-text` is the promise;
- * `docGhost` below the last cell is what the click lands in.
+ * `docGhost` below the last cell is what the click lands in. A plane that
+ * cannot be written on has no ghost to land in, so it makes no promise:
+ * the plain arrow.
  */
-export const docTail = "h-doc-tail w-full shrink-0 cursor-text";
+export function docTail(editable: boolean): string {
+	return editable ? "h-doc-tail w-full shrink-0 cursor-text" : "h-doc-tail w-full shrink-0";
+}
 
 /* ============================== Plane head ================================ */
 //
@@ -156,7 +160,7 @@ export const docTail = "h-doc-tail w-full shrink-0 cursor-text";
  * (`paneBody`), the same on every side. The air between the title and the
  * first cell is the column's top pad, not anything here.
  */
-export function docTitleHead(width: PlaneWidth = "page"): string {
+export function docTitleHead(width: PlaneWidth = "doc"): string {
 	return cn(docPlaneWidth(width), "group/title");
 }
 
@@ -208,14 +212,6 @@ export function docTitle(): string {
 		"empty:before:content-[attr(data-placeholder)]",
 	)} text-display`;
 }
-
-/**
- * The plane's `@key`, one small muted mono line under the title, there only
- * when the plane has a key. A kit ghost button pulled out by its own pad, so
- * the `@` starts on the title's text edge.
- */
-export const docTitleKeyLine = cn(docContentTrack, "px-doc-cell");
-export const docTitleKey = "-mx-1.5 font-mono font-normal text-text-muted";
 
 /** Code inside a cell. Editor tier is 14px mono, per typography.md §1. */
 export const docCode = "font-mono text-lg text-text-primary";
@@ -285,10 +281,9 @@ export function docCell(state: CellStateFlags = {}): string {
  * One gutter of a cell's row, left or right, holding one row of controls.
  * A document at rest shows text, not controls, so they show only when this
  * row is the one in question: hovered, one of its controls reached by
- * keyboard, it is the one selected cell, or its menu is open. `data-pinned`
- * on the lane keeps it out regardless (while the key editor is open on the
- * grip). All of it is read off the row in CSS, so no row knows about any
- * other and the plane does not arbitrate.
+ * keyboard, it is the one selected cell, or its menu is open. All of it is
+ * read off the row in CSS, so no row knows about any other and the plane
+ * does not arbitrate.
  *
  * The top pad (`--spacing-doc-gutter-top`) centres the 24px controls on a
  * text cell's first line. Each sits against the content edge, 4px off it.
@@ -302,7 +297,6 @@ export function docGutterLane(side: "left" | "right"): string {
 		"group-has-[[data-cell-gutter]_:focus-visible]/cell:opacity-100",
 		"group-data-[selected]/cell:opacity-100",
 		"group-has-[[data-cell-grip][data-menu=open]]/cell:opacity-100",
-		"data-[pinned]:opacity-100",
 	);
 }
 
