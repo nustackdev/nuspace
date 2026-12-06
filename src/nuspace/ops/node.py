@@ -65,6 +65,7 @@ __all__ = [
     "DEFAULT_ICON",
     "ICON_PREFIXES",
     "add",
+    "child_planes",
     "children",
     "exists",
     "free_name",
@@ -871,16 +872,43 @@ def title(cell: Cell) -> nu.Str:
     return nu.Str(with_entry(cell, body))
 
 
-def children(plane: nu.StrArg) -> nu.List:
+def children(plane: nu.StrArg, *, exclude_planes: bool = False) -> nu.List:
     """A plane's live children, cells and planes, in order. A read: ``[]`` for a plane with none.
 
-    Cost: O(the plane's entries), live and stamped.
+    ``exclude_planes=True`` keeps only its cells: a plane's prog composes
+    those, its child planes run when something opens or boots them.
+
+    Cost: O(the plane's entries), live and stamped; ``exclude_planes`` adds
+    one point read per live child, for its kind.
     """
+    return _live_children(
+        plane, keep=(lambda n: Space.nodes[n].kind != PLANE) if exclude_planes else None
+    )
+
+
+def child_planes(plane: nu.StrArg) -> nu.List:
+    """A plane's live child planes, in order. A read: ``[]`` for a plane with none.
+
+    Cost: O(the plane's entries), live and stamped, plus one point read per
+    live child, for its kind.
+    """
+    return _live_children(plane, keep=lambda n: Space.nodes[n].kind == PLANE)
+
+
+def _live_children(plane: nu.StrArg, keep: Callable[[nu.Str], nu.Nu] | None) -> nu.List:
+    """The live entries of ``plane`` in order, those ``keep`` holds for when given."""
 
     def live(node: nu.ObjectRef) -> nu.Nu:
         listed: LogDictRef = Space.entries[node].children  # type: ignore[assignment]
+
+        def step(kept: nu.List, n: nu.Str) -> nu.Nu:
+            added = nu.List(kept) + nu.List.of(n)
+            return nu.If(
+                stamped(node, n), kept, added if keep is None else nu.If(keep(n), added, kept)
+            )
+
         return reduce(
-            lambda kept, n: nu.If(stamped(node, n), kept, nu.List(kept) + nu.List.of(n)),
+            step,
             keys_of(listed),
             nu.Literal([]),
         )

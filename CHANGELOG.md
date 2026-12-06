@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Children reads can leave out child planes, or list only child planes
 - Cells become a Form over path segments; web URLs resolve through the same grammar
 - Cells are addressed only by path refs; entry ops take refs, node ops take ids
 - Ops treat every argument as a term; checks raise when they run

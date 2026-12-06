@@ -1,7 +1,7 @@
 """``nuspace.plane``: the container ops. A plane is a cell that holds others.
 
 Only what is about containment lives here: :func:`add` (a child plane, prog
-mandatory), :func:`children` (its live children in order),
+mandatory), :func:`children` (its live children in order), :func:`child_planes`,
 :func:`on_change` and :func:`on_children_change` (watches). Everything
 that works on any cell, a plane included (move, transfer, rename, remove,
 restore, set_prog, set_meta, set_icon, set_classes, exists, title), is
@@ -20,14 +20,14 @@ from nu.lang import UNSET, Unset
 from nuspace.shapes.node import PLANE
 
 from . import node
-from .node import children, on_change, on_children_change
+from .node import child_planes, children, on_change, on_children_change
 
 
 if TYPE_CHECKING:
     import nu
 
 
-__all__ = ["add", "children", "on_change", "on_children_change"]
+__all__ = ["add", "child_planes", "children", "on_change", "on_children_change"]
 
 
 def add(

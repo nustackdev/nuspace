@@ -198,6 +198,28 @@ async def test_add_mints_at_evaluation(store):
     assert await children(store) == [first, second]
 
 
+async def test_children_can_leave_out_planes_and_child_planes_keeps_only_them(store):
+    await do(
+        store,
+        fixed.cell(ROOT, SRC, id="c1", name="c1")
+        >> plane("p1")
+        >> fixed.cell(ROOT, SRC, id="c2", name="c2")
+        >> plane("p2")
+        >> fixed.cell(ROOT, SRC, id="gone", name="gone")
+        >> plane("q")
+        >> fixed.cell("p1", SRC, id="inner", name="inner"),
+    )
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("gone")))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("q")))
+    assert await children(store) == ["c1", "p1", "c2", "p2"]
+    assert await store.read(nuspace.plane.children(ROOT, exclude_planes=True)) == ["c1", "c2"]
+    assert await store.read(nuspace.plane.child_planes(ROOT)) == ["p1", "p2"]
+    # One level only: a child plane's own cells are not the parent's.
+    assert await store.read(nuspace.plane.children("p1", exclude_planes=True)) == ["inner"]
+    assert await store.read(nuspace.plane.child_planes("p2")) == []
+    assert await store.read(nuspace.plane.children("p2", exclude_planes=True)) == []
+
+
 async def test_remove_stamps_the_entry_and_takes_the_subtree_along(store):
     await do(
         store,
@@ -223,9 +245,9 @@ async def test_remove_stamps_the_entry_and_takes_the_subtree_along(store):
     assert await store.read(Space.removed["root/a"].extract()) == {"container": ROOT, "node": "a"}
     for gone in ("a", "b", "c", "ca", "cc"):
         assert await store.read(nuspace.cell.exists(nuspace.Cell.from_id(gone))) is False, gone
-        assert await store.read(nuspace.cell.exists(nuspace.Cell.from_id(gone), removed=True)) is True, (
-            gone
-        )
+        assert (
+            await store.read(nuspace.cell.exists(nuspace.Cell.from_id(gone), removed=True)) is True
+        ), gone
     # The name is free again.
     await do(store, plane("d", name="a"))
 
