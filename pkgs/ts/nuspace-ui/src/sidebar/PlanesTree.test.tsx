@@ -193,7 +193,7 @@ describe("tree row icon and chevron slot", () => {
 		]);
 		expect(labels).not.toContain("Open on desk");
 		act(() => items.find((i) => itemLabel(i) === "Open in new tab")?.click());
-		expect(open).toHaveBeenLastCalledWith("/c/~b", "_blank", "noopener");
+		expect(open).toHaveBeenLastCalledWith("/c/@b", "_blank", "noopener");
 
 		act(() => {
 			rowOf("a")?.dispatchEvent(
@@ -202,7 +202,7 @@ describe("tree row icon and chevron slot", () => {
 		});
 		const ctx = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 		act(() => ctx.find((i) => itemLabel(i) === "Open in new tab")?.click());
-		expect(open).toHaveBeenLastCalledWith("/c/~a", "_blank", "noopener");
+		expect(open).toHaveBeenLastCalledWith("/c/@a", "_blank", "noopener");
 		open.mockRestore();
 	});
 
@@ -224,14 +224,14 @@ describe("tree row icon and chevron slot", () => {
 		act(() => linkOf("b")?.click());
 		document.removeEventListener("click", after);
 		expect(seen).toEqual([false, false, true]);
-		expect(linkOf("b")?.getAttribute("href")).toBe("/c/~b");
-		expect(window.location.pathname).toBe("/c/~b");
+		expect(linkOf("b")?.getAttribute("href")).toBe("/c/@b");
+		expect(window.location.pathname).toBe("/c/@b");
 	});
 
 	it("opens an Option-Cmd-click on a row to the side", () => {
 		setRoles({ home: "h", settings: "", search: "" });
 		setDesks({});
-		window.history.replaceState(null, "", "/c/~a");
+		window.history.replaceState(null, "", "/c/@a");
 		render([]);
 		const press = (init: MouseEventInit) =>
 			act(() => {
@@ -248,7 +248,7 @@ describe("tree row icon and chevron slot", () => {
 		const desk = onDesk("x", "y");
 		render([]);
 		act(() => linkOf("b")?.click());
-		expect(window.location.pathname).toBe("/c/~b");
+		expect(window.location.pathname).toBe("/c/@b");
 		expect(currentRoutes()).toEqual(["b"]);
 		expect(knownDesks()?.desk0001).toEqual(desk);
 	});
@@ -349,12 +349,12 @@ describe("tree row selection", () => {
 	});
 
 	it("opens the row's plane with Enter", () => {
-		window.history.replaceState(null, "", "/c/~a");
+		window.history.replaceState(null, "", "/c/@a");
 		render([]);
 		act(() => {
 			rowOf("b")?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 		});
-		expect(window.location.pathname).toBe("/c/~b");
+		expect(window.location.pathname).toBe("/c/@b");
 	});
 });
 

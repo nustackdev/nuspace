@@ -100,7 +100,7 @@ SELECTORS = ordered(
 
 
 def tick(cell: str) -> nu.Nu:
-    return nuspace.CellRef.of("~", cell).state(Tick)
+    return nuspace.Cell.from_id(cell).state(Tick)
 
 
 @pytest_asyncio.fixture(loop_scope="module", scope="module")
@@ -265,7 +265,7 @@ async def test_a_failed_cell_fails_the_run_even_when_it_is_interrupted(space, ho
     asked = {
         "interrupt": nuspace.run.interrupt(r),
         "stop": nuspace.run.stop(r),
-        "remove": nuspace.cell.remove(nuspace.CellRef.of("~", p)),
+        "remove": nuspace.cell.remove(nuspace.Cell.from_id(p)),
     }[how]
     await space.do(asked)
     row = await space.run_row(r, ended, SLOW)
@@ -280,7 +280,7 @@ async def test_a_run_started_before_its_arm_is_born_ends_failed(space):
     p, _ = await space.plane(FOREVER)
     # One commit: the run lands in the live set started already.
     await space.do(
-        nuspace.run.add(nuspace.CellRef.of("~", p), into=MADE) >> nuspace.run.start(nu.Str(MADE))
+        nuspace.run.add(nuspace.Cell.from_id(p), into=MADE) >> nuspace.run.start(nu.Str(MADE))
     )
     r = await space.run(MADE)
     row = await space.run_row(r, ended, SLOW)
@@ -303,7 +303,7 @@ async def test_a_removed_plane_gets_its_run_stopped(space):
     p, (a, b) = await space.plane(FOREVER, FOREVER)
     r = await space.start(p)
     await all_live(space, r, a, b)
-    await space.do(nuspace.cell.remove(nuspace.CellRef.of("~", p)))
+    await space.do(nuspace.cell.remove(nuspace.Cell.from_id(p)))
     row = await space.run_row(r, ended, SLOW)
     assert row["exit"] == EXIT_INTERRUPTED
     assert [c["exit"] for c in row["cells"]] == [EXIT_INTERRUPTED, EXIT_INTERRUPTED]
@@ -317,7 +317,7 @@ async def test_a_run_under_a_removed_plane_gets_stopped(space):
     p, (a,) = await space.plane(FOREVER, parent=outer)
     r = await space.start(p)
     await live_cell(space, r, a)
-    await space.do(nuspace.cell.remove(nuspace.CellRef.of("~", outer)))
+    await space.do(nuspace.cell.remove(nuspace.Cell.from_id(outer)))
     row = await space.run_row(r, ended, SLOW)
     assert (row["exit"], "kill_at" in row) == (EXIT_INTERRUPTED, True)
 
@@ -326,7 +326,7 @@ async def test_a_run_under_a_removed_plane_gets_stopped(space):
 
 
 def trail(cell: str) -> nu.Nu:
-    return nuspace.CellRef.of("~", cell).state(Trail).s.fallback("")
+    return nuspace.Cell.from_id(cell).state(Trail).s.fallback("")
 
 
 async def classed(space, plane: str, prog: str, *classes: str) -> str:
@@ -422,7 +422,7 @@ async def test_a_run_restarts_under_its_new_chain_when_a_plane_above_moves(space
     r = await space.start(p)
     first = cell_of(await live_cell(space, r, c), c)
     before = await space.until(lambda: space.read(tick(c).s.fallback("")), bool, SLOW)
-    await space.do(nuspace.cell.transfer(nuspace.CellRef.of("~", outer), target))
+    await space.do(nuspace.cell.transfer(nuspace.Cell.from_id(outer), target))
     moved = [ROOT, target, outer, p]
     row = await space.run_row(r, lambda x: x["cell"] == moved, SLOW)
     assert not ended(row)
@@ -443,7 +443,7 @@ async def test_a_run_of_a_moved_plane_itself_follows_it(space):
     target, _ = await space.plane()
     r = await space.start(p)
     await live_cell(space, r, c)
-    await space.do(nuspace.cell.transfer(nuspace.CellRef.of("~", p), target))
+    await space.do(nuspace.cell.transfer(nuspace.Cell.from_id(p), target))
     await space.run_row(r, lambda x: x["cell"] == [ROOT, target, p], SLOW)
     path = await space.read(path_of(chain_of(c)))
     await space.until(lambda: space.read(tick(c).s), lambda s: s == path, SLOW)
@@ -544,7 +544,7 @@ class Shared(nu.Shape):
     ping = nustd.kv.IntRef.slot()
     pong = nustd.kv.IntRef.slot()
 
-shared = nuspace.CellRef.of(nuspace.Here.cell).parent().state(Shared)
+shared = nuspace.Cell.from_entry(nuspace.Here.cell).parent().state(Shared)
 
 def out():
     return nuspace.bracketed({})
@@ -572,7 +572,7 @@ async def test_two_processes_share_the_store_and_hear_each_others_writes(space):
     row = await space.run_row(r, lambda x: ended(cell_of(x, listens)), SLOW)
     heard = cell_of(row, listens)
     assert (heard["exit"], heard["error"]) == (EXIT_OK, "")
-    shared = nuspace.CellRef.of("~", p).state(Shared)
+    shared = nuspace.Cell.from_id(p).state(Shared)
     pong = await space.read(shared.pong)
     assert pong >= 1
     assert await space.read(shared.ping) >= pong
@@ -620,12 +620,12 @@ async def _begun(store, r: str, cell: str) -> str:
 async def test_reap_ends_what_was_started_lost_and_keeps_the_asks(store, capfd):
     """A crash simulated in the store: records left live, as a kernel that died leaves them."""
     await _plane(store)
-    r_live = await store.made(nuspace.atomic(nuspace.run.add(nuspace.CellRef.of("~p"), into=MADE)))
+    r_live = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
     await store.run(nuspace.atomic(nuspace.run.start(r_live, carrier={"kind": "mp", "pid": 1})))
-    r_done = await store.made(nuspace.atomic(nuspace.run.add(nuspace.CellRef.of("~p"), into=MADE)))
+    r_done = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
     await store.run(nuspace.atomic(nuspace.run.end(r_done, EXIT_OK)))
     asked = await store.made(
-        nuspace.atomic(nuspace.run.add(nuspace.CellRef.of("~p"), by="nav", into=MADE))
+        nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), by="nav", into=MADE))
     )
     await _begun(store, r_live, "c1")
     await _begun(store, r_live, "c2")
@@ -647,7 +647,7 @@ async def test_reap_ends_what_was_started_lost_and_keeps_the_asks(store, capfd):
     assert await store.read(_live.extract()) == {asked: True}
     assert await store.read(Space.run_indexes.live_by_node["p"].ids.extract()) == {asked: True}
     # Live is usable again: a new run lands in it.
-    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.CellRef.of("~p"), into=MADE)))
+    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
     assert sorted(await store.read(nu.list(_live.keys()))) == sorted([asked, r])
 
 
@@ -660,7 +660,7 @@ async def test_reap_on_a_clean_store_writes_nothing_and_says_nothing(store, capf
 async def test_reap_clears_live_even_when_the_ends_fail(store, capfd):
     """An index naming a run whose row a half written op left inconsistent: live is cleared anyway."""
     await _plane(store)
-    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.CellRef.of("~p"), into=MADE)))
+    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
     await store.run(nuspace.atomic(nuspace.run.start(r)))
     # The row lost its chain: run.end's index delete raises.
     await store.run(nuspace.atomic(Space.runs[r].cell.erase()))
@@ -671,7 +671,7 @@ async def test_reap_clears_live_even_when_the_ends_fail(store, capfd):
 
 async def test_reap_ends_the_leftovers_even_when_the_warnings_fail(store, capfd, monkeypatch):
     await _plane(store)
-    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.CellRef.of("~p"), into=MADE)))
+    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
     await store.run(nuspace.atomic(nuspace.run.start(r)))
     monkeypatch.setattr(reap_module, "_warnings", lambda: nu.Raise("list boom"))
     await store.run(reap())
@@ -686,7 +686,7 @@ async def test_reap_ends_the_leftovers_even_when_the_warnings_fail(store, capfd,
 async def _live_run(store) -> tuple[str, list[str]]:
     """A started run left live in the store, as a closing kernel finds it: two execs begun."""
     await _plane(store)
-    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.CellRef.of("~p"), into=MADE)))
+    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
     await store.run(nuspace.atomic(nuspace.run.start(r)))
     return r, [await _begun(store, r, c) for c in ("c1", "c2")]
 
@@ -709,7 +709,7 @@ async def test_close_ends_what_is_live_interrupted_and_skips_what_ended(store, c
 async def test_close_leaves_an_ask_pending(store):
     r, _ = await _live_run(store)
     asked = await store.made(
-        nuspace.atomic(nuspace.run.add(nuspace.CellRef.of("~p"), by="nav", into=MADE))
+        nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), by="nav", into=MADE))
     )
     await store.run(close())
     assert await store.read(Space.runs[r].exit) == EXIT_INTERRUPTED
@@ -787,7 +787,7 @@ async def test_the_driver_seeds_and_runs_init_only_and_closes_its_run(tmp_path, 
         listed = nu.If(runs.exists(), nu.list(runs.keys()), nu.Literal([]))
         (first,) = await k.until(lambda: k.read(listed), lambda ids: len(ids) == 1)
         (main,) = await k.read(nuspace.plane.children(init_plane))
-        assert await k.read(nuspace.cell.title(nuspace.CellRef.of("~", main))) == init.MAIN
+        assert await k.read(nuspace.cell.title(nuspace.Cell.from_id(main))) == init.MAIN
         row = await k.run_row(first, lambda x: live(cell_of(x, main)), SLOW)
         assert row["by"] == init.START_BY
         assert await k.read(nu.list(_live.keys())) == [first]

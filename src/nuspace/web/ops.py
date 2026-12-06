@@ -36,20 +36,21 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.ui
 from nu.lang import UNSET, Unset
+from nuspace.cell import Cell
 from nuspace.errors import Exists, Missing, Refused
 from nuspace.kernel.here import Here
 from nuspace.ops import execs
 from nuspace.ops.brackets import atomic
 from nuspace.ops.node import children as nuspace_children
+from nuspace.ops.node import exists
 from nuspace.ops.run import chain_term
 from nuspace.shapes.node import CELL, ROOT, UNTITLED
 from nuspace.shapes.space import Space
 from nuspace.utils import MintId
 from nuspace.utils.checks import a_plane, node_known, node_live, not_root, refuse
-from nuspace.utils.tree import alive, chain_of, entry, parent_of, path_of
-from nustd.functools import reduce
+from nuspace.utils.tree import chain_of, entry, parent_of, path_of
 
-from .interactions import Href, LinkIcon, UrlParts
+from .interactions import CELL_URL, Href, LinkIcon, Unquote
 from .shapes import (
     RECENTS_CAP,
     ROLES,
@@ -63,7 +64,6 @@ from .shapes import (
 
 
 if TYPE_CHECKING:
-    from nuspace.cell import CellRef
     from nustd.ui.core import Ref
 
 
@@ -233,10 +233,10 @@ def _recent(chain: nu.Nu) -> nu.Bool:
     return system.not_().and_(nu.Str(name).startswith(".").not_())
 
 
-def visit(plane: CellRef) -> nu.Nu:
+def visit(plane: Cell) -> nu.Nu:
     """Move a plane to the front of ``Web.recents``, as its cell chain. Past :data:`RECENTS_CAP` the oldest drops.
 
-    The chain through the entry ``plane`` reaches (``CellRef.of("~", id)``:
+    The chain through the entry ``plane`` reaches (``Cell.from_id(id)``:
     its canonical one). A system plane, or one whose name starts with
     ``.``, is not kept. Cost: O(depth + recents), a list of at most :data:`RECENTS_CAP`.
 
@@ -551,7 +551,7 @@ def on_params() -> nu.Nu:
 
 
 def href(plane: nu.StrArg, params: nu.DictArg[str, object] | Unset = UNSET) -> nu.Str:
-    """A plane's permalink: ``/c/~<id>``, or ``/c/~<id>?<params>``. Encoded the way the browser does.
+    """A plane's permalink: ``/c/@<id>``, or ``/c/@<id>?<params>``. Encoded the way the browser does.
 
     By id, so a link survives renames and moves; the browser's address bar
     shows the plane's path once it opens. The query is
@@ -576,21 +576,16 @@ def path(cell: nu.StrArg) -> nu.Str:
 def resolve(url: nu.StrArg) -> nu.Str:
     """The id a ``/c/`` URL names, ``""`` when it names nothing. A read, never raises.
 
-    ``/c/<path>`` walks names down from root, ``/c/~<id>/<path>`` from
-    that id; a query is ignored. A name missing on the way, or a removed
-    entry, gives ``""``. Cost: O(depth), one point read a name.
+    The cell grammar behind a route: ``/c`` and the query are dropped, the
+    rest is a cell path. ``/c/team/notes`` is ``/team/notes``, ``/c/@x/notes``
+    is ``/@x/notes`` (an anchor resets, so from ``x``). A name missing on
+    the way, a removed entry or a malformed path gives ``""``. Cost: as
+    ``nuspace.cell.exists``, O(depth).
     """
-    parts = nu.List(UrlParts(url))
-
-    def step(at: nu.Nu, name: nu.Nu) -> nu.Str:
-        here = nu.Str(at)
-        names = Space.indexes.by_name[here].ids
-        return nu.Str(nu.If(here == "", "", names.get_item(nu.Str(name), "")))
-
-    start = nu.Str(nu.If(parts.len() > 0, parts[0], ""))
-    known = nu.Str(nu.If(Space.nodes.contains(start), start, ""))
-    found = nu.Str(reduce(step, parts[1:], known))
-    return nu.Str(nu.If(found == "", "", nu.If(alive(found), found, "")))
+    route = nu.Str(Unquote(nu.Str(nu.Str(url).split("?")[0]).removeprefix(CELL_URL.rstrip("/"))))
+    cell = Cell.from_path(route)
+    found = nu.If(exists(cell), cell.id, "")
+    return nu.Str(nu.TryCatch(found, errors=(Missing, ValueError), catch=lambda _: nu.Literal("")))
 
 
 def plane_link(plane: nu.StrArg, params: nu.DictArg[str, object] | Unset = UNSET) -> nu.Dict:

@@ -257,7 +257,7 @@ def on_resolve(viewer: Ref) -> Changed:
     """``{url}``: a ``/c/`` URL the browser landed on, to be told the cell it names.
 
     Answered once with :func:`set_resolved` on the viewer. A permalink
-    (``/c/~<id>``) needs no ask: the browser opens it by id.
+    (``/c/@<id>``) needs no ask: the browser opens it by id.
     """
     return event(viewer, "url.resolve")
 

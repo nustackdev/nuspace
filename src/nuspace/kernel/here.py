@@ -4,9 +4,9 @@
 Outside one (a service, the CLI, a plain script) nothing is bound, and a
 read of it raises ``LookupError``. :func:`inside` binds one, for tests.
 
-A body reaches its own cell as ``CellRef.of(Here.cell)``, the entry it was
+A body reaches its own cell as ``Cell.from_entry(Here.cell)``, the entry it was
 reached through; relative paths are arithmetic on it
-(``CellRef.of(Here.cell) / "../notes"``).
+(``Cell.from_entry(Here.cell) / "../notes"``).
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ from nuspace.ops.run import chain_term
 
 
 if TYPE_CHECKING:
-    from nuspace.cell import CellRef
+    from nuspace.cell import Cell
 
 
 __all__ = ["Here", "here_container", "here_id", "inside"]
@@ -57,7 +57,7 @@ def here_container() -> nu.Str:
 def inside(
     term: nu.Nu,
     *,
-    cell: CellRef,
+    cell: Cell,
     run: nu.StrArg = "",
     env: nu.DictArg[str, object] | Unset = UNSET,
 ) -> nu.Nu:
@@ -66,8 +66,8 @@ def inside(
     What ``cell_body`` does around every run and exec, and what a test does
     to run a cell's program, so relative paths resolve::
 
-        inside(nuspace.atomic(step), cell=CellRef.of(["root", p, c]))
-        inside(step, cell=CellRef.of("~", c))     # its canonical chain
+        inside(nuspace.atomic(step), cell=Cell.from_entry(["root", p, c]))
+        inside(step, cell=Cell.from_id(c))     # its canonical chain
 
     The chain is the one through the entry ``cell`` reaches, read in a
     snapshot of its own. ``.`` is the cell, ``..`` the plane it was reached

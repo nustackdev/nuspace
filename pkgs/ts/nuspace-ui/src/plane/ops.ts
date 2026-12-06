@@ -47,7 +47,7 @@ export type ViewerOps = {
 		params: Record<string, Record<string, string>>;
 	};
 	/**
-	 * Which plane a path url (`/c/<names>`, `/c/~<id>/<names>`) names: answered
+	 * Which plane a path url (`/c/<names>`, `/c/@<id>/<names>`) names: answered
 	 * once with `set_resolved {url, id}` on the viewer, `id` "" for nothing
 	 * there (../core/paths.ts). A permalink needs no ask.
 	 */

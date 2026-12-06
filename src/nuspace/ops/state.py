@@ -1,6 +1,6 @@
 """``nuspace.cell.clear_state``: the one op over State (``state.db``) a cell cannot do as a ref verb.
 
-Programs read and write State through cells (``CellRef.of(path).state(S)``,
+Programs read and write State through cells (``Cell.from_path(path).state(S)``,
 ``.entity(Kind)``): plain nu on the refs a cell builds. What is left here
 wipes a node's whole state, its plain slots and its items of every content
 kind, which means walking the installed kinds. The kinds are read when the
@@ -36,7 +36,7 @@ def clear_state(cell: nu.StrArg) -> nu.Nu:
     one point read per installed kind.
 
     Args:
-        cell: The node id (``ref.id`` for a :class:`~nuspace.cell.CellRef`).
+        cell: The node id (``ref.id`` for a :class:`~nuspace.cell.Cell`).
 
     Raises:
         Missing: No node with that id.

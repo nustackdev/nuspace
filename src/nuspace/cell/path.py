@@ -3,7 +3,7 @@
 A path is a list of segments, each a string or an entry::
 
     "/"            the root anchor
-    "~p_19a"       an id anchor; a bare "~" takes the next part as the id
+    "@p_19a"       an id anchor; a bare "@" takes the next part as the id
     "notes"        a name: the child of that name
     ".."           the parent
     "."            here: dropped
@@ -37,7 +37,7 @@ class Root:
 
 @dataclass(frozen=True, slots=True)
 class ById:
-    """An id anchor, ``~<id>``: the node with that id, through its canonical parent."""
+    """An id anchor, ``@<id>``: the node with that id, through its canonical parent."""
 
     id: str
 
@@ -90,16 +90,16 @@ def tokens(segments: Iterable[object]) -> list[Item]:
     """Every segment as its items, in order, nothing normalized yet.
 
     Raises:
-        ValueError: An empty segment or part (``a//b``), ``~`` with no id, a
+        ValueError: An empty segment or part (``a//b``), ``@`` with no id, a
             segment neither a string nor a list of ids.
     """
     held = list(segments)
     out: list[Item] = []
-    tilde = False
+    at_id = False
     for seg in held:
         if isinstance(seg, (list, tuple)):
-            if tilde:
-                raise _refused(held, "~ takes an id")
+            if at_id:
+                raise _refused(held, "@ takes an id")
             out.append(_entry(held, seg))
             continue
         if not isinstance(seg, str):
@@ -108,22 +108,22 @@ def tokens(segments: Iterable[object]) -> list[Item]:
             raise _refused(held, "an empty segment")
         rest = seg
         if rest.startswith("/"):
-            if tilde:
-                raise _refused(held, "~ takes an id")
+            if at_id:
+                raise _refused(held, "@ takes an id")
             out.append(Root())
             rest = rest[1:]
         rest = rest.removesuffix("/")
         for part in rest.split("/") if rest else ():
-            if tilde:
-                if part in ("", ".", "..") or part.startswith("~"):
-                    raise _refused(held, "~ takes an id")
+            if at_id:
+                if part in ("", ".", "..") or part.startswith("@"):
+                    raise _refused(held, "@ takes an id")
                 out.append(ById(part))
-                tilde = False
+                at_id = False
             elif part == "":
                 raise _refused(held, "an empty segment")
-            elif part == "~":
-                tilde = True
-            elif part.startswith("~"):
+            elif part == "@":
+                at_id = True
+            elif part.startswith("@"):
                 out.append(ById(part[1:]))
             elif part == ".":
                 out.append(Stay())
@@ -131,8 +131,8 @@ def tokens(segments: Iterable[object]) -> list[Item]:
                 out.append(Up())
             else:
                 out.append(Name(part))
-    if tilde:
-        raise _refused(held, "~ takes an id")
+    if at_id:
+        raise _refused(held, "@ takes an id")
     return out
 
 
@@ -161,5 +161,5 @@ def parse(segments: Iterable[object]) -> tuple[Item, ...]:
         else:
             out.append(item)
     if not out or not isinstance(out[0], (Root, ById, Through)):
-        raise _refused(held, "no anchor: start at /, ~id or an entry")
+        raise _refused(held, "no anchor: start at /, @id or an entry")
     return tuple(out)

@@ -50,7 +50,7 @@ beforeEach(() => {
 
 describe("openToTheSide", () => {
 	it("makes a new desk of a solo plane and the link, side by side, the link focused", () => {
-		at("/c/~s?x=1");
+		at("/c/@s?x=1");
 		openToTheSide(L("movie", { id: "1" }));
 		const [id] = others();
 		expect(desk(id).items).toHaveLength(1);
@@ -60,7 +60,7 @@ describe("openToTheSide", () => {
 	});
 
 	it("opens the solo plane itself in place, no desk made", () => {
-		at("/c/~s");
+		at("/c/@s");
 		openToTheSide(L("s", { q: "2" }));
 		expect(others()).toEqual([]);
 		expect(currentRoute()).toEqual({ kind: "solo", plane: "s", params: { q: "2" } });
@@ -134,16 +134,16 @@ describe("linkRule", () => {
 	}
 
 	it("opens an Option Cmd click to the side of the link's pane", () => {
-		expect(click("/c/~x", { altKey: true, metaKey: true }, "b").defaultPrevented).toBe(true);
+		expect(click("/c/@x", { altKey: true, metaKey: true }, "b").defaultPrevented).toBe(true);
 		expect(currentRoutes()).toEqual(["b", "x", "c", "d"]);
 	});
 
 	it("leaves a plain or Option click and a desk or item url to the router", () => {
-		click("/c/~x", { altKey: true }, "b");
+		click("/c/@x", { altKey: true }, "b");
 		expect(currentRoutes()).toEqual(["x", "c", "d"]);
 		expect(others()).toEqual([]);
 		click(itemHref(DESK, "pitem1"), { altKey: true, metaKey: true });
-		click("/c/~y", { altKey: true, metaKey: true, shiftKey: true });
+		click("/c/@y", { altKey: true, metaKey: true, shiftKey: true });
 		expect(currentRoutes()).toEqual(["a"]);
 		expect(others()).toEqual([]);
 	});

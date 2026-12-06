@@ -84,10 +84,10 @@ async def test_removing_tells_the_cell_removed_by_its_kind(store, told):
         >> cell("b", "c3"),
     )
     told.clear()
-    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~c3")))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c3")))
     assert told == ["cell_removed"]
     told.clear()
-    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~a")))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("a")))
     assert told == ["plane_removed"]
 
 
@@ -110,12 +110,11 @@ async def test_restoring_tells_the_cell_brought_back(store, told):
     await do(store, plane("a") >> plane("b", parent="a") >> cell("a", "c1") >> cell("b", "c2"))
     await do(
         store,
-        nuspace.cell.remove(nuspace.CellRef.of("~c1"))
-        >> nuspace.cell.remove(nuspace.CellRef.of("~a")),
+        nuspace.cell.remove(nuspace.Cell.from_id("c1")) >> nuspace.cell.remove(nuspace.Cell.from_id("a")),
     )
     told.clear()
-    await do(store, nuspace.cell.restore(nuspace.CellRef.of("~a")))
+    await do(store, nuspace.cell.restore(nuspace.Cell.from_id("a")))
     assert told == ["plane_restored"]
     told.clear()
-    await do(store, nuspace.cell.restore(nuspace.CellRef.of("~c1")))
+    await do(store, nuspace.cell.restore(nuspace.Cell.from_id("c1")))
     assert told == ["cell_restored"]

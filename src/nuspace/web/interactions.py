@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 import nu
 import nustd.ui
@@ -33,7 +33,7 @@ __all__ = [
     "EventField",
     "Href",
     "LinkIcon",
-    "UrlParts",
+    "Unquote",
     "path_url",
     "seed_of",
     "url",
@@ -63,16 +63,16 @@ ErrorType = nu.host(_error_type, name="ErrorType")
 ErrorMessage = nu.host(_error_message, name="ErrorMessage")
 
 
-#: Where a cell's URL starts: ``/c/<path>``, or ``/c/~<id>`` for its permalink.
+#: Where a cell's URL starts: ``/c/<path>``, or ``/c/@<id>`` for its permalink.
 CELL_URL = "/c/"
 
 
 def url(plane: str, params: Mapping | None = None) -> str:
-    """The plain python form of ``web.href``, a permalink ``/c/~<id>``, for rows built outside a term."""
+    """The plain python form of ``web.href``, a permalink ``/c/@<id>``, for rows built outside a term."""
     pairs = params if isinstance(params, Mapping) else {}
     search = nustd.ui.encode_query(dict(pairs))
     # encodeURIComponent's set, so an id reads the same on both sides.
-    path = CELL_URL + "~" + quote(str(plane), safe="!*'()")
+    path = CELL_URL + "@" + quote(str(plane), safe="!*'()")
     return f"{path}?{search}" if search else path
 
 
@@ -89,28 +89,11 @@ def path_url(path: str, params: Mapping | None = None) -> str:
     return f"{where}?{search}" if search else where
 
 
-def _url_parts(path: object) -> list:
-    """A ``/c/`` URL's path, without the prefix and query, as ``[start, *names]``. Pure.
-
-    ``start`` is the id after ``~`` for a permalink, else ``root``. Names
-    are percent-decoded. ``[]`` when it spells no cell path.
-    """
-    from urllib.parse import unquote
-
-    text = str(path or "").partition("?")[0]
-    text = text.removeprefix(CELL_URL.rstrip("/")).strip("/")
-    parts = [unquote(p) for p in text.split("/") if p]
-    if parts and parts[0].startswith("~"):
-        head = parts[0][1:]
-        return [head, *parts[1:]] if head else []
-    return ["root", *parts]
+#: ``Unquote(text)``: ``text`` percent-decoded, as the browser encoded a URL's path.
+Unquote = nu.host(unquote, name="Unquote")
 
 
-#: ``UrlParts(path)``: :func:`_url_parts` as a term.
-UrlParts = nu.host(_url_parts, name="UrlParts")
-
-
-#: ``Href(plane, params)``: :func:`url` as a term. ``/c/~<id>``, or ``/c/~<id>?<params>``;
+#: ``Href(plane, params)``: :func:`url` as a term. ``/c/@<id>``, or ``/c/@<id>?<params>``;
 #: a None param drops its key.
 Href = nu.host(url, name="Href")
 

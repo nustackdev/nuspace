@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import nu
 from nuspace import ops
-from nuspace.cell import CellRef
+from nuspace.cell import Cell
 from nuspace.kernel.here import Here, here_id
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import Space
@@ -113,7 +113,7 @@ def _due(plane: nu.Str) -> nu.Bool:
 
 def _up(plane: nu.Str) -> nu.Nu:
     """One listed plane run if it is due, check and run in one commit. A raise is reported."""
-    up = atomic(nu.IfDo(_due(plane), ops.run.add(CellRef.of("~", plane), by=BY)))
+    up = atomic(nu.IfDo(_due(plane), ops.run.add(Cell.from_id(plane), by=BY)))
     return nu.TryCatch(up, catch=lambda err: report(NAME, plane, err))
 
 

@@ -44,7 +44,7 @@ async def made(store, term):
 
 
 #: The plane most tests run.
-P = nuspace.CellRef.of("~p")
+P = nuspace.Cell.from_id("p")
 
 
 async def run_of(store, cell=P, **kw):
@@ -91,8 +91,8 @@ async def test_add_writes_the_record_its_exec_sheet_history_and_live_entries(pla
 
 async def test_add_takes_a_cell_by_path_or_id_and_carries_its_chain(plane):
     store = plane
-    by_path = await run_of(store, cell=nuspace.CellRef.of("/p/c1"))
-    by_id = await run_of(store, cell=nuspace.CellRef.of("~c1"))
+    by_path = await run_of(store, cell=nuspace.Cell.from_path("/p/c1"))
+    by_id = await run_of(store, cell=nuspace.Cell.from_id("c1"))
     for r in (by_path, by_id):
         assert await store.read(runs[r].cell) == [ROOT, "p", "c1"]
     assert await store.read(nu.list(idx.live_by_node["c1"].ids.keys())) == [by_path, by_id]
@@ -101,13 +101,13 @@ async def test_add_takes_a_cell_by_path_or_id_and_carries_its_chain(plane):
 async def test_add_raises_on_a_cell_that_cannot_run(plane):
     store = plane
     with pytest.raises(Missing):
-        await do(store, nuspace.run.add(nuspace.CellRef.of("~nope")))
+        await do(store, nuspace.run.add(nuspace.Cell.from_id("nope")))
     with pytest.raises(Refused, match="root does not run"):
-        await do(store, nuspace.run.add(nuspace.CellRef.of("~", ROOT)))
+        await do(store, nuspace.run.add(nuspace.Cell.from_id(ROOT)))
     await do(store, fixed.plane(ROOT, PROG, id="gone", name="gone"))
-    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~gone")))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("gone")))
     with pytest.raises(Removed):
-        await do(store, nuspace.run.add(nuspace.CellRef.of("~gone")))
+        await do(store, nuspace.run.add(nuspace.Cell.from_id("gone")))
 
 
 async def test_start_writes_started_at_once_and_the_carrier(plane):
@@ -236,9 +236,7 @@ async def test_wait_returns_once_the_run_ended(plane):
 
 async def test_on_live_change_fires_on_add(plane):
     store = plane
-    writer = (
-        nu.Delay(0.05) >> nuspace.atomic(nuspace.run.add(nuspace.CellRef.of("~p"))) >> nu.Park()
-    )
+    writer = nu.Delay(0.05) >> nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"))) >> nu.Park()
     for watch in (nuspace.run.on_live_change(), nuspace.run.on_live_change(cell="p")):
         await store.run(nu.Timeout(5, nu.Race(nu.ReactOnce(nuspace.atomic(watch)), writer)))
 

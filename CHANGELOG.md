@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Cells become a Form over path segments; web URLs resolve through the same grammar
 - Cells are addressed only by path refs; entry ops take refs, node ops take ids
 - Ops treat every argument as a term; checks raise when they run
 - Cells are addressed by a path ref, resolved strictly when it runs

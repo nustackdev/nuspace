@@ -17,6 +17,7 @@ from _support.made import MADE
 import nu
 import nuspace
 import nuspace.web as web
+from nuspace import Cell
 from nuspace.errors import Missing, Refused, Removed
 from nuspace.shapes import ROOT
 from nuspace.utils.tree import parent_of
@@ -196,7 +197,7 @@ async def test_get_reconciles_and_writes_only_when_it_changed(store):
     assert [list(r) for r in await stored(store)] == [["cell", "kind"], ["cell", "kind"]]
     # A cell made with the core op lands last on the next get, one removed goes.
     await do(store, fixed.cell("p1", "x = 1", id="c3", before="c1", fabrics=[]))
-    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~c1")))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c1")))
     assert await get(store) == [cell("c2"), cell("c3")]
     assert await stored(store) == [cell("c2"), cell("c3")]
 
@@ -216,7 +217,7 @@ async def test_set_writes_the_rows_reconciled(store):
     await do(store, L.set("p1", rows))
     assert await stored(store) == rows
     # Stale rows: a cell gone since, a cell twice, a cell left out, a one cell strip.
-    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~c3")))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c3")))
     stale = [strip(["c3"], ["c1"]), cell("c1"), strip(["c9"])]
     await do(store, L.set("p1", stale))
     assert await stored(store) == [cell("c1"), cell("c2")]
@@ -235,7 +236,7 @@ async def test_set_refuses_what_it_cannot_do(store):
             await do(store, term)
     assert await stored(store) is None
     assert not await store.read(Web.views.contains("c1"))
-    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~p1")))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("p1")))
     with pytest.raises(Removed):
         await do(store, L.set("p1", []))
 
@@ -257,14 +258,14 @@ async def test_transfer_brings_the_cell_then_sets_the_targets_rows(store):
     await plane(store, "p2", "d1", "d2")
     # Beside a cell on the target: a strip made there in the same drop.
     rows = [strip(["d1"], ["c1"]), cell("d2")]
-    await store.run(_transfer("c1", "p2", rows))
+    await store.run(_transfer(Cell.from_entry("p1", "c1"), "p2", rows))
     assert await store.read(parent_of("c1")) == "p2"
     assert await stored(store, "p2") == rows
     # The old plane heals on its next get.
     assert await get(store, "p1") == [cell("c2")]
     # Into a column, under a cell.
     rows = [strip(["d1", "c2"], ["c1"]), cell("d2")]
-    await store.run(_transfer("c2", "p2", rows))
+    await store.run(_transfer(Cell.from_entry("p1", "c2"), "p2", rows))
     assert shown(await get(store, "p2")) == [[["d1", "c2"], ["c1"]], "d2"]
     assert await get(store, "p1") == []
 
@@ -274,10 +275,10 @@ async def test_a_failed_transfer_writes_nothing_and_a_failed_set_keeps_the_trans
     await plane(store, "p2", "d1")
     await plane(store, "sys", system=True)
     with pytest.raises(Refused):
-        await store.run(_transfer("c1", "sys", [cell("c1")]))
+        await store.run(_transfer(Cell.from_entry("p1", "c1"), "sys", [cell("c1")]))
     assert await store.read(parent_of("c1")) == "p1"
     with pytest.raises(Refused, match="row 0"):
-        await store.run(_transfer("c1", "p2", [{"kind": "x"}]))
+        await store.run(_transfer(Cell.from_entry("p1", "c1"), "p2", [{"kind": "x"}]))
     assert await store.read(parent_of("c1")) == "p2"
     assert await get(store, "p2") == [cell("d1"), cell("c1")]
 
@@ -404,7 +405,7 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
         shipped = await settled()
         assert await settled() == shipped
         # A removed cell goes, by the strip rules.
-        await do(store, nuspace.cell.remove(nuspace.CellRef.of("~c2")))
+        await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c2")))
         await _until(lambda: view() == ["c1", "c3", "c4"])
 
         # cell.create: the browser's token where the cell goes in its rows, under c1 in a column.

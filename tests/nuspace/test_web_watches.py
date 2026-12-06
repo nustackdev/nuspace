@@ -184,7 +184,7 @@ async def test_a_cell_moved_in_one_plane_reships_nothing_of_the_other(store, tab
     await _settled(tab, "xa", lambda cells: len(cells) == 2)
     before = tab.counts("xb")
     trees = len(tab.writes("set_tree"))
-    await do(store, nuspace.cell.move(nuspace.CellRef.of("~c_new"), before="c_pa"))
+    await do(store, nuspace.cell.move(nuspace.Cell.from_id("c_new"), before="c_pa"))
     await _settled(tab, "xa", lambda cells: [c["id"] for c in cells] == ["c_new", "c_pa"])
     assert tab.counts("xb") == before
     # The sidebar keeps every plane's version: a move anywhere reships its tree.
@@ -194,33 +194,33 @@ async def test_a_cell_moved_in_one_plane_reships_nothing_of_the_other(store, tab
 async def test_a_reorder_of_planes_reships_the_tree(store, tab):
     await do(store, fixed.plane(ROOT, PROG, id="z1", name="Z1"))
     await _until(lambda: _roots(tab)[-2:] == ["top", "z1"])
-    await do(store, nuspace.cell.move(nuspace.CellRef.of("~z1"), before="top"))
+    await do(store, nuspace.cell.move(nuspace.Cell.from_id("z1"), before="top"))
     await _until(lambda: _roots(tab)[-2:] == ["z1", "top"])
 
 
 async def test_a_rename_still_reships_the_trails_and_the_titles(store, tab):
-    await do(store, nuspace.cell.rename(nuspace.CellRef.of("~top"), "Renamed"))
+    await do(store, nuspace.cell.rename(nuspace.Cell.from_id("top"), "Renamed"))
     for pane in ("xa", "xb"):
         await _until(lambda p=pane: tab.pane(p, "set_trail")[-1]["trail"][-1]["title"] == "Renamed")
-    await do(store, nuspace.cell.rename(nuspace.CellRef.of("~pb"), "Bee"))
+    await do(store, nuspace.cell.rename(nuspace.Cell.from_id("pb"), "Bee"))
     await _until(lambda: tab.pane("xb", "set_head")[-1].get("title") == "Bee")
     await _until(lambda: _titles(tab).get("pb", {}).get("title") == "Bee")
 
 
 async def test_a_removal_above_turns_a_pane_absent_and_a_restore_brings_it_back(store, tab):
-    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~top")))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("top")))
     for pane in ("xa", "xb"):
         await _until(lambda p=pane: tab.pane(p, "set_absent"))
     await _until(lambda: _titles(tab) == {})
     heads = len(tab.pane("xb", "set_head"))
-    await do(store, nuspace.cell.restore(nuspace.CellRef.of("~top")))
+    await do(store, nuspace.cell.restore(nuspace.Cell.from_id("top")))
     await _until(lambda: len(tab.pane("xb", "set_head")) > heads)
     assert tab.pane("xb", "set_head")[-1]["title"] == "PB"
     await _until(lambda: set(_titles(tab)) == {"pa", "pb"})
 
 
 async def test_a_removed_plane_leaves_the_titles_and_comes_back(store, tab):
-    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~pa")))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("pa")))
     await _until(lambda: set(_titles(tab)) == {"pb"})
-    await do(store, nuspace.cell.restore(nuspace.CellRef.of("~pa")))
+    await do(store, nuspace.cell.restore(nuspace.Cell.from_id("pa")))
     await _until(lambda: set(_titles(tab)) == {"pa", "pb"})

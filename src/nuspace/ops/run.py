@@ -40,7 +40,7 @@ from nuspace.utils.tree import chain_through
 
 
 if TYPE_CHECKING:
-    from nuspace.cell import CellRef
+    from nuspace.cell import Cell
 
 
 __all__ = [
@@ -63,13 +63,13 @@ STOP_GRACE = 10.0
 _idx = Space.run_indexes
 
 
-def chain_term(cell: CellRef) -> nu.List:
-    """The chain a run of ``cell`` carries: through the entry it reaches (``~id``: the canonical one)."""
-    return nu.List(nu.let(chain_through, container=cell.container, node=cell.id))
+def chain_term(cell: Cell) -> nu.List:
+    """The chain a run of ``cell`` carries: through the entry it reaches (``@id``: the canonical one)."""
+    return nu.List(nu.let(lambda at: chain_through(nu.List(at)[0], nu.List(at)[1]), at=cell.where))
 
 
 def add(
-    cell: CellRef,
+    cell: Cell,
     *,
     env: nu.DictArg[str, object] | Unset = UNSET,
     by: nu.StrArg = "",
@@ -85,7 +85,7 @@ def add(
 
     Args:
         cell: What to run: the chain through the entry it reaches
-            (``CellRef.of("~", id)``: the node's canonical one).
+            (``Cell.from_id(id)``: the node's canonical one).
         env: A plain dict, like environment variables, read by selector entries
             (``{"web": {"sid": sid, "pane": pane}}``). Picklable data only.
             Absent: an empty one.

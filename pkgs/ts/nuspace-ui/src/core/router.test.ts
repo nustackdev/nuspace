@@ -125,23 +125,23 @@ describe("url shapes", () => {
 			desk: "ab12cd34",
 			item: "k3x9ab",
 		});
-		expect(shapeOf("/c/~p_0190_0001_ab12")).toEqual({ kind: "plane", plane: "p_0190_0001_ab12" });
+		expect(shapeOf("/c/@p_0190_0001_ab12")).toEqual({ kind: "plane", plane: "p_0190_0001_ab12" });
 		// A desk shaped plane id is a plane: the prefix says so.
-		expect(shapeOf("/c/~settings")).toEqual({ kind: "plane", plane: "settings" });
+		expect(shapeOf("/c/@settings")).toEqual({ kind: "plane", plane: "settings" });
 		// A plane id is key chars only.
-		expect(shapeOf("/c/~a%20b")).toEqual({ kind: "none" });
+		expect(shapeOf("/c/@a%20b")).toEqual({ kind: "none" });
 		expect(shapeOf("/d/ab12cd34/K3X9AB")).toEqual({ kind: "none" });
 		expect(shapeOf("/d/x/k3x9ab")).toEqual({ kind: "none" });
 		expect(shapeOf("/d/ab12cd34/k3x9ab/x")).toEqual({ kind: "none" });
-		expect(shapeOf("/c/~")).toEqual({ kind: "none" });
+		expect(shapeOf("/c/@")).toEqual({ kind: "none" });
 		expect(shapeOf("/c/")).toEqual({ kind: "none" });
 		expect(shapeOf("/c")).toEqual({ kind: "none" });
 		expect(shapeOf("/c/a//b")).toEqual({ kind: "none" });
-		expect(shapeOf("/c/~a.b/notes")).toEqual({ kind: "none" });
+		expect(shapeOf("/c/@a.b/notes")).toEqual({ kind: "none" });
 		// Old plane urls: nothing, no redirect.
 		expect(shapeOf("/p/settings")).toEqual({ kind: "none" });
 		expect(shapeOf("/p")).toEqual({ kind: "none" });
-		expect(shapeOf("/c/~%E0%A4%A")).toEqual({ kind: "none" });
+		expect(shapeOf("/c/@%E0%A4%A")).toEqual({ kind: "none" });
 		// No prefix: the old forms are nothing.
 		expect(shapeOf("/ab12cd34")).toEqual({ kind: "none" });
 		expect(shapeOf("/ab12cd34/k3x9ab")).toEqual({ kind: "none" });
@@ -150,7 +150,7 @@ describe("url shapes", () => {
 	});
 
 	it("reads an href, leaving a hash or a deeper path out", () => {
-		expect(shapeOfHref("/c/~movie?id=42")).toEqual({
+		expect(shapeOfHref("/c/@movie?id=42")).toEqual({
 			shape: { kind: "plane", plane: "movie" },
 			params: { id: "42" },
 		});
@@ -159,13 +159,13 @@ describe("url shapes", () => {
 			shape: { kind: "path", url: "/c/Work/notes" },
 			params: { id: "42" },
 		});
-		expect(shapeOfHref("/c/~x#top")).toBeNull();
-		expect(shapeOfHref("/c/~x/y/")).toBeNull();
+		expect(shapeOfHref("/c/@x#top")).toBeNull();
+		expect(shapeOfHref("/c/@x/y/")).toBeNull();
 		expect(shapeOfHref("/x")).toBeNull();
 	});
 
 	it("builds urls", () => {
-		expect(hrefFor("a b", { k: "v" })).toBe("/c/~a%20b?k=v");
+		expect(hrefFor("a b", { k: "v" })).toBe("/c/@a%20b?k=v");
 		expect(pathHref(["Work", "my notes"], { k: "v" })).toBe("/c/Work/my%20notes?k=v");
 		expect(pathHref(["a/b", "c?"])).toBe("/c/a%2Fb/c%3F");
 		expect(deskHref(DESK)).toBe(`/d/${DESK}`);
@@ -175,14 +175,14 @@ describe("url shapes", () => {
 	it("shows a plane url at once, / once the roles land, a desk url once the desks do", () => {
 		const desks = { [DESK]: usual(), [OTHER]: dk("Empty") };
 		const e = (path: string, query = {}) => ({ path, query });
-		expect(resolve(e("/c/~m"), null, null)).toEqual({ kind: "solo", plane: "m", params: {} });
+		expect(resolve(e("/c/@m"), null, null)).toEqual({ kind: "solo", plane: "m", params: {} });
 		expect(resolve(e("/"), desks, null)).toEqual({ kind: "pending" });
 		expect(resolve(e(`/d/${DESK}`), null, { home: "h" })).toEqual({ kind: "pending" });
 		expect(resolve(e(`/d/${DESK}/${P}`), null, { home: "h" })).toEqual({ kind: "pending" });
 		const roles = { home: "h" };
 		expect(resolve(e("/"), null, roles)).toEqual({ kind: "solo", plane: "h", params: {} });
 		expect(resolve(e("/"), desks, {})).toEqual({ kind: "missing", what: "url", id: "/" });
-		expect(resolve(e("/c/~m", { id: "1" }), desks, roles)).toEqual({
+		expect(resolve(e("/c/@m", { id: "1" }), desks, roles)).toEqual({
 			kind: "solo",
 			plane: "m",
 			params: { id: "1" },
@@ -231,10 +231,10 @@ describe("url shapes", () => {
 		const e = (path: string) => ({ path, query: {} });
 		const page = (path: string) => ({ kind: "missing", what: "url", id: path });
 		// Plane ids: key chars, minted, a system plane's name, an id given in code.
-		for (const ok of ["/c/~quiet-breeze-k3Xa9P", "/c/~home_indexer", "/c/~My-plane_2"]) {
+		for (const ok of ["/c/@quiet-breeze-k3Xa9P", "/c/@home_indexer", "/c/@My-plane_2"]) {
 			expect(resolve(e(ok), desks, roles).kind).toBe("solo");
 		}
-		for (const bad of ["/c/~a%20b", "/c/~a.b", "/c/~%E2%9C%93", `/c/~${"x".repeat(129)}`]) {
+		for (const bad of ["/c/@a%20b", "/c/@a.b", "/c/@%E2%9C%93", `/c/@${"x".repeat(129)}`]) {
 			expect(resolve(e(bad), desks, roles)).toEqual(page(bad));
 		}
 		// A desk id (8) and an item id (6), nothing else.
@@ -261,14 +261,14 @@ describe("landing: the url table", () => {
 		const before = window.history.length;
 		known({});
 		await tick();
-		expect(url()).toBe("/c/~p_home");
+		expect(url()).toBe("/c/@p_home");
 		expect(window.history.length).toBe(before);
 		expect(focusedRoute()).toBe("p_home");
 	});
 
-	it("shows /c/~<plane id> solo, its query as params", () => {
+	it("shows /c/@<plane id> solo, its query as params", () => {
 		known({});
-		at("/c/~movie?id=42");
+		at("/c/@movie?id=42");
 		expect(currentRoute()).toEqual({ kind: "solo", plane: "movie", params: { id: "42" } });
 		expect(currentRoutes()).toEqual(["movie"]);
 		expect(paramsOf("movie")).toEqual({ id: "42" });
@@ -325,7 +325,7 @@ describe("landing: the url table", () => {
 	});
 
 	it("shows a desk shaped plane id solo before anything lands", () => {
-		at("/c/~settings?tab=keys");
+		at("/c/@settings?tab=keys");
 		expect(currentRoute()).toEqual({ kind: "solo", plane: "settings", params: { tab: "keys" } });
 	});
 
@@ -353,7 +353,7 @@ describe("landing: the url table", () => {
 		ensureLanding();
 		setDesks({});
 		await tick();
-		expect(url()).toBe("/c/~p_home");
+		expect(url()).toBe("/c/@p_home");
 	});
 });
 
@@ -399,9 +399,9 @@ describe("navigation inside a desk item", () => {
 	});
 
 	it("just navigates in a solo plane", () => {
-		at("/c/~s");
+		at("/c/@s");
 		navigate(L("m", { k: "1" }));
-		expect(url()).toBe("/c/~m?k=1");
+		expect(url()).toBe("/c/@m?k=1");
 		expect(desk()).toEqual(usual());
 	});
 
@@ -410,10 +410,10 @@ describe("navigation inside a desk item", () => {
 		onDeskWrite(wrote);
 		at(itemHref(DESK, P));
 		navigate(L("m"), "inTray");
-		expect(url()).toBe("/c/~m");
+		expect(url()).toBe("/c/@m");
 		at(itemHref(DESK, S));
 		navigate(L("n"), "inTray");
-		expect(url()).toBe("/c/~n");
+		expect(url()).toBe("/c/@n");
 		expect(wrote).not.toHaveBeenCalled();
 		expect(desk()).toEqual(usual());
 	});
@@ -421,7 +421,7 @@ describe("navigation inside a desk item", () => {
 	it("reads a program's push to a plane url as navigation, the item url put back", async () => {
 		at(itemHref(DESK, P));
 		ensureLanding();
-		History.push("/c/~x?k=1");
+		History.push("/c/@x?k=1");
 		expect(currentRoute()).toMatchObject({ kind: "item", desk: DESK });
 		await tick();
 		expect(url()).toBe(itemHref(DESK, P));
@@ -439,9 +439,9 @@ describe("navigation inside a desk item", () => {
 	});
 
 	it("leaves a removed solo plane for home, and a desk item as it is", () => {
-		at("/c/~gone");
+		at("/c/@gone");
 		leavePlanes(["gone"], true);
-		expect(url()).toBe("/c/~p_home");
+		expect(url()).toBe("/c/@p_home");
 		at(itemHref(DESK, P));
 		leavePlanes(["a"]);
 		expect(url()).toBe(itemHref(DESK, P));
@@ -452,7 +452,7 @@ describe("navigation inside a desk item", () => {
 		desk().items[0] = pi(P, "a", L("a", { k: "v" }));
 		at(itemHref(DESK, P));
 		openInNewTab("a");
-		expect(open).toHaveBeenCalledWith("/c/~a?k=v", "_blank", "noopener");
+		expect(open).toHaveBeenCalledWith("/c/@a?k=v", "_blank", "noopener");
 		open.mockRestore();
 	});
 });
@@ -481,7 +481,7 @@ describe("desk ops by id", () => {
 		closeDesk(DESK);
 		expect(knownDesks()).toEqual({});
 		expect(deleted).toEqual([DESK]);
-		expect(url()).toBe("/c/~p_home");
+		expect(url()).toBe("/c/@p_home");
 	});
 
 	it("closing another desk leaves the tab be", () => {
@@ -512,7 +512,7 @@ describe("desk ops by id", () => {
 	it("opens an item (pushed), and a strip focusing a pane", () => {
 		const shown = vi.fn();
 		onReveal(shown);
-		at("/c/~s");
+		at("/c/@s");
 		const before = window.history.length;
 		openItem(DESK, P);
 		expect(url()).toBe(itemHref(DESK, P));
@@ -569,7 +569,7 @@ describe("desk ops by id", () => {
 describe("focus and history", () => {
 	it("keeps focus per strip, this tab only, through back and forward", async () => {
 		known({ [DESK]: usual(), [OTHER]: dk("Other", st(S, "x", "y")) });
-		at("/c/~s");
+		at("/c/@s");
 		openItem(DESK, S);
 		focusPane(DESK, S, "c");
 		openItem(OTHER, S);
@@ -595,18 +595,18 @@ describe("focus and history", () => {
 		known({ [DESK]: usual() });
 		at(itemHref(DESK, P));
 		openPlane("m");
-		expect(url()).toBe("/c/~m");
+		expect(url()).toBe("/c/@m");
 		expect(desk()).toEqual(usual());
 	});
 });
 
 describe("path urls", () => {
 	it("reads a permalink as a plane, a path from root or from an id as a path", () => {
-		expect(shapeOf("/c/~p1")).toEqual({ kind: "plane", plane: "p1" });
-		expect(hrefFor("p1")).toBe("/c/~p1");
+		expect(shapeOf("/c/@p1")).toEqual({ kind: "plane", plane: "p1" });
+		expect(hrefFor("p1")).toBe("/c/@p1");
 		expect(shapeOf(hrefFor("p1"))).toEqual({ kind: "plane", plane: "p1" });
 		expect(shapeOf("/c/Work/notes")).toEqual({ kind: "path", url: "/c/Work/notes" });
-		expect(shapeOf("/c/~p1/notes/draft")).toEqual({ kind: "path", url: "/c/~p1/notes/draft" });
+		expect(shapeOf("/c/@p1/notes/draft")).toEqual({ kind: "path", url: "/c/@p1/notes/draft" });
 		// One spelling per path, whatever the address encoded.
 		expect(shapeOf("/c/my%20notes")).toEqual(shapeOf(pathHref(["my notes"])));
 		expect(shapeOf("/c/a%2Fb")).toEqual({ kind: "path", url: "/c/a%2Fb" });
@@ -629,11 +629,11 @@ describe("path urls", () => {
 	});
 
 	it("asks when the stage comes to listen, for the url landed on before", () => {
-		at("/c/~p1/notes");
+		at("/c/@p1/notes");
 		ensureLanding();
 		const asks: string[] = [];
 		const off = onResolveAsk((u) => asks.push(u));
-		expect(asks).toEqual(["/c/~p1/notes"]);
+		expect(asks).toEqual(["/c/@p1/notes"]);
 		off();
 	});
 
@@ -646,7 +646,7 @@ describe("path urls", () => {
 
 	it("rewrites the bar to the shown plane's path, query kept, and follows a rename", async () => {
 		known({});
-		at("/c/~p7?k=1");
+		at("/c/@p7?k=1");
 		const before = window.history.length;
 		showPath("p7", ["Work", "Notes"]);
 		await tick();
@@ -732,7 +732,7 @@ describe("gestures", () => {
 		const pane = document.createElement("div");
 		pane.setAttribute("data-pane", "c");
 		root.append(pane);
-		const e = click(link("/c/~movie?id=1", {}, pane));
+		const e = click(link("/c/@movie?id=1", {}, pane));
 		expect(e.defaultPrevented).toBe(true);
 		expect(url()).toBe(itemHref(DESK, S));
 		expect(currentRoutes()).toEqual(["b", "movie"]);
@@ -741,9 +741,9 @@ describe("gestures", () => {
 	it("opens a plane url outside any pane solo, on a desk item too", () => {
 		const writes = vi.fn();
 		const off = onDeskWrite(writes);
-		const e = click(link("/c/~movie?id=1"));
+		const e = click(link("/c/@movie?id=1"));
 		expect(e.defaultPrevented).toBe(true);
-		expect(url()).toBe("/c/~movie?id=1");
+		expect(url()).toBe("/c/@movie?id=1");
 		expect(currentRoute()).toEqual({ kind: "solo", plane: "movie", params: { id: "1" } });
 		expect(desk().items[1]).toEqual(st(S, "b", "c"));
 		expect(writes).not.toHaveBeenCalled();
@@ -752,7 +752,7 @@ describe("gestures", () => {
 
 	it("opens / outside any pane as home's plane, solo", () => {
 		click(link("/"));
-		expect(url()).toBe("/c/~p_home");
+		expect(url()).toBe("/c/@p_home");
 	});
 
 	it("opens an item url as that item, from a pane too", () => {
@@ -766,29 +766,29 @@ describe("gestures", () => {
 	});
 
 	it("pushes a plane url in a solo plane", () => {
-		at("/c/~s");
-		click(link("/c/~movie?id=1"));
-		expect(url()).toBe("/c/~movie?id=1");
+		at("/c/@s");
+		click(link("/c/@movie?id=1"));
+		expect(url()).toBe("/c/@movie?id=1");
 	});
 
 	it("opens a desk or item url, and / as home", () => {
 		click(link(itemHref(DESK, P)));
 		expect(url()).toBe(itemHref(DESK, P));
-		at("/c/~s");
+		at("/c/@s");
 		click(link("/"));
-		expect(url()).toBe("/c/~p_home");
+		expect(url()).toBe("/c/@p_home");
 		click(link(deskHref(DESK)));
 		expect(url()).toBe(deskHref(DESK));
 	});
 
 	it("leaves the rest native", () => {
 		const cases: [HTMLElement, MouseEventInit][] = [
-			[link("/c/~x"), { metaKey: true }],
-			[link("/c/~x"), { ctrlKey: true }],
-			[link("/c/~x"), { shiftKey: true }],
+			[link("/c/@x"), { metaKey: true }],
+			[link("/c/@x"), { ctrlKey: true }],
+			[link("/c/@x"), { shiftKey: true }],
 			[link("/q/x/y/z"), {}],
-			[link("/c/~x#top"), {}],
-			[link("/c/~x", { target: "_blank" }), {}],
+			[link("/c/@x#top"), {}],
+			[link("/c/@x", { target: "_blank" }), {}],
 			[link("https://example.com/x"), {}],
 		];
 		for (const [a, init] of cases) expect(click(a, init).defaultPrevented).toBe(false);
@@ -803,18 +803,18 @@ describe("paneOf", () => {
 	});
 
 	it("names the stage pane an element sits in", () => {
-		document.body.innerHTML = `<section data-pane="p1"><a href="/c/~p2">x</a></section>`;
+		document.body.innerHTML = `<section data-pane="p1"><a href="/c/@p2">x</a></section>`;
 		expect(paneOf(document.querySelector("a"))).toBe("p1");
 	});
 
 	it("is empty outside any pane", () => {
-		document.body.innerHTML = `<nav><a href="/c/~p2">x</a></nav>`;
+		document.body.innerHTML = `<nav><a href="/c/@p2">x</a></nav>`;
 		expect(paneOf(document.querySelector("a"))).toBe("");
 		expect(paneOf(null)).toBe("");
 	});
 
 	it("is empty for a pane in a tray pane", () => {
-		document.body.innerHTML = `<div data-slot="tray"><section data-pane="p1"><a href="/c/~p2">x</a></section></div>`;
+		document.body.innerHTML = `<div data-slot="tray"><section data-pane="p1"><a href="/c/@p2">x</a></section></div>`;
 		expect(paneOf(document.querySelector("a"))).toBe("");
 	});
 });

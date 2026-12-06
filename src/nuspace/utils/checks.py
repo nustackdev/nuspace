@@ -163,7 +163,7 @@ def name_spelled(name: nu.StrArg) -> nu.Nu:
     """``name`` is slug-safe: letters, digits, ``_``, ``-`` and ``.`` only, and not ``.`` or ``..``.
 
     A leading ``.`` is an ordinary name (hidden in the sidebar only). No
-    spaces, ``/`` or ``~``: a name is a path segment.
+    spaces, ``/`` or ``@``: a name is a path segment.
 
     Raises:
         Refused: The name is spelled otherwise.

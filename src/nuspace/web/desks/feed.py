@@ -67,7 +67,7 @@ def titles() -> nu.Dict:
         return nu.List.of(plane, nu.Dict.of(title=title, icon=icon))
 
     planes = nu.List(DeskPlanes(Web.desks.extract()))
-    shown = planes.iter().filter(lambda p: nuspace.cell.exists(nuspace.CellRef.of("~", p)))
+    shown = planes.iter().filter(lambda p: nuspace.cell.exists(nuspace.Cell.from_id(p)))
     return nu.dict(shown.map(look).to_list())
 
 

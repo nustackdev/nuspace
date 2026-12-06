@@ -28,10 +28,7 @@ async def kids(store, p):
 
 
 async def cell_names(store, p):
-    return [
-        await store.read(nuspace.cell.title(nuspace.CellRef.of("~", c)))
-        for c in await kids(store, p)
-    ]
+    return [await store.read(nuspace.cell.title(nuspace.Cell.from_id(c))) for c in await kids(store, p)]
 
 
 def test_a_spec_is_its_fields_and_an_install():
@@ -61,7 +58,7 @@ async def test_install_makes_the_plane_in_its_parent_and_records_its_spec(store)
     spec = PlaneSpec("meter", "Meter", install=plane_install())
     await store.run(nuspace.atomic(fixed.plane(ROOT, "s", id="side", name="side")))
     m = await store.installed(spec, parent="side", name="Mine")
-    assert await store.read(nuspace.CellRef.of("/side/Mine").id) == m
+    assert await store.read(nuspace.Cell.from_path("/side/Mine").id) == m
     assert re.fullmatch(SLUG, m), m
     # The install records its own spec.
     assert await store.read(nodes[m].spec) == "meter"
@@ -75,8 +72,8 @@ async def test_install_with_no_name_names_the_plane_by_its_id(store):
     second = await store.installed(spec, name="")
     assert first != second
     # No name wanted: its id, never the label.
-    assert await store.read(nuspace.cell.title(nuspace.CellRef.of("~", first))) == first
-    assert await store.read(nuspace.cell.title(nuspace.CellRef.of("~", second))) == second
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(first))) == first
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(second))) == second
 
 
 async def test_install_hands_back_the_name(store):
@@ -87,7 +84,7 @@ async def test_install_hands_back_the_name(store):
     again = await store.made(
         spec.install(spec, parent=ROOT, name=UNSET, id_into=MADE, name_into=UNSET)
     )
-    assert await store.read(nuspace.cell.title(nuspace.CellRef.of("~", again))) == again
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(again))) == again
 
 
 async def test_a_cell_spec_installs_one_cell_in_the_plane(store):
@@ -96,12 +93,12 @@ async def test_a_cell_spec_installs_one_cell_in_the_plane(store):
     c = await store.installed(text, parent="p")
     row = await store.read(nodes[c].extract())
     assert (row["spec"], row["classes"], row["prog"]) == ("testing.text", ["prose"], TEXT_SRC)
-    assert await store.read(nuspace.cell.title(nuspace.CellRef.of("~", c))) == "text"
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(c))) == "text"
     assert re.fullmatch(SLUG, c), c
     x = await store.installed(text, parent="p")
     assert await kids(store, "p") == [c, x]
     # Its short name taken: its id.
-    assert await store.read(nuspace.cell.title(nuspace.CellRef.of("~", x))) == x
+    assert await store.read(nuspace.cell.title(nuspace.Cell.from_id(x))) == x
 
 
 async def test_an_install_nested_in_another_reads_its_own_placement(store):
@@ -120,7 +117,7 @@ async def test_an_install_nested_in_another_reads_its_own_placement(store):
         return nu.let(Top, made >> inner >> id_into.set(nu.Str(Top.id)), id="")
 
     t = await store.installed(PlaneSpec("top", "Top", install=outer), name="T")
-    child = await store.read(nuspace.CellRef.of("/T/Leaf").id)
+    child = await store.read(nuspace.Cell.from_path("/T/Leaf").id)
     assert await store.read(nuspace.utils.tree.parent_of(child)) == t
     assert await store.read(nodes[child].spec) == "leaf"
     assert await cell_names(store, child) == ["note"]

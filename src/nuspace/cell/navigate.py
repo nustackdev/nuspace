@@ -2,38 +2,37 @@
 
 Strict: a name or an id that finds nothing raises
 :class:`~nuspace.errors.Missing`. Every read goes through Space's own refs:
-:class:`Views` is a term whose children are the kv refs navigation reads,
-so whatever holds it carries them on its tree (a bracket sees a Space read,
-a snapshot under a State write included) and gets back their live lazy
-views when it runs. :func:`navigate` then reads those views, nothing else.
+:class:`~nuspace.cell.interactions.Resolve` holds the kv refs navigation reads as
+children, so whatever holds it carries them on its tree (a bracket sees a
+Space read, a snapshot under a State write included) and hands their live
+lazy views here as a :class:`Tree`. :func:`navigate` reads those views,
+nothing else.
 
 Cost when it runs: one read for the anchor, one name-index get per name,
 O(links) reads per ``..`` left over (the canonical parent). The container
 of an id anchor is read only when something needs it: a ``..``, or a
 caller asking for it.
+
+Imports: :mod:`.path` and node shapes. No nu terms: plain host code over views.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, NamedTuple
 
-from nu.lang import ScalarQuery
 from nuspace.errors import Missing
 from nuspace.shapes.node import ROOT
-from nuspace.shapes.space import Space
 
 from .path import ById, Name, Root, Through, Up
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
-
-    from nu.lang.runtime import Runtime
+    from collections.abc import Sequence
 
     from .path import Item
 
 
-__all__ = ["Tree", "Views", "navigate"]
+__all__ = ["Tree", "navigate"]
 
 
 class Tree(NamedTuple):
@@ -43,28 +42,6 @@ class Tree(NamedTuple):
     entries: object
     by_name: object
     by_node: object
-
-
-class Views(ScalarQuery):
-    """A term yielding the :class:`Tree` of live views, its children Space's own refs.
-
-    Holds no state: every instance reads the store the run binds.
-    """
-
-    def __init__(self) -> None:
-        super().__init__(Space.nodes, Space.entries, Space.indexes.by_name, Space.indexes.by_node)
-
-    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        def thunk(rt: Runtime) -> Tree:
-            return Tree(*(child(rt) for child in children))
-
-        return thunk
-
-    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        async def athunk(rt: Runtime) -> Tree:
-            return Tree(*[await child(rt) for child in children])
-
-        return athunk
 
 
 def _get(view: object, *keys: str) -> object:
@@ -127,7 +104,7 @@ def navigate(
 
     Args:
         items: Normalized, as :func:`~nuspace.cell.path.parse` gives them.
-        tree: The live views, what :class:`Views` yields.
+        tree: The live views, as :class:`~nuspace.cell.interactions.Resolve` reads them.
         container: Read the container when navigation did not: an id
             anchor's canonical parent. Else it may come back None.
 

@@ -113,7 +113,7 @@ describe("absent pane", () => {
 	it("leaves once its plane goes: a solo pane goes home", () => {
 		setDesks({});
 		setRoles({ home: "", settings: "", search: "" });
-		window.history.replaceState(null, "", "/c/~gone");
+		window.history.replaceState(null, "", "/c/@gone");
 		land("gone", { op: "set_head", ...coerceHead({}), title: "Gone" });
 		draw("gone", { kind: "solo" });
 		expect(currentRoute().kind).toBe("solo");
@@ -124,9 +124,9 @@ describe("absent pane", () => {
 	it("stays when it never had its plane: a link to nothing says so", () => {
 		setDesks({});
 		setRoles({ home: "", settings: "", search: "" });
-		window.history.replaceState(null, "", "/c/~never");
+		window.history.replaceState(null, "", "/c/@never");
 		render("never", "missing", { kind: "solo" });
-		expect(window.location.pathname).toBe("/c/~never");
+		expect(window.location.pathname).toBe("/c/@never");
 		expect(host.textContent).toContain(ABSENT_TEXT.missing);
 	});
 });

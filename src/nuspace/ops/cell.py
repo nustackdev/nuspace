@@ -2,9 +2,9 @@
 
 A cell is a node with an entry in a plane; a plane is a cell that holds
 others. An op on an entry (link, move, transfer, rename, remove, restore,
-title, exists) takes a :class:`~nuspace.cell.CellRef`, eg
-``CellRef.of("/team/notes")``, and acts on the entry it was reached
-through; ``CellRef.of("~", id)`` is a node's canonical one. An op on the
+title, exists) takes a :class:`~nuspace.cell.Cell`, eg
+``Cell.from_path("/team/notes")``, and acts on the entry it was reached
+through; ``Cell.from_id(id)`` is a node's canonical one. An op on the
 node alone (add's plane, set_prog, set_meta, set_icon, set_classes,
 clear_state) takes a node id.
 
@@ -104,7 +104,7 @@ def add(
     ``fabrics=``, so no build runs inside a commit.
 
     Args:
-        plane: The plane it goes in: its id (``ref.id`` for a CellRef).
+        plane: The plane it goes in: its id (``ref.id`` for a Cell).
         prog: Its source.
         spec: The registered name of the spec it belongs to, recorded,
             nothing looked up. ``""``: none.

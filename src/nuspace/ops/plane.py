@@ -58,7 +58,7 @@ def add(
     A plane made from a spec goes through the spec's own install.
 
     Args:
-        parent: The plane it goes in: its id (``ref.id`` for a CellRef).
+        parent: The plane it goes in: its id (``ref.id`` for a Cell).
         prog: Its program over its children. Mandatory, no default.
         spec: The registered name of the spec it belongs to, recorded,
             nothing looked up. ``""``: none.

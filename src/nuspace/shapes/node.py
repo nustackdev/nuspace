@@ -15,7 +15,7 @@ tree (one entry each); a cell may sit in several planes, at most once per
 plane (hard links).
 
 Engineering words only: programs and the UI say cell and plane, and reach
-nodes through :class:`~nuspace.cell.CellRef`.
+nodes through :class:`~nuspace.cell.Cell`.
 """
 
 from __future__ import annotations

@@ -4,11 +4,11 @@
 // The url names exactly what the stage shows (the task's iteration-3.md):
 //
 //   /                         replaced by the home role's plane url
-//   /c/~<plane id>?<params>   a permalink, solo: one plane outside any desk,
+//   /c/@<plane id>?<params>   a permalink, solo: one plane outside any desk,
 //                             by id, its params in the query. Navigation
 //                             just moves the url
 //   /c/<name>/<name>?<params> a path url, solo: the plane its names reach
-//   /c/~<id>/<name>...        from root or from the cell `~<id>`. The server
+//   /c/@<id>/<name>...        from root or from the cell `@<id>`. The server
 //                             says which (`url.resolve`); pending until then
 //   /d/<desk id>/<item id>    a desk item: a plane item or a strip. Navigation
 //                             inside writes that plane item's or pane's recent
@@ -99,9 +99,9 @@ export type Shape =
 	| { kind: "root" }
 	| { kind: "desk"; desk: string }
 	| { kind: "item"; desk: string; item: string }
-	/** A permalink, `/c/~<id>`. */
+	/** A permalink, `/c/@<id>`. */
 	| { kind: "plane"; plane: string }
-	/** A path url, `/c/<names>` or `/c/~<id>/<names>`: `url` is its path, encoded the one way. */
+	/** A path url, `/c/<names>` or `/c/@<id>/<names>`: `url` is its path, encoded the one way. */
 	| { kind: "path"; url: string }
 	| { kind: "none" };
 
@@ -123,7 +123,7 @@ const PLANE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const CELL = "/c/";
 
 /** The anchor that starts a permalink, or a path from a cell by id. */
-const BY_ID = "~";
+const BY_ID = "@";
 
 function decode(raw: string): string | null {
 	try {
@@ -154,7 +154,13 @@ function cellShape(segments: string[]): Shape {
 		if (!PLANE_ID.test(head.slice(BY_ID.length))) return { kind: "none" };
 		if (names.length === 0) return { kind: "plane", plane: head.slice(BY_ID.length) };
 	}
-	return { kind: "path", url: CELL + segments.map(encodeURIComponent).join("/") };
+	// The id anchor stays bare: encodeURIComponent would spell it %40.
+	const encoded = segments.map((s, i) =>
+		i === 0 && s.startsWith(BY_ID)
+			? BY_ID + encodeURIComponent(s.slice(BY_ID.length))
+			: encodeURIComponent(s),
+	);
+	return { kind: "path", url: CELL + encoded.join("/") };
 }
 
 function withQuery(url: string, params: Params): string {
@@ -162,7 +168,7 @@ function withQuery(url: string, params: Params): string {
 	return `${url}${search ? `?${search}` : ""}`;
 }
 
-/** A plane's permalink: `/c/~<plane>`, with `?<params>` when it has any. Survives renames and moves. */
+/** A plane's permalink: `/c/@<plane>`, with `?<params>` when it has any. Survives renames and moves. */
 export function hrefFor(plane: string, params: Params = {}): string {
 	return withQuery(`${CELL}${BY_ID}${encodeURIComponent(plane)}`, params);
 }

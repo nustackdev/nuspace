@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import nu
 import nustd.kv
-from nuspace.cell import CellRef
+from nuspace.cell import Cell
 from nuspace.kernel.here import Here
 
 
@@ -23,7 +23,7 @@ class Boot(nu.Shape):
 
     ``planes`` is the boot list: the ids of the planes init runs at every
     open, a set (dict of bool, point add and delete). Reach it through the
-    plane's place: ``CellRef.of("/.init").state(Boot).planes``.
+    plane's place: ``Cell.from_path("/.init").state(Boot).planes``.
 
     ``held`` is the planes whose runs another system plane keeps (the
     supervisor's): init leaves them alone even when they are on the boot
@@ -49,6 +49,6 @@ def held_list(*, here: bool = False) -> nu.Nu:
     return _init(here=here).state(Boot).held
 
 
-def _init(*, here: bool) -> CellRef:
+def _init(*, here: bool) -> Cell:
     """``/.init``: by path, or from init's own cell, its plane."""
-    return CellRef.of(Here.cell).parent() if here else CellRef.of(PATH)
+    return Cell.from_entry(Here.cell).parent() if here else Cell.from_path(PATH)

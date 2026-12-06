@@ -127,7 +127,7 @@ describe("feed in", () => {
 		applyDesksWrite(AT, { op: "set_roles", roles: { home: "p_home", settings: "p_set" } });
 		expect(currentRoles()).toEqual({ home: "p_home", settings: "p_set", search: "" });
 		await Promise.resolve();
-		expect(window.location.pathname).toBe("/c/~p_home");
+		expect(window.location.pathname).toBe("/c/@p_home");
 	});
 
 	it("keeps set_titles, each write replacing the last", () => {
@@ -288,7 +288,7 @@ describe("writes out", () => {
 		applyDesksWrite(AT, { op: "set_desks", desks: two });
 		window.history.replaceState(null, "", `/d/desk0002/${STRIP}`);
 		closeDesk("desk0002");
-		expect(window.location.pathname).toBe("/c/~p_home");
+		expect(window.location.pathname).toBe("/c/@p_home");
 		expect(knownDesks()).toEqual({ [DESK]: row("a", "b") });
 		expect(sent()).toEqual([{ path: AT, op: "desk.delete", args: { desk_id: "desk0002" } }]);
 	});

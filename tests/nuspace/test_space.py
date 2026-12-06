@@ -636,7 +636,7 @@ def test_init_seeds_a_fresh_space_and_keeps_an_existing_one(tmp_path):
     booted = set(_read(root, nu.list(init.boot_list().keys())))
     assert booted <= nodes
     # A second make keeps what is there: a booted plane stays booted.
-    booting = nuspace.CellRef.of("~", first).state(init.Boot).planes
+    booting = nuspace.Cell.from_id(first).state(init.Boot).planes
     _write(root, (stores.SPACE_STORE, stores.STATE_STORE), booting.set_item("mine", True))
     _make(root)
     assert "mine" in _read(root, nu.list(init.boot_list().keys()))
@@ -875,7 +875,7 @@ async def test_web_clears_conn_by_a_commit_while_a_worker_holds_its_file(tmp_pat
 
     def asked(run: nu.ObjectRef) -> nu.Nu:
         made = fixed.plane(ROOT_ID, ASYNC, id="p1")
-        return made >> nuspace.run.add(nuspace.CellRef.of("~p1"), by="nav", into=run)
+        return made >> nuspace.run.add(nuspace.Cell.from_id("p1"), by="nav", into=run)
 
     await _awrite(root, stores.SPACE_STORE, nu.let(asked, run=""))
     holder = subprocess.Popen(  # noqa: S603
@@ -938,7 +938,7 @@ async def test_the_plane_opened_on_is_the_newest_of_its_spec_or_a_new_one(store)
     assert first.startswith("p_")
     await store.run(plane_of(_COUNTER, MADE))
     assert await store.run(MADE) == first
-    await store.run(nuspace.atomic(nuspace.cell.remove(nuspace.CellRef.of("~", first))))
+    await store.run(nuspace.atomic(nuspace.cell.remove(nuspace.Cell.from_id(first))))
     await store.run(plane_of(_COUNTER, MADE))
     second = await store.run(MADE)
     assert second not in ("", first)
@@ -1033,7 +1033,7 @@ def _asked(root: Path, plane: str) -> str:
 
     def asked(run: nu.ObjectRef) -> nu.Nu:
         made = fixed.plane(ROOT_ID, ASYNC, id=plane, name="Mine")
-        return made >> nuspace.run.add(nuspace.CellRef.of("~", plane), into=run)
+        return made >> nuspace.run.add(nuspace.Cell.from_id(plane), into=run)
 
     _open(root, nuspace.atomic(nu.let(asked, run="")))
     (run,) = _read(root, nu.list(Space.run_indexes.live_by_node[plane].ids.keys()))
@@ -1352,7 +1352,7 @@ async def test_web_hears_again_once_a_stopped_kernel_is_back(tmp_path):
                 made = fixed.plane(ROOT_ID, ASYNC, id="p_back", name="Back")
                 await nu.arun(nuspace.atomic(made), wctx)
                 asked = nu.let(
-                    lambda r: nuspace.run.add(nuspace.CellRef.of("~p_back"), into=r) >> nu.Noop(),
+                    lambda r: nuspace.run.add(nuspace.Cell.from_id("p_back"), into=r) >> nu.Noop(),
                     r="",
                 )
                 await nu.arun(nuspace.atomic(asked), wctx)

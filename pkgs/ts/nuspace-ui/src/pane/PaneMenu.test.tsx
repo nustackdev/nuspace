@@ -107,9 +107,9 @@ describe("the pane's own rows", () => {
 			items: [{ id: LONE, kind: "plane", original: { plane: "a", params: { run: "42" } } }],
 		};
 		menu(`/d/${ID}/${LONE}`, "a", undefined, withParams);
-		expect(planeLink("a")).toBe(`${window.location.origin}/c/~a?run=42`);
+		expect(planeLink("a")).toBe(`${window.location.origin}/c/@a?run=42`);
 		await act(async () => item(COPY_PERMALINK)?.click());
-		expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/c/~a?run=42`);
+		expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/c/@a?run=42`);
 	});
 
 	it("copies the path link once the pane's head and trail land: names from the top", async () => {
@@ -120,7 +120,7 @@ describe("the pane's own rows", () => {
 			pane.map((s) => [s, null] as [string, null]),
 			{ head: { title: "My notes", system: false, meta: {} }, trail: [{ id: "t", title: "Work" }] },
 		);
-		menu("/c/~a", "a", undefined, ROW, pane);
+		menu("/c/@a", "a", undefined, ROW, pane);
 		expect(items().map((i) => i.textContent?.trim())).toEqual([COPY_LINK, COPY_PERMALINK]);
 		await act(async () => item(COPY_LINK)?.click());
 		expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/c/Work/My%20notes`);
@@ -135,7 +135,7 @@ describe("the pane's own rows", () => {
 	});
 
 	it("has the permalink and no Close on a solo plane, ending on no separator", () => {
-		menu("/c/~p_solo", "p_solo");
+		menu("/c/@p_solo", "p_solo");
 		expect(items().map((i) => i.textContent?.trim())).toEqual([COPY_PERMALINK]);
 		const content = document.querySelector('[role="menu"]');
 		expect(content?.lastElementChild?.getAttribute("role")).not.toBe("separator");

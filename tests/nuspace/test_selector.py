@@ -12,14 +12,14 @@ from _support.kernel_selectors import Mark, Tagged
 
 import nu
 from nu.lang import wire
-from nuspace.cell import CellRef
+from nuspace.cell import Cell
 from nuspace.selector import Selectors, class_of, ordered, selected
 from nuspace.space.local import drivers
 from nuspace.space.local.session import AddressFile, web_selectors
 from nuspace.web.selectors import SELECTOR, OnTab, selectors
 
 
-CELL = CellRef.of(["root", "p1", "c1"])
+CELL = Cell.from_entry(["root", "p1", "c1"])
 
 
 def _same(term: nu.Nu) -> nu.Nu:
@@ -61,9 +61,9 @@ def test_local_refuses_bad_selectors_at_build():
 
 
 def test_an_entry_function_is_asked_with_the_cell_and_env():
-    asked: list[tuple[CellRef, dict]] = []
+    asked: list[tuple[Cell, dict]] = []
 
-    def entry(cell: CellRef, env: dict) -> tuple[nu.Transform, ...]:
+    def entry(cell: Cell, env: dict) -> tuple[nu.Transform, ...]:
         asked.append((cell, env))
         return (_same,)
 

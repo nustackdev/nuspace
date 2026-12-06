@@ -401,7 +401,7 @@ describe("the desk header", () => {
 
 	it("is not on a solo plane", () => {
 		feed(DESKS);
-		draw("/c/~p_one");
+		draw("/c/@p_one");
 		expect(header()).toBeNull();
 	});
 
@@ -420,7 +420,7 @@ describe("the desk header", () => {
 describe("solo, the empty desk, pending and not found", () => {
 	it("draws a solo plane as one pane, no row, no close", () => {
 		feed(DESKS);
-		draw("/c/~p_one");
+		draw("/c/@p_one");
 		expect(all("[data-pane]").map((p) => p.dataset.pane)).toEqual(["p_one"]);
 		expect(all("[data-column]")).toEqual([]);
 		expect(host.querySelector('[aria-label^="Close"]')).toBeNull();
@@ -478,7 +478,7 @@ describe("links inside the stage", () => {
 
 	const follow = (inPane: string) =>
 		act(() =>
-			(host.querySelector(`[data-pane="${inPane}"] a[href="/c/~par"]`) as HTMLElement).click(),
+			(host.querySelector(`[data-pane="${inPane}"] a[href="/c/@par"]`) as HTMLElement).click(),
 		);
 
 	it("navigate the pane they are in, in place, writing its recent", () => {
@@ -508,9 +508,9 @@ describe("links inside the stage", () => {
 		const writes = vi.fn();
 		const off = onDeskWrite(writes);
 		feed(DESKS);
-		draw("/c/~p_one");
+		draw("/c/@p_one");
 		follow("p_one");
-		expect(window.location.pathname).toBe("/c/~par");
+		expect(window.location.pathname).toBe("/c/@par");
 		expect(writes).not.toHaveBeenCalled();
 		off();
 	});
@@ -807,7 +807,7 @@ describe("dropping", () => {
 	it("on a solo plane: its left or right edge, a new desk of the two", () => {
 		const dropOnSolo = vi.spyOn(dnd, "dropOnSolo");
 		feed(DESKS);
-		draw("/c/~p_one");
+		draw("/c/@p_one");
 		const p = one('[data-pane="p_one"]');
 		rect(p);
 		const over = drag(p, "dragover", PLANE_MIME, "", 10, 100);
@@ -860,7 +860,7 @@ describe("dropping", () => {
 
 		it("on a solo plane carries the plane with the params it shows", () => {
 			feed(DESKS);
-			draw("/c/~p_one?run=42");
+			draw("/c/@p_one?run=42");
 			const data = start(one('[data-pane-header="p_one"]'));
 			expect(Object.keys(data)).toEqual([PLANE_MIME]);
 			expect(JSON.parse(data[PLANE_MIME])).toEqual(link("p_one", { run: "42" }));

@@ -4,7 +4,7 @@ Keys are written in selector syntax from day one: ``".web"`` is the class
 ``web``, never a bare ``"web"``, which names a node in the full grammar.
 This version takes one class only, ``.<class>``; any other form raises.
 
-The full grammar comes later (``~id``, a bare name, ``name.class``,
+The full grammar comes later (``@id``, a bare name, ``name.class``,
 descendant and child, a dot in a name escaped as ``\.init``), so a key that
 means something else there is refused here rather than read as a class.
 """

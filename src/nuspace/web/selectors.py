@@ -42,7 +42,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     import nu
-    from nuspace.cell import CellRef
+    from nuspace.cell import Cell
     from nuspace.selector import Entry
 
 
@@ -81,7 +81,7 @@ class OnTab:
         self.address = address
         self.uploads = uploads
 
-    def __call__(self, cell: CellRef, env: Mapping[str, object]) -> tuple[nu.Transform, ...]:
+    def __call__(self, cell: Cell, env: Mapping[str, object]) -> tuple[nu.Transform, ...]:
         """The one transform drawing the running cell on the tab, or none when the run has no tab.
 
         The node is :func:`~nuspace.kernel.here.here_id`, read where the

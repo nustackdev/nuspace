@@ -2,7 +2,7 @@
 // opens on its facts (./PlaneInfoBlock.tsx), asked for as it opens, then its
 // id, a row that copies. Then "Copy link"
 // (the plane's path url with this pane's params, once its names have
-// landed) and "Copy permalink" (its `/c/~<id>` url, which survives renames
+// landed) and "Copy permalink" (its `/c/@<id>` url, which survives renames
 // and moves), each confirmed in a toast; then Close where the pane has one (out of its strip, or the plane item out
 // of its desk; a solo plane has none); then a plane's menu
 // (../menu/PlaneMenuItems.tsx), the same groups as the sidebar row's, with
@@ -186,7 +186,7 @@ export function pathLink(planeId: string, names: readonly string[]): string {
 	return `${window.location.origin}${pathHref(names, paramsOf(planeId))}`;
 }
 
-/** A plane's permalink: its `/c/~<id>` url with the pane's params, absolute. */
+/** A plane's permalink: its `/c/@<id>` url with the pane's params, absolute. */
 export function planeLink(planeId: string): string {
 	return `${window.location.origin}${hrefFor(planeId, paramsOf(planeId))}`;
 }

@@ -272,7 +272,7 @@ async def test_a_pane_whose_start_fails_waits_for_its_next_restart(space):
     await k.do(web.open_tab("x1"))
     await open_panes(k, "x1", a=p)
     run = await pane_run(k, "x1", "a")
-    await k.do(nuspace.cell.remove(nuspace.CellRef.of("~", p)))
+    await k.do(nuspace.cell.remove(nuspace.Cell.from_id(p)))
     await ended(k, run)
     # Restarting a removed plane's pane: the add raises Removed, reported, nav goes on.
     await k.do(web.restart_pane("x1", "a"))

@@ -1,16 +1,18 @@
-"""Cells by path: :class:`CellRef`, the parse layer and the navigate layer.
+"""Cells by path: :class:`Cell`, a Form over a path's segments, resolved when its exits run.
 
-- :mod:`.path`: segments to normalized navigation items. Pure, no store.
-- :mod:`.navigate`: items to the entry they reach, by reads of Space's views.
-- :mod:`.ref`: :class:`CellRef`, the term holding a path, and its exits.
+One job per module, dependencies one way, each importing only those above it:
+
+- :mod:`.path`: segments to normalized navigation items. Pure.
+- :mod:`.navigate`: items to the entry they reach, ``(container, node)``, over Space's views.
+- :mod:`.interactions`: :class:`~.interactions.Resolve`, the one node that reads the store.
+- :mod:`.surface`: :class:`~.surface.CellSurface`, the arithmetic and the exits.
+- :mod:`.form`: :class:`Cell` and its constructors.
 
 ``nuspace.cell`` is the cell ops module; this package is ``nuspace.cell``
-only to an import (``from nuspace.cell import CellRef``). Every submodule
-loads here, so a later import never rebinds the name.
+only to an import (``from nuspace.cell import Cell``).
 """
 
-from . import navigate, path
-from .ref import CellRef
+from .form import Cell
 
 
-__all__ = ["CellRef", "navigate", "path"]
+__all__ = ["Cell"]

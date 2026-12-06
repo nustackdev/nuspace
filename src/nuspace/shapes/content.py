@@ -4,7 +4,7 @@ Content is the part of State with a kind (:mod:`nuspace.shapes.state`). A
 kind declares the Shape of its items and behaviors over one item: ``match``
 (a search's question), ``render`` and ``render_hit`` (how it draws). Adding,
 reading, listing and removing items are plain nu on the refs a cell builds
-(``CellRef.of("/notes").entity(TextContent)["title"]``), so a kind has no
+(``Cell.from_path("/notes").entity(TextContent)["title"]``), so a kind has no
 accessors of its own. :func:`entries` is the one spelling of where a kind's
 items sit at a node, which cells and the finding below build on.
 

@@ -30,7 +30,7 @@ async def _main(data: str, marker: str) -> None:
     ]
     pids = [row["carrier"]["pid"] for row in rows]
     for c in cells:
-        n = nuspace.CellRef.of("~", c).state(Tick).n
+        n = nuspace.Cell.from_id(c).state(Tick).n
         pids.append(await k.until(lambda n=n: k.read(n.fallback(0)), bool, 30))
     Path(marker).write_text(json.dumps({"runs": runs, "pids": pids}))
     await asyncio.Event().wait()

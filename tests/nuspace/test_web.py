@@ -29,7 +29,7 @@ import nuspace.web as web
 import nustd.blob
 import nustd.ui
 from nu.lang import UNSET, wire
-from nuspace.cell import CellRef
+from nuspace.cell import Cell
 from nuspace.kernel.here import Here
 from nuspace.ops.node import DEFAULT_ICON
 from nuspace.shapes import (
@@ -102,7 +102,7 @@ def ensure() -> nu.Nu:
 #: A run nav adds for pane ``x1`` of tab ``tab-7``, and its cell.
 ENV = {"web": {"sid": "tab-7", "pane": "x1"}}
 CHAIN = [ROOT, "p1", "c1"]
-CELL = CellRef.of(CHAIN)
+CELL = Cell.from_entry(CHAIN)
 
 
 def _body():
@@ -254,7 +254,7 @@ async def test_sidebar_skips_removed_and_ships_no_row_off_the_walk(store):
     await plane(store, "p1", "One")
     await plane(store, "deep", "Deep", parent="p1")
     await plane(store, "gone", "Gone")
-    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~gone")))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("gone")))
     await do(store, web.open_tab("t"))
     got = await _rows(store, "t")
     # deep hangs under a closed branch: no row.
@@ -270,7 +270,7 @@ async def test_sidebar_walks_only_branches_under_shipped_rows(store):
     await do(store, web.open_tab("t"))
     for p in ("p1", "p2", "gone"):
         await do(store, web.expand("t", p))
-    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~gone")))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("gone")))
     got = await _rows(store, "t")
     assert [r["id"] for r in got] == ["space", "p1", "p2", "p3"]
     # p1 closed: p2 is no row, so its open branch lists nothing.
@@ -340,7 +340,7 @@ async def test_viewer_head_and_cells(store):
 async def test_viewer_head_absent(store):
     await plane(store, "bare")
     await plane(store, "gone")
-    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~gone")))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("gone")))
     await do(store, fixed.cell("bare", "x = 1", id="c1", fabrics=[]))
     assert (await store.read(plane_head("nope")))["absent"] == "missing"
     assert (await store.read(plane_head("gone")))["absent"] == "missing"
@@ -377,7 +377,7 @@ async def test_transfer_targets_are_editable_view_planes_alive_and_not_system(st
     await plane(store, "off")
     await plane(store, "gone")
     await do(store, web.set_view("gone", editable=True))
-    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~gone")))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("gone")))
     await store.run(ensure())
     assert await store.read(transfer_targets()) == [
         {"id": "p1", "title": "One", "icon": "lucide:book"},
@@ -395,7 +395,7 @@ def test_slash_entries_ship_tags():
 async def run_of(store, cell, *, env=UNSET, by=""):
     """A run of ``cell`` added by hand, as nav adds one: its id."""
     return await store.made(
-        nuspace.atomic(nuspace.run.add(nuspace.CellRef.of("~", cell), env=env, by=by, into=MADE))
+        nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id(cell), env=env, by=by, into=MADE))
     )
 
 
@@ -502,7 +502,7 @@ async def test_viewer_plane_info_reads_the_row_and_the_panes_run(store):
 async def test_viewer_cell_info_reads_the_row_and_its_exec_in_the_pane(store):
     await plane(store, "p1")
     await do(store, fixed.cell("p1", TEXT_SRC, spec=TEXT, id="c1", fabrics=["ui"]))
-    await do(store, nuspace.cell.rename(nuspace.CellRef.of("~c1"), "intro"))
+    await do(store, nuspace.cell.rename(nuspace.Cell.from_id("c1"), "intro"))
     pane = web.Conn.connections["s1"].panes["x1"]
 
     # No pane in the tab: the row, and no run.
@@ -892,10 +892,10 @@ async def test_a_url_asked_is_resolved_on_the_viewer(store):
         return {w["url"]: w["id"] for w in session.writes("set_resolved")}
 
     try:
-        for url in ("/c/A/B", "/c/~a/B", "/c/A/Nope"):
+        for url in ("/c/A/B", "/c/@a/B", "/c/A/Nope"):
             session.notify(ask, {"url": url})
         await _until(lambda: len(answers()) == 3)
-        assert answers() == {"/c/A/B": "b", "/c/~a/B": "b", "/c/A/Nope": ""}
+        assert answers() == {"/c/A/B": "b", "/c/@a/B": "b", "/c/A/Nope": ""}
         assert len(session.writes("set_resolved")) == 3
         assert {session._ref_of(w) for w in session.writes("set_resolved")} == {("viewer",)}
         assert session.toasts() == []
@@ -1050,12 +1050,12 @@ async def test_undo_on_the_toaster_restores_a_plane_and_cells(store):
         await _until(lambda: "p2" not in _tree(session))
         session.notify((*undo, "plane.restore"), {"plane_id": "p2"})
         await _until(lambda: "p2" in _tree(session))
-        assert await store.read(nuspace.cell.exists(nuspace.CellRef.of("~p2"))) is True
+        assert await store.read(nuspace.cell.exists(nuspace.Cell.from_id("p2"))) is True
 
         await store.run(
             nuspace.atomic(
-                nuspace.cell.remove(nuspace.CellRef.of("~a"))
-                >> nuspace.cell.remove(nuspace.CellRef.of("~b"))
+                nuspace.cell.remove(nuspace.Cell.from_id("a"))
+                >> nuspace.cell.remove(nuspace.Cell.from_id("b"))
             )
         )
         session.notify((*undo, "cell.restore"), {"cell_ids": ["b", "a"]})

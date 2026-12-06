@@ -121,9 +121,9 @@ describe("the nav section", () => {
 		draw(<Nav />);
 		expect(rowOf("nav:home")?.querySelector("a")).toBeNull();
 		act(() => applyDesksWrite(null, { op: "set_roles", roles: ROLES }));
-		expect(rowOf("nav:home")?.querySelector("a")?.getAttribute("href")).toBe("/c/~p-home");
-		expect(rowOf("nav:search")?.querySelector("a")?.getAttribute("href")).toBe("/c/~p-search");
-		expect(rowOf("nav:settings")?.querySelector("a")?.getAttribute("href")).toBe("/c/~p-settings");
+		expect(rowOf("nav:home")?.querySelector("a")?.getAttribute("href")).toBe("/c/@p-home");
+		expect(rowOf("nav:search")?.querySelector("a")?.getAttribute("href")).toBe("/c/@p-search");
+		expect(rowOf("nav:settings")?.querySelector("a")?.getAttribute("href")).toBe("/c/@p-settings");
 	});
 
 	it("selects the row whose plane is focused", () => {
@@ -445,7 +445,7 @@ describe("a plane three levels down under closed folders", () => {
 
 	beforeEach(() => {
 		act(() => store.getState().write(path.map((seg) => [seg, null])));
-		window.history.replaceState(null, "", "/c/~d");
+		window.history.replaceState(null, "", "/c/@d");
 		resetRouter();
 	});
 
@@ -472,7 +472,7 @@ describe("a plane three levels down under closed folders", () => {
 		land(opened);
 		draw(<SidebarRail sidebar={path} />);
 		const lit = host.querySelectorAll('a[aria-current="page"]');
-		expect([...lit].map((a) => a.getAttribute("href"))).toEqual(["/c/~a"]);
+		expect([...lit].map((a) => a.getAttribute("href"))).toEqual(["/c/@a"]);
 	});
 
 	it("lights nothing on the rail while its path is not shipped", () => {
@@ -535,8 +535,8 @@ describe("dot-named planes", () => {
 	it("leaves them off the rail too", () => {
 		draw(<SidebarRail sidebar={path} />);
 		const hrefs = [...host.querySelectorAll("a[href]")].map((a) => a.getAttribute("href"));
-		expect(hrefs).toContain("/c/~x");
-		expect(hrefs).not.toContain("/c/~init");
+		expect(hrefs).toContain("/c/@x");
+		expect(hrefs).not.toContain("/c/@init");
 	});
 });
 

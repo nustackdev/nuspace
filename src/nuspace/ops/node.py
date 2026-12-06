@@ -6,8 +6,8 @@ and the two modules are facades over it: generic ops (any node) under
 check lives in the op, never in a second op.
 
 One input type per op. An op on an entry (link, move, transfer, rename,
-remove, restore, title, exists) takes a :class:`~nuspace.cell.CellRef` and
-acts on the entry it was reached through; ``CellRef.of("~", id)`` is a
+remove, restore, title, exists) takes a :class:`~nuspace.cell.Cell` and
+acts on the entry it was reached through; ``Cell.from_id(id)`` is a
 node's canonical one (a plane's one, a linked cell's oldest live entry).
 An op on the node alone (set_prog, set_meta, set_icon, set_classes, and
 the reads and watches of a plane's children) takes a node id term.
@@ -57,7 +57,7 @@ from nustd.functools import reduce
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from nuspace.cell import CellRef
+    from nuspace.cell import Cell
     from nustd.kv import LogDictRef
 
 
@@ -70,7 +70,6 @@ __all__ = [
     "free_name",
     "link",
     "move",
-    "on",
     "on_change",
     "on_children_change",
     "remove",
@@ -82,6 +81,7 @@ __all__ = [
     "set_prog",
     "title",
     "transfer",
+    "with_entry",
 ]
 
 
@@ -93,19 +93,18 @@ ICON_PREFIXES = ("lucide:", "emoji:", "gricon:")
 DEFAULT_ICON = ""
 
 
-def on(cell: CellRef, body: Callable[[nu.Str, nu.Str], nu.Nu]) -> nu.Nu:
+def with_entry(cell: Cell, body: Callable[[nu.Str, nu.Str], nu.Nu]) -> nu.Nu:
     """``body(node, container)``: the entry ``cell`` reaches, its node and plane (``""`` for root).
 
-    Both are read once into a frame held for the whole op, so a write in
-    the op never moves what it reads.
+    One resolve, read once into a frame held for the whole op, so a write
+    in the op never moves what it reads.
 
     Raises:
         Missing: When it runs: nothing at ``cell``.
     """
     return nu.let(
-        lambda node, container: body(nu.Str(node), nu.Str(container)),
-        node=cell.id,
-        container=cell.container,
+        lambda at: body(nu.Str(nu.List(at)[1]), nu.Str(nu.List(at)[0])),
+        at=cell.where,
     )
 
 
@@ -370,7 +369,7 @@ def add(
 
 
 def link(
-    cell: CellRef,
+    cell: Cell,
     plane: nu.StrArg,
     *,
     name: nu.StrArg | Unset = UNSET,
@@ -430,11 +429,11 @@ def link(
 
         return checks >> nu.let(linked, n=called)
 
-    return on(cell, body)
+    return with_entry(cell, body)
 
 
 def move(
-    cell: CellRef,
+    cell: Cell,
     *,
     before: nu.StrArg | Unset = UNSET,
     after: nu.StrArg | Unset = UNSET,
@@ -472,7 +471,7 @@ def move(
             >> _touched(container)
         )
 
-    return on(cell, body)
+    return with_entry(cell, body)
 
 
 def _system_checks(node: nu.StrArg, old: nu.StrArg, to: nu.StrArg) -> nu.Nu:
@@ -495,7 +494,7 @@ def _system_checks(node: nu.StrArg, old: nu.StrArg, to: nu.StrArg) -> nu.Nu:
 
 
 def transfer(
-    cell: CellRef,
+    cell: Cell,
     to: nu.StrArg,
     *,
     name: nu.StrArg | Unset = UNSET,
@@ -565,10 +564,10 @@ def transfer(
         held = entry(old, node).name
         return checks >> nu.let(moved, current=held, called=held if name is UNSET else name)
 
-    return on(cell, body)
+    return with_entry(cell, body)
 
 
-def rename(cell: CellRef, name: nu.StrArg) -> nu.Nu:
+def rename(cell: Cell, name: nu.StrArg) -> nu.Nu:
     """Rename the entry a cell was reached through. The node is the same; its id and prog stay.
 
     One commit: the name on the entry, moved in ``by_name``, the node's
@@ -603,10 +602,10 @@ def rename(cell: CellRef, name: nu.StrArg) -> nu.Nu:
             >> nu.let(renamed, current=at.name)
         )
 
-    return on(cell, body)
+    return with_entry(cell, body)
 
 
-def remove(cell: CellRef) -> nu.Nu:
+def remove(cell: Cell) -> nu.Nu:
     """Remove a cell softly, like ``rm``: the entry it was reached through is stamped.
 
     One commit: ``removed_at`` on the entry, its name freed in the plane,
@@ -656,10 +655,10 @@ def remove(cell: CellRef) -> nu.Nu:
             >> nu.let(stamp, now=nustd.time.time())
         )
 
-    return on(cell, body)
+    return with_entry(cell, body)
 
 
-def restore(cell: CellRef) -> nu.Nu:
+def restore(cell: Cell) -> nu.Nu:
     """Bring back a cell removed by itself: the stamp cleared, back where it was.
 
     Takes back what :func:`remove` wrote: the stamp erased, the name back
@@ -722,7 +721,7 @@ def restore(cell: CellRef) -> nu.Nu:
         )
         return checks >> writes
 
-    return on(cell, body)
+    return with_entry(cell, body)
 
 
 def set_prog(
@@ -841,10 +840,10 @@ def _chain_live(chain: nu.ListArg) -> nu.Bool:
     return nu.Bool(ok)
 
 
-def exists(cell: CellRef, *, removed: nu.BoolArg = False) -> nu.Bool:
+def exists(cell: Cell, *, removed: nu.BoolArg = False) -> nu.Bool:
     """Whether the cell is in the space: every entry along the chain to the entry it reaches is live.
 
-    A read, never raises: a path that finds nothing is False. ``~id`` asks
+    A read, never raises: a path that finds nothing is False. ``@id`` asks
     about its canonical entry (a linked cell's oldest live one).
     ``removed=True`` counts a removed node as well: only its node is asked
     for. Cost: O(depth).
@@ -854,7 +853,7 @@ def exists(cell: CellRef, *, removed: nu.BoolArg = False) -> nu.Bool:
     return nu.Bool(nu.TryCatch(found, errors=(Missing,), catch=lambda _: nu.Literal(False)))
 
 
-def title(cell: CellRef) -> nu.Str:
+def title(cell: Cell) -> nu.Str:
     """What a list or a header shows for a cell: its name, ``Untitled`` for root. Cost: O(links).
 
     A removed cell keeps its name.
@@ -869,7 +868,7 @@ def title(cell: CellRef) -> nu.Str:
             Require(Space.nodes.contains(node), shown, text("no cell ", node), exc_cls=Missing)
         )
 
-    return nu.Str(on(cell, body))
+    return nu.Str(with_entry(cell, body))
 
 
 def children(plane: nu.StrArg) -> nu.List:

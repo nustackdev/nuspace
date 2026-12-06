@@ -51,7 +51,7 @@ class Mark:
         self.name = name
 
     def __call__(self, term: nu.Nu) -> nu.Nu:
-        trail = nuspace.CellRef.of(nuspace.Here.cell).state(Trail).s
+        trail = nuspace.Cell.from_entry(nuspace.Here.cell).state(Trail).s
         return nuspace.atomic(trail.set(nu.Str(trail.fallback("")) + self.name)) >> term
 
 

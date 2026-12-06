@@ -652,7 +652,7 @@ async def test_titles_cover_the_planes_on_a_desk_originals_and_recents(store):
     await do(store, plane("kid", parent="p1", name="Logs"))
     await do(store, plane("p9", name="Not-on-a-desk"))
     await do(store, plane("p3", name="Gone"))
-    await do(store, nuspace.cell.remove(nuspace.CellRef.of("~p3")))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("p3")))
     await do(store, plane("r1", name="Only-a-recent"))
     # p2 has no node: left out, as the removed p3. p4 is only a plane item's recent,
     # r1 only a pane's: both in.
@@ -685,7 +685,7 @@ async def test_titles_ship_live_and_again_on_a_rename_or_an_icon(store):
         one.notify("desk.create", {"desk_id": "abcd1234", "desk": DESK})
         looks = {p: {"title": p.upper(), "icon": DEFAULT_ICON} for p in ("p1", "p2", "p3")}
         await _until(lambda: shipped() == looks)
-        await do(store, nuspace.cell.rename(nuspace.CellRef.of("~p2"), "Logs"))
+        await do(store, nuspace.cell.rename(nuspace.Cell.from_id("p2"), "Logs"))
         await _until(lambda: shipped()["p2"]["title"] == "Logs")
         await do(store, nuspace.cell.set_icon("p3", "lucide:flame"))
         await _until(lambda: shipped()["p3"]["icon"] == "lucide:flame")
