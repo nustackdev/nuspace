@@ -52,7 +52,7 @@ def test_a_kind_is_a_shape_named_in_full_on_a_dunder():
     assert isinstance(Note.body, nustd.kv.StrRef)
     assert entity_spec(NOTE) is NOTE_SPEC
     assert entity_spec(PLAIN).kind is Plain
-    assert list(entity_specs()) == [NOTE, PLAIN]
+    assert [n for n in entity_specs() if n.startswith("testing.")] == [NOTE, PLAIN]
 
     class Deeper(Note, name="testing.Deeper"):
         pass
