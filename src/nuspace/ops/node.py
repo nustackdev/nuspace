@@ -619,7 +619,7 @@ def remove(cell: Cell) -> nu.Nu:
     plane's ``modified_at`` stamped and ``version`` +1. A plane takes
     everything below it along: nothing below is written, its chain passes
     the stamp. A linked cell leaves only that plane; it is gone once every
-    entry of it is stamped. The node, its runs, its state and its entities
+    entry of it is stamped. The node, its runs, its state and its Entities
     stay, readable. The dispatcher stops runs whose chain passes the stamp. Told
     to telemetry. Cost: O(depth), about 6 keys written.
 

@@ -18,7 +18,7 @@ The top level holds the everyday names only:
   (binds ``Here``, writes the run's or exec's end) and ``nuspace.load``
   (a node's prog, its selectors applied). How a plane runs its children is
   nuverse's (its core progs).
-- entities: :class:`Entity`, the base of a kind; the rest of the entity
+- Entities: :class:`Entity`, the base of a kind; the rest of the Entity
   package (protocols, ``collection``, ``search``) is ``nuspace.entity``.
 - ``nuspace.specs`` (PlaneSpec, CellSpec, EntitySpec, the registry) and
   ``nuspace.errors`` (what an op raises).

@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "nuspace-testing"
 version = "0.0.0"
-description = "nuspace's test extension: the Planes, Cells and kinds of entity its tests register, installed in the dev env only."
+description = "nuspace's test extension: the Planes, Cells and kinds of Entity its tests register, installed in the dev env only."
 requires-python = ">=3.10"
 
 [project.entry-points."nuspace.extensions"]

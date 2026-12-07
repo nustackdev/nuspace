@@ -19,10 +19,10 @@ what programs keep (``store/state.db``). Only ids cross between them::
 
     State
       nodes[id]                      a node's own State (root: the space's)
-      entities[kind][node][key]      root entities, kind first
+      entities[kind][node][key]      root Entities, kind first
 
 In Space a dict's value is a Shape, so each dynamic level that holds a
-container has a named slot (``ids``, ``runs``, ``children``). State's entity
+container has a named slot (``ids``, ``runs``, ``children``). State's Entity
 levels are declared ``object`` and named as containers where used
 (:mod:`nuspace.shapes.state`). Cells and ops hide both from programs.
 Each collection has the view that fits how it is read: dicts for point

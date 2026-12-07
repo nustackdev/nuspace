@@ -1,4 +1,4 @@
-"""``search``: every root entity of a kind its ``match`` holds for. A full scan, node by node.
+"""``search``: every root Entity of a kind its ``match`` holds for. A full scan, node by node.
 
 A nuspace function, never a kind's: it walks ``State.entities[kind]`` node
 by node, in the order the nodes first held one, skips a removed node, and

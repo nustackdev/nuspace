@@ -1,7 +1,7 @@
 """nuspace's test extension: the specs of ``_support.specs``, installed so every process finds them.
 
 A space registers only what installed packages add, and a worker finds a
-kind of entity by its registered name from the installed entry points. The
+kind of Entity by its registered name from the installed entry points. The
 dev env installs this package, so the tests' Planes, Cells and kinds
 register as ``testing.<name>``: ``testing.plain``, ``testing.text``,
 ``testing.Note``. It registers nothing unless :data:`ENV` is set, as the

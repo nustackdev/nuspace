@@ -1,4 +1,4 @@
-"""``Entity``: the base of a kind of root entity. A plain Shape with a full name, nothing else.
+"""``Entity``: the base of a kind of root Entity. A plain Shape with a full name, nothing else.
 
 A kind subclasses it and names itself in full, ``<package>.<Name>``::
 
@@ -28,7 +28,7 @@ __all__ = ["Entity", "kind_name"]
 
 
 class Entity(nu.Shape):
-    """A kind of root entity: a Shape with a full name. Subclass it with ``name="<package>.<Name>"``.
+    """A kind of root Entity: a Shape with a full name. Subclass it with ``name="<package>.<Name>"``.
 
     Register it in an extension with an ``EntitySpec``. Its items sit under
     ``State.entities`` when kept in a cell's collection; held inside another

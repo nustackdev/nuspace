@@ -11,7 +11,7 @@ configuration (``nuspace.selector``).
 
 Everything installed is named ``<package>.<name>``, the package being its
 entry point's name: ``nudemos.movies`` and ``nuverse.slider`` for a Plane
-and a Cell, ``nuverse.File`` for a kind of entity. That is what a plane or a
+and a Cell, ``nuverse.File`` for a kind of Entity. That is what a plane or a
 cell made from one records as ``spec``, what ``nuspace run --with``
 takes, and what the store keys a kind's items by; a cell keeps the short
 name as its own. Two packages may share a short name without a clash.
@@ -84,7 +84,7 @@ class Extension:
     Args:
         planes: What ``+`` can create.
         cells: What ``/`` can insert.
-        entities: The kinds of entity cells keep collections of.
+        entities: The kinds of Entity cells keep collections of.
     """
 
     planes: tuple[PlaneSpec, ...] = ()
@@ -115,7 +115,7 @@ def _load(point: object) -> Extension | None:
 def qualified(ext: Extension, package: str) -> Extension:
     """``ext`` with its Planes and Cells named ``<package>.<name>``, as an installed one registers.
 
-    Its entity specs stay as they are: a kind names itself in full, its
+    Its Entity specs stay as they are: a kind names itself in full, its
     package included.
     """
     return replace(
@@ -177,7 +177,7 @@ def _merge(kind: str, entries: Iterable[tuple[str, str, object]]) -> dict[str, A
 
 
 def _entities(extensions: Iterable[tuple[str, Extension]]) -> dict[str, EntitySpec]:
-    """The entity specs by the kinds' own names, first kept, one name per kind class.
+    """The Entity specs by the kinds' own names, first kept, one name per kind class.
 
     A kind names itself in full (``nuverse.File``). One listed by a package
     its name does not start with is dropped with a warning, and so is a class
@@ -266,7 +266,7 @@ def _installed(group: str = GROUP) -> _Installed:
 
 
 def entity_spec(name: str) -> EntitySpec:
-    """The installed entity spec registered as ``name``, eg ``nuverse.File``. Its kind is ``.kind``.
+    """The installed Entity spec registered as ``name``, eg ``nuverse.File``. Its kind is ``.kind``.
 
     Raises:
         LookupError: No installed package adds a kind of that name.
@@ -305,7 +305,7 @@ def cell_spec(name: str) -> CellSpec:
 
 
 def entity_specs() -> Mapping[str, EntitySpec]:
-    """Every installed entity spec by registered name, in registration order."""
+    """Every installed Entity spec by registered name, in registration order."""
     return _installed().registry.entities
 
 

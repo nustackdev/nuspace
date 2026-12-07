@@ -2,7 +2,7 @@
 
 One line per package registering under the ``nuspace.extensions`` entry
 points: its name, its version, the short names of the planes it adds, and
-how many cells and kinds of entity. ``nuspace run --with`` takes a plane as
+how many cells and kinds of Entity. ``nuspace run --with`` takes a plane as
 ``pkg.plane``, the package and the short name. A package whose extension
 fails to load says why on a dim line under it.
 """

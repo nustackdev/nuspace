@@ -2,7 +2,7 @@
 
 - :class:`PlaneSpec`: a plane ``+`` creates.
 - :class:`CellSpec`: a cell ``/`` inserts.
-- :class:`EntitySpec`: a kind of entity cells keep collections of.
+- :class:`EntitySpec`: a kind of Entity cells keep collections of.
 
 A plane or cell spec is a named entry point and nothing more: its fields
 describe it (for the picker, the ``/`` menu, a device), and its ``install``
@@ -131,7 +131,7 @@ class CellSpec:
 
 @dataclass(frozen=True)
 class EntitySpec:
-    """A kind of entity as a space presents it: the class, and what a ui calls it.
+    """A kind of Entity as a space presents it: the class, and what a ui calls it.
 
     The kind's name is declared on the class alone, in full,
     ``class File(nuspace.Entity, name="nuverse.File")``, and read here as

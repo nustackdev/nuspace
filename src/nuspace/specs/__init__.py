@@ -3,7 +3,7 @@
 - :mod:`.specs`: one spec per extension point, plain data.
   :class:`PlaneSpec`, what ``+`` creates, :class:`CellSpec`, what ``/``
   inserts, each a named entry point to its install, and
-  :class:`EntitySpec`, a kind of entity cells keep collections of.
+  :class:`EntitySpec`, a kind of Entity cells keep collections of.
 - :mod:`.registry`: :class:`Extension`, a package's bundle of them, found
   through the ``nuspace.extensions`` entry point group and nowhere else,
   and the merged :class:`Registry` a space opens with. Any process finds an

@@ -1,6 +1,6 @@
 """A space in the browser, with whatever extensions are installed, run by the local assembly.
 
-Every Plane, Cell and entity kind comes from an installed extension, found
+Every Plane, Cell and Entity kind comes from an installed extension, found
 through its entry point.
 The space's root is ``examples/example.nuspace``, its data in ``.nuspace/``
 inside it, kept between runs. ``local.init`` initializes it, a no-op once
