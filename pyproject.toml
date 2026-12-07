@@ -92,7 +92,7 @@ default-groups = ["dev"]
 dev = [
     # The demos, for trying `nuspace run --with` by hand.
     "nudemos",
-    # The tests' content kinds, installed: a kind is found by its entry point.
+    # The tests' entity kinds, installed: a kind is found by its entry point.
     "nuspace-testing",
     "ruff>=0.8.0",
     "pre-commit>=3.0.0",
