@@ -50,7 +50,8 @@ its blob routes serve.
 
     path, telemetry       Space.info.path; the open told to telemetry
     worker pool           spare workers, each mounting the data dir and
-                          binding the same stores, blobs and selectors
+                          binding the same stores, blobs, text index
+                          and selectors
     selectors             web's .web entry (reading session.addr at every
                           load) first, then the assembly's, in order
     race                  the kernel's driver (reap, stamp, system planes,
@@ -175,7 +176,7 @@ def workers_on(data: str, blobs: nu.Nu, selectors: tuple[tuple[str, Entry], ...]
     """
     return nu.With(
         nustd.fs.mount(data, tag=DATA, create=False),
-        worker_context(binding.stores(ROOTS), blobs, selectors=selectors),
+        worker_context(binding.stores(ROOTS), blobs, binding.search(), selectors=selectors),
     )
 
 

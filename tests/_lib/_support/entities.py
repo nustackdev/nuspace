@@ -1,7 +1,8 @@
 """Kinds of Entity for the Entity and search tests. A module of its own so a worker can import it.
 
-``Note`` has every verb a consumer checks for; ``Plain`` has none, so every
-capability check fails on it and a search refuses it.
+``Note`` has every verb a consumer checks for, and its ``body`` is
+searchable text; ``Plain`` has none, so every capability check fails on it
+and a search refuses it.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ class Shown(nustd.ui.Column):
 
 
 class Note(nuspace.Entity, name="testing.Note"):
-    body = nustd.kv.StrRef.slot()
+    body = nuspace.IndexedStrRef.slot()
     stars = nustd.kv.FloatRef.slot()
     done = nustd.kv.BoolRef.slot()
 

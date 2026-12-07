@@ -66,23 +66,31 @@ DEFAULT_GRACE = 2.0
 
 
 def worker_context(
-    bindings: nu.Nu, blobs: Provide, *, selectors: Sequence[tuple[str, Entry]] = ()
+    bindings: nu.Nu,
+    blobs: Provide,
+    search: Provide,
+    *,
+    selectors: Sequence[tuple[str, Entry]] = (),
 ) -> nu.With:
     """What every worker comes up holding. Pickled to the child, entered there.
 
     Process scope only, since the pool pays it on every launch: the stores
-    as the assembly binds them, the blob store, the selectors progs load with
-    and the warm module cache. Whatever one run needs rides in its body,
-    its mem shapes in frames of their own.
+    as the assembly binds them, the blob store, the text index, the
+    selectors progs load with and the warm module cache. Whatever one run
+    needs rides in its body, its mem shapes in frames of their own.
 
     Args:
         bindings: Every store bound to its navigators, the same term the
             assembly opens its own stores with. Must pickle.
         blobs: The blob store's spec (``nuspace.Blobs``).
+        search: The text index's spec (``nuspace.Search``): every prog
+            loaded here keeps its marked strings in it.
         selectors: The kernel's selector entries, in ``load``'s order
             (``nuspace.selector.ordered``). They cross through cloudpickle.
     """
-    return nu.With(bindings, blobs, _selectors_bound(selectors), nu.Provide(Warmed, kwargs={}))
+    return nu.With(
+        bindings, blobs, search, _selectors_bound(selectors), nu.Provide(Warmed, kwargs={})
+    )
 
 
 def _holding_cells(init: nu.Nu, grace: float, name: str = DEFAULT_NAME) -> nu.With:

@@ -255,7 +255,7 @@ def tab(
     if plane is not None:
         blobs = binding.blobs() if blobs is None else blobs
         on = drivers.opened_on(found(plane), browse=browse, host=host, port=port)
-        return nu.With(binding.stores(ROOTS), blobs, body=on)
+        return nu.With(binding.stores(ROOTS), blobs, binding.search(), body=on)
     if not browse:
         return None
     # As the server says where it runs: localhost for a loopback or any interface.

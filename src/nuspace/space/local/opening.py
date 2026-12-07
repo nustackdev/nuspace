@@ -28,6 +28,7 @@ inside the brackets of the ones before::
     Space, State, Web, Conn   bound (:mod:`.binding`), publishing to
                           infra's notification server
     blobs                 when the entry point binds them
+    search                the text index (:func:`~.binding.search`)
 
 The checks, the requirement and the data dir are steps, run in order
 before the brackets (``step >> body``); the mounts, the lock, the log and
@@ -168,7 +169,7 @@ def bracketed(
             (:func:`~..blocks.required.required`): what it requires is up
             by the time it holds its lock.
         blobs: The blob store's spec, or None to bind none.
-        body: What runs inside, every store ready.
+        body: What runs inside, every store and the text index ready.
     """
     held: list[nu.Nu] = [nustd.fs.Lock(DATA / f, w) for f, w in locks]
     if log is not None:
@@ -176,4 +177,5 @@ def bracketed(
     held.append(binding.stores(ROOTS))
     if blobs is not None:
         held.append(blobs)
+    held.append(binding.search())
     return entered(root, told(required >> DATA.mkdir(*DIRS) >> nu.With(*held, body=body)))

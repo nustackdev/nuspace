@@ -30,6 +30,9 @@ reads, FractionalIndexed for a plane's entries, logs for append only lists
 and State's levels, dicts of bool for live sets, a ring for a run's or an
 exec's output.
 
+The space's text index over State, :data:`Search`, and the ref marking a
+string for it, :class:`IndexedStrRef`, are in :mod:`nuspace.shapes.search`.
+
 Each store is a :class:`Store` record (root, file, channel, init), declared
 by the host for the core stores. The web device keeps its own stores and
 shapes, in :mod:`nuspace.web.shapes`. Core never reads them.
@@ -55,6 +58,7 @@ from .run import (
     RunIndexes,
     exec_key,
 )
+from .search import IndexedStrRef, Search
 from .space import FORMAT, Ids, Indexes, Info, LogIds, Removal, Space
 from .state import NodeState, State
 from .store import Store
@@ -83,6 +87,7 @@ __all__ = [
     "Exec",
     "ExecIds",
     "Ids",
+    "IndexedStrRef",
     "Indexes",
     "Info",
     "LogIds",
@@ -93,6 +98,7 @@ __all__ = [
     "RunExecs",
     "RunIds",
     "RunIndexes",
+    "Search",
     "Space",
     "State",
     "Store",

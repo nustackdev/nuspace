@@ -17,6 +17,8 @@ def test_the_top_level_is_the_everyday_list():
             "Cell",
             "Entity",
             "Here",
+            "IndexedStrRef",
+            "Search",
             "Space",
             "State",
             "atomic",
@@ -29,6 +31,7 @@ def test_the_top_level_is_the_everyday_list():
             "load",
             "plane",
             "run",
+            "search",
             "specs",
         ]
     )

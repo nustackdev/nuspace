@@ -80,7 +80,7 @@ def test_the_worker_context_pickles_with_the_store(tmp_path):
     spec = nustd.blob.lmdb(nuspace.Blobs, tmp_path / "blobs")
     bindings = binding.stores([s.root for s in CORE])
     # As the pool ships a worker its init: nu's wire, not plain pickle.
-    wire.loads(wire.dumps(worker_context(bindings, spec)))
+    wire.loads(wire.dumps(worker_context(bindings, spec, binding.search())))
 
 
 # --- a cell puts, the host reads --------------------------------------------------------

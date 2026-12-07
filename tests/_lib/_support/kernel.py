@@ -164,20 +164,21 @@ def kernel_open(
     The open's order: server and stores, the containers, reap;
     then the pool (spare carriers, each opening the stores itself), the
     selectors, and inside them the dispatcher racing ``body``. Reap needs no
-    carrier, so nothing is spawned before it. ``blobs``, a blob store spec,
-    is bound in the kernel and in every carrier, the carriers through
-    :func:`~nuspace.space.blocks.workers.worker_context`; ``selectors``
-    (``nuspace.selector.ordered`` pairs) likewise. ``driver`` runs
+    carrier, so nothing is spawned before it. The text index (local's file
+    under ``data``) is bound in the kernel and in every carrier, as an
+    assembly binds it; ``blobs``, a blob store spec, likewise, the carriers
+    through :func:`~nuspace.space.blocks.workers.worker_context`;
+    ``selectors`` (``nuspace.selector.ordered`` pairs) likewise. ``driver`` runs
     ``nuspace.kernel.driver`` in place of reap and the loop.
     """
     (Path(data) / "store").mkdir(parents=True, exist_ok=True)
     held = () if blobs is None else (blobs,)
     mount = nustd.fs.mount(data, tag=DATA)
-    served = nu.With(mount, binding.served(), navigators(data), *held)
+    served = nu.With(mount, binding.served(), navigators(data), binding.search(), *held)
     if blobs is None:
-        init = nu.With(navigators(data), kernel.bound(selectors))
+        init = nu.With(navigators(data), binding.search(), kernel.bound(selectors))
     else:
-        init = worker_context(navigators(data), blobs, selectors=selectors)
+        init = worker_context(navigators(data), blobs, binding.search(), selectors=selectors)
     pool = worker_pool(nu.Literal(init), name=name, spares=spares, grace=grace)
     if driver:
         drivers = nu.With(pool, kernel.bound(selectors), body=nu.Race(kernel.driver(), body))

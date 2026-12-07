@@ -3,7 +3,8 @@
 What a script or an agent uses to read and change a space, running or
 not. It needs no infra, no kernel and no device, only a space initialized
 (``local.init``). It binds every store, Space, State, Web and Conn, so web
-ops such as desk edits work through it.
+ops such as desk edits work through it, then the blob store and the text
+index.
 
 ``open`` makes nothing, resets nothing, seeds nothing and takes no lock.
 Like every entry point it binds local's mounts of the root and the data
@@ -66,7 +67,7 @@ def open(
             older store format (at run).
     """
     blobs = binding.blobs() if blobs is None else blobs
-    published = nu.With(binding.stores(ROOTS), blobs, body=body)
-    quiet = nu.With(binding.quiet(ROOTS), blobs, body=body)
+    published = nu.With(binding.stores(ROOTS), blobs, binding.search(), body=body)
+    quiet = nu.With(binding.quiet(ROOTS), blobs, binding.search(), body=body)
     chosen = nu.IfDo(Answers(binding.valkey_dir()), published, quiet)
     return entered(resolve_root(path), chosen, any_space=True)

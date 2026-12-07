@@ -13,9 +13,10 @@
 
 The program is ``load(cell, env)``: the node's prog fetched from the store
 as it is now, constructed where the body runs, through the transforms its
-classes select (``nuspace.selector``), then compiled and evaluated. Never
-validated: a prog is checked when it is written (``cell.add``,
-``set_prog``), not on every run. The dispatcher runs a run's own body on the carrier it
+classes select (``nuspace.selector``), its marked strings' writes kept in
+the space's text index (``nuspace.search.indexed``), then compiled and
+evaluated. Never validated: a prog is checked when it is written
+(``cell.add``, ``set_prog``), not on every run. The dispatcher runs a run's own body on the carrier it
 hosts the run on; a plane's prog runs a child's wherever it places it
 (nuverse's core progs: ``supervise``). Its ids ride in as values,
 so the body works in any process holding the stores.
@@ -43,6 +44,7 @@ from nu.lang import UNSET, Unset
 from nuspace import ops
 from nuspace.kernel.here import Here
 from nuspace.ops.brackets import atomic
+from nuspace.search import indexed
 from nuspace.selector import selected
 from nuspace.shapes import EXIT_FAILED, EXIT_INTERRUPTED, EXIT_OK, OUT_CAP, Space
 from nuspace.utils.tree import entry, stamped
@@ -85,11 +87,14 @@ def load(cell: nu.ListArg, env: nu.DictArg[str, object] | Unset = UNSET) -> nu.M
     id) to its entry point, then applies the transforms the selectors bound
     here give its classes, in order (:mod:`nuspace.selector`: devices'
     first, innermost, then the assembly's). Entries read ``env``; a missing
-    namespace means no transform. Used by the dispatcher and by
-    ``cell_body`` for every child, in any process holding the selectors:
-    nothing runs untransformed. With none bound there, the program runs as
-    constructed. ``.compile().eval()`` drives it, with no law check: the
-    prog was validated when it was written.
+    namespace means no transform. Last, a fixed step after every selector:
+    each write of a marked string is kept in the space's text index
+    (:func:`nuspace.search.indexed`), so the term needs ``nuspace.Search``
+    bound where it runs. Used by the dispatcher and by ``cell_body`` for
+    every child, in any process holding the selectors: nothing runs
+    untransformed. With no selector bound there, only the index rewrite
+    runs. ``.compile().eval()`` drives it, with no law check: the prog was
+    validated when it was written.
 
     Args:
         cell: The chain from root, a list of ids or a term yielding one.
@@ -102,7 +107,8 @@ def load(cell: nu.ListArg, env: nu.DictArg[str, object] | Unset = UNSET) -> nu.M
     term = nu.MNu(atomic(row.prog.construct(scope={"plane": plane, "cell": node})))
     classes = atomic(row.classes.fallback([]))
     held = nu.Dict.create() if env is UNSET else nu.Dict(env)
-    return term.transform(selected(classes, ids, held))
+    # Nu and plain transforms never mix in one call: the rewrite is a step of its own.
+    return term.transform(selected(classes, ids, held)).transform(indexed)
 
 
 def _flush(out: nu.Nu) -> nu.Nu:

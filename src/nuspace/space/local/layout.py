@@ -5,6 +5,7 @@ Inside the data dir (``.nuspace/``, with ``meta.json``, both the blocks')::
     store/space.db             Space    channel nuspace.space
     store/state.db             State    channel nuspace.state
     store/blobs/               Blobs, plain files
+    store/search.db            Search, State's text index
     kernel/kernel.lock         one kernel per space
     kernel/kernel.log          what the kernel says
     devices/web/web.lock       one web per space
@@ -59,6 +60,7 @@ __all__ = [
     "OLDER",
     "ROOT",
     "ROOT_MOUNT",
+    "SEARCH_FILE",
     "SESSION_ADDR",
     "STORES",
     "UPLOADS_DIR",
@@ -112,6 +114,9 @@ STORES: dict[type[nu.Shape], Placed] = {
 
 #: The blob store's dir, plain files, beside the kv stores.
 BLOBS_DIR = "store/blobs"
+
+#: The text index's SQLite file, beside the kv stores.
+SEARCH_FILE = "store/search.db"
 
 #: Infra's lock and log: what runs the space, the notification server.
 INFRA_LOCK = "infra/infra.lock"

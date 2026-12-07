@@ -1,4 +1,4 @@
-"""Local's bindings: each store on its SQLite file, notified through the space's one Valkey, blobs as files.
+"""Local's bindings: each store on its SQLite file, notified through the space's one Valkey, blobs as files, the text index on its own file.
 
 What every process on a local space binds, the same way: the kernel, web,
 an ``open``, and each worker (the pool gets the same term pickled). The
@@ -22,12 +22,13 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.blob
 import nustd.kv
+import nustd.search
 import nustd.valkey
-from nuspace.shapes import Blobs
+from nuspace.shapes import Blobs, Search
 
 from ..blocks import navigators
 from ..blocks import notifier as _notifier
-from .layout import BLOBS_DIR, DATA, STORES, VALKEY_DIR
+from .layout import BLOBS_DIR, DATA, SEARCH_FILE, STORES, VALKEY_DIR
 
 
 if TYPE_CHECKING:
@@ -36,7 +37,16 @@ if TYPE_CHECKING:
     from nu.context import Provide
 
 
-__all__ = ["blob_backend", "blobs", "quiet", "served", "stores", "valkey_dir", "valkey_url"]
+__all__ = [
+    "blob_backend",
+    "blobs",
+    "quiet",
+    "search",
+    "served",
+    "stores",
+    "valkey_dir",
+    "valkey_url",
+]
 
 
 def valkey_dir() -> nu.Nu:
@@ -128,3 +138,18 @@ def blob_backend() -> nu.Nu:
     their own rather than the bound store: the same dir is the same store.
     """
     return nu.Literal(factory=nustd.blob.FilesBackend, root=DATA.where(BLOBS_DIR))
+
+
+def search() -> Provide:
+    """The text index: one SQLite file, the data dir's ``store/search.db``, full text through FTS5.
+
+    ``nustd.search.sqlite`` fixes its file when the tree is built, so this
+    is its ``Provide`` with the file a query on the mount instead. Every
+    process binding it writes the file directly, taking turns on its lock.
+    """
+    options = nu.Dict.of(path=DATA.where(SEARCH_FILE))
+    return nu.Provide(
+        nustd.search.SearchFabric,
+        kwargs={"backend": nustd.search.SQLiteBackend, "options": options},
+        tag=Search.name,
+    )
