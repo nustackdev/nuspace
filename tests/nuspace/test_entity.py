@@ -123,6 +123,8 @@ async def test_verbs_work_on_an_embedded_entity(store):
     await store.run(nustd.kv.atomic(review.body.set("Basil, the film") >> review.stars.set(4.0)))
     assert await store.read(Note.match(review, text="basil", min_stars=3)) is True
     assert await store.read(Note.match(review, done=True)) is False
+    # Its repr is text, not ui: what an agent, a program or a person reads.
+    assert await store.read(Note.repr(review)) == "Basil, the film"
 
 
 # --- Where items sit ----------------------------------------------------------------------

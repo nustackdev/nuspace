@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- An Entity's repr is now plain text, readable alike by agents, programs and people
 - Docs and comments now name Entity as a primitive, alongside Cell and Plane
 - Kinds can draw their own search filters, so search planes stop reading signatures
 - Example and dev notes call extension kinds entity kinds, matching the model

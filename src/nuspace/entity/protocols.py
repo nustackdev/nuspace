@@ -8,7 +8,7 @@ never by signature. The spec requires none of them.
 - :class:`SupportsRender`: ``render(item)``, the item drawn in full.
 - :class:`SupportsForm`: ``form(...)``, the add and edit ui.
 - :class:`SupportsSearchForm`: ``search_form()``, the search filters ui, its values ``match``'s keywords.
-- :class:`SupportsRepr`: ``repr(item)``, the short line, eg a search hit.
+- :class:`SupportsRepr`: ``repr(item) -> nu.Str``, the item as one line of text, not ui; a search hit shows it.
 
 They read the class only, so they work on an embedded Entity too, one held
 inside another Shape: ``Person.render(film.director)``.
@@ -60,6 +60,10 @@ class SupportsSearchForm(Protocol):
 
 @runtime_checkable
 class SupportsRepr(Protocol):
-    """A kind with ``repr(item) -> nu.Nu``: the item as one short line, as bare ui chains."""
+    """A kind with ``repr(item) -> nu.Str``: the item as one line of text, not ui.
+
+    Plain text, read alike by agents, programs and people. A search hit
+    shows it.
+    """
 
     def repr(self, *args: Any, **kwargs: Any) -> Any: ...  # noqa: ANN401, D102

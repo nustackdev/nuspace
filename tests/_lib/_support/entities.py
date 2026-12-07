@@ -14,7 +14,7 @@ from nu.lang import UNSET, Unset
 
 
 class Shown(nustd.ui.Column):
-    """How a note draws as one line."""
+    """How a note draws in full."""
 
     body = nustd.ui.TextRef.slot()
 
@@ -56,8 +56,8 @@ class Note(nuspace.Entity, name="testing.Note"):
         return nu.Noop()
 
     @classmethod
-    def repr(cls, item: Note) -> nu.Nu:
-        return Shown.body.set(item.body)
+    def repr(cls, item: Note) -> nu.Str:
+        return nu.Str(item.body.fallback(""))
 
 
 class Plain(nuspace.Entity, name="testing.Plain"):
