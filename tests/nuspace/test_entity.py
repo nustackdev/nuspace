@@ -64,7 +64,8 @@ def test_a_kind_is_its_declared_name_off_the_class():
     assert kind_name(Note) == NOTE
     assert entity_spec(NOTE) is NOTE_SPEC
     assert NOTE_SPEC.name == NOTE
-    assert list(entity_specs()) == [NOTE, PLAIN]
+    # Other installed packages (nuverse) register kinds too: only the test kinds are asserted.
+    assert [n for n in entity_specs() if n.startswith("testing.")] == [NOTE, PLAIN]
     assert (NOTE_SPEC.label, PLAIN_SPEC.label) == ("Note", "Plain note")
 
 
