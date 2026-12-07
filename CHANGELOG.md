@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Init finds and installs autoseed specs when it runs, by name
 - Left out options cut their step; a plane name is looked up when it runs
 - Space checks, waits and names are nu values, read when the space opens
 - Checks raise through nu's shared RaiseIf; the local refusal helper is gone
