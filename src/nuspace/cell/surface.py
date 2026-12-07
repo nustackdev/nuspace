@@ -6,33 +6,34 @@ nothing.
 
 The exits are plain nu over one :class:`~.interactions.Resolve`:
 ``.id``, ``.container``, ``.where``, ``.node()``, ``.entry()`` (a kv
-ref), ``.state(S)``, ``.entity(K)``. Each read through an exit resolves the path again: bind
-``.id`` once with ``nu.let`` to read several fields.
+ref), ``.state(S)``, ``.collection(K)``, ``.entity(K, key)``. Each read
+through an exit resolves the path again: bind ``.id`` once with ``nu.let``
+to read several fields.
 
-Imports: :mod:`.interactions` and the shapes the exits read. ``Cell``
+Imports: :mod:`.interactions`, the shapes the exits read and
+:mod:`nuspace.entity.refs`. ``Cell``
 itself (:mod:`.form`) only lazily, inside arithmetic, since the form
 imports this.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, TypeVar, cast
+from typing import TYPE_CHECKING, TypeVar, cast
 
 import nu
+import nustd.kv
 from nu.lang import Surface
-from nuspace.shapes.content import entries
+from nuspace.entity.refs import collection
 from nuspace.shapes.space import Space
 from nuspace.shapes.state import State
-from nuspace.utils import Typed
 from nuspace.utils.tree import entry as entry_of
 
 from .interactions import Resolve
 
 
 if TYPE_CHECKING:
-    from nuspace.shapes.content import Content
+    from nuspace.entity import Entity
     from nuspace.shapes.node import Entry, Node
-    from nuspace.utils import TypedItems
 
     from .form import Cell
 
@@ -41,6 +42,7 @@ __all__ = ["CellSurface"]
 
 
 S = TypeVar("S", bound=nu.Shape)
+E = TypeVar("E", bound="Entity")
 
 
 class CellSurface(Surface):
@@ -97,13 +99,31 @@ class CellSurface(Surface):
         return entry_of(self.container, self.id)
 
     def state(self, shape: type[S]) -> S:
-        """The node's state, ``State.nodes[id]``, typed as ``shape``. A ref: ``.value.set(1)``."""
-        return cast("S", Typed(State.nodes[self.id], shape))
+        """The node's own State, ``State.nodes[id]``, typed as ``shape``: a shape ref.
 
-    def entity(self, kind: str | type[Content[Any]]) -> TypedItems:
-        """The node's items of a kind, a dict by content key, each typed as the kind's Shape.
+        Flat: ``shape``'s slots sit right under the node, so two Shapes on one
+        cell sharing a slot name share its key. ``.value.set(1)``, and the
+        ref's own ``.erase()``, ``.exists()``, ``.extract()`` and watches.
+        """
+        return cast("S", State.nodes[self.id].to(nustd.kv.ShapeRef.slot(shape)))
+
+    def collection(self, kind: str | type[E]) -> nustd.kv.OrderedDictRef:
+        """The node's items of ``kind``, ``State.entities[kind][id]``: an ordered dict by key.
+
+        Its dict surface is the CRUD; each item is typed as ``kind``. See
+        :func:`nuspace.entity.collection`.
 
         Raises:
-            LookupError: ``kind`` is not an installed kind, at build.
+            LookupError: ``kind`` is a name no installed package registers, at build.
+            TypeError: ``kind`` is a class but no Entity subclass, at build.
         """
-        return entries(kind, self.id)
+        return collection(kind, self.id)
+
+    def entity(self, kind: str | type[E], key: nu.StrArg) -> E:
+        """One item of the node's ``kind`` collection, by key, typed as ``kind``: ``collection(kind)[key]``.
+
+        Raises:
+            LookupError: ``kind`` is a name no installed package registers, at build.
+            TypeError: ``kind`` is a class but no Entity subclass, at build.
+        """
+        return cast("E", self.collection(kind)[key])

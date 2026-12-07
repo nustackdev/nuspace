@@ -1,30 +1,29 @@
-"""Content kinds for the content and search tests. A module of its own so a worker can import it.
+"""Kinds of entity for the entity and search tests. A module of its own so a worker can import it.
 
-``NoteContent`` asks three things, one per input a form generates;
-``PlainContent`` keeps every default: no question, draws nothing.
+``Note`` has every verb a consumer checks for; ``Plain`` has none, so every
+capability check fails on it and a search refuses it.
 """
 
 from __future__ import annotations
 
 import nu
+import nuspace
 import nustd.kv
 import nustd.ui
-from nuspace.shapes.content import UNSET, Content, Unset, entries
-
-
-class Note(nu.Shape):
-    body = nustd.kv.StrRef.slot()
-    stars = nustd.kv.FloatRef.slot()
-    done = nustd.kv.BoolRef.slot()
+from nu.lang import UNSET, Unset
 
 
 class Shown(nustd.ui.Column):
-    """How a note draws as a hit."""
+    """How a note draws as one line."""
 
     body = nustd.ui.TextRef.slot()
 
 
-class NoteContent(Content[Note], name="testing.Note"):
+class Note(nuspace.Entity, name="testing.Note"):
+    body = nustd.kv.StrRef.slot()
+    stars = nustd.kv.FloatRef.slot()
+    done = nustd.kv.BoolRef.slot()
+
     @classmethod
     def match(
         cls,
@@ -45,16 +44,31 @@ class NoteContent(Content[Note], name="testing.Note"):
         return nu.And(*checks) if checks else nu.Bool(True)
 
     @classmethod
-    def render_hit(cls, item: Note) -> nu.Nu:
+    def render(cls, item: Note) -> nu.Nu:
+        return Shown.body.set(item.body)
+
+    @classmethod
+    def form(cls) -> nu.Nu:
+        return nu.Noop()
+
+    @classmethod
+    def repr(cls, item: Note) -> nu.Nu:
         return Shown.body.set(item.body)
 
 
-class PlainContent(Content[Note], name="testing.Plain"):
-    pass
+class Plain(nuspace.Entity, name="testing.Plain"):
+    body = nustd.kv.StrRef.slot()
 
 
-def write(kind: type[Content], node: str, key: str, **fields: object) -> nu.Nu:
+class Film(nu.Shape):
+    """Not an entity: a Shape holding a Note embedded."""
+
+    title = nustd.kv.StrRef.slot()
+    review = nustd.kv.ShapeRef.slot(Note)
+
+
+def write(kind: type[nuspace.Entity], node: str, key: str, **fields: object) -> nu.Nu:
     """One item's fields set at ``node``, as a program keeping it would. One commit."""
-    at = entries(kind, node)[key]
+    at = nuspace.entity.collection(kind, node)[key]
     writes = nu.Sequential(*[getattr(at, k).set(v) for k, v in fields.items()])
     return nustd.kv.atomic(writes)

@@ -2,7 +2,7 @@
 
 An :class:`Extension` is a bundle of specs, one tuple per extension point
 (:class:`~.specs.PlaneSpec`, :class:`~.specs.CellSpec`,
-:class:`~.specs.ContentSpec`). A package ships one through the
+:class:`~.specs.EntitySpec`). A package ships one through the
 ``nuspace.extensions`` entry point group, and that is the only way anything
 registers: what registers is what installed packages' extensions add. An
 assembly picks which packages a space takes (the web device's live
@@ -11,7 +11,7 @@ configuration (``nuspace.selector``).
 
 Everything installed is named ``<package>.<name>``, the package being its
 entry point's name: ``nudemos.movies`` and ``nuverse.slider`` for a Plane
-and a Cell, ``nuverse.Text`` for a content kind. That is what a plane or a
+and a Cell, ``nuverse.File`` for a kind of entity. That is what a plane or a
 cell made from one records as ``spec``, what ``nuspace run --with``
 takes, and what the store keys a kind's items by; a cell keeps the short
 name as its own. Two packages may share a short name without a clash.
@@ -23,10 +23,10 @@ over:
 
 - :func:`plane_spec`, :func:`cell_spec`: a plane or cell spec's
   registered name to the spec;
-- :func:`content_spec`: a content kind's registered name to its spec, and
-  through it to the kind; :func:`content_specs`, every one, for a reader
-  that offers the kinds, eg a search form, built where it runs;
-- :func:`kind_name`: a content kind's class to its name, read off the class;
+- :func:`entity_spec`: a kind's registered name to its spec, and through
+  it to the kind; :func:`entity_specs`, every one, for a reader that
+  offers the kinds, eg a search form, built where it runs;
+- :func:`kind_name`: a kind's class to its name, read off the class;
 - :func:`registered_name`: the name a Plane or Cell spec object registers
   under, for code holding the package's own spec rather than the registry's.
 
@@ -42,15 +42,14 @@ from dataclasses import dataclass, field, replace
 from importlib.metadata import entry_points
 from typing import TYPE_CHECKING, Any
 
+from nuspace.entity.base import kind_name
 from nuspace.errors import Missing
 
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
 
-    from nuspace.shapes.content import Content
-
-    from .specs import CellSpec, ContentSpec, PlaneSpec
+    from .specs import CellSpec, EntitySpec, PlaneSpec
 
 
 __all__ = [
@@ -59,9 +58,9 @@ __all__ = [
     "Registry",
     "RegistryWarning",
     "cell_spec",
-    "content_spec",
-    "content_specs",
     "discover",
+    "entity_spec",
+    "entity_specs",
     "kind_name",
     "plane_spec",
     "qualified",
@@ -85,12 +84,12 @@ class Extension:
     Args:
         planes: What ``+`` can create.
         cells: What ``/`` can insert.
-        contents: The content kinds cells keep items of and search finds.
+        entities: The kinds of entity cells keep collections of.
     """
 
     planes: tuple[PlaneSpec, ...] = ()
     cells: tuple[CellSpec, ...] = ()
-    contents: tuple[ContentSpec, ...] = ()
+    entities: tuple[EntitySpec, ...] = ()
 
 
 def _load(point: object) -> Extension | None:
@@ -116,8 +115,8 @@ def _load(point: object) -> Extension | None:
 def qualified(ext: Extension, package: str) -> Extension:
     """``ext`` with its Planes and Cells named ``<package>.<name>``, as an installed one registers.
 
-    Its content specs stay as they are: a kind's name is its class's, and
-    the registry puts the package in front.
+    Its entity specs stay as they are: a kind names itself in full, its
+    package included.
     """
     return replace(
         ext,
@@ -177,31 +176,31 @@ def _merge(kind: str, entries: Iterable[tuple[str, str, object]]) -> dict[str, A
     return kept
 
 
-def _contents(extensions: Iterable[tuple[str, Extension]]) -> dict[str, ContentSpec]:
-    """The content specs by the kinds' own names, first kept, one name per kind class.
+def _entities(extensions: Iterable[tuple[str, Extension]]) -> dict[str, EntitySpec]:
+    """The entity specs by the kinds' own names, first kept, one name per kind class.
 
-    A kind names itself in full (``nuverse.Text``). One listed by a package
+    A kind names itself in full (``nuverse.File``). One listed by a package
     its name does not start with is dropped with a warning, and so is a class
     a second spec lists again.
     """
 
-    def owned(package: str, spec: ContentSpec) -> bool:
+    def owned(package: str, spec: EntitySpec) -> bool:
         if spec.name.partition(".")[0] == package:
             return True
         warnings.warn(
-            f"Content {spec.name!r} ignored: listed by {package!r}, named for another package",
+            f"Entity {spec.name!r} ignored: listed by {package!r}, named for another package",
             RegistryWarning,
             stacklevel=4,
         )
         return False
 
-    listed = ((c.name, p, c) for p, e in extensions for c in e.contents if owned(p, c))
-    kept = _merge("content", listed)
+    listed = ((c.name, p, c) for p, e in extensions for c in e.entities if owned(p, c))
+    kept = _merge("entity", listed)
     named: dict[type, str] = {}
     for name, spec in list(kept.items()):
         if spec.kind in named:
             warnings.warn(
-                f"Content {name!r} ignored: its kind is registered as {named[spec.kind]!r}",
+                f"Entity {name!r} ignored: its kind is registered as {named[spec.kind]!r}",
                 RegistryWarning,
                 stacklevel=3,
             )
@@ -218,13 +217,13 @@ class Registry:
     Args:
         planes: By registered name, in registration order.
         cells: By registered name.
-        contents: Content specs by registered name, ``nuverse.Text``, in
+        entities: Entity specs by registered name, ``nuverse.File``, in
             registration order.
     """
 
     planes: Mapping[str, PlaneSpec] = field(default_factory=dict)
     cells: Mapping[str, CellSpec] = field(default_factory=dict)
-    contents: Mapping[str, ContentSpec] = field(default_factory=dict)
+    entities: Mapping[str, EntitySpec] = field(default_factory=dict)
 
     @classmethod
     def merge(cls, extensions: Mapping[str, Extension]) -> Registry:
@@ -237,7 +236,7 @@ class Registry:
         return cls(
             planes=_merge("plane", ((p.name, pkg, p) for pkg, e in exts for p in e.planes)),
             cells=_merge("cell", ((s.name, pkg, s) for pkg, e in exts for s in e.cells)),
-            contents=_contents(exts),
+            entities=_entities(exts),
         )
 
 
@@ -266,15 +265,15 @@ def _installed(group: str = GROUP) -> _Installed:
     return _Installed(reg, names)
 
 
-def content_spec(name: str) -> ContentSpec:
-    """The installed content spec registered as ``name``, eg ``nuverse.Text``. Its kind is ``.kind``.
+def entity_spec(name: str) -> EntitySpec:
+    """The installed entity spec registered as ``name``, eg ``nuverse.File``. Its kind is ``.kind``.
 
     Raises:
         LookupError: No installed package adds a kind of that name.
     """
-    found = _installed().registry.contents.get(name)
+    found = _installed().registry.entities.get(name)
     if found is None:
-        msg = f"No content kind {name!r} installed"
+        msg = f"No entity kind {name!r} installed"
         raise LookupError(msg)
     return found
 
@@ -305,17 +304,9 @@ def cell_spec(name: str) -> CellSpec:
     return found
 
 
-def content_specs() -> Mapping[str, ContentSpec]:
-    """Every installed content spec by registered name, in registration order."""
-    return _installed().registry.contents
-
-
-def kind_name(kind: type[Content[Any]]) -> str:
-    """``kind``'s full name, ``nuverse.Text``: what the store keys its items by.
-
-    Read off the class, so it loads nothing: no registry, no extension.
-    """
-    return kind.name
+def entity_specs() -> Mapping[str, EntitySpec]:
+    """Every installed entity spec by registered name, in registration order."""
+    return _installed().registry.entities
 
 
 def registered_name(spec: PlaneSpec | CellSpec) -> str:

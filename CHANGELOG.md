@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Cells keep their own State and collections of entities that search can find
 - The plane listing example runs again against the current plane and space API
 - Content kinds name themselves in full, so naming one loads no installed packages
 - Progs are validated once when written, not on every run, so planes open faster

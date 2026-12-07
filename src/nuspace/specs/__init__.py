@@ -3,12 +3,12 @@
 - :mod:`.specs`: one spec per extension point, plain data.
   :class:`PlaneSpec`, what ``+`` creates, :class:`CellSpec`, what ``/``
   inserts, each a named entry point to its install, and
-  :class:`ContentSpec`, a content kind cells keep items of.
+  :class:`EntitySpec`, a kind of entity cells keep collections of.
 - :mod:`.registry`: :class:`Extension`, a package's bundle of them, found
   through the ``nuspace.extensions`` entry point group and nowhere else,
   and the merged :class:`Registry` a space opens with. Any process finds an
-  installed spec or content kind by its name (:func:`plane_spec`,
-  :func:`cell_spec`, :func:`content_spec`).
+  installed spec or kind by its name (:func:`plane_spec`,
+  :func:`cell_spec`, :func:`entity_spec`).
 - :mod:`.ops`: :func:`autoseed`, run at a space's init. A spec's own
   ``install`` is how nodes are made from it, called directly.
 """
@@ -21,31 +21,31 @@ from .registry import (
     Registry,
     RegistryWarning,
     cell_spec,
-    content_spec,
-    content_specs,
     discover,
+    entity_spec,
+    entity_specs,
     kind_name,
     plane_spec,
     qualified,
     registered_name,
     short_name,
 )
-from .specs import CellSpec, ContentSpec, PlaneSpec
+from .specs import CellSpec, EntitySpec, PlaneSpec
 
 
 __all__ = [
     "GROUP",
     "CellSpec",
-    "ContentSpec",
+    "EntitySpec",
     "Extension",
     "PlaneSpec",
     "Registry",
     "RegistryWarning",
     "autoseed",
     "cell_spec",
-    "content_spec",
-    "content_specs",
     "discover",
+    "entity_spec",
+    "entity_specs",
     "kind_name",
     "plane_spec",
     "qualified",
