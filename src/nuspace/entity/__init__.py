@@ -1,6 +1,6 @@
-"""``nuspace.entity``: root entities, their kinds, where they sit and finding them.
+"""``nuspace.entity``: root Entities, their kinds, where they sit and finding them.
 
-An entity is an item of a kind kept in a cell's collection, under
+An Entity is an item of a kind kept in a cell's collection, under
 ``State.entities[kind][node][key]``. What makes a kind: a subclass of
 :class:`Entity` with a full name, and an ``EntitySpec`` registering it. Its
 verbs are plain classmethods, checked by the consumer that needs one
@@ -8,7 +8,7 @@ verbs are plain classmethods, checked by the consumer that needs one
 
 - :mod:`.base`: :class:`Entity`, :func:`kind_name`.
 - :mod:`.protocols`: :class:`SupportsMatch`, :class:`SupportsRender`,
-  :class:`SupportsForm`, :class:`SupportsRepr`.
+  :class:`SupportsForm`, :class:`SupportsSearchForm`, :class:`SupportsRepr`.
 - :mod:`.refs`: :func:`collection`, one node's items of a kind, the one
   spelling of the ``State.entities`` chain.
 - :mod:`.search`: :func:`search`, a full scan of one kind.
@@ -20,7 +20,7 @@ Workers import this package: nothing here may pull in a server.
 """
 
 from .base import Entity, kind_name
-from .protocols import SupportsForm, SupportsMatch, SupportsRender, SupportsRepr
+from .protocols import SupportsForm, SupportsMatch, SupportsRender, SupportsRepr, SupportsSearchForm
 from .refs import collection
 from .search import search
 
@@ -31,6 +31,7 @@ __all__ = [
     "SupportsMatch",
     "SupportsRender",
     "SupportsRepr",
+    "SupportsSearchForm",
     "collection",
     "kind_name",
     "search",

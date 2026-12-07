@@ -17,6 +17,7 @@ from nuspace.entity import (
     SupportsMatch,
     SupportsRender,
     SupportsRepr,
+    SupportsSearchForm,
     collection,
     kind_name,
     search,
@@ -91,7 +92,7 @@ def test_a_kind_with_no_name_or_a_short_one_is_refused():
 
 
 def test_the_base_has_no_verbs():
-    for verb in ("match", "render", "form", "repr", "find", "entries", "add"):
+    for verb in ("match", "render", "form", "search_form", "repr", "find", "entries", "add"):
         assert not hasattr(Entity, verb)
 
 
@@ -109,7 +110,7 @@ def test_a_spec_requires_no_verbs():
 
 
 def test_capabilities_are_checked_on_the_class():
-    for proto in (SupportsMatch, SupportsRender, SupportsForm, SupportsRepr):
+    for proto in (SupportsMatch, SupportsRender, SupportsForm, SupportsSearchForm, SupportsRepr):
         assert isinstance(Note, proto)
         assert not isinstance(Plain, proto)
         assert not isinstance(Loose, proto)

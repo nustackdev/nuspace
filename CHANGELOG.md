@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Kinds can draw their own search filters, so search planes stop reading signatures
 - Example and dev notes call extension kinds entity kinds, matching the model
 - Entity tests pass with nuverse installed beside the test kinds again
 - Cells keep their own State and collections of entities that search can find

@@ -1,4 +1,4 @@
-"""Kinds of entity for the entity and search tests. A module of its own so a worker can import it.
+"""Kinds of Entity for the Entity and search tests. A module of its own so a worker can import it.
 
 ``Note`` has every verb a consumer checks for; ``Plain`` has none, so every
 capability check fails on it and a search refuses it.
@@ -48,7 +48,11 @@ class Note(nuspace.Entity, name="testing.Note"):
         return Shown.body.set(item.body)
 
     @classmethod
-    def form(cls) -> nu.Nu:
+    def form(cls, item: Note) -> nu.Nu:
+        return nu.Noop()
+
+    @classmethod
+    def search_form(cls) -> nu.Nu:
         return nu.Noop()
 
     @classmethod
@@ -61,7 +65,7 @@ class Plain(nuspace.Entity, name="testing.Plain"):
 
 
 class Film(nu.Shape):
-    """Not an entity: a Shape holding a Note embedded."""
+    """Not an Entity: a Shape holding a Note embedded."""
 
     title = nustd.kv.StrRef.slot()
     review = nustd.kv.ShapeRef.slot(Note)
