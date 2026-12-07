@@ -98,7 +98,9 @@ class OnTab:
         def on_tab(term: nu.Nu) -> nu.Nu:
             rooted = CellRoot(Shell.viewer, pane, node)(term)
             erase = cell_ui(Shell.viewer, pane, node).erase()
-            return piped_session(address, sid, erase >> rooted, uploads=uploads)
+            # The entry is pickled to workers, so it holds None for no uploads: cut here.
+            given = {} if uploads is None else {"uploads": uploads}
+            return piped_session(address, sid, erase >> rooted, **given)
 
         return (on_tab,)
 

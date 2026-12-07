@@ -97,7 +97,7 @@ def _item_shaped(item: nu.DictArg) -> nu.Nu:
     return nu.RaiseIf(problem != "", problem, exc_cls=Refused)
 
 
-def minted(id: nu.StrArg | Unset, size: int, write: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
+def minted(id: nu.StrArg | Unset, size: nu.IntArg, write: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
     """``write(id)``, with a fresh id of ``size`` chars when ``id`` is absent."""
     if id is UNSET:
         return nu.let(lambda fresh: write(nu.Str(fresh)), fresh=NewId(size))

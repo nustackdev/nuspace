@@ -51,7 +51,7 @@ from typing import TYPE_CHECKING, Any, ClassVar
 import msgpack
 
 import nu
-from nu.lang import is_null
+from nu.lang import UNSET, Unset, is_null
 from nustd.ui.core.protocol import decode, encode
 from nustd.ui.core.session import Session
 from nustd.ui.uploads import UploadView
@@ -345,11 +345,12 @@ class ConnectedSession(nu.Bracket):
         sid: The connection id, fixed when the run's env is built.
         uploads: The upload area's root. Given, the tab's
             :class:`UploadView` is bound too, so the upload refs read what
-            the tab posted to the host.
+            the tab posted to the host. Not given, no view is bound.
 
     Notes:
-        - Children are ``[body, address, sid, uploads]``: each config value
-          a plain value or any Nu, evaluated on entry.
+        - Children are ``[body, address, sid, uploads]``, ``uploads`` only
+          when given: each config value a plain value or any Nu, evaluated
+          on entry.
         - Async only: the pipe is a socket on the worker's loop.
     """
 
@@ -357,20 +358,23 @@ class ConnectedSession(nu.Bracket):
         self,
         address: nu.StrArg,
         sid: nu.StrArg,
-        uploads: str | nu.Nu | None = None,
+        uploads: nu.StrArg | Unset = UNSET,
         body: nu.Nu | None = None,
     ) -> None:
-        super().__init__(body, address, sid, uploads)
+        given = () if uploads is UNSET else (uploads,)
+        super().__init__(body, address, sid, *given)
 
     @contextmanager
-    def _open(self, ctx: Context, address: str, sid: str, uploads: str | None) -> Iterator[Context]:
+    def _open(
+        self, ctx: Context, address: str, sid: str, uploads: str | None = None
+    ) -> Iterator[Context]:
         msg = "A connected session is async only; use nu.arun"
         raise RuntimeError(msg)
         yield  # pragma: no cover - a generator, for the context manager
 
     @asynccontextmanager
     async def _aopen(
-        self, ctx: Context, address: str, sid: str, uploads: str | None
+        self, ctx: Context, address: str, sid: str, uploads: str | None = None
     ) -> AsyncIterator[Context]:
         pipe = await _Pipe.acquire(address)
         try:
@@ -385,14 +389,16 @@ class ConnectedSession(nu.Bracket):
             await pipe.release()
 
 
-def piped_session(address: str, sid: str, body: nu.Nu, *, uploads: str | None = None) -> nu.With:
+def piped_session(
+    address: nu.StrArg, sid: nu.StrArg, body: nu.Nu, *, uploads: nu.StrArg | Unset = UNSET
+) -> nu.With:
     """``body`` with connection ``sid`` bound as the session it draws on.
 
     Args:
         address: ``host:port`` where :func:`served_sessions` listens.
         sid: The connection id.
         body: What runs with the connection bound. Pickled into the worker.
-        uploads: The upload area's root, bound as the tab's view. None binds none.
+        uploads: The upload area's root, bound as the tab's view. Not given, none is bound.
     """
     return nu.With(ConnectedSession(address, sid, uploads), body=body)
 
@@ -539,7 +545,7 @@ class SessionPipe(nu.Fabric):
             worker.post(reply)
 
 
-def served_sessions(address: str) -> nu.With:
+def served_sessions(address: nu.StrArg) -> nu.With:
     """Every live connection on one socket, so a worker can draw on one.
 
     Goes inside the server bracket: the book it reads is the server's.

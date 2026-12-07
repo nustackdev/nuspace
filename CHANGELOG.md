@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Web session and feed options left out are absent, not None; values take terms
 - Web builds once at start; reload refreshes every tab's menus, labels and icons
 - Blob tests read the mount url as the term it now is
 - Checks raise through nu's shared RaiseIf; the local refusal helper is gone
