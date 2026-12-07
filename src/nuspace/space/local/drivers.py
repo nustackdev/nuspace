@@ -17,7 +17,7 @@ leaves infra and web up; web's tabs hear again once a kernel is back.
 
 Each takes its own lock, so one of each runs on a space, in one process
 or several. None makes or inits a space: each refuses one whose init has
-not run (``local.init``). Only infra takes a throwaway root (path None),
+not run (``local.init``). Only infra takes a throwaway root (no path),
 a ``nustd.fs.tmp`` dir it inits first: nothing else could find it, so the
 kernel and web take a root, a path or a term yielding one (eg the
 ref a ``nustd.fs.tmp`` lambda hands, beside infra in one term). The kernel and web open the space the same way
@@ -81,6 +81,7 @@ from typing import TYPE_CHECKING
 import nu
 import nuspace.web
 import nustd.fs
+from nu.lang import UNSET, Unset
 from nuspace import kernel as _kernel
 from nuspace._telemetry.usage import opened
 from nuspace.selector import ordered as _ordered
@@ -136,7 +137,7 @@ def selectors_of(
 
 
 def infra(
-    path: str | os.PathLike[str] | nu.Nu | None = None, *, body: nu.Nu | None = None
+    path: nu.StrArg | os.PathLike[str] | Unset = UNSET, *, body: nu.Nu | Unset = UNSET
 ) -> nu.Nu:
     """The space's infra in this process, run until ``body`` returns, or until cancelled without one.
 
@@ -148,9 +149,10 @@ def infra(
 
     Args:
         path: The space's root, initialized (``local.init``), or a term
-            yielding it. None is a throwaway one, made and initialized
+            yielding it. Left out, a throwaway one, made and initialized
             here, removed at close.
-        body: Nu run inside infra, eg the drivers. Infra stops when it returns.
+        body: Nu run inside infra, eg the drivers. Infra stops when it
+            returns. Left out, infra runs until cancelled.
 
     Raises:
         Refused: A space not initialized, another assembly's space, or
@@ -160,7 +162,7 @@ def infra(
         nustd.fs.Lock(DATA / INFRA_LOCK, "infra"),
         logged_to(DATA.where(INFRA_LOG), "infra"),
         binding.served(),
-        body=nu.Park() if body is None else body,
+        body=nu.Park() if body is UNSET else body,
     )
     return fresh(path, lambda root: entered(root, told(DATA.mkdir(*DIRS) >> served)))
 
@@ -180,13 +182,13 @@ def workers_on(data: str, blobs: nu.Nu, selectors: tuple[tuple[str, Entry], ...]
 
 
 def kernel(
-    path: str | os.PathLike[str] | nu.Nu,
+    path: nu.StrArg | os.PathLike[str],
     *,
-    selectors: Mapping[str, Entry] | None = None,
-    spares: int = DEFAULT_SPARES,
-    name: str = DEFAULT_NAME,
-    blobs: Provide | None = None,
-    body: nu.Nu | None = None,
+    selectors: Mapping[str, Entry] | Unset = UNSET,
+    spares: nu.IntArg = DEFAULT_SPARES,
+    name: nu.StrArg = DEFAULT_NAME,
+    blobs: Provide | Unset = UNSET,
+    body: nu.Nu | Unset = UNSET,
 ) -> nu.Nu:
     """The space's kernel in this process, run until ``body`` returns, or until cancelled without one.
 
@@ -205,13 +207,14 @@ def kernel(
         selectors: The assembly's selector map (``{".gpu": (on_gpu,)}``), on
             top of the devices' own in declared order: the transforms a
             class gets when a prog loads (:mod:`nuspace.selector`). It
-            reaches every carrier through cloudpickle.
+            reaches every carrier through cloudpickle. Left out, the devices' alone.
         spares: Idle workers to keep up.
         name: Process name prefix for workers.
         blobs: The blob store (``nuspace.Blobs``): a ``nustd.blob`` spec,
-            eg ``nustd.blob.s3(nuspace.Blobs, bucket="models")``. None is
+            eg ``nustd.blob.s3(nuspace.Blobs, bucket="models")``. Left out,
             plain files in ``.nuspace/store/blobs/`` (:func:`~.binding.blobs`).
         body: Nu run beside the kernel. The kernel closes when it returns.
+            Left out, the kernel runs until cancelled.
 
     Raises:
         ValueError: A selector this version does not take (one class, ``.web``), at build.
@@ -220,9 +223,9 @@ def kernel(
             assembly's space, no infra running on it, or a kernel of this
             space running already.
     """
-    own = dict(selectors or {})
-    _ordered((), own)  # refused at build, not at open
-    blobs = binding.blobs() if blobs is None else blobs
+    own = {} if selectors is UNSET else dict(selectors)
+    _ordered((), own)  # refused at build, not at open: selectors are code
+    blobs = binding.blobs() if blobs is UNSET else blobs
     ordered = nu.Literal(
         factory=selectors_of,
         address=DATA.where(SESSION_ADDR),
@@ -236,7 +239,7 @@ def kernel(
     running = nu.With(
         worker_pool(pool_init, name=name, spares=spares),
         _kernel.bound(ordered),
-        body=driver if body is None else nu.Race(driver, body),
+        body=driver if body is UNSET else nu.Race(driver, body),
     )
     return bracketed(
         resolve_root(path),

@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Left out options cut their step; a plane name is looked up when it runs
 - Space checks, waits and names are nu values, read when the space opens
 - Checks raise through nu's shared RaiseIf; the local refusal helper is gone
 - Specs install only when created, so web starts in seconds instead of minutes

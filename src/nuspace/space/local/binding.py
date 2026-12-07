@@ -107,18 +107,12 @@ def quiet(roots: Iterable[type[nu.Shape]]) -> nu.With:
 def blobs() -> Provide:
     """The blob store: plain files in the data dir's ``store/blobs``. Any size the disk holds.
 
-    ``nustd.blob.files`` fixes its dir when the tree is built, so this is
-    its ``Provide`` with the dir a query on the mount instead.
+    The dir is a query on the mount, read when the store opens.
 
     An assembly of one's own picks any other ``nustd.blob`` spec, eg
     ``nustd.blob.lmdb(nuspace.Blobs, path)`` for many small blobs.
     """
-    options = nu.Dict.of(root=DATA.where(BLOBS_DIR))
-    return nu.Provide(
-        nustd.blob.BlobFabric,
-        kwargs={"backend": nustd.blob.FilesBackend, "options": options},
-        tag=Blobs.name,
-    )
+    return nustd.blob.files(Blobs, DATA.where(BLOBS_DIR))
 
 
 def blob_backend() -> nu.Nu:

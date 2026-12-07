@@ -43,6 +43,7 @@ import nustd.fs
 import nustd.kv
 import nustd.pool
 import nustd.valkey
+from nu.lang import UNSET, Unset
 from nuspace._cli._meta import nearest_space
 from nuspace.errors import Missing, Refused
 from nuspace.kernel import CLOSED, LEFT_OVER, init
@@ -740,7 +741,7 @@ def _initialized(root: Path) -> bool:
     return meta is not None and meta.init
 
 
-def _on_infra(root: Path, *, body: nu.Nu | None = None, **kwargs) -> nu.Nu:
+def _on_infra(root: Path, *, body: nu.Nu | Unset = UNSET, **kwargs) -> nu.Nu:
     """``local.kernel`` on ``root`` inside ``local.infra``, both in this process."""
     return local.infra(root, body=local.kernel(root, body=body, **kwargs))
 
@@ -963,23 +964,37 @@ async def test_a_plane_made_through_open_lands_its_web_row(tmp_path):
 def test_opening_on_a_plane_compiles(monkeypatch, open_browser, tmp_path):
     _points(monkeypatch, [])
     web = local.web(tmp_path, plane=_COUNTER, open_browser=open_browser, static=None)
-    run = local.run(None, plane=_COUNTER, open_browser=open_browser, static=None)
+    run = local.run(plane=_COUNTER, open_browser=open_browser, static=None)
     for term in (web, run):
         nu.validate(nu.compile(term))
 
 
-def test_a_plane_by_an_unknown_name_is_missing(tmp_path):
+async def test_a_plane_by_name_is_installed_when_it_runs_and_found_after(store):
+    """A registered name, a value: the install found and built only when the term runs."""
+    term = plane_of(nu.Str("testing.") + "jobs", MADE)
+    await store.run(term)
+    first = await store.run(MADE)
+    assert first
+    await store.run(term)
+    assert await store.run(MADE) == first
+    ids = Space.indexes.by_spec["testing.jobs"].ids
+    assert await store.read(nu.list(ids.keys())) == [first]
+
+
+async def test_a_plane_by_an_unknown_name_is_missing_when_it_runs(store, tmp_path):
+    # Built, nothing looked up: the name is read when the term runs.
+    local.web(tmp_path, plane="nobody.nothing")
+    local.run(plane="nobody.nothing")
+    term = plane_of("nobody.nothing", MADE)
     with pytest.raises(Missing):
-        local.web(tmp_path, plane="nobody.nothing")
-    with pytest.raises(Missing):
-        local.run(None, plane="nobody.nothing")
+        await store.run(term)
 
 
 def test_run_refuses_an_option_no_entry_point_takes_or_one_that_does_not_pickle():
     with pytest.raises(TypeError, match="no entry point takes: nobody"):
-        local.run(None, nobody=1)
+        local.run(nobody=1)
     with pytest.raises(TypeError, match="must pickle"):
-        local.run(None, selectors={".db": threading.Lock()})
+        local.run(selectors={".db": threading.Lock()})
 
 
 # --- Logs ------------------------------------------------------------------------------
