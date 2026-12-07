@@ -19,7 +19,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from _support.contents import NoteContent
+from _support.entities import Note
 from _support.specs import cell_install, plane_install
 from click.testing import CliRunner
 
@@ -36,7 +36,7 @@ from nuspace.shapes.stores import CORE
 from nuspace.space import local
 from nuspace.space.blocks.meta import DATA_DIR, META_FILE
 from nuspace.space.local.layout import STORES
-from nuspace.specs import CellSpec, ContentSpec, Extension, PlaneSpec
+from nuspace.specs import CellSpec, EntitySpec, Extension, PlaneSpec
 from nuspace.web import WEB_STORE, Web
 
 
@@ -169,7 +169,7 @@ def verse(monkeypatch):
             lambda: Extension(
                 (_plane("chat", "Talk."), _plane("jobs")),
                 (CellSpec("text", "Text", install=cell_install("1")),),
-                (ContentSpec(NoteContent, description="Notes."),),
+                (EntitySpec(Note, description="Notes."),),
             ),
         ),
         _point("agents", "0.1.0", lambda: Extension((_plane("chat"), _plane("crew")))),
@@ -781,7 +781,7 @@ def test_verse_lists_each_package_and_its_planes(verse):
         "+1",
         "cells",
         "+1",
-        "content",
+        "entity",
         "kinds",
     ]
     assert lines[1].split() == ["agents", "0.1.0", "chat", "·", "crew"]
@@ -798,7 +798,7 @@ def test_verse_json_gives_the_detail(verse):
     assert tools["version"] == "1.2.0"
     assert tools["planes"][0] == {"name": "tools.chat", "label": "Chat", "description": "Talk."}
     assert [s["name"] for s in tools["cells"]] == ["text"]
-    assert tools["contents"] == [{"name": "testing.Note", "label": "Note", "description": "Notes."}]
+    assert tools["entities"] == [{"name": "testing.Note", "label": "Note", "description": "Notes."}]
     assert tools["error"] is None
     assert [p["name"] for p in agents["planes"]] == ["agents.chat", "agents.crew"]
     assert broken["planes"] == []

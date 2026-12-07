@@ -14,11 +14,14 @@ import subprocess
 import sys
 
 import pytest
+from _support.entities import Note
 from virtuals.container import ContainerNotFoundError
 
 import nu
 import nustd.kv
 from nu.lang import is_null
+from nuspace.entity import collection
+from nuspace.entity.refs import nodes
 from nuspace.errors import Refused
 from nuspace.kernel import seed_live
 from nuspace.shapes import (
@@ -57,12 +60,6 @@ class Counter(nu.Shape):
     """A program's own shape, as a cell declares it: no scope base."""
 
     value = nustd.kv.IntRef.slot()
-
-
-class Note(nu.Shape):
-    """A content item's shape."""
-
-    body = nustd.kv.StrRef.slot()
 
 
 def slots(shape: type[nu.Shape]) -> set[str]:
@@ -135,7 +132,7 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
     assert slots(Exec) == ran | {"cell", "node", "version", "attempt", "ran", "token", "stopped_at"}
     assert slots(RunExecs) == {"cells", "live", "failed", "asked_at"}
     assert slots(RunIndexes) == {"history", "live", "live_by_node"}
-    assert slots(State) == {"nodes", "entities_by_kind"}
+    assert slots(State) == {"nodes", "entities"}
     assert slots(Web) == {"views", "recents", "desks", "desks_seeded", "roles"}
     assert slots(Desk) == {"name", "entries"}
     assert slots(View) == {"editable", "width", "layout"}
@@ -152,9 +149,6 @@ def test_every_collection_gets_the_view_that_fits_how_it_is_read():
         "by_name": (Space.indexes.by_name["p"].ids, kv.DictRef),
         "runs": (Space.runs, kv.DictRef),
         "execs": (Space.execs["r"].cells, kv.DictRef),
-        "node state": (State.nodes, kv.DictRef),
-        "entities by kind": (State.entities_by_kind["k"].nodes, kv.DictRef),
-        "a node's items": (State.entities_by_kind["k"].nodes["c"].entries, kv.DictRef),
         "web views": (Web.views, kv.DictRef),
         "roles": (Web.roles, kv.DictRef),
         "panes": (Conn.connections["s"].panes, kv.DictRef),
@@ -162,6 +156,7 @@ def test_every_collection_gets_the_view_that_fits_how_it_is_read():
         "a plane's entries": (Space.entries["p"].children, kv.OrderedDictRef),
         "desks": (Web.desks, kv.OrderedDictRef),
         "desk items": (Web.desks["d"].entries, kv.OrderedDictRef),
+        "a node's entities": (collection(Note, "c"), kv.OrderedDictRef),
         # append-only paged lists
         "by_node": (Space.indexes.by_node["c"].ids, kv.LogDictRef),
         "by_spec": (Space.indexes.by_spec["s"].ids, kv.LogDictRef),
@@ -169,6 +164,10 @@ def test_every_collection_gets_the_view_that_fits_how_it_is_read():
         "cells": (Space.indexes.cells, kv.LogDictRef),
         "removed": (Space.removed, kv.LogDictRef),
         "a node's runs": (HISTORY["p"].ids, kv.LogDictRef),
+        # State: each level lists its own ids only
+        "node state": (State.nodes, kv.LogDictRef),
+        "entities": (State.entities, kv.LogDictRef),
+        "a kind's nodes": (nodes("k"), kv.LogDictRef),
         # live sets and folds: dicts of bool
         "live runs": (LIVE, kv.DictRef),
         "a node's live runs": (LIVE_BY_NODE["p"].ids, kv.DictRef),
@@ -217,7 +216,7 @@ async def test_a_fresh_space_gets_its_format_and_every_fixed_container(store):
         nu.Not(LIVE),
         nu.Not(LIVE_BY_NODE),
         nu.Not(State.nodes),
-        nu.Not(State.entities_by_kind),
+        nu.Not(State.entities),
         nu.Not(Web.views),
         nu.Not(Web.recents),
         nu.Not(Web.desks),
@@ -373,31 +372,6 @@ async def test_a_name_read_from_space_places_a_state_chain(store):
         await store.read(gone)
     with pytest.raises(nustd.kv.NullAddressError):
         await store.run(nustd.kv.atomic(gone.set(1)))
-
-
-async def test_content_sits_kind_first_then_node_then_content_key(store):
-    kind = "testing.Note"
-    at_cell = State.entities_by_kind[kind].nodes["c1"].entries
-    at_plane = State.entities_by_kind[kind].nodes["p1"].entries
-    at_space = State.entities_by_kind[kind].nodes[ROOT].entries
-    await store.run(
-        nustd.kv.atomic(
-            Note.body.with_parent(at_cell["title"]).set("cell")
-            >> Note.body.with_parent(at_plane["title"]).set("plane")
-            >> Note.body.with_parent(at_space["readme"]).set("space")
-        )
-    )
-    assert await store.read(State.entities_by_kind[kind].nodes["c1"].extract()) == {
-        "entries": {"title": {"body": "cell"}}
-    }
-    assert await store.read(nu.list(at_plane.keys())) == ["title"]
-    assert await store.read(Note.body.with_parent(at_space["readme"])) == "space"
-    # Only this kind's holders under it: one read lists them.
-    assert await store.read(nu.list(State.entities_by_kind[kind].nodes.keys())) == [
-        "c1",
-        "p1",
-        ROOT,
-    ]
 
 
 async def test_an_execs_output_keeps_the_last_entries(store):

@@ -10,8 +10,6 @@ waiting to move into nu itself, so this package should shrink over time:
 - :mod:`.names`: :func:`~.names.generated_name`, ``quiet-breeze-k3XaPq``.
 - :mod:`.placement`: putting an id before or after an anchor, or at the end.
 - :mod:`.reads`: :func:`keys_of`, a mapping's keys or ``[]`` when absent.
-- :mod:`.typed`: :class:`Typed`, :class:`TypedItems`, a ref read through a
-  Shape with ``with_parent`` (places and content kinds).
 
 What the ops share, imported by module, not from here (they read
 :mod:`nuspace.shapes`, which reads this package):
@@ -42,7 +40,6 @@ from .interactions import (
 )
 from .placement import anchor_of, place
 from .reads import keys_of
-from .typed import Typed, TypedItems
 
 
 __all__ = [
@@ -53,8 +50,6 @@ __all__ = [
     "Iterate",
     "MintId",
     "Require",
-    "Typed",
-    "TypedItems",
     "anchor_of",
     "in_key_chars",
     "in_name_chars",

@@ -15,6 +15,7 @@ def test_the_top_level_is_the_everyday_list():
         [
             "Blobs",
             "Cell",
+            "Entity",
             "Here",
             "Space",
             "State",
@@ -38,6 +39,7 @@ def test_the_top_level_is_the_everyday_list():
     assert not hasattr(nuspace, "at")
     assert nuspace.Here is here.Here
     assert nuspace.Cell is Cell
+    assert nuspace.Entity is nuspace.entity.Entity
     assert not hasattr(nuspace.specs, "install")
 
 
@@ -64,7 +66,7 @@ def test_op_terms_go_over_the_wire_to_a_worker():
         (Cell.from_entry(nuspace.Here.cell) / "../x").entry().name,
         nuspace.cell.clear_state("c"),
         (Cell.from_entry(nuspace.Here.cell) / "../x").state(nu.Shape).extract(),
-        Cell.from_id("c").entity("testing.Note")["k"].extract(),
+        Cell.from_id("c").entity("testing.Note", "k").extract(),
         spec.install(spec, parent="p", name=UNSET, id_into=UNSET, name_into=UNSET),
     ]
     for term in terms:

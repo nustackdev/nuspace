@@ -11,6 +11,13 @@ separately here.
 
 ## Unreleased
 
+- Entities gain a text line for display; repr becomes plain data for agents and programs
+- An Entity's repr is now plain text, readable alike by agents, programs and people
+- Docs and comments now name Entity as a primitive, alongside Cell and Plane
+- Kinds can draw their own search filters, so search planes stop reading signatures
+- Example and dev notes call extension kinds entity kinds, matching the model
+- Entity tests pass with nuverse installed beside the test kinds again
+- Cells keep their own State and collections of entities that search can find
 - The plane listing example runs again against the current plane and space API
 - Content kinds name themselves in full, so naming one loads no installed packages
 - Progs are validated once when written, not on every run, so planes open faster

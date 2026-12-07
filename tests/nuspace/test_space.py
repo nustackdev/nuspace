@@ -281,7 +281,7 @@ def test_the_tests_specs_register_through_their_installed_package():
     reg = _listed(["testing"])
     assert list(reg.planes) == ["testing.plain", "testing.jobs"]
     assert list(reg.cells) == ["testing.text", "testing.program", "testing.tail", "testing.snap"]
-    assert list(reg.contents) == ["testing.Note", "testing.Plain"]
+    assert list(reg.entities) == ["testing.Note", "testing.Plain"]
 
 
 # --- Layout ------------------------------------------------------------------------

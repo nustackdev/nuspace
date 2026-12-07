@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import pytest
 from _support import fixed
-from _support.contents import NoteContent
+from _support.entities import Note
 from virtuals.container import container_ops
 
 import nu
@@ -84,8 +84,8 @@ def test_a_cell_travels_as_a_term():
     term = Cell.from_path("/team") / nu.Str("x")
     assert isinstance(wire.loads(wire.dumps(term)), Cell)
     held = Cell.from_entry(Here.cell).state(Counter).value.set(1) >> Cell.from_path("/team").entity(
-        NoteContent
-    )["t"].body.set("x")
+        Note, "t"
+    ).body.set("x")
     assert isinstance(wire.loads(wire.dumps(held)), nu.Nu)
 
 
@@ -160,7 +160,7 @@ async def test_state_through_a_path_that_finds_nothing_raises(space):
     with pytest.raises(Missing):
         await do(store, gone.set(1))
     with pytest.raises(Missing):
-        await do(store, Cell.from_path("/nobody/x").entity(NoteContent)["x"].body.set("x"))
+        await do(store, Cell.from_path("/nobody/x").entity(Note, "x").body.set("x"))
     with pytest.raises(Missing):
         await store.read(Cell.from_id("nope").state(Counter).value)
     # A state slot never written reads NULL, as before.
@@ -187,17 +187,18 @@ async def test_the_exits_read_through_the_resolved_entry(space):
         notes.state(Counter).value.set(3)
         >> Cell.from_path("/team").state(Prefs).theme.set("dark")
         >> Cell.from_path("/").state(Prefs).theme.set("light")
-        >> notes.entity(NoteContent)["t"].body.set("hey"),
+        >> notes.entity(Note, "t").body.set("hey"),
     )
     assert await store.read(Counter.value.with_parent(State.nodes["c2"])) == 3
     assert await store.read(Prefs.theme.with_parent(State.nodes["p"])) == "dark"
     assert await store.read(Prefs.theme.with_parent(State.nodes[ROOT])) == "light"
     assert await store.read(Cell.from_path("@q/..").state(Prefs).theme) == "dark"
-    assert await store.read(nu.list(notes.entity(NoteContent).keys())) == ["t"]
+    assert await store.read(nu.list(notes.collection(Note).keys())) == ["t"]
     # State follows the node: a rename or a move leaves it where it was.
     await do(
         store,
-        nuspace.cell.rename(Cell.from_id("c2"), "jots") >> nuspace.cell.transfer(Cell.from_id("c2"), "q"),
+        nuspace.cell.rename(Cell.from_id("c2"), "jots")
+        >> nuspace.cell.transfer(Cell.from_id("c2"), "q"),
     )
     assert await store.read(Cell.from_path("/team/sub/jots").state(Counter).value) == 3
 
@@ -292,15 +293,17 @@ async def test_this_cell_and_its_plane_through_here(space):
     await store.run(inside(nuspace.atomic(own), cell=Cell.from_id("q")))
     assert await store.read(Counter.value.with_parent(State.nodes["q"])) == 8
     assert await store.read(Prefs.theme.with_parent(State.nodes["p"])) == "up"
-    own = here.entity(NoteContent)["title"].body
+    own = here.entity(Note, "title").body
     await store.run(inside(nuspace.atomic(own.set("hey")), cell=Cell.from_id("c1")))
-    assert await store.read(Cell.from_path("/team/summary").entity(NoteContent)["title"].body) == "hey"
+    assert await store.read(Cell.from_path("/team/summary").entity(Note, "title").body) == "hey"
 
 
 async def test_inside_binds_the_chain_its_cellref_reaches(space):
     store = space
     read = nu.List.of(Here.cell, Here.run, Here.env)
-    held = inside(read, cell=Cell.from_entry(["root", "p", "c1"]), run="r", env={"web": {"sid": "s"}})
+    held = inside(
+        read, cell=Cell.from_entry(["root", "p", "c1"]), run="r", env={"web": {"sid": "s"}}
+    )
     assert await store.run(held) == [["root", "p", "c1"], "r", {"web": {"sid": "s"}}]
     assert await store.run(inside(Here.cell, cell=Cell.from_id("c3"))) == ["root", "p", "q", "c3"]
     by_path = inside(Here.cell, cell=Cell.from_path("/team/sub/deep"))
