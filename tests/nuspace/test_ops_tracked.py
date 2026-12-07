@@ -74,6 +74,15 @@ async def test_args_known_only_when_run_pick_the_event_then(store, told):
     assert sorted(told) == ["plane_created", "plane_created_spec", "plane_created_system"]
 
 
+async def test_an_origin_known_only_when_run_picks_the_event_then(store, told):
+    await do(store, plane("a") >> plane("b", parent="a"))
+    await do(
+        store,
+        cell("a", "c1", origin=nu.Str("sys") + "tem") >> cell("b", "c2", origin=nu.Str("spec")),
+    )
+    assert sorted(told) == ["cell_created_spec", "cell_created_system"] + ["plane_created"] * 2
+
+
 async def test_removing_tells_the_cell_removed_by_its_kind(store, told):
     await do(
         store,
@@ -110,7 +119,8 @@ async def test_restoring_tells_the_cell_brought_back(store, told):
     await do(store, plane("a") >> plane("b", parent="a") >> cell("a", "c1") >> cell("b", "c2"))
     await do(
         store,
-        nuspace.cell.remove(nuspace.Cell.from_id("c1")) >> nuspace.cell.remove(nuspace.Cell.from_id("a")),
+        nuspace.cell.remove(nuspace.Cell.from_id("c1"))
+        >> nuspace.cell.remove(nuspace.Cell.from_id("a")),
     )
     told.clear()
     await do(store, nuspace.cell.restore(nuspace.Cell.from_id("a")))

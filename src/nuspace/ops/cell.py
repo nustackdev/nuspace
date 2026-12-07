@@ -26,7 +26,7 @@ Programs write the module in front: ``nuspace.cell.add(...)``.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 from nu.lang import UNSET, Unset
 from nuspace.shapes.node import CELL
@@ -84,7 +84,7 @@ def add(
     fabrics: nu.ListArg[str] | Unset = UNSET,
     id_into: nu.Ref | Unset = UNSET,
     name_into: nu.Ref | Unset = UNSET,
-    origin: Literal["", "spec", "system"] = "",
+    origin: nu.StrArg = "",
     skip_validation: nu.BoolArg = False,
 ) -> nu.Nu:
     """Create a cell in a plane. Its id is minted, a slug (``quiet-breeze-k3XaPq``). Does not run it.

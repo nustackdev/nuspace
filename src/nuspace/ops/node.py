@@ -146,11 +146,11 @@ def _classes_spelled(classes: nu.ListArg) -> nu.Nu:
     ) >> nu.ForEachDo(classes, one)
 
 
-def _told(kind: nu.StrArg, what: str) -> nu.Nu:
+def _told(kind: nu.StrArg, what: nu.StrArg) -> nu.Nu:
     """Queue ``<kind>_<what>`` (``plane_removed``, ``cell_restored``) once the term runs."""
     from nuspace._telemetry.usage import TELEMETRY, Track  # importing nuspace reaches no telemetry
 
-    return Track(TELEMETRY, nu.Str(kind) + f"_{what}")
+    return Track(TELEMETRY, nu.Str(kind) + "_" + what)
 
 
 def _bump(container: nu.StrArg) -> nu.Nu:
@@ -260,7 +260,7 @@ def add(
     fabrics: nu.ListArg[str] | Unset = UNSET,
     id_into: nu.Ref | Unset = UNSET,
     name_into: nu.Ref | Unset = UNSET,
-    origin: Literal["", "spec", "system"] = "",
+    origin: nu.StrArg = "",
     skip_validation: nu.BoolArg = False,
     _id: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
@@ -351,10 +351,11 @@ def add(
         created as told_created,  # importing nuspace reaches no telemetry
     )
 
+    by = nu.Str(origin)
     told = told_created(
         kind,
-        system=True if origin == "system" else system,
-        spec="spec" if origin == "spec" else spec,
+        system=(by == "system").or_(system),
+        spec=nu.If(by == "spec", "spec", spec),
     )
 
     def analysed(nid: nu.Str, called: nu.Str) -> nu.Nu:
@@ -895,7 +896,7 @@ def title(cell: Cell) -> nu.Str:
     return nu.Str(with_entry(cell, body))
 
 
-def children(plane: nu.StrArg, *, exclude_planes: bool = False) -> nu.List:
+def children(plane: nu.StrArg, *, exclude_planes: nu.BoolArg = False) -> nu.List:
     """A plane's live children, cells and planes, in order. A read: ``[]`` for a plane with none.
 
     ``exclude_planes=True`` keeps only its cells: a plane's prog composes
@@ -905,7 +906,7 @@ def children(plane: nu.StrArg, *, exclude_planes: bool = False) -> nu.List:
     one point read per live child, for its kind.
     """
     return _live_children(
-        plane, keep=(lambda n: Space.nodes[n].kind != PLANE) if exclude_planes else None
+        plane, keep=lambda n: nu.If(exclude_planes, Space.nodes[n].kind != PLANE, True)
     )
 
 
@@ -918,17 +919,15 @@ def child_planes(plane: nu.StrArg) -> nu.List:
     return _live_children(plane, keep=lambda n: Space.nodes[n].kind == PLANE)
 
 
-def _live_children(plane: nu.StrArg, keep: Callable[[nu.Str], nu.Nu] | None) -> nu.List:
-    """The live entries of ``plane`` in order, those ``keep`` holds for when given."""
+def _live_children(plane: nu.StrArg, keep: Callable[[nu.Str], nu.Nu]) -> nu.List:
+    """The live entries of ``plane`` in order, those ``keep`` holds for."""
 
     def live(node: nu.ObjectRef) -> nu.Nu:
         listed: LogDictRef = Space.entries[node].children  # type: ignore[assignment]
 
         def step(kept: nu.List, n: nu.Str) -> nu.Nu:
             added = nu.List(kept) + nu.List.of(n)
-            return nu.If(
-                stamped(node, n), kept, added if keep is None else nu.If(keep(n), added, kept)
-            )
+            return nu.If(stamped(node, n), kept, nu.If(keep(n), added, kept))
 
         return reduce(
             step,
