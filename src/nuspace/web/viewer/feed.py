@@ -815,7 +815,9 @@ def _events(
             lambda c, ev: placed(
                 ev,
                 lambda **at: atomic(
-                    nuspace.cell.transfer(Cell.from_entry(plane, c), field_str(ev, "plane_id"), **at)
+                    nuspace.cell.transfer(
+                        Cell.from_entry(plane, c), field_str(ev, "plane_id"), **at
+                    )
                 ),
             ),
         ),

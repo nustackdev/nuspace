@@ -32,7 +32,7 @@ from nuspace.shapes.node import ROOT
 from nuspace.shapes.space import Space
 from nustd.functools import reduce
 
-from .checks import refuse, text
+from .checks import text
 from .interactions import Iterate, Require
 from .reads import keys_of
 
@@ -170,7 +170,9 @@ def no_cycle(id: nu.StrArg, parent: nu.StrArg) -> nu.Nu:
         Refused: The move would make a cycle.
     """
     cycle = nu.Contains(chain_of(parent), id)
-    return refuse(cycle, Refused, "plane ", id, " cannot move under itself or a plane below it")
+    return nu.RaiseIf(
+        cycle, "plane ", id, " cannot move under itself or a plane below it", exc_cls=Refused
+    )
 
 
 def path_of(chain: nu.ListArg) -> nu.Str:

@@ -23,7 +23,7 @@ from nuspace.errors import Refused
 from nuspace.ops import plane as plane_ops
 from nuspace.shapes.node import CELL
 from nuspace.shapes.space import Space
-from nuspace.utils.checks import a_plane, refuse
+from nuspace.utils.checks import a_plane
 
 from ..shapes import Web
 from .model import LayoutReconcile, RowsProblem
@@ -78,7 +78,7 @@ def set(plane: nu.StrArg, rows: nu.ListArg[dict]) -> nu.Nu:
     checks = a_plane(plane)
 
     def write(said: nu.ObjectRef) -> nu.Nu:
-        shaped = refuse(nu.Str(said) != "", Refused, said)
+        shaped = nu.RaiseIf(nu.Str(said) != "", said, exc_cls=Refused)
         return shaped >> _slot(plane).set(nu.List(LayoutReconcile(rows, _cells(plane))))
 
     return checks >> nu.let(write, said=RowsProblem(rows))

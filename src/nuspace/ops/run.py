@@ -35,7 +35,7 @@ from nuspace.shapes.run import (
 )
 from nuspace.shapes.space import Space
 from nuspace.utils import MintId, Require, keys_of
-from nuspace.utils.checks import exit_known, node_live, not_ended, refuse, row_known, text
+from nuspace.utils.checks import exit_known, node_live, not_ended, row_known, text
 from nuspace.utils.tree import chain_through
 
 
@@ -123,7 +123,7 @@ def add(
             return writes if into is UNSET else writes >> into.set(r)
 
         return (
-            refuse(node == ROOT, Refused, "root does not run: its prog is a noop")
+            nu.RaiseIf(node == ROOT, "root does not run: its prog is a noop", exc_cls=Refused)
             >> node_live(node)
             >> nu.let(write, rid=MintId("r"))
         )

@@ -167,7 +167,9 @@ def pane_arm(viewer: Ref, sid: nu.StrArg, arms: Arms) -> nu.Nu:
                 skip = nu.list(Web.roles.values()).contains(plane)
                 # A pane told it is missing is no visit; nor is a cell (``visit`` refuses it).
                 row = nuspace.Space.nodes[plane]
-                shown = nuspace.cell.exists(Cell.from_id(plane)).and_(row.kind.fallback("") == "plane")
+                shown = nuspace.cell.exists(Cell.from_id(plane)).and_(
+                    row.kind.fallback("") == "plane"
+                )
                 return atomic(nu.IfDo(skip.not_().and_(shown), web.visit(Cell.from_id(plane))))
 
             return (

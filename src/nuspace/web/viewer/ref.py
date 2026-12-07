@@ -29,7 +29,6 @@ from typing_extensions import Self
 import nu
 from nuspace.specs import registered_name
 from nuspace.utils import MintId
-from nuspace.utils.checks import refuse
 from nuspace.web.utils import PANES, SpaceRef
 from nuspace.web.viewer import interactions
 
@@ -160,7 +159,9 @@ class PaneRef(SpaceRef):
         modes = interactions.FOLLOWS
         known = nu.List.of(*modes).contains(mode)
         why = f"follow takes one of {', '.join(modes)}, not "
-        return refuse(known.not_(), ValueError, why, mode) >> interactions.set_follow(self, mode)
+        return nu.RaiseIf(known.not_(), why, mode, exc_cls=ValueError) >> interactions.set_follow(
+            self, mode
+        )
 
     def scroll(self, to: StrArg = interactions.SCROLL_BOTTOM, *, smooth: BoolArg = False) -> Nu:
         """Scroll the pane's body once, to ``"top"`` or ``"bottom"``.
@@ -174,7 +175,10 @@ class PaneRef(SpaceRef):
         known = nu.List.of(*ends).contains(to)
         why = f"scroll goes to one of {', '.join(ends)}, not "
         scrolled = interactions.scroll(self, to=to, cell_id="", smooth=smooth, seq=MintId("sc"))
-        return refuse(known.not_(), ValueError, why, to, "; a cell is scroll_to") >> scrolled
+        return (
+            nu.RaiseIf(known.not_(), why, to, "; a cell is scroll_to", exc_cls=ValueError)
+            >> scrolled
+        )
 
     def scroll_to(self, cell: StrArg, *, smooth: BoolArg = False) -> Nu:
         """Scroll the pane's body once, so the cell ``cell`` (an id, eg ``Here.cell``) starts at its top."""

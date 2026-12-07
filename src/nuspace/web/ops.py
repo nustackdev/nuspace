@@ -47,7 +47,7 @@ from nuspace.ops.run import chain_term
 from nuspace.shapes.node import CELL, ROOT, UNTITLED
 from nuspace.shapes.space import Space
 from nuspace.utils import MintId
-from nuspace.utils.checks import a_plane, node_known, node_live, not_root, refuse
+from nuspace.utils.checks import a_plane, node_known, node_live, not_root
 from nuspace.utils.tree import chain_of, entry, parent_of, path_of
 
 from .interactions import CELL_URL, Href, LinkIcon, Unquote
@@ -117,7 +117,7 @@ def _tab_known(sid: nu.StrArg) -> nu.Nu:
     Raises:
         Missing: No tab with that id.
     """
-    return refuse(_tabs.contains(sid).not_(), Missing, "no tab ", sid)
+    return nu.RaiseIf(_tabs.contains(sid).not_(), "no tab ", sid, exc_cls=Missing)
 
 
 def _pane_known(sid: nu.StrArg, pane: nu.StrArg) -> nu.Nu:
@@ -127,8 +127,8 @@ def _pane_known(sid: nu.StrArg, pane: nu.StrArg) -> nu.Nu:
         Missing: No such tab, or no pane by that id in it.
     """
     panes = _tabs[sid].panes
-    return _tab_known(sid) >> refuse(
-        panes.contains(pane).not_(), Missing, "tab ", sid, " has no pane ", pane
+    return _tab_known(sid) >> nu.RaiseIf(
+        panes.contains(pane).not_(), "tab ", sid, " has no pane ", pane, exc_cls=Missing
     )
 
 
@@ -196,7 +196,9 @@ def _width_ok(width: nu.StrArg) -> nu.Nu:
         Refused: It is not.
     """
     known = nu.List.of(*WIDTHS).contains(width)
-    return refuse(known.not_(), Refused, "a width is ", ", ".join(WIDTHS), ", not ", width)
+    return nu.RaiseIf(
+        known.not_(), "a width is ", ", ".join(WIDTHS), ", not ", width, exc_cls=Refused
+    )
 
 
 def _draws(node: nu.StrArg) -> nu.Bool:
@@ -278,7 +280,9 @@ def set_role(role: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
     """
     known = nu.List.of(*ROLES).contains(role)
     return (
-        refuse(known.not_(), Refused, "no role ", role, ", the roles are ", ", ".join(ROLES))
+        nu.RaiseIf(
+            known.not_(), "no role ", role, ", the roles are ", ", ".join(ROLES), exc_cls=Refused
+        )
         >> node_known(plane, "plane")
         >> Web.roles.set_item(role, plane)
     )
@@ -295,7 +299,7 @@ def open_tab(sid: nu.StrArg) -> nu.Nu:
     """
     row = _tabs[sid]
     return (
-        refuse(_tabs.contains(sid), Exists, "tab ", sid, " is open already")
+        nu.RaiseIf(_tabs.contains(sid), "tab ", sid, " is open already", exc_cls=Exists)
         >> row.order.set(nu.List.create())
         >> row.panes.set(nu.Dict.create())
         >> row.expanded.set(nu.Dict.create())
@@ -362,9 +366,9 @@ def set_panes(sid: nu.StrArg, order: nu.ListArg[str], planes: nu.DictArg[str, st
             plane = nu.Str(shown.get_item(pane, ""))
             had = before.contains(pane).and_(row.panes[pane].plane.fallback("") == plane)
             fresh = (
-                refuse(pane == "", Refused, "an empty pane id")
-                >> refuse(plane == "", Refused, "pane ", pane, " shows no plane")
-                >> refuse(plane == ROOT, Missing, "no plane ", plane)
+                nu.RaiseIf(pane == "", "an empty pane id", exc_cls=Refused)
+                >> nu.RaiseIf(plane == "", "pane ", pane, " shows no plane", exc_cls=Refused)
+                >> nu.RaiseIf(plane == ROOT, "no plane ", plane, exc_cls=Missing)
                 >> _pane(sid, pane, plane)
             )
             return nu.IfDo(had.not_(), fresh)
@@ -375,7 +379,7 @@ def set_panes(sid: nu.StrArg, order: nu.ListArg[str], planes: nu.DictArg[str, st
 
         twice = nu.Int(nu.Count(nu.Unique(nu.Iter(wanted)))) != wanted.len()
         return (
-            refuse(twice, Refused, "a pane listed twice in tab ", sid)
+            nu.RaiseIf(twice, "a pane listed twice in tab ", sid, exc_cls=Refused)
             >> nu.ForEachDo(before, closed)
             >> nu.ForEachDo(wanted, opened)
             >> row.order.set(wanted)
@@ -441,7 +445,9 @@ def restart_cell(sid: nu.StrArg, pane: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
     plane = nu.Str(_tabs[sid].panes[pane].plane.fallback(""))
     kids = Space.entries[plane].children
     on_plane = nu.Bool(nu.If(Space.entries.contains(plane), kids.contains(cell), False))
-    mine = refuse(on_plane.not_(), Missing, "cell ", cell, " is not on the pane's plane ", plane)
+    mine = nu.RaiseIf(
+        on_plane.not_(), "cell ", cell, " is not on the pane's plane ", plane, exc_cls=Missing
+    )
 
     def decided(done: nu.ObjectRef) -> nu.Nu:
         in_run = (

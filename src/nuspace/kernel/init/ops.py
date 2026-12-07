@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import nu
 from nuspace.errors import Exists, Missing
-from nuspace.utils.checks import node_live, refuse
+from nuspace.utils.checks import node_live
 
 from .shapes import boot_list, held_list
 
@@ -34,7 +34,9 @@ def boot(plane: nu.StrArg, *, exists_ok: bool = False) -> nu.Nu:
         Exists: It is on the list already, unless ``exists_ok``.
     """
     planes = boot_list()
-    listed = refuse(planes[plane].exists(), Exists, "plane ", plane, " is booted already")
+    listed = nu.RaiseIf(
+        planes[plane].exists(), "plane ", plane, " is booted already", exc_cls=Exists
+    )
     return (
         node_live(plane, "plane")
         >> (nu.Noop() if exists_ok else listed)
@@ -56,7 +58,9 @@ def unboot(plane: nu.StrArg, *, missing_ok: bool = False) -> nu.Nu:
     if missing_ok:
         return planes.del_item(plane, missing_ok=True)
     unlisted = planes[plane].exists().not_()
-    return refuse(unlisted, Missing, "plane ", plane, " is not booted") >> planes.del_item(plane)
+    return nu.RaiseIf(
+        unlisted, "plane ", plane, " is not booted", exc_cls=Missing
+    ) >> planes.del_item(plane)
 
 
 def hold(plane: nu.StrArg) -> nu.Nu:

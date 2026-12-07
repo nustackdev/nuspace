@@ -29,7 +29,7 @@ from typing import TYPE_CHECKING
 import nu
 from nu.lang import NULL, UNSET, Unset
 from nuspace.errors import Exists, Refused
-from nuspace.utils.checks import node_known, refuse, row_known
+from nuspace.utils.checks import node_known, row_known
 from nuspace.utils.placement import anchor_of, place
 
 from ..shapes import Web
@@ -94,7 +94,7 @@ def _item_shaped(item: nu.DictArg) -> nu.Nu:
         Refused: What is wrong with it, the first thing found.
     """
     problem = nu.Str(ItemProblem(item))
-    return refuse(problem != "", Refused, problem)
+    return nu.RaiseIf(problem != "", problem, exc_cls=Refused)
 
 
 def minted(id: nu.StrArg | Unset, size: int, write: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
@@ -155,8 +155,8 @@ def create_desk(
         spelled = nu.Str(DeskIdProblem(desk_id))
         desk = Web.desks[desk_id]
         return (
-            refuse(spelled != "", Refused, spelled)
-            >> refuse(Web.desks.contains(desk_id), Exists, "desk ", desk_id, " exists")
+            nu.RaiseIf(spelled != "", spelled, exc_cls=Refused)
+            >> nu.RaiseIf(Web.desks.contains(desk_id), "desk ", desk_id, " exists", exc_cls=Exists)
             >> anchor_known(Web.desks, before, after, "desk")
             >> place(Web.desks, desk_id, before=before, after=after, value=nu.Dict.of(name=name))
             >> desk.entries.set(nu.Dict.create())
@@ -257,8 +257,8 @@ def add_item(
         spelled = nu.Str(ItemIdProblem(item_id))
         return (
             _desk_known(desk_id)
-            >> refuse(spelled != "", Refused, spelled)
-            >> refuse(entries.contains(item_id), Exists, "item ", item_id, " exists")
+            >> nu.RaiseIf(spelled != "", spelled, exc_cls=Refused)
+            >> nu.RaiseIf(entries.contains(item_id), "item ", item_id, " exists", exc_cls=Exists)
             >> _item_shaped(item)
             >> anchor_known(entries, before, after, "item")
             >> place(entries, item_id, before=before, after=after, value=item)
@@ -335,8 +335,12 @@ def move_item(
     itself = (
         nu.Noop()
         if anchor is UNSET
-        else refuse(
-            nu.Str(anchor) == item_id, Refused, "item ", item_id, " cannot move next to itself"
+        else nu.RaiseIf(
+            nu.Str(anchor) == item_id,
+            "item ",
+            item_id,
+            " cannot move next to itself",
+            exc_cls=Refused,
         )
     )
     checks = (
@@ -348,7 +352,14 @@ def move_item(
 
     def across(held: nu.Nu) -> nu.Nu:
         return (
-            refuse(there.contains(item_id), Exists, "item ", item_id, " exists on desk ", target)
+            nu.RaiseIf(
+                there.contains(item_id),
+                "item ",
+                item_id,
+                " exists on desk ",
+                target,
+                exc_cls=Exists,
+            )
             >> here.del_item(item_id)
             >> place(there, item_id, before=before, after=after, value=nu.Dict(held))
         )
@@ -402,7 +413,12 @@ def write_items(
     written = nu.ForEachDo(
         nu.list(held.keys()), lambda i: entries.set_item(nu.Str(i), held[nu.Str(i)])
     )
-    steps = _desk_known(desk_id) >> refuse(problem != "", Refused, problem) >> gone >> written
+    steps = (
+        _desk_known(desk_id)
+        >> nu.RaiseIf(problem != "", problem, exc_cls=Refused)
+        >> gone
+        >> written
+    )
     if order is UNSET:
         return steps
 

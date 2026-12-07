@@ -48,7 +48,6 @@ __all__ = [
     "node_live",
     "not_ended",
     "not_root",
-    "refuse",
     "row_known",
     "text",
     "when",
@@ -63,18 +62,13 @@ def text(*parts: object) -> object:
     return out
 
 
-def refuse(cond: object, exc: type[BaseException], *msg: object) -> nu.Nu:
-    """Raise ``exc`` with ``msg`` when ``cond`` reads true. NULL reads false."""
-    return nu.IfDo(cond, nu.Raise(text(*msg), exc_cls=exc))
-
-
 def row_known(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
     """``id`` has a row in ``rows``.
 
     Raises:
         Missing: No row with that id.
     """
-    return refuse(rows.contains(id).not_(), Missing, "no ", what, " ", id)
+    return nu.RaiseIf(rows.contains(id).not_(), "no ", what, " ", id, exc_cls=Missing)
 
 
 def live(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
@@ -84,8 +78,8 @@ def live(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
         Missing: No row with that id.
         Removed: The row is removed.
     """
-    return row_known(rows, id, what) >> refuse(
-        rows[id].removed_at.exists(), Removed, what, " ", id, " is removed"
+    return row_known(rows, id, what) >> nu.RaiseIf(
+        rows[id].removed_at.exists(), what, " ", id, " is removed", exc_cls=Removed
     )
 
 
@@ -96,8 +90,8 @@ def not_ended(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
         Missing: No row with that id.
         Ended: It already ended.
     """
-    return row_known(rows, id, what) >> refuse(
-        rows[id].ended_at.exists(), Ended, what, " ", id, " already ended"
+    return row_known(rows, id, what) >> nu.RaiseIf(
+        rows[id].ended_at.exists(), what, " ", id, " already ended", exc_cls=Ended
     )
 
 
@@ -108,7 +102,9 @@ def exit_known(exit: nu.StrArg) -> nu.Nu:
         Refused: Any other exit.
     """
     known = nu.List.of(*EXITS).contains(exit)
-    return refuse(known.not_(), Refused, "exit ", exit, " is none of ", ", ".join(EXITS))
+    return nu.RaiseIf(
+        known.not_(), "exit ", exit, " is none of ", ", ".join(EXITS), exc_cls=Refused
+    )
 
 
 def when(value: nu.StrArg, write: nu.Nu) -> nu.Nu:
@@ -127,7 +123,7 @@ def node_known(id: nu.StrArg, what: str = CELL) -> nu.Nu:
     Raises:
         Missing: No node with that id (``no <what> <id>``).
     """
-    return refuse(Space.nodes.contains(id).not_(), Missing, "no ", what, " ", id)
+    return nu.RaiseIf(Space.nodes.contains(id).not_(), "no ", what, " ", id, exc_cls=Missing)
 
 
 def node_live(id: nu.StrArg, what: str = CELL) -> nu.Nu:
@@ -141,8 +137,8 @@ def node_live(id: nu.StrArg, what: str = CELL) -> nu.Nu:
     """
     from .tree import alive  # tree reads this module
 
-    return node_known(id, what) >> refuse(
-        alive(id).not_(), Removed, kind_of(id), " ", id, " is removed"
+    return node_known(id, what) >> nu.RaiseIf(
+        alive(id).not_(), kind_of(id), " ", id, " is removed", exc_cls=Removed
     )
 
 
@@ -154,8 +150,8 @@ def a_plane(id: nu.StrArg) -> nu.Nu:
         Removed: It is removed.
         Refused: It is a cell, which holds nothing.
     """
-    return node_live(id, PLANE) >> refuse(
-        Space.nodes[id].kind != PLANE, Refused, "cell ", id, " is not a plane"
+    return node_live(id, PLANE) >> nu.RaiseIf(
+        Space.nodes[id].kind != PLANE, "cell ", id, " is not a plane", exc_cls=Refused
     )
 
 
@@ -171,7 +167,7 @@ def name_spelled(name: nu.StrArg) -> nu.Nu:
     rule = "names are letters, digits, _, - and . only, and not . or .."
     n = nu.Str(name)
     bad = (n == ".").or_(n == "..").or_(nu.Bool(InNameChars(n)).not_())
-    return refuse(bad, Refused, "name ", n, ": ", rule)
+    return nu.RaiseIf(bad, "name ", n, ": ", rule, exc_cls=Refused)
 
 
 def name_free(container: nu.StrArg, name: nu.StrArg, owner: nu.StrArg | Unset = UNSET) -> nu.Nu:
@@ -182,7 +178,7 @@ def name_free(container: nu.StrArg, name: nu.StrArg, owner: nu.StrArg | Unset = 
     """
     held = Space.indexes.by_name[container].ids.get_item(name, "")
     taken = held != "" if owner is UNSET else (held != "").and_(held != owner)
-    return refuse(taken, Exists, "name ", name, " is taken in plane ", container)
+    return nu.RaiseIf(taken, "name ", name, " is taken in plane ", container, exc_cls=Exists)
 
 
 def anchored(container: nu.StrArg, anchor: nu.StrArg | Unset, id: nu.StrArg) -> nu.Nu:
@@ -203,20 +199,30 @@ def anchored(container: nu.StrArg, anchor: nu.StrArg | Unset, id: nu.StrArg) -> 
     listed = Space.entries[container].children
     return (
         node_known(anchor)
-        >> refuse(
-            nu.Str(anchor) == id, Refused, kind_of(id), " ", id, " cannot be placed next to itself"
+        >> nu.RaiseIf(
+            nu.Str(anchor) == id,
+            kind_of(id),
+            " ",
+            id,
+            " cannot be placed next to itself",
+            exc_cls=Refused,
         )
-        >> refuse(
+        >> nu.RaiseIf(
             listed.contains(anchor).not_(),
-            Refused,
             kind_of(anchor),
             " ",
             anchor,
             " is not on plane ",
             container,
+            exc_cls=Refused,
         )
-        >> refuse(
-            listed[anchor].removed_at.exists(), Removed, kind_of(anchor), " ", anchor, " is removed"
+        >> nu.RaiseIf(
+            listed[anchor].removed_at.exists(),
+            kind_of(anchor),
+            " ",
+            anchor,
+            " is removed",
+            exc_cls=Removed,
         )
     )
 
@@ -227,4 +233,4 @@ def not_root(id: nu.StrArg, doing: str) -> nu.Nu:
     Raises:
         Refused: ``id`` is root.
     """
-    return refuse(nu.Str(id) == ROOT, Refused, "root cannot be ", doing)
+    return nu.RaiseIf(nu.Str(id) == ROOT, "root cannot be ", doing, exc_cls=Refused)
