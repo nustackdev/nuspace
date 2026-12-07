@@ -72,7 +72,7 @@ def test_web_serves_a_backend_over_the_same_dir(tmp_path):
 
 def test_the_mount_serves_under_blobs():
     bid = "0123456789abcdef0123456789abcdef"
-    assert nuspace.blobs.url(bid) == f"/blobs/{bid}"
+    assert nu.run(nuspace.blobs.url(bid))[0] == f"/blobs/{bid}"
     assert nu.run(nuspace.Blobs.name)[0] == "blobs"
 
 
@@ -244,7 +244,8 @@ async def test_a_served_space_serves_blobs_and_takes_uploads(tmp_path):
             )
             assert put.status_code == 201, put.text
             bid = put.json()["id"]
-            whole = await client.get(f"{base}{nuspace.blobs.url(bid)}")
+            url = (await nu.arun(nuspace.blobs.url(bid)))[0]
+            whole = await client.get(f"{base}{url}")
             assert (whole.status_code, whole.content) == (200, b"0123456789")
             part = await client.get(f"{base}/blobs/{bid}", headers={"Range": "bytes=2-4"})
             assert (part.status_code, part.content) == (206, b"234")

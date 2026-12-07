@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Blob tests read the mount url as the term it now is
 - Checks raise through nu's shared RaiseIf; the local refusal helper is gone
 - Specs install only when created, so web starts in seconds instead of minutes
 - Entities gain a text line for display; repr becomes plain data for agents and programs
