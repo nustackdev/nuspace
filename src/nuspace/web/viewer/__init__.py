@@ -1,7 +1,7 @@
 """The viewer and its panes: the open planes, drawn, one pane per plane. One, never one per kind.
 
 ``ref``
-    The nodes the browser draws: the viewer, mounted with the registered
+    The nodes the browser draws: the viewer, which holds the registered
     CellSpecs (its ``/`` menu), and one pane per open plane under it.
 ``interactions``
     Everything those nodes say and hear, in the browser's words.

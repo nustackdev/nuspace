@@ -32,7 +32,7 @@ from nuspace.web.desks.model import (
     write_problem,
 )
 from nuspace.web.driver import ensure_favorites as install_favorites
-from nuspace.web.specs import Specs, listing
+from nuspace.web.specs import scan
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 
@@ -539,10 +539,6 @@ class FakeSession(WsSession):
 #: A tab compiles its whole term before the first frame: slow on a loaded machine.
 BOOT_TIMEOUT = 30.0
 
-#: The device's listing of the tests' specs, scanned once, as each tab is built from it.
-SPECS = Specs(packages=["testing"])
-nu.run(listing(SPECS))
-
 
 async def _until(check, timeout: float = 3.0) -> None:
     deadline = asyncio.get_running_loop().time() + timeout
@@ -556,7 +552,7 @@ def _tab(store, sid):
 
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
-    task = asyncio.create_task(nu.arun(connection(nu.Str(sid), specs=SPECS), ctx))
+    task = asyncio.create_task(nu.arun(scan(["testing"]) >> connection(nu.Str(sid)), ctx))
     return session, task
 
 

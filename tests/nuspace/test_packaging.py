@@ -14,7 +14,7 @@ from pathlib import Path
 
 import nu
 from nuspace.specs import GROUP
-from nuspace.web.specs import Specs, listing
+from nuspace.web.specs import registry
 
 
 ROOT = Path(__file__).parents[2]
@@ -35,9 +35,7 @@ def _run(code: str) -> str:
 def test_a_bare_install_registers_nothing():
     """Whatever is discovered comes from another distribution, eg the demos extra."""
     assert not [p for p in entry_points(group=GROUP) if p.dist and p.dist.name == "nuspace"]
-    specs = Specs(packages=())
-    nu.run(listing(specs))
-    reg = specs.registry
+    reg = nu.run(registry([]))[0]
     assert (reg.planes, reg.cells, reg.entities) == ({}, {}, {})
 
 

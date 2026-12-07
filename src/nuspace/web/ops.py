@@ -508,7 +508,7 @@ def collapse(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
 # --- What a cell on a pane reads ----------------------------------------------------------
 
 
-def _web_env(field: str) -> nu.Str:
+def _web_env(field: nu.StrArg) -> nu.Str:
     """One field of the running cell's ``env["web"]``, ``""`` when its run is on no tab."""
     web = nu.Dict(Here.env).get_item("web", {})
     return nu.Str(nu.Dict(web).get_item(field, ""))

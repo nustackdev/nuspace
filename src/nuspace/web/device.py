@@ -45,8 +45,9 @@ Beside the socket the server answers plain routes:
 - ``GET|HEAD /blobs/<id>`` and ``POST /blobs``: the blob store
   (``nuspace.Blobs``) served for leaves and downloads, taking uploads,
   same origin. The routes read a backend of their own, handed in by the
-  assembly over the same store it binds around the driver, and held open
-  beside the server (nustd's ``serve_blobs``). The routes run outside any
+  assembly over the same store it binds around the driver, as a term read
+  when the server opens, and held open beside the server (nustd's
+  ``routes``, over :class:`PlacedBackend`). The routes run outside any
   tree, so they cannot read the bound one.
 - ``POST /_nu/upload/{sid}``: the upload intake, where a tab posts a picked
   file's bytes when a cell asks for them. They land in the upload area
@@ -56,6 +57,7 @@ Beside the socket the server answers plain routes:
 
 from __future__ import annotations
 
+import asyncio
 from typing import TYPE_CHECKING
 
 from starlette.responses import Response
@@ -67,7 +69,7 @@ from nuspace import _telemetry
 from nuspace.cell import Cell
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import blobs as blob_mount
-from nustd.blob.http.serving import serve_blobs
+from nustd.blob.http.serving import routes as blob_routes
 from nustd.ui.core import WsSession
 from nustd.ui.uploads import uploads
 from nustd.ws_server import SessionId, listen, run_once, session_for, sessions_fold
@@ -77,25 +79,29 @@ from .desks.feed import desks_feed
 from .session import served_sessions
 from .shapes import Conn, Web
 from .shell import Shell
-from .sidebar import registered_entries, sidebar_feed
+from .sidebar import sidebar_feed
+from .sidebar.interactions import set_registered
+from .specs import held
 from .utils import Arms, cells_ui, field_dict, field_ids, field_str
-from .viewer import on_open, slash_entries, viewer_feed
+from .viewer import on_open, viewer_feed
+from .viewer.interactions import set_cell_specs
 
 
 if TYPE_CHECKING:
     from starlette.requests import Request
 
+    from nu.lang.runtime import Context
     from nustd.blob import BlobBackend
     from nustd.ui.core import Ref
-
-    from .specs import Specs
 
 
 __all__ = [
     "BANNER",
     "OPEN_WAIT",
     "ROUTES",
+    "PlacedBackend",
     "connection",
+    "listing_feed",
     "pane_arm",
     "server",
     "space_loaded",
@@ -218,24 +224,39 @@ def undo_feed(toasts: Ref) -> nu.Nu:
     )
 
 
-def connection(sid: nu.StrArg, *, specs: Specs) -> nu.Nu:
+def listing_feed(viewer: Ref, sidebar: Ref) -> nu.Nu:
+    """The menus of one tab, from the listing held: shipped at once and again on every scan. Never ends.
+
+    The viewer gets the ``/`` menu's entries, the sidebar the ``+`` popup's
+    (:mod:`.specs`). A reload chip pressed in any tab rescans, and every
+    tab ships its menus again.
+    """
+
+    def ship(got: nu.ObjectRef) -> nu.Nu:
+        listed = nu.Dict(got)
+        return set_cell_specs(viewer, nu.List(listed["cells"])) >> set_registered(
+            sidebar, nu.List(listed["planes"])
+        )
+
+    shipped = nu.let(ship, got=atomic(held()))
+    return Arms("listing").state("listing", atomic(Conn.listing.on_change()), shipped)
+
+
+def connection(sid: nu.StrArg) -> nu.Nu:
     """What one browser tab runs, with its session bound. Never ends.
 
-    Built when the tab connects, from the device's listing as it is then
-    (:mod:`.specs`): its PlaneSpecs, what the sidebar can create, and its
-    CellSpecs, for the viewer's ``/`` menu.
+    Its menus and the specs a cell's or plane's info names come from the
+    listing the store holds (:mod:`.specs`), read as it runs: the same
+    term serves every tab, and a rescan reaches the tabs already open.
 
     Args:
         sid: The tab id.
-        specs: The device's listing, scanned already (:func:`~.specs.listing`).
     """
-    reg = specs.registry
-    planes, cells = list(reg.planes.values()), list(reg.cells.values())
     arms = Arms("device", Shell.toast)
-    boot = Shell.boot(slash_entries(cells), registered_entries(planes))
-    feeds = boot >> nu.ParallelAsync(
-        sidebar_feed(Shell.sidebar, sid, Shell.toast, specs),
-        viewer_feed(Shell.viewer, sid, cells, Shell.toast, planes),
+    feeds = Shell.boot() >> nu.ParallelAsync(
+        listing_feed(Shell.viewer, Shell.sidebar),
+        sidebar_feed(Shell.sidebar, sid, Shell.toast),
+        viewer_feed(Shell.viewer, sid, Shell.toast),
         desks_feed(Shell.desks, Shell.toast),
         undo_feed(Shell.toast),
     )
@@ -244,6 +265,63 @@ def connection(sid: nu.StrArg, *, specs: Specs) -> nu.Nu:
         atomic(web.open_tab(sid)) >> nu.ParallelAsync(pane_arm(Shell.viewer, sid, arms), feeds),
         finally_=gone,
     )
+
+
+class PlacedBackend:
+    """The backend the blob routes read, placed when the server opens.
+
+    The routes are built with the tree, before the backend is known: it
+    is a term, read when its bracket opens (:class:`HeldBackend`), which
+    places it here. Every attribute is the placed backend's.
+
+    Raises:
+        LookupError: Read before its bracket opened, or after it closed.
+    """
+
+    __slots__ = ("backend",)
+
+    def __init__(self) -> None:
+        self.backend: BlobBackend | None = None
+
+    def __getattr__(self, name: str) -> object:
+        # Only a backend's own attributes: never a dunder (pickle, copy) or the slot itself.
+        if name.startswith("__") or name == "backend":
+            raise AttributeError(name)
+        if self.backend is None:
+            msg = "the blob backend is placed when the server opens"
+            raise LookupError(msg)
+        return getattr(self.backend, name)
+
+
+class HeldBackend(nu.Fabric):
+    """A blob backend placed and held open for the span of its bracket: what the routes read.
+
+    Args:
+        placed: Where the routes read it.
+        backend: The backend, not open yet, as its term yielded it.
+    """
+
+    def __init__(self, placed: PlacedBackend, backend: BlobBackend) -> None:
+        self.placed = placed
+        self.backend = backend
+
+    def setup(self, ctx: Context) -> None:
+        """Open the backend, then place it."""
+        self.backend.open()
+        self.placed.backend = self.backend
+
+    def cleanup(self) -> None:
+        """Take it away, then close it."""
+        self.placed.backend = None
+        self.backend.close()
+
+    async def asetup(self, ctx: Context) -> None:
+        """:meth:`setup` off the loop: a first open may make the store's files."""
+        await asyncio.to_thread(self.setup, ctx)
+
+    async def acleanup(self) -> None:
+        """:meth:`cleanup` off the loop."""
+        await asyncio.to_thread(self.cleanup)
 
 
 async def space_loaded(request: Request) -> Response:
@@ -259,25 +337,23 @@ ROUTES = (Route("/api/telemetry/space-loaded", space_loaded, methods=["POST"]),)
 
 def server(
     *,
-    specs: Specs,
-    host: str,
-    port: int,
-    static: str | None,
-    open_browser: bool,
-    log_level: str,
-    session_address: str,
-    upload_root: str,
-    blobs: BlobBackend,
+    host: nu.StrArg,
+    port: nu.IntArg,
+    static: nu.StrArg | None,
+    open_browser: nu.BoolArg,
+    log_level: nu.StrArg,
+    session_address: nu.StrArg,
+    upload_root: nu.StrArg,
+    blobs: nu.Nu,
 ) -> nu.With:
     """The server: one arm per tab, the tab sessions, uploads and blobs. Never returns.
 
     Needs the stores bound and the ``Blobs`` store in context, for the
-    runs. Every concrete place it serves at is given: what web's driver
-    was handed.
+    runs, and the listing scanned (:func:`~.specs.scan`). Every concrete
+    place it serves at is given: what web's driver was handed. Each may be
+    a term, read when the server opens.
 
     Args:
-        specs: The device's listing (:class:`~.specs.Specs`), scanned
-            already: each tab is built from it as it connects.
         host: The interface the server binds.
         port: The port the server binds.
         static: The wheel shipping the browser bundle. None serves the socket
@@ -286,14 +362,16 @@ def server(
         log_level: How much the server says.
         session_address: ``host:port`` where workers reach the tab sessions.
         upload_root: The upload area's dir, absolute.
-        blobs: The backend the blob routes serve, not open yet: the same
-            store as the ``Blobs`` spec the assembly binds around the driver.
+        blobs: A term yielding the backend the blob routes serve, not open
+            yet: the same store as the ``Blobs`` spec the assembly binds
+            around the driver.
     """
     sid = nu.Str(SessionId.sid)
     area, upload_routes = uploads(upload_root)
-    held, blob_routes = serve_blobs({blob_mount: blobs})
+    placed = PlacedBackend()
+    held_open = nu.Provide(HeldBackend, kwargs={"placed": placed, "backend": blobs})
     return nu.With(
-        *held,
+        held_open,
         listen(
             session_cls=WsSession,
             static=static,
@@ -302,7 +380,7 @@ def server(
             log_level=log_level,
             banner=BANNER,
             open_browser=open_browser,
-            routes=(*ROUTES, *upload_routes, *blob_routes),
+            routes=(*ROUTES, *upload_routes, *blob_routes(blob_mount, placed)),
         ),
         # After the server: the area follows its connections.
         area,
@@ -313,7 +391,7 @@ def server(
                 # Once per tab: the fold respawns ended arms on every connect
                 # or disconnect anywhere, and a tab rebooted because somebody
                 # else opened one is wiped for no reason.
-                run_once(connection(sid, specs=specs)),
+                run_once(connection(sid)),
             )
         ),
     )

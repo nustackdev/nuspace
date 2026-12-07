@@ -18,6 +18,7 @@ import socket
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import nu
 from nuspace.web.selectors import selectors as _web_selectors
 
 
@@ -27,7 +28,7 @@ if TYPE_CHECKING:
     from nuspace.selector import Entry
 
 
-__all__ = ["AddressFile", "free_address", "web_selectors"]
+__all__ = ["AddressFile", "FreeAddress", "free_address", "web_selectors"]
 
 
 def free_address(host: str = "127.0.0.1") -> str:
@@ -35,6 +36,10 @@ def free_address(host: str = "127.0.0.1") -> str:
     with socket.socket() as s:
         s.bind((host, 0))
         return f"{host}:{s.getsockname()[1]}"
+
+
+#: ``FreeAddress(host="127.0.0.1")``: :func:`free_address` as a term, picked each time it runs.
+FreeAddress = nu.host(free_address, name="FreeAddress")
 
 
 class AddressFile:

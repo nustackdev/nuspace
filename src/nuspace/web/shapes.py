@@ -16,6 +16,7 @@ them; they name node and run ids only::
       roles[role]                        plane id: home, settings, search
 
     Conn                                 cleared when web starts
+      listing                            the installed specs, as the menus offer them
       connections[sid]                   Tab
         order                            [pane id], the panes left to right
         panes[pane_id]                   Pane: plane, params, run, restart
@@ -178,6 +179,13 @@ class Tab(nu.Shape):
 
 
 class Conn(nu.Shape):
-    """The root of the Conn store, and its tag. Cleared by one commit when web starts."""
+    """The root of the Conn store, and its tag. Cleared by one commit when web starts.
 
+    ``listing`` is the installed specs as the tabs' menus offer them, plain
+    data read and written whole: written by each scan (web's driver as it
+    starts, the sidebar's reload chip), read by every tab
+    (:mod:`nuspace.web.specs`).
+    """
+
+    listing = nustd.kv.PrimitiveDictRef.slot()
     connections = nustd.kv.DictRef.slot(Tab)

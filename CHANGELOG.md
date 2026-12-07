@@ -11,6 +11,9 @@ separately here.
 
 ## Unreleased
 
+- Web session and feed options left out are absent, not None; values take terms
+- Web builds once at start; reload refreshes every tab's menus, labels and icons
+- Blob tests read the mount url as the term it now is
 - Init finds and installs autoseed specs when it runs, by name
 - Left out options cut their step; a plane name is looked up when it runs
 - Space checks, waits and names are nu values, read when the space opens
