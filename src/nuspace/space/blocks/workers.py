@@ -101,14 +101,14 @@ def _holding_cells(init: nu.Nu, grace: float, name: str = DEFAULT_NAME) -> nu.Wi
 def worker_pool(
     init: nu.Nu,
     *,
-    name: str = DEFAULT_NAME,
-    spares: int = DEFAULT_SPARES,
-    grace: float = DEFAULT_GRACE,
+    name: nu.StrArg = DEFAULT_NAME,
+    spares: nu.IntArg = DEFAULT_SPARES,
+    grace: nu.FloatArg = DEFAULT_GRACE,
 ) -> nu.Provide:
     """The fleet, every worker holding what ``init`` yields and the cells' tasks pool. Closing stops them all.
 
-    ``mp.pool`` quotes its ctx, a bracket fixed when the tree is built; this
-    is its ``Provide`` with the ctx computed where the pool opens instead.
+    An ``mp.pool`` whose ctx is computed where the pool opens: the workers'
+    bracket built there from ``init``'s value, with the cells' pools inside.
 
     Args:
         init: A query yielding the bracket every worker enters, eg a
@@ -119,5 +119,4 @@ def worker_pool(
         grace: Seconds a worker gets to end, polite first, killed past it.
     """
     ctx = nu.Literal(factory=_holding_cells, init=init, grace=grace, name=name)
-    options = {"ctx": ctx, "name": name, "spares": spares, "grace": grace}
-    return nu.Provide(mp.ProcessPool, kwargs=options)
+    return mp.pool(ctx=ctx, name=name, spares=spares, grace=grace)

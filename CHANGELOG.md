@@ -11,6 +11,9 @@ separately here.
 
 ## Unreleased
 
+- Init finds and installs autoseed specs when it runs, by name
+- Left out options cut their step; a plane name is looked up when it runs
+- Space checks, waits and names are nu values, read when the space opens
 - The store format check refuses through the shared check like every other refusal
 - Node ops take origin and child filters as terms; telemetry names its event when run
 - Reap picks the pool that kills a leftover carrier in one step by its kind

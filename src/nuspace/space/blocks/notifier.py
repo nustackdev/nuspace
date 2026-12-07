@@ -48,7 +48,7 @@ def answers(path: str | os.PathLike[str]) -> bool:
 Answers = nu.host(answers)
 
 
-def served(path: str | os.PathLike[str] | nu.Nu) -> nu.Provide:
+def served(path: nu.StrArg | os.PathLike[str]) -> nu.Provide:
     """The server of the dir ``path`` started for the body and stopped at its end. The owner's.
 
     Put before the navigators in a ``nu.With``: the server answers before
@@ -60,4 +60,4 @@ def served(path: str | os.PathLike[str] | nu.Nu) -> nu.Provide:
         path: The server's dir, absolute, or a query yielding it: read when
             the bracket opens.
     """
-    return nustd.valkey.server(path)  # type: ignore[arg-type]  # a config child, a term is read at open
+    return nustd.valkey.server(path)

@@ -235,7 +235,6 @@ def test_run_runs_kernel_and_web_by_default(monkeypatch, held, inits):
             (_abs("/tmp/space"),),
             {
                 "into": EXIT,
-                "plane": None,
                 "host": "localhost",
                 "port": 9001,
                 "open_browser": False,
@@ -254,7 +253,7 @@ def test_run_headless_maps_to_infra_around_the_kernel(monkeypatch, held, inits, 
     monkeypatch.setattr(local, "infra", infra)
     result = _invoke("run", "--headless")
     assert result.exit_code == 0, result.output
-    assert headless.calls == [((_home_root(tmp_path),), {"body": None})]
+    assert headless.calls == [((_home_root(tmp_path),), {})]
     assert infra.calls == [((_home_root(tmp_path),), {"body": MARK})]
     assert serve.calls == []
     assert "headless" in result.output
@@ -272,7 +271,7 @@ def test_run_web_maps_to_web_alone(monkeypatch, held, inits):
     assert web.calls == [
         (
             (_abs("/tmp/space"),),
-            {"plane": None, "host": "127.0.0.1", "port": 9004, "open_browser": False},
+            {"host": "127.0.0.1", "port": 9004, "open_browser": False},
         )
     ]
     assert serve.calls == headless.calls == []
@@ -333,19 +332,18 @@ def test_one_component_on_a_fresh_directory_is_refused(tmp_path, flag):
             {
                 "run": {
                     "into": EXIT,
-                    "plane": None,
                     "host": "127.0.0.1",
                     "port": 9007,
                     "open_browser": False,
                 }
             },
         ),
-        (["--headless"], {"infra": {"body": MARK}, "kernel": {"body": None}}),
+        (["--headless"], {"infra": {"body": MARK}, "kernel": {}}),
         (["--infra"], {"infra": {}}),
-        (["--kernel"], {"kernel": {"body": None}}),
+        (["--kernel"], {"kernel": {}}),
         (
             ["--web"],
-            {"web": {"plane": None, "host": "127.0.0.1", "port": 9007, "open_browser": False}},
+            {"web": {"host": "127.0.0.1", "port": 9007, "open_browser": False}},
         ),
     ],
 )
@@ -424,7 +422,6 @@ def test_run_without_a_port_takes_the_first_free_from_8080(monkeypatch, held):
             (_abs("/tmp/space"),),
             {
                 "into": EXIT,
-                "plane": None,
                 "host": "127.0.0.1",
                 "port": 8082,
                 "open_browser": False,
@@ -456,7 +453,7 @@ def _space(root) -> None:
 def test_run_opens_the_path_given(headless, tmp_path):
     result = _invoke("run", "--headless", "rel")
     assert result.exit_code == 0, result.output
-    assert headless.calls == [((str(tmp_path / "home" / "work" / "rel"),), {"body": None})]
+    assert headless.calls == [((str(tmp_path / "home" / "work" / "rel"),), {})]
     assert "~/work/rel" in result.output
 
 
@@ -468,7 +465,7 @@ def test_run_finds_the_nearest_space_up(headless, tmp_path, monkeypatch):
     monkeypatch.chdir(nested)
     result = _invoke("run", "--headless")
     assert result.exit_code == 0, result.output
-    assert headless.calls == [((str(root),), {"body": None})]
+    assert headless.calls == [((str(root),), {})]
     assert "~/work" in result.output
 
 
@@ -478,7 +475,7 @@ def test_run_falls_back_to_the_home_space(headless, tmp_path):
     (tmp_path / "home" / DATA_DIR / "config.json").write_text("{}")
     result = _invoke("run", "--headless")
     assert result.exit_code == 0, result.output
-    assert headless.calls == [((_home_root(tmp_path),), {"body": None})]
+    assert headless.calls == [((_home_root(tmp_path),), {})]
     assert "Path: ~/.nuspace" in _said(result)
 
 
@@ -560,7 +557,7 @@ def test_run_calls_the_assembly_meta_json_names(monkeypatch, held, tmp_path):
     _made_by(tmp_path, "other")
     result = _invoke("run", "--headless", str(tmp_path))
     assert result.exit_code == 0, result.output
-    assert kernel.calls == [((str(tmp_path),), {"body": None})]
+    assert kernel.calls == [((str(tmp_path),), {})]
     assert other.init.calls == [((str(tmp_path),), {})]
     assert held == [MARK]
 
@@ -612,7 +609,7 @@ def test_run_from_opens_the_named_plane(monkeypatch, held, verse, tmp_path):
     result = _invoke("run", "--with", "agents.crew", "-p", "9002", "--no-browser")
     assert result.exit_code == 0, result.output
     ((args, kwargs),) = opened.calls
-    assert (kwargs.pop("plane").name, args[0]) == ("agents.crew", _home_root(tmp_path))
+    assert (kwargs.pop("plane"), args[0]) == ("agents.crew", _home_root(tmp_path))
     assert kwargs == {"into": EXIT, "host": "127.0.0.1", "port": 9002, "open_browser": False}
     assert "plane agents.crew" in result.output
     assert held == [MARK]
@@ -624,7 +621,7 @@ def test_run_web_with_opens_the_named_plane(monkeypatch, held, verse):
     result = _invoke("run", "/tmp/space", "--web", "--with", "agents.crew", "-p", "9005")
     assert result.exit_code == 0, result.output
     ((args, kwargs),) = web.calls
-    assert (args, kwargs.pop("plane").name) == ((_abs("/tmp/space"),), "agents.crew")
+    assert (args, kwargs.pop("plane")) == ((_abs("/tmp/space"),), "agents.crew")
     assert kwargs == {"host": "127.0.0.1", "port": 9005, "open_browser": True}
 
 
@@ -656,7 +653,8 @@ def test_run_from_takes_a_bare_name_as_a_nuverse_plane(monkeypatch, held, verse_
     result = _invoke("run", "--with", "jobs", "-p", "9003")
     assert result.exit_code == 0, result.output
     ((_, kwargs),) = opened.calls
-    assert (kwargs["plane"].name, kwargs["plane"].description) == ("nuverse.jobs", "Queue.")
+    assert kwargs["plane"] == "nuverse.jobs"
+    assert _installed.resolve("jobs").description == "Queue."
     assert _installed.resolve("jobs") == _installed.resolve("nuverse.jobs")
     assert _installed.resolve("tools.jobs").name == "tools.jobs"
 

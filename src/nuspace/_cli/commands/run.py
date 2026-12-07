@@ -227,24 +227,25 @@ def run(
     if serves:
         port = _port(host, port)
     try:
-        spec = None
         made = None
+        # The name is checked here, as argv; the spec is installed by it when the term runs.
         if plane is not None:
-            spec = resolve(plane)
-            made = registered_name(spec)
+            made = registered_name(resolve(plane))
         served = {"host": host, "port": port, "open_browser": not no_browser}
-        body = None if spec is None else opened_on(spec)
+        # Only the options given: what is left out an entry point cuts.
+        beside = {} if made is None else {"body": opened_on(made)}
+        on_plane = {} if made is None else {"plane": made}
 
-        def on(root: str | nu.Nu) -> nu.Nu:
+        def on(root: nu.StrArg) -> nu.Nu:
             if alone == "infra":
                 return space.infra(root)
             if alone == "kernel":
-                return space.kernel(root, body=body)
+                return space.kernel(root, **beside)
             if alone == "web":
-                return space.web(root, plane=spec, **served)
+                return space.web(root, **on_plane, **served)
             if headless:
-                return space.infra(root, body=space.kernel(root, body=body))
-            return space.run(root, into=EXIT, plane=spec, **served)
+                return space.infra(root, body=space.kernel(root, **beside))
+            return space.run(root, into=EXIT, **on_plane, **served)
 
         if path is None:
             term = throwaway_on(space, on)
