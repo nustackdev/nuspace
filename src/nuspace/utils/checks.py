@@ -49,20 +49,11 @@ __all__ = [
     "not_ended",
     "not_root",
     "row_known",
-    "text",
     "when",
 ]
 
 
-def text(*parts: object) -> object:
-    """A message from parts, any of them a term."""
-    out = nu.Str(parts[0])
-    for part in parts[1:]:
-        out = out + nu.Str(part)
-    return out
-
-
-def row_known(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
+def row_known(rows: nustd.kv.DictRef, id: nu.StrArg, what: nu.StrArg) -> nu.Nu:
     """``id`` has a row in ``rows``.
 
     Raises:
@@ -71,7 +62,7 @@ def row_known(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
     return nu.RaiseIf(rows.contains(id).not_(), "no ", what, " ", id, exc_cls=Missing)
 
 
-def live(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
+def live(rows: nustd.kv.DictRef, id: nu.StrArg, what: nu.StrArg) -> nu.Nu:
     """``id`` has a row in ``rows`` and it is not removed. Two point reads.
 
     Raises:
@@ -83,7 +74,7 @@ def live(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
     )
 
 
-def not_ended(rows: nustd.kv.DictRef, id: nu.StrArg, what: str) -> nu.Nu:
+def not_ended(rows: nustd.kv.DictRef, id: nu.StrArg, what: nu.StrArg) -> nu.Nu:
     """``id`` has a row in ``rows`` and it has not ended.
 
     Raises:
@@ -117,7 +108,7 @@ def kind_of(id: nu.StrArg) -> nu.Str:
     return nu.Str(Space.nodes[id].kind.fallback(CELL))
 
 
-def node_known(id: nu.StrArg, what: str = CELL) -> nu.Nu:
+def node_known(id: nu.StrArg, what: nu.StrArg = CELL) -> nu.Nu:
     """``id`` is a node. One point read.
 
     Raises:
@@ -126,7 +117,7 @@ def node_known(id: nu.StrArg, what: str = CELL) -> nu.Nu:
     return nu.RaiseIf(Space.nodes.contains(id).not_(), "no ", what, " ", id, exc_cls=Missing)
 
 
-def node_live(id: nu.StrArg, what: str = CELL) -> nu.Nu:
+def node_live(id: nu.StrArg, what: nu.StrArg = CELL) -> nu.Nu:
     """``id`` is a node in the space: reachable from root through live entries.
 
     Reads its entries and the planes above them: O(links * depth).
@@ -227,7 +218,7 @@ def anchored(container: nu.StrArg, anchor: nu.StrArg | Unset, id: nu.StrArg) -> 
     )
 
 
-def not_root(id: nu.StrArg, doing: str) -> nu.Nu:
+def not_root(id: nu.StrArg, doing: nu.StrArg) -> nu.Nu:
     """Refuse an op on root.
 
     Raises:

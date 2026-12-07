@@ -11,6 +11,11 @@ separately here.
 
 ## Unreleased
 
+- The store format check refuses through the shared check like every other refusal
+- Node ops take origin and child filters as terms; telemetry names its event when run
+- Reap picks the pool that kills a leftover carrier in one step by its kind
+- System plane installs take their cells, names and boot flags as data or terms
+- Checks and error reports take every message part as a term, literal or computed
 - Checks raise through nu's shared RaiseIf; the local refusal helper is gone
 - Specs install only when created, so web starts in seconds instead of minutes
 - Entities gain a text line for display; repr becomes plain data for agents and programs

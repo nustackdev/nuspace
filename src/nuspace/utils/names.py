@@ -12,7 +12,7 @@ checks for one anyway.
 from __future__ import annotations
 
 import nu
-from nustd.random import choice
+from nustd.random import choice, choices
 
 
 __all__ = [
@@ -203,7 +203,5 @@ zither
 
 def generated_name() -> nu.Str:
     """A fresh ``adjective-noun-xxxxxx`` slug, drawn each time it evaluates. Not checked for clashes."""
-    tail = nu.Str(choice(BASE57))
-    for _ in range(TAIL_LEN - 1):
-        tail = tail + nu.Str(choice(BASE57))
+    tail = nu.Str("").join(choices(BASE57, TAIL_LEN))
     return nu.Str(choice(ADJECTIVES)) + "-" + nu.Str(choice(NOUNS)) + "-" + tail
