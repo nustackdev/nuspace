@@ -56,7 +56,15 @@ class Note(nuspace.Entity, name="testing.Note"):
         return nu.Noop()
 
     @classmethod
-    def repr(cls, item: Note) -> nu.Str:
+    def repr(cls, item: Note) -> nu.Nu:
+        return nu.Dict.of(
+            body=item.body.fallback(""),
+            stars=item.stars.fallback(0.0),
+            done=item.done.fallback(False),
+        )
+
+    @classmethod
+    def str(cls, item: Note) -> nu.Str:
         return nu.Str(item.body.fallback(""))
 
 

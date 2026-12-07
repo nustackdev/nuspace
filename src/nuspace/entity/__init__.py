@@ -8,7 +8,8 @@ verbs are plain classmethods, checked by the consumer that needs one
 
 - :mod:`.base`: :class:`Entity`, :func:`kind_name`.
 - :mod:`.protocols`: :class:`SupportsMatch`, :class:`SupportsRender`,
-  :class:`SupportsForm`, :class:`SupportsSearchForm`, :class:`SupportsRepr`.
+  :class:`SupportsForm`, :class:`SupportsSearchForm`, :class:`SupportsRepr`,
+  :class:`SupportsStr`.
 - :mod:`.refs`: :func:`collection`, one node's items of a kind, the one
   spelling of the ``State.entities`` chain.
 - :mod:`.search`: :func:`search`, a full scan of one kind.
@@ -20,7 +21,14 @@ Workers import this package: nothing here may pull in a server.
 """
 
 from .base import Entity, kind_name
-from .protocols import SupportsForm, SupportsMatch, SupportsRender, SupportsRepr, SupportsSearchForm
+from .protocols import (
+    SupportsForm,
+    SupportsMatch,
+    SupportsRender,
+    SupportsRepr,
+    SupportsSearchForm,
+    SupportsStr,
+)
 from .refs import collection
 from .search import search
 
@@ -32,6 +40,7 @@ __all__ = [
     "SupportsRender",
     "SupportsRepr",
     "SupportsSearchForm",
+    "SupportsStr",
     "collection",
     "kind_name",
     "search",

@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Entities gain a text line for display; repr becomes plain data for agents and programs
 - An Entity's repr is now plain text, readable alike by agents, programs and people
 - Docs and comments now name Entity as a primitive, alongside Cell and Plane
 - Kinds can draw their own search filters, so search planes stop reading signatures

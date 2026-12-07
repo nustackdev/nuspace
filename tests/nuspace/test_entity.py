@@ -18,6 +18,7 @@ from nuspace.entity import (
     SupportsRender,
     SupportsRepr,
     SupportsSearchForm,
+    SupportsStr,
     collection,
     kind_name,
     search,
@@ -92,7 +93,7 @@ def test_a_kind_with_no_name_or_a_short_one_is_refused():
 
 
 def test_the_base_has_no_verbs():
-    for verb in ("match", "render", "form", "search_form", "repr", "find", "entries", "add"):
+    for verb in ("match", "render", "form", "search_form", "repr", "str", "find", "entries", "add"):
         assert not hasattr(Entity, verb)
 
 
@@ -110,7 +111,14 @@ def test_a_spec_requires_no_verbs():
 
 
 def test_capabilities_are_checked_on_the_class():
-    for proto in (SupportsMatch, SupportsRender, SupportsForm, SupportsSearchForm, SupportsRepr):
+    for proto in (
+        SupportsMatch,
+        SupportsRender,
+        SupportsForm,
+        SupportsSearchForm,
+        SupportsRepr,
+        SupportsStr,
+    ):
         assert isinstance(Note, proto)
         assert not isinstance(Plain, proto)
         assert not isinstance(Loose, proto)
@@ -123,8 +131,13 @@ async def test_verbs_work_on_an_embedded_entity(store):
     await store.run(nustd.kv.atomic(review.body.set("Basil, the film") >> review.stars.set(4.0)))
     assert await store.read(Note.match(review, text="basil", min_stars=3)) is True
     assert await store.read(Note.match(review, done=True)) is False
-    # Its repr is text, not ui: what an agent, a program or a person reads.
-    assert await store.read(Note.repr(review)) == "Basil, the film"
+    # Its repr is plain data, never ui; its str one line of text.
+    assert await store.read(Note.repr(review)) == {
+        "body": "Basil, the film",
+        "stars": 4.0,
+        "done": False,
+    }
+    assert await store.read(Note.str(review)) == "Basil, the film"
 
 
 # --- Where items sit ----------------------------------------------------------------------
