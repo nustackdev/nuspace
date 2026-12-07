@@ -13,16 +13,22 @@ A rescan picks up packages installed or removed since the last; changed
 code of a package already imported needs a restart (Python keeps the
 module). A tab built after a rescan offers the new listing; a tab open
 before it gets the new ``+`` list pushed (the sidebar's
-``set_registered``) and creates from it once it reconnects.
+``set_registered``).
+
+The listing is only what the menus show. A create holds no spec: it finds
+the one its name names when it runs (:func:`installed`), loading that
+package's entry point then, and builds only that spec's install.
 """
 
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import nu
 import nustd.sys
+from nu.lang import UNSET, Unset
+from nuspace.errors import Missing
 from nuspace.specs.registry import GROUP, Extension, Registry, RegistryWarning, qualified
 
 
@@ -30,7 +36,7 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 
-__all__ = ["Specs", "listing", "rescan"]
+__all__ = ["Specs", "installed", "listing", "rescan"]
 
 
 def _merged(loaded: Sequence[tuple[str, object]], packages: Sequence[str] | None) -> Registry:
@@ -157,3 +163,83 @@ def listing(specs: Specs) -> nu.Nu:
 def rescan(specs: Specs) -> nu.Nu:
     """Scan again, whatever is held. Read ``specs.registry`` after."""
     return specs.scan()
+
+
+def _install(
+    loaded: object,
+    package: str,
+    kind: str,
+    name: str,
+    parent: str,
+    title: str | Unset,
+    id_into: nu.Ref,
+    name_into: nu.Ref,
+) -> nu.Nu:
+    """The install of spec ``name`` from ``package``'s loaded entry point, built now.
+
+    The extension is qualified as a scan would (``<package>.<name>``), so
+    what the install records is the registered name. ``kind`` is
+    ``planes`` or ``cells``.
+    """
+    ext = loaded if isinstance(loaded, Extension) else loaded()  # type: ignore[operator]
+    if not isinstance(ext, Extension):
+        msg = f"Extension {package!r} is not an Extension: {type(ext).__name__}"
+        raise Missing(msg)
+    found = next((s for s in getattr(qualified(ext, package), kind) if s.name == name), None)
+    if found is None:
+        msg = f"no spec {name}"
+        raise Missing(msg)
+    return found.install(found, parent=parent, name=title, id_into=id_into, name_into=name_into)
+
+
+#: ``Install(loaded, package, kind, name, parent, title, id_into, name_into)``: :func:`_install` as a term.
+Install = nu.host(_install, name="SpecInstall")
+
+
+def installed(
+    kind: Literal["planes", "cells"],
+    name: nu.StrArg,
+    *,
+    parent: nu.StrArg,
+    title: nu.StrArg | Unset = UNSET,
+    id_into: nu.Ref,
+    name_into: nu.Ref,
+) -> nu.Nu:
+    """The install of the spec ``name`` names, found, built and run only when this runs.
+
+    Nothing is held: the package is read off the name (``nudemos.design``
+    is ``nudemos``'s ``design``), its entry point listed and loaded then
+    (``nustd.sys``), so a package installed since start is found too. A
+    spec's install can be a big tree, so a create arm never holds one per
+    spec: it is built from the loaded spec, compiled and run in place
+    (``nu.MEval``, same ctx, so ``id_into`` and ``name_into`` are the
+    caller's frame refs). Specs are trusted code: not validated.
+
+    Args:
+        kind: ``planes`` or ``cells``, the extension's list to look in.
+        name: The spec's registered name. Unknown raises ``Missing``.
+        parent: The plane it goes under.
+        title: The name wanted, ``""`` for the install's own. Unset: no
+            name passed (a cell's install names it).
+        id_into: Set to what it made.
+        name_into: Set to what it is called.
+    """
+    package = nu.Str(name).split(".", 1)[0]
+
+    def found(points: nu.ObjectRef) -> nu.Nu:
+        listed = nu.List(points)
+        # The refs go in as Literals: a Ref in a child slot would be read, not pointed at.
+        carrier = Install(
+            nustd.sys.load_entry_point(listed[0]),
+            package,
+            kind,
+            nu.Str(name),
+            nu.Str(parent),
+            title if title is UNSET else nu.Str(title),
+            nu.Literal(id_into),
+            nu.Literal(name_into),
+        )
+        missing = nu.Raise(nu.Str("no spec ") + nu.Str(name), exc_cls=Missing)
+        return nu.IfDo(listed.len() == 0, missing, nu.MEval(carrier, validate=False))
+
+    return nu.let(found, points=nustd.sys.entry_points(GROUP, name=package))

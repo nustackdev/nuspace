@@ -91,7 +91,6 @@ from typing import TYPE_CHECKING
 
 import nu
 import nuspace
-from nu.lang import UNSET
 from nuspace.cell import Cell
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import (
@@ -112,6 +111,7 @@ from nuspace.web import layout
 from nuspace.web import ops as web
 from nuspace.web.layout.model import LayoutSwapped
 from nuspace.web.shapes import VIEWER_INSPECTOR, Conn, Web
+from nuspace.web.specs import installed
 from nuspace.web.utils import Arms, field_dict, field_dicts, field_str, placed
 from nuspace.web.viewer import interactions
 from nuspace.web.viewer.interactions import (
@@ -591,13 +591,13 @@ def _inspected(
 # --- Events ----------------------------------------------------------------------
 
 
-def _create(
-    arms: Arms, specs: Sequence[CellSpec], sid: nu.StrArg, plane: nu.Str, event: nu.Nu
-) -> nu.Nu:
-    """A cell from the CellSpec ``name`` names, or the starter program for an unknown or empty one, then its rows.
+def _create(arms: Arms, sid: nu.StrArg, plane: nu.Str, event: nu.Nu) -> nu.Nu:
+    """A cell from the installed CellSpec ``name`` names, or the starter program for an empty one, then its rows.
 
     A spec's cell is its install's: its source, name and classes, ``web``
-    among them when it draws. The starter cell gets ``web`` here, so the
+    among them when it draws. The spec is found and its install built only
+    when the create runs (:func:`~nuspace.web.specs.installed`); a name
+    nothing installed has raises ``Missing``. The starter cell gets ``web`` here, so the
     ``.web`` selector wraps it when a pane runs it.
 
     The browser sends a throwaway ``token``, never an id, and its ``rows``
@@ -628,20 +628,15 @@ def _create(
                 )
             )
 
-        known = {
-            registered_name(s): s.install(
-                s, parent=plane, name=UNSET, id_into=id_into, name_into=name_into
-            )
-            for s in specs
-        }
-        return nu.SwitchDo(
-            name,
-            known,
-            default=nu.let(
+        install = installed("cells", name, parent=plane, id_into=id_into, name_into=name_into)
+        return nu.IfDo(
+            name == "",
+            nu.let(
                 starter,
                 # Builtin: built for its fabrics only, never validated.
                 fabrics=written(PROGRAM, scope={"plane": plane, "cell": ""}, skip_validation=True),
             ),
+            install,
         )
 
     def placed_in(rows: nu.ObjectRef) -> nu.Nu:
@@ -775,7 +770,7 @@ def _events(
         arms.event(
             "create",
             interactions.on_create_cell(pane),
-            lambda ev: _create(arms, specs, sid, plane, ev),
+            lambda ev: _create(arms, sid, plane, ev),
         ),
         on_cell("update", interactions.on_update_cell(pane), lambda c, ev: _update(c, ev)),
         on_cell(

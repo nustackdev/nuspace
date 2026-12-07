@@ -41,11 +41,9 @@ import nu
 import nuspace
 from nu.lang import UNSET, Unset
 from nuspace.cell import Cell
-from nuspace.errors import Missing
 from nuspace.ops.brackets import atomic
 from nuspace.shapes.node import PLANE, ROOT
 from nuspace.shapes.space import Space
-from nuspace.specs import registered_name
 from nuspace.utils import keys_of
 from nuspace.utils.tree import entry, parent_of
 from nuspace.web import ops as web
@@ -53,14 +51,11 @@ from nuspace.web.shapes import Conn
 from nuspace.web.sidebar import interactions
 from nuspace.web.sidebar.interactions import KIND_PLANE, KIND_SPACE, ROOT_ID
 from nuspace.web.sidebar.ref import registered_entries
-from nuspace.web.specs import Specs, rescan
+from nuspace.web.specs import Specs, installed, rescan
 from nuspace.web.utils import Arms, field_str, placed
 
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from nuspace.specs import PlaneSpec
     from nustd.ui.core import Ref
 
 
@@ -169,39 +164,34 @@ def rows(sid: nu.StrArg, *, into: nu.Ref) -> nu.Nu:
 
 
 def create(
-    planes: Sequence[PlaneSpec],
     spec: nu.Nu,
     parent_id: nu.Nu,
     title: nu.Nu,
     id_into: nu.Ref,
     name_into: nu.Ref,
 ) -> nu.Nu:
-    """A plane from the registered PlaneSpec ``spec`` names, through its install, in ``parent_id``.
+    """A plane from the installed PlaneSpec ``spec`` names, through its install, in ``parent_id``.
 
     The spec's install with the browser's placement: the parent and the
     title typed, so a spec that dedups (a once per space plane) decides in
     its own install. Brackets itself. An empty ``title`` is no name wanted:
     the install names it, its id when it does not. ``id_into`` and
     ``name_into`` are set to what it made. The empty plane is a spec of
-    nuverse's (nuspace ships no prog).
+    nuverse's (nuspace ships no prog). The spec is found and its install
+    built only when the create runs (:func:`~nuspace.web.specs.installed`):
+    the tab holds no spec, so a package installed since it opened is found.
 
     Raises:
-        Missing: No registered PlaneSpec of that name.
+        Missing: No installed PlaneSpec of that name.
     """
-    specs = {registered_name(p): p for p in planes}
-    name = nu.Str(spec)
-
-    def made(found: PlaneSpec) -> nu.Nu:
-        return found.install(
-            found,
-            parent=node(parent_id),
-            name=nu.Str(title),
-            id_into=id_into,
-            name_into=name_into,
-        )
-
-    unknown = nu.Raise(nu.Str("no plane spec ") + name, exc_cls=Missing)
-    return nu.SwitchDo(name, {key: made(found) for key, found in specs.items()}, default=unknown)
+    return installed(
+        "planes",
+        spec,
+        parent=node(parent_id),
+        title=title,
+        id_into=id_into,
+        name_into=name_into,
+    )
 
 
 def _changes(sid: nu.StrArg) -> list[nu.Nu]:
@@ -240,7 +230,6 @@ def _reloaded(sidebar: Ref, specs: Specs) -> nu.Nu:
 def sidebar_feed(
     sidebar: Ref,
     sid: nu.StrArg,
-    planes: Sequence[PlaneSpec],
     toasts: Ref,
     specs: Specs | None = None,
 ) -> nu.Nu:
@@ -249,8 +238,6 @@ def sidebar_feed(
     Args:
         sidebar: The shell's sidebar ref.
         sid: The tab, whose row must exist before this runs.
-        planes: The registered PlaneSpecs, what ``plane.create`` can make
-            beside the empty one.
         toasts: The tab's toast ref, where a failed event shows.
         specs: The device's listing, scanned again by the reload chip.
             None: no reload arm.
@@ -274,7 +261,7 @@ def sidebar_feed(
             sid,
             field_str(event, "token"),
             lambda id_into, name_into: create(
-                planes, spec, parent, field_str(event, "title"), id_into, name_into
+                spec, parent, field_str(event, "title"), id_into, name_into
             ),
         )
 

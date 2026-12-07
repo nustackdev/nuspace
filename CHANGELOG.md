@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Specs install only when created, so web starts in seconds instead of minutes
 - Entities gain a text line for display; repr becomes plain data for agents and programs
 - An Entity's repr is now plain text, readable alike by agents, programs and people
 - Docs and comments now name Entity as a primitive, alongside Cell and Plane
