@@ -34,6 +34,7 @@ from nuspace.space.blocks.meta import DATA_DIR
 from nuspace.space.blocks.workers import worker_context
 from nuspace.space.local import binding
 from nuspace.space.local.layout import BLOBS_DIR, DATA, UPLOADS_DIR
+from nuspace.web.device import HeldBackend, PlacedBackend
 from nuspace.web.session import SessionPipe, piped_session
 from nustd.blob.backends import FilesBackend
 from nustd.ui.core import WsSession
@@ -74,6 +75,27 @@ def test_the_mount_serves_under_blobs():
     bid = "0123456789abcdef0123456789abcdef"
     assert nu.run(nuspace.blobs.url(bid))[0] == f"/blobs/{bid}"
     assert nu.run(nuspace.Blobs.name)[0] == "blobs"
+
+
+def test_the_served_backend_is_placed_while_its_bracket_holds_it_open(tmp_path):
+    placed = PlacedBackend()
+    with pytest.raises(LookupError):
+        _ = placed.ainfo
+    backend = FilesBackend(tmp_path / "blobs")
+    held = HeldBackend(placed, backend)
+    held.setup(nu.Context())
+    try:
+        assert placed.ainfo == backend.ainfo
+    finally:
+        held.cleanup()
+    with pytest.raises(LookupError):
+        _ = placed.ainfo
+
+
+def test_a_served_space_ships_to_a_worker(tmp_path):
+    # ``nuspace run`` builds web here and runs it in a worker: the term crosses whole.
+    term = local.web(tmp_path, port=0, open_browser=False, static=None, extensions=())
+    wire.loads(wire.dumps(term))
 
 
 def test_the_worker_context_pickles_with_the_store(tmp_path):

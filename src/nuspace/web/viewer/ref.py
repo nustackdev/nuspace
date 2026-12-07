@@ -2,8 +2,9 @@
 
 :class:`ViewerRef` is the desk area. It keeps only what every pane shares:
 ``cell_specs``, the ``/`` menu's entries in order, each with its tags, which
-is how the input line finds what typing creates. It is mounted with them when the shell boots (D19), since the
-Cells are the host's registry and the shell is a static class. It hears
+is how the input line finds what typing creates. They are written after the
+shell boots and after every rescan (``set_cell_specs``), since the Cells are
+the host's registry and the shell is a static class. It hears
 ``planes.open``, the tab's layout, and every cell's own ui hangs under it at
 ``viewer/cells/<pane>/<cell>``.
 
@@ -27,7 +28,6 @@ from typing import TYPE_CHECKING, ClassVar
 from typing_extensions import Self
 
 import nu
-from nuspace.specs import registered_name
 from nuspace.utils import MintId
 from nuspace.web.utils import PANES, SpaceRef
 from nuspace.web.viewer import interactions
@@ -47,20 +47,11 @@ __all__ = ["PaneRef", "PanesRef", "ViewerRef", "pane_ref", "slash_entries"]
 def slash_entries(cells: Iterable[CellSpec]) -> list[dict]:
     """The ``/`` menu's entries, ``{name, label, group, icon, description, tags}`` in registry order.
 
-    The browser reads the tags: the first entry tagged
-    ``default-for-<class>`` is what typing creates for that class.
+    Plain data, as the listing holds them (:func:`nuspace.web.specs.entries`).
     """
-    return [
-        {
-            "name": registered_name(s),
-            "label": s.label,
-            "group": s.group,
-            "icon": s.icon,
-            "description": s.description,
-            "tags": list(s.tags),
-        }
-        for s in cells
-    ]
+    from nuspace.web.specs import entries  # specs reads the web's shapes
+
+    return entries(cells)
 
 
 class ViewerRef(SpaceRef):
@@ -69,9 +60,9 @@ class ViewerRef(SpaceRef):
     _wire_type: ClassVar[str] = "ViewerRef"
 
     @classmethod
-    def slot(cls, *, cell_specs: Sequence[Mapping[str, object]] | None = None) -> Self:
-        """Mount the viewer, seeded with the ``/`` menu."""
-        return super().slot(cell_specs=[dict(s) for s in cell_specs or ()])
+    def slot(cls, *, cell_specs: Sequence[Mapping[str, object]] = ()) -> Self:
+        """Mount the viewer, seeded with a ``/`` menu (the device writes the listing's after boot)."""
+        return super().slot(cell_specs=[dict(s) for s in cell_specs])
 
     def on_open(self) -> Changed:
         """``{pane_ids, planes, params}``, the full ordered list."""

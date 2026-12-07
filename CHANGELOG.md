@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Web builds once at start; reload refreshes every tab's menus, labels and icons
 - Blob tests read the mount url as the term it now is
 - Checks raise through nu's shared RaiseIf; the local refusal helper is gone
 - Specs install only when created, so web starts in seconds instead of minutes

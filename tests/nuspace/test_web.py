@@ -50,7 +50,7 @@ from nuspace.web.selectors import OnTab
 from nuspace.web.shapes import Web
 from nuspace.web.shell import Shell
 from nuspace.web.sidebar import registered_entries, rows
-from nuspace.web.specs import Specs, listing
+from nuspace.web.specs import registry, scan
 from nuspace.web.utils import CellRoot
 from nuspace.web.viewer import (
     PROGRAM,
@@ -67,10 +67,8 @@ from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 
 
-#: The device's listing of the tests' PlaneSpecs and CellSpecs (``_support.specs``), scanned once.
-SPECS = Specs(packages=["testing"])
-nu.run(listing(SPECS))
-REGISTRY = SPECS.registry
+#: The tests' PlaneSpecs and CellSpecs (``_support.specs``), scanned once.
+REGISTRY = nu.run(registry(["testing"]))[0]
 PLANES = list(REGISTRY.planes.values())
 CELLS = list(REGISTRY.cells.values())
 
@@ -459,7 +457,10 @@ async def test_viewer_plane_info_reads_the_row_and_the_panes_run(store):
         await do(store, fixed.cell("p1", "x = 1", id=c, fabrics=[]))
     pane = web.Conn.connections["s1"].panes["x1"]
 
-    got = await store.read(plane_info("s1", "x1", "p1", PLANES))
+    # No listing held yet: no label.
+    assert (await store.read(plane_info("s1", "x1", "p1")))["label"] == ""
+    await store.run(scan(["testing"]))
+    got = await store.read(plane_info("s1", "x1", "p1"))
     assert set(got) == {
         "plane_id",
         "spec",
@@ -479,7 +480,7 @@ async def test_viewer_plane_info_reads_the_row_and_the_panes_run(store):
 
     run = await run_of(store, "p1", by="nav")
     await do(store, pane.run.set(run))
-    last = (await store.read(plane_info("s1", "x1", "p1", PLANES)))["run"]
+    last = (await store.read(plane_info("s1", "x1", "p1")))["run"]
     assert set(last) == {
         "id",
         "version",
@@ -493,9 +494,10 @@ async def test_viewer_plane_info_reads_the_row_and_the_panes_run(store):
     assert last["id"] == run and last["by"] == "nav" and last["created_at"] > 0
     assert last["started_at"] == 0 and last["ended_at"] == 0 and last["exit"] == ""
     # Another pane on the same plane follows its own run: none here.
-    assert (await store.read(plane_info("s1", "x2", "p1", PLANES)))["run"]["id"] == ""
+    assert (await store.read(plane_info("s1", "x2", "p1")))["run"]["id"] == ""
 
-    # A spec not installed: no label.
+    # A listing scanned again without the spec: no label.
+    await store.run(scan([]))
     assert (await store.read(plane_info("s1", "x1", "p1")))["label"] == ""
 
 
@@ -505,8 +507,12 @@ async def test_viewer_cell_info_reads_the_row_and_its_exec_in_the_pane(store):
     await do(store, nuspace.cell.rename(nuspace.Cell.from_id("c1"), "intro"))
     pane = web.Conn.connections["s1"].panes["x1"]
 
+    # No listing held yet: no label, no icon.
+    bare = await store.read(cell_info("s1", "x1", "p1", "c1"))
+    assert (bare["label"], bare["icon"]) == ("", "")
+    await store.run(scan(["testing"]))
     # No pane in the tab: the row, and no run.
-    got = await store.read(cell_info("s1", "x1", "p1", "c1", CELLS))
+    got = await store.read(cell_info("s1", "x1", "p1", "c1"))
     assert got["cell_id"] == "c1" and got["name"] == "intro"
     assert got["spec"] == TEXT and got["label"] == "Text"
     assert got["version"] >= 1
@@ -517,14 +523,15 @@ async def test_viewer_cell_info_reads_the_row_and_its_exec_in_the_pane(store):
     await do(store, nuspace.run.start(run))
     attempt = await begin(store, run, "p1", "c1")
     await end(store, run, "c1", attempt, EXIT_FAILED, "boom")
-    last = (await store.read(cell_info("s1", "x1", "p1", "c1", CELLS)))["run"]
+    last = (await store.read(cell_info("s1", "x1", "p1", "c1")))["run"]
     assert last["id"] == attempt and last["by"] == "nav" and last["version"] == 1
     assert last["exit"] == EXIT_FAILED and last["error"] == "boom"
     assert last["started_at"] > 0 and last["ended_at"] >= last["started_at"]
     # Another pane on the same plane: its own run, none here.
-    assert (await store.read(cell_info("s1", "x2", "p1", "c1", CELLS)))["run"]["id"] == ""
+    assert (await store.read(cell_info("s1", "x2", "p1", "c1")))["run"]["id"] == ""
 
-    # A spec not installed: no label.
+    # A listing scanned again without the spec: no label.
+    await store.run(scan([]))
     assert (await store.read(cell_info("s1", "x1", "p1", "c1")))["label"] == ""
 
 
@@ -620,7 +627,7 @@ async def _tab(store, sid="s1"):
 
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
-    task = asyncio.create_task(nu.arun(connection(nu.Str(sid), specs=SPECS), ctx))
+    task = asyncio.create_task(nu.arun(scan(["testing"]) >> connection(nu.Str(sid)), ctx))
     await _until(lambda: session.writes("set_tree"), BOOT_TIMEOUT)
     return session, task
 
@@ -630,6 +637,29 @@ async def _closed(task):
     await asyncio.gather(task, return_exceptions=True)
 
 
+async def test_a_tab_ships_its_menus_and_again_on_every_scan(store):
+    session, task = await _tab(store)
+    try:
+        await _until(lambda: session.writes("set_cell_specs") and session.writes("set_registered"))
+        menu = session.writes("set_cell_specs")[-1]
+        assert menu["cell_specs"] == slash_entries(CELLS) != []
+        assert next(f.ref for f in session.frames if f.payload is menu) == ("viewer",)
+        assert session.writes("set_registered")[-1]["registered"] == registered_entries(PLANES)
+
+        # The reload chip scans again, for the same packages: the menus shipped again.
+        shipped = len(session.writes("set_registered"))
+        session.notify(("sidebar", "ops", "specs.reload"), {})
+        await _until(lambda: len(session.writes("set_registered")) > shipped)
+        assert session.writes("set_registered")[-1]["registered"] == registered_entries(PLANES)
+
+        # A scan anywhere reaches every open tab: its menus, and its specs' labels.
+        await store.run(scan([]))
+        await _until(lambda: session.writes("set_cell_specs")[-1]["cell_specs"] == [])
+        await _until(lambda: session.writes("set_registered")[-1]["registered"] == [])
+    finally:
+        await _closed(task)
+
+
 async def test_tab_live(store):
     from nuspace.web.device import connection
 
@@ -637,7 +667,7 @@ async def test_tab_live(store):
     await do(store, fixed.cell("p1", "x = 1", id="c1", name="one", fabrics=[]))
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
-    task = asyncio.create_task(nu.arun(connection(nu.Str("s1"), specs=SPECS), ctx))
+    task = asyncio.create_task(nu.arun(scan(["testing"]) >> connection(nu.Str("s1")), ctx))
     tabs = web.Conn.connections
 
     def on(op):

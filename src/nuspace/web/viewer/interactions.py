@@ -20,6 +20,9 @@
 - **Cell info**, the same: ``cell.info`` asks for what one cell is and how
   it last ran in the pane's run, ``set_cell_info`` answers once with it.
   ``plane.info`` and ``set_plane_info`` do it for the pane's own plane.
+- **The ``/`` menu**, on the viewer's path: ``set_cell_specs`` replaces
+  its entries, as the tab opens and after every rescan. The browser takes
+  any write to the viewer but ``set_resolved`` as props.
 - **URLs**, one ask and one answer on the viewer's path: ``url.resolve``
   asks which cell a ``/c/<path>`` URL names, ``set_resolved`` answers.
 - **Scroll**, host or cell to browser, on the same path: ``set_follow`` is
@@ -78,6 +81,7 @@ __all__ = [
     "scroll",
     "set_absent",
     "set_cell_info",
+    "set_cell_specs",
     "set_cells",
     "set_follow",
     "set_head",
@@ -260,6 +264,14 @@ def on_resolve(viewer: Ref) -> Changed:
     (``/c/@<id>``) needs no ask: the browser opens it by id.
     """
     return event(viewer, "url.resolve")
+
+
+def set_cell_specs(viewer: Ref, entries: ListArg[dict]) -> Nu:
+    """Replace the ``/`` menu: ``{name, label, group, icon, description, tags}`` in registry order.
+
+    Shipped as the tab opens and again after every rescan (the reload chip).
+    """
+    return write(viewer, "set_cell_specs", cell_specs=entries)
 
 
 def set_resolved(viewer: Ref, url: StrArg, id: StrArg) -> Nu:

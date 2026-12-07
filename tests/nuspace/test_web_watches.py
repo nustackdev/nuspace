@@ -28,13 +28,10 @@ import nu
 import nuspace
 from nuspace.shapes import ROOT
 from nuspace.web.driver import ensure_favorites
-from nuspace.web.specs import Specs, listing
+from nuspace.web.specs import scan
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 
-
-SPECS = Specs(packages=["testing"])
-nu.run(listing(SPECS))
 
 #: A plane's prog: it runs no cell.
 PROG = "def out():\n    return nu.Noop()\n"
@@ -113,7 +110,7 @@ async def tab(store):
         await do(store, fixed.cell(pid, "x = 1", id=f"c_{pid}", name=f"one_{pid}"))
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
-    task = asyncio.create_task(nu.arun(connection(nu.Str("s1"), specs=SPECS), ctx))
+    task = asyncio.create_task(nu.arun(scan(["testing"]) >> connection(nu.Str("s1")), ctx))
     try:
         await _until(lambda: session.writes("set_tree"), BOOT_TIMEOUT)
         planes = {"xa": "pa", "xb": "pb"}

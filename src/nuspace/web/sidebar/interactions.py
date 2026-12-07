@@ -73,8 +73,7 @@ def set_tree(sidebar: Ref, rows: ListArg[dict]) -> Nu:
 def set_registered(sidebar: Ref, entries: ListArg[dict]) -> Nu:
     """Replace what the add plane popup offers: ``{name, label, group, icon, description}`` in order.
 
-    The tab was seeded with them at boot; a rescan (the reload chip) ships
-    them again.
+    Shipped as the tab opens and again after every rescan (the reload chip).
     """
     return write(sidebar, "set_registered", registered=entries)
 

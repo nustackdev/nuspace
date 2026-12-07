@@ -93,7 +93,7 @@ from nuspace.specs import (
 )
 from nuspace.specs import registry as registry_module
 from nuspace.web import CONN_STORE, WEB_STORE, Conn, Web
-from nuspace.web.specs import Specs, listing
+from nuspace.web.specs import registry
 from nustd.valkey.resources import ping, socket_path_for
 
 
@@ -172,9 +172,7 @@ def _installs(site: Path, extensions: dict[str, str]) -> None:
 
 def _listed(packages: list[str] | tuple[str, ...] | None = None) -> Registry:
     """What a space taking ``packages`` registers: the web device's live listing, scanned."""
-    specs = Specs(packages)
-    nu.run(listing(specs))
-    return specs.registry
+    return nu.run(registry(packages))[0]
 
 
 # --- The registry ----------------------------------------------------------------

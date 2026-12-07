@@ -103,7 +103,6 @@ from nuspace.shapes import (
     Space,
 )
 from nuspace.shapes.node import CELL, ROOT
-from nuspace.specs import registered_name
 from nuspace.utils import keys_of
 from nuspace.utils.fabrics import written
 from nuspace.utils.tree import entry, parent_of
@@ -111,7 +110,7 @@ from nuspace.web import layout
 from nuspace.web import ops as web
 from nuspace.web.layout.model import LayoutSwapped
 from nuspace.web.shapes import VIEWER_INSPECTOR, Conn, Web
-from nuspace.web.specs import installed
+from nuspace.web.specs import held, installed
 from nuspace.web.utils import Arms, field_dict, field_dicts, field_str, placed
 from nuspace.web.viewer import interactions
 from nuspace.web.viewer.interactions import (
@@ -126,9 +125,8 @@ from nuspace.web.viewer.ref import pane_ref
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterable, Sequence
+    from collections.abc import Callable
 
-    from nuspace.specs import CellSpec, PlaneSpec
     from nustd.ui.core import Ref
 
 
@@ -197,19 +195,19 @@ def _pane_run(sid: nu.StrArg, pane: nu.StrArg) -> nu.Str:
     return nu.Str(Conn.connections[sid].panes[pane].run.fallback(""))
 
 
-def cell_info(
-    sid: nu.StrArg,
-    pane: nu.StrArg,
-    plane: nu.StrArg,
-    cell: nu.StrArg,
-    specs: Iterable[CellSpec] = (),
-) -> nu.Dict:
+def _spec_says(table: nu.StrArg, name: nu.StrArg) -> nu.Str:
+    """What the listing's ``table`` (eg ``cell_labels``) says of spec ``name``, ``""`` for nothing. Bare read."""
+    return nu.Str(nu.Dict(held().get_item(table, {})).get_item(name, ""))
+
+
+def cell_info(sid: nu.StrArg, pane: nu.StrArg, plane: nu.StrArg, cell: nu.StrArg) -> nu.Dict:
     """What one cell is and how it last ran, as a ``cell.info`` is answered. Bare read.
 
     ``{cell_id, name, spec, label, icon, version, created_at, modified_at,
     run}``. ``name`` is its name in ``plane``. ``spec`` is the name of the
-    spec it was made from, ``label`` and ``icon`` that spec's as installed,
-    ``""`` for none or one not installed. ``version`` counts its prog
+    spec it was made from, ``label`` and ``icon`` that spec's as the
+    listing holds it (:mod:`nuspace.web.specs`), ``""`` for none or one not
+    installed. ``version`` counts its prog
     writes. Times are epoch seconds, ``0`` for never.
 
     ``run`` is its exec in the run the tab's pane follows, the one its
@@ -217,9 +215,6 @@ def cell_info(
     ended_at, exit, error}``, ``id`` (the exec's latest attempt) of ``""``
     when it has none there; ``by`` is the run's. Cost: O(1), a few reads.
     """
-    installed = list(specs)
-    labels = {registered_name(s): s.label for s in installed}
-    icons = {registered_name(s): s.icon or "" for s in installed}
     row = Space.nodes[cell]
     made = nu.Str(row.spec.fallback(""))
     run = _pane_run(sid, pane)
@@ -243,8 +238,8 @@ def cell_info(
         cell_id=cell,
         name=entry(plane, cell).name.fallback(""),
         spec=made,
-        label=nu.Switch(made, labels, default=""),
-        icon=nu.Switch(made, icons, default=""),
+        label=_spec_says("cell_labels", made),
+        icon=_spec_says("cell_icons", made),
         version=row.prog_version.fallback(0),
         created_at=row.created_at.fallback(0.0),
         modified_at=row.modified_at.fallback(0.0),
@@ -266,15 +261,13 @@ def _no_run() -> nu.Dict:
     )
 
 
-def plane_info(
-    sid: nu.StrArg, pane: nu.StrArg, plane: nu.StrArg, specs: Iterable[PlaneSpec] = ()
-) -> nu.Dict:
+def plane_info(sid: nu.StrArg, pane: nu.StrArg, plane: nu.StrArg) -> nu.Dict:
     """What the pane's plane is and how it runs in this pane, as a ``plane.info`` is answered. Bare read.
 
     ``{plane_id, spec, label, prog, classes, cells, children, created_at,
     modified_at, run}``. ``spec`` is the name of the PlaneSpec it was made
-    from, ``label`` that spec's as installed, ``""`` for none or one not
-    installed. ``prog`` is its prog's source, ``classes`` its classes.
+    from, ``label`` that spec's as the listing holds it, ``""`` for none or
+    one not installed. ``prog`` is its prog's source, ``classes`` its classes.
     ``cells`` and ``children`` count its live cells and the planes inside
     it. Times are epoch seconds, ``0`` for never. The inspector shows it
     whole; the web viewer's ``...`` menu asks for it.
@@ -285,7 +278,6 @@ def plane_info(
     of ``""`` for none (an inspector pane runs nothing). Cost: O(the
     plane's entries), a few reads each.
     """
-    labels = {registered_name(s): s.label for s in specs}
     row = Space.nodes[plane]
     made = nu.Str(row.spec.fallback(""))
     run = _pane_run(sid, pane)
@@ -295,7 +287,7 @@ def plane_info(
     return nu.Dict.of(
         plane_id=plane,
         spec=made,
-        label=nu.Switch(made, labels, default=""),
+        label=_spec_says("plane_labels", made),
         prog=nu.str(row.prog.fallback("")),
         classes=row.classes.fallback([]),
         cells=cells,
@@ -562,7 +554,6 @@ def _inspected(
     sid: nu.StrArg,
     pane_id: nu.Str,
     plane: nu.Str,
-    planes: Sequence[PlaneSpec],
 ) -> nu.Nu:
     """The inspector's data: the plane's info, pushed while the inspector draws the pane.
 
@@ -575,7 +566,7 @@ def _inspected(
 
     def kind(at: nu.Nu) -> nu.Nu:
         inspected = nu.Str(at) == VIEWER_INSPECTOR
-        info = plane_info(sid, pane_id, plane, planes)
+        info = plane_info(sid, pane_id, plane)
         ship = nu.let(
             lambda held: interactions.set_plane_info(pane, nu.Dict(held)), held=atomic(info)
         )
@@ -737,8 +728,6 @@ def _events(
     sid: nu.StrArg,
     pane_id: nu.Str,
     plane: nu.Str,
-    specs: Sequence[CellSpec],
-    planes: Sequence[PlaneSpec] = (),
 ) -> list[nu.Nu]:
     """Browser to store: one arm per pane op. A restart is this pane's, not another's."""
 
@@ -790,7 +779,7 @@ def _events(
             interactions.on_plane_info(pane),
             lambda _: nu.let(
                 lambda held: interactions.set_plane_info(pane, nu.Dict(held)),
-                held=atomic(plane_info(sid, pane_id, plane, planes)),
+                held=atomic(plane_info(sid, pane_id, plane)),
             ),
         ),
         arms.event(
@@ -806,7 +795,7 @@ def _events(
             interactions.on_cell_info(pane),
             lambda c, _: nu.let(
                 lambda held: interactions.set_cell_info(pane, nu.Dict(held)),
-                held=atomic(cell_info(sid, pane_id, plane, c, specs)),
+                held=atomic(cell_info(sid, pane_id, plane, c)),
             ),
         ),
         on_cell(
@@ -835,8 +824,6 @@ def _pane(
     sid: nu.StrArg,
     pane_id: nu.Str,
     plane: nu.Str,
-    specs: Sequence[CellSpec],
-    planes: Sequence[PlaneSpec] = (),
 ) -> nu.Nu:
     """One open pane, live: its watches and its events, on its own node. Never ends.
 
@@ -849,33 +836,26 @@ def _pane(
         _head(arms, pane, plane),
         _cells(arms, pane, plane),
         _status(arms, pane, sid, pane_id, plane),
-        _inspected(arms, pane, sid, pane_id, plane, planes),
+        _inspected(arms, pane, sid, pane_id, plane),
         _trail(arms, pane, plane),
-        *_events(arms, pane, sid, pane_id, plane, specs, planes),
+        *_events(arms, pane, sid, pane_id, plane),
         *_layout_events(arms, pane, plane),
     )
     erased = nu.TryCatch(pane.erase(), catch=lambda _: nu.Noop())
     return nu.TryCatch(live, finally_=erased)
 
 
-def viewer_feed(
-    viewer: Ref,
-    sid: nu.StrArg,
-    specs: Iterable[CellSpec],
-    toasts: Ref,
-    planes: Iterable[PlaneSpec] = (),
-) -> nu.Nu:
-    """The viewer of one tab, live, as one term. Built per tab, never ends.
+def viewer_feed(viewer: Ref, sid: nu.StrArg, toasts: Ref) -> nu.Nu:
+    """The viewer of one tab, live, as one term. Never ends.
+
+    What a cell's or a plane's info names its spec by is read off the
+    listing the store holds when it is asked (:mod:`nuspace.web.specs`).
 
     Args:
         viewer: The shell's viewer ref, the panes' parent.
         sid: The tab, whose row must exist before this runs.
-        specs: The registered CellSpecs, what ``/`` installs and a cell's
-            info names its spec by.
         toasts: The tab's toast ref, where a failed event shows.
-        planes: The registered PlaneSpecs, what a plane's info names its kind by.
     """
-    specs, planes = list(specs), list(planes)
     arms = Arms("pane", toasts)
     tab = Conn.connections[sid]
 
@@ -887,7 +867,7 @@ def viewer_feed(
         pane = nu.Str(nu.Str(at).partition(_OPEN)[0])
         # The pane's plane is fixed for its open: read once.
         return nu.let(
-            lambda held: _pane(arms, viewer, sid, pane, nu.Str(held), specs, planes),
+            lambda held: _pane(arms, viewer, sid, pane, nu.Str(held)),
             held=atomic(tab.panes[pane].plane.fallback("")),
         )
 
