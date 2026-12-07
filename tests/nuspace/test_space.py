@@ -1468,6 +1468,22 @@ async def test_a_requirement_waits_on_the_loop_while_it_is_on_its_way():
         await nu.arun(req)
 
 
+async def test_a_requirements_times_and_refusal_are_values_read_when_it_runs():
+    """The wait, the grace and the refusal from a frame: nothing about them is fixed at build."""
+    never = nu.host(lambda: False, name="Never")
+    coming = nu.host(lambda: False, name="NotComing")
+
+    def body(wait: nu.ObjectRef, grace: nu.ObjectRef, why: nu.ObjectRef) -> nu.Nu:
+        return required(never(), nu.Str(why), wait=wait, waiting=coming(), grace=grace)
+
+    term = nu.let(body, wait=5.0, grace=0.2, why="computed refusal")
+    started = time.monotonic()
+    with pytest.raises(Refused, match="computed refusal"):
+        await nu.arun(term)
+    # Nothing on its way: refused once the grace read from the frame is out.
+    assert 0.2 <= time.monotonic() - started < 3
+
+
 def test_served_is_nustds_own_server(tmp_path):
     assert isinstance(served(tmp_path / "valkey"), nu.Provide)
 

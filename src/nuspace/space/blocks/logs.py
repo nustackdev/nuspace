@@ -59,7 +59,7 @@ class Logged(nu.Bracket):
           on entry.
     """
 
-    def __init__(self, path: str | nu.Nu, what: nu.StrArg, body: nu.Nu | None = None) -> None:
+    def __init__(self, path: nu.StrArg, what: nu.StrArg, body: nu.Nu | None = None) -> None:
         super().__init__(body, path, what)
 
     @contextmanager
@@ -88,7 +88,7 @@ class Logged(nu.Bracket):
                 own.setLevel(level)
 
 
-def logged_to(path: str | nu.Nu, what: str) -> Logged:
+def logged_to(path: nu.StrArg, what: nu.StrArg) -> Logged:
     """This process's logging at ``path`` while the bracket holds (:class:`Logged`).
 
     Args:
