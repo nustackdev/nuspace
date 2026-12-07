@@ -55,7 +55,7 @@ from .records import end_run, error_text
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable
 
     from nuspace.selector import Entry
 
@@ -92,7 +92,9 @@ def lost_text(err: nu.Nu) -> nu.Str:
 # --- containment -----------------------------------------------------------------
 
 
-def _contained(arm: nu.Nu, fail: Callable[[nu.StrArg], nu.Nu], name: str, id: nu.StrArg) -> nu.Nu:
+def _contained(
+    arm: nu.Nu, fail: Callable[[nu.StrArg], nu.Nu], name: nu.StrArg, id: nu.StrArg
+) -> nu.Nu:
     """``arm``, a raise out of it reported, then ``fail`` given the error text to write the end."""
     return nu.TryCatch(
         arm,
@@ -293,7 +295,7 @@ def loop() -> nu.Nu:
     )
 
 
-def bound(selectors: Sequence[tuple[str, Entry]] | nu.Nu = ()) -> nu.Provide:
+def bound(selectors: nu.ListArg[tuple[str, Entry]] | nu.TupleArg = ()) -> nu.Provide:
     """What the kernel needs bound around it: the selectors, in ``load``'s order. Inside the stores and the pool.
 
     The same selectors go into every carrier's context, where progs load
