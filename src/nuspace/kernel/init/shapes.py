@@ -36,19 +36,20 @@ class Boot(nu.Shape):
     held = nustd.kv.DictRef.slot(bool)
 
 
-def boot_list(*, here: bool = False) -> nu.Nu:
+def boot_list(*, here: nu.BoolArg = False) -> nu.Nu:
     """The boot list's ref, by path: one name read. ``here``: from init's own cell (``..``).
 
-    ``here`` is for init's own cell; every other caller finds the plane by path.
+    ``here`` (a bool, or a term yielding one) is for init's own cell; every
+    other caller finds the plane by path.
     """
     return _init(here=here).state(Boot).planes
 
 
-def held_list(*, here: bool = False) -> nu.Nu:
+def held_list(*, here: nu.BoolArg = False) -> nu.Nu:
     """The held planes' ref (:attr:`Boot.held`), by path: one name read. ``here``: from init's own cell."""
     return _init(here=here).state(Boot).held
 
 
-def _init(*, here: bool) -> Cell:
-    """``/.init``: by path, or from init's own cell, its plane."""
-    return Cell.from_entry(Here.cell).parent() if here else Cell.from_path(PATH)
+def _init(*, here: nu.BoolArg) -> Cell:
+    """``/.init``: by path, or from init's own cell, its plane. Picked when it runs."""
+    return Cell(nu.If(here, Cell.from_entry(Here.cell).parent(), Cell.from_path(PATH)))

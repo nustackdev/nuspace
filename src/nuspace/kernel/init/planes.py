@@ -58,19 +58,37 @@ class _Plane(nu.Shape):
     id = nu.ObjectRef.slot()
 
 
-def plane_named(name: str) -> nu.Str:
+def plane_named(name: nu.StrArg) -> nu.Str:
     """The id of root's child named ``name``, ``""`` when there is none. One point read."""
     names = Space.indexes.by_name[ROOT].ids
     return nu.Str(nu.If(names.exists(), names.get_item(name, ""), ""))
 
 
+def _cell(plane: nu.Str, cell: nu.ObjectRef, skip_validation: nu.BoolArg) -> nu.Nu:
+    """One system cell added to ``plane``: ``(name, prog)`` or ``(name, prog, classes)``."""
+    held = nu.List(cell)
+
+    def add(tags: nu.ObjectRef) -> nu.Nu:
+        return ops.cell.add(
+            plane,
+            held[1],
+            name=held[0],
+            classes=tags,
+            fabrics=nu.If(nu.List(tags).contains(_WEB), [UI], []),
+            origin="system",
+            skip_validation=skip_validation,
+        )
+
+    return nu.let(add, tags=nu.If(held.len() > 2, nu.ToList(held[2]), []))
+
+
 def _made(
-    name: str,
-    cells: Sequence[SystemCell],
+    name: nu.StrArg,
+    cells: nu.ListArg[SystemCell],
     *,
-    prog: str,
-    spec: str = "",
-    classes: Sequence[str] = (),
+    prog: nu.StrArg,
+    spec: nu.StrArg = "",
+    classes: nu.ListArg[str] = (),
     skip_validation: nu.BoolArg = True,
     fixed: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
@@ -88,25 +106,15 @@ def _made(
         name=name,
         system=True,
         spec=spec,
-        classes=list(classes),
+        classes=classes,
         fabrics=[],
         origin="system",
         id_into=held,
         skip_validation=skip_validation,
         _id=fixed,
     )
-    for cell, source, *rest in cells:
-        tags = list(rest[0]) if rest else []
-        adds = adds >> ops.cell.add(
-            nu.Str(held),
-            source,
-            name=cell,
-            classes=tags,
-            fabrics=[UI] if _WEB in tags else [],
-            origin="system",
-            skip_validation=skip_validation,
-        )
-    return atomic(nu.IfDo(plane_named(name) == "", nu.let(_Plane, adds, id="")))
+    made = nu.ForEachDo(cells, lambda cell: _cell(nu.Str(held), cell, skip_validation))
+    return atomic(nu.IfDo(plane_named(name) == "", nu.let(_Plane, adds >> made, id="")))
 
 
 def ensure() -> nu.Nu:
@@ -121,13 +129,13 @@ def ensure() -> nu.Nu:
 
 
 def install(
-    name: str,
-    cells: Sequence[SystemCell],
+    name: nu.StrArg,
+    cells: nu.ListArg[SystemCell],
     *,
-    prog: str,
-    boot: bool = True,
-    spec: str = "",
-    classes: Sequence[str] = (),
+    prog: nu.StrArg,
+    boot: nu.BoolArg = True,
+    spec: nu.StrArg = "",
+    classes: nu.ListArg[str] = (),
     skip_validation: nu.BoolArg = True,
 ) -> nu.Nu:
     """A system plane's install tree: made under root where missing, then on the boot list.
@@ -137,13 +145,15 @@ def install(
 
     Args:
         name: Its name under root, dot-named so the sidebar hides it.
-        cells: ``(name, prog)`` per cell, or ``(name, prog, classes)``. A
-            cell classed ``web`` draws: its fabrics are ``["ui"]``, any
-            other's ``[]``. Given, never worked out from the prog.
+        cells: ``(name, prog)`` per cell, or ``(name, prog, classes)``, in
+            order: a list, or a term yielding one. A cell classed ``web``
+            draws: its fabrics are ``["ui"]``, any other's ``[]``. Given,
+            never worked out from the prog.
         prog: Its prog, mandatory as for every plane (eg nuverse's ``parallel.serve.async``).
-        boot: Put it on ``/.init``'s boot list, so it runs in every open.
+        boot: Put it on ``/.init``'s boot list, so it runs in every open. A
+            bool, or a term yielding one.
         spec: The registered name of the spec it is made from, recorded on
-            its node (``Node.spec``). None when absent.
+            its node (``Node.spec``). ``""`` for none.
         classes: The plane's classes. Its fabrics are ``[]``: headless.
         skip_validation: True, or a term yielding it. Builtin code: True,
             no prog is built or validated. False validates every prog as a
@@ -152,9 +162,7 @@ def install(
     made = _made(
         name, cells, prog=prog, spec=spec, classes=classes, skip_validation=skip_validation
     )
-    if not boot:
-        return made
-    return made >> atomic(_ops.boot(plane_named(name), exists_ok=True))
+    return made >> nu.IfDo(boot, atomic(_ops.boot(plane_named(name), exists_ok=True)))
 
 
 def start(*, by: nu.StrArg = START_BY) -> nu.Nu:

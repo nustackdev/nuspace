@@ -113,6 +113,27 @@ async def test_an_install_tree_may_give_its_prog_and_spec_and_stay_off_the_boot_
     assert await store.read(nu.list(init.boot_list().keys())) == []
 
 
+async def test_an_install_tree_gives_each_cell_its_classes_and_a_web_cell_ui(store):
+    await store.run(init.ensure())
+    cells = (("main", PROG), ("view", PROG, ("web", "wide")), ("job", PROG, ["gpu"]))
+    await store.run(init.install(".tools", cells, prog=PROG))
+    ids = await cells_of(store, ".tools")
+    rows = [await store.read(Space.nodes[c].extract()) for c in ids]
+    assert [(r["classes"], r["fabrics"]) for r in rows] == [
+        ([], []),
+        (["web", "wide"], ["ui"]),
+        (["gpu"], []),
+    ]
+
+
+async def test_an_install_tree_takes_its_cells_and_boot_as_terms(store):
+    await store.run(init.ensure())
+    cells = nu.List.of(nu.Literal(("main", PROG)))
+    await store.run(init.install(nu.Str(".t") + "ools", cells, prog=PROG, boot=nu.Bool(False)))
+    assert len(await cells_of(store, ".tools")) == 1
+    assert await store.read(nu.list(init.boot_list().keys())) == []
+
+
 async def test_start_asks_for_one_init_run(store):
     await store.run(init.ensure())
     await store.run(init.start())
@@ -148,6 +169,18 @@ async def test_boot_and_unboot(store):
     with pytest.raises(Missing):
         await store.run(nuspace.atomic(init.unboot(p)))
     await store.run(nuspace.atomic(init.unboot(p, missing_ok=True)))
+
+
+async def test_boot_and_unboot_take_their_flags_as_terms(store):
+    await installed(store)
+    p = await made_plane(store)
+    await store.run(nuspace.atomic(init.boot(p) >> init.boot(p, exists_ok=nu.Bool(True))))
+    with pytest.raises(Exists):
+        await store.run(nuspace.atomic(init.boot(p, exists_ok=nu.Bool(False))))
+    await store.run(nuspace.atomic(init.unboot(p, missing_ok=nu.Bool(False))))
+    with pytest.raises(Missing):
+        await store.run(nuspace.atomic(init.unboot(p, missing_ok=nu.Bool(False))))
+    await store.run(nuspace.atomic(init.unboot(p, missing_ok=nu.Bool(True))))
 
 
 async def test_boot_refuses_a_missing_or_removed_plane(store):
