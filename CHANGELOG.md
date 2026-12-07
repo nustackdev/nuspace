@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- The store format check refuses through the shared check like every other refusal
 - Node ops take origin and child filters as terms; telemetry names its event when run
 - Reap picks the pool that kills a leftover carrier in one step by its kind
 - System plane installs take their cells, names and boot flags as data or terms
