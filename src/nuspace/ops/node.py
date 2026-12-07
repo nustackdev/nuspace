@@ -43,7 +43,6 @@ from nuspace.utils.checks import (
     node_known,
     node_live,
     not_root,
-    text,
     when,
 )
 from nuspace.utils.fabrics import written
@@ -890,7 +889,7 @@ def title(cell: Cell) -> nu.Str:
     def body(node: nu.Str, container: nu.Str) -> nu.Nu:
         shown = nu.If(nu.Str(node) == ROOT, UNTITLED, entry(container, node).name.fallback(""))
         return nu.Str(
-            Require(Space.nodes.contains(node), shown, text("no cell ", node), exc_cls=Missing)
+            Require(Space.nodes.contains(node), shown, nu.Str("no cell ") + node, exc_cls=Missing)
         )
 
     return nu.Str(with_entry(cell, body))

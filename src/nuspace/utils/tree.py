@@ -32,7 +32,6 @@ from nuspace.shapes.node import ROOT
 from nuspace.shapes.space import Space
 from nustd.functools import reduce
 
-from .checks import text
 from .interactions import Iterate, Require
 from .reads import keys_of
 
@@ -108,10 +107,10 @@ def chain_of(node: nu.StrArg) -> nu.List:
             Require(
                 nu.List(climbed)[0] == ROOT,
                 climbed,
-                text("cell ", node, " is in no plane"),
+                nu.Str("cell ") + node + " is in no plane",
                 exc_cls=Missing,
             ),
-            text("no cell ", node),
+            nu.Str("no cell ") + node,
             exc_cls=Missing,
         )
     )

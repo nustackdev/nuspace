@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Checks and error reports take every message part as a term, literal or computed
 - Checks raise through nu's shared RaiseIf; the local refusal helper is gone
 - Specs install only when created, so web starts in seconds instead of minutes
 - Entities gain a text line for display; repr becomes plain data for agents and programs

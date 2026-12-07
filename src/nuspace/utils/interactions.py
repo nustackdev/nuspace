@@ -18,7 +18,7 @@ import time
 import uuid
 from typing import TYPE_CHECKING
 
-from nu.lang import ScalarQuery, is_null
+from nu.lang import UNSET, ScalarQuery, Unset, is_null
 from nu.lang.binding import Binding
 
 
@@ -233,13 +233,13 @@ class Iterate(ScalarQuery):
         *,
         limit: int = 10_000,
         exc_cls: type[BaseException] = RuntimeError,
-        msg: str | None = None,
+        msg: str | Unset = UNSET,
     ) -> None:
         body, self._step = Binding.of_lambda("Iterate", step, 1)
         done, self._until = Binding.of_lambda("Iterate", until, 1)
         self._limit = limit
         self._exc_cls = exc_cls
-        self._msg = msg or f"Iterate: no end within {limit} steps"
+        self._msg = f"Iterate: no end within {limit} steps" if msg is UNSET else msg
         super().__init__(initial, body, done)
 
     def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
