@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Drop a plane lookup step that became a no-op once names resolve at run
 - Web session and feed options left out are absent, not None; values take terms
 - Web builds once at start; reload refreshes every tab's menus, labels and icons
 - Blob tests read the mount url as the term it now is

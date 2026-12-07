@@ -105,7 +105,7 @@ from .layout import (
     WEB_LOG,
 )
 from .opening import ROOTS, bracketed, fresh, path_set
-from .plane import found, plane_of
+from .plane import plane_of
 from .session import FreeAddress, web_selectors
 
 
@@ -360,7 +360,7 @@ def web(
     blob_backend = binding.blob_backend() if blob_backend is UNSET else blob_backend
     beside = []
     if plane is not None:
-        beside.append(opened_on(found(plane), browse=open_browser, host=host, port=port))
+        beside.append(opened_on(plane, browse=open_browser, host=host, port=port))
     if body is not UNSET:
         beside.append(body)
 

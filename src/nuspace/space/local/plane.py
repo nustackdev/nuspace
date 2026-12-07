@@ -21,16 +21,7 @@ from nuspace.shapes import ROOT, Space
 from nuspace.specs import PlaneSpec, registered_name
 
 
-__all__ = ["found", "plane_of"]
-
-
-def found(spec: PlaneSpec | nu.StrArg) -> PlaneSpec | nu.StrArg:
-    """``spec`` as :func:`plane_of` takes it: a spec, or a registered name looked up when it runs.
-
-    Nothing is looked up here: a name no installed package adds is
-    ``Missing`` when :func:`plane_of` runs.
-    """
-    return spec
+__all__ = ["plane_of"]
 
 
 def _made(spec: PlaneSpec | nu.StrArg, plane: nu.Ref) -> nu.Nu:
