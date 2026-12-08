@@ -1,6 +1,6 @@
 """The desk shape in plain python, and the hosts the desk ops, the feed and the desk pruner (nuverse) run it through.
 
-- Checks: :data:`DeskIdProblem`, :data:`ItemIdProblem`, :data:`ItemProblem`
+- Checks: :func:`desk_id_spelled`, :func:`item_id_spelled`, :data:`ItemProblem`
   (one stored item), :data:`WriteProblem` (one desk's items write), each
   ``""`` for nothing wrong.
 - Reads: :data:`DeskView`, :data:`DesksView` (a stored desk as it is read,
@@ -22,6 +22,8 @@ import secrets
 from collections.abc import Mapping
 
 import nu
+import nustd.re
+from nuspace.errors import Refused
 from nuspace.web.strips import fraction, ids, keys_problem, listed, rescaled, shares_problem
 
 
@@ -32,11 +34,9 @@ __all__ = [
     "ITEM_ID",
     "KIND_PLANE",
     "KIND_STRIP",
-    "DeskIdProblem",
     "DeskPlanes",
     "DeskView",
     "DesksView",
-    "ItemIdProblem",
     "ItemProblem",
     "Items",
     "NewId",
@@ -45,10 +45,12 @@ __all__ = [
     "ResetItem",
     "SavedEntries",
     "WriteProblem",
+    "desk_id_spelled",
     "desk_planes",
     "desk_view",
     "desks_view",
     "item_id_problem",
+    "item_id_spelled",
     "item_problem",
     "items_of",
     "mint_id",
@@ -70,11 +72,11 @@ __all__ = [
 # back, a desk is ``{name, items}``: its items in order, each with its ``id``,
 # the shape the browser's ``Desk`` has.
 
-#: A desk id: 8 chars ``[a-z0-9]``, minted by the browser.
-DESK_ID = re.compile(r"[a-z0-9]{8}")
+#: A desk id: 8 chars ``[a-z0-9]``, minted by the browser. A pattern.
+DESK_ID = r"[a-z0-9]{8}"
 
-#: An item id: 6 chars ``[a-z0-9]``, unique within its desk.
-ITEM_ID = re.compile(r"[a-z0-9]{6}")
+#: An item id: 6 chars ``[a-z0-9]``, unique within its desk. A pattern.
+ITEM_ID = r"[a-z0-9]{6}"
 
 #: The id chars, what :func:`mint_id` draws from.
 ID_CHARS = "abcdefghijklmnopqrstuvwxyz0123456789"
@@ -87,23 +89,38 @@ KIND_STRIP = "strip"
 FAVORITES = "Favorites"
 
 
-@nu.host
-def DeskIdProblem(desk_id: object) -> str:  # noqa: N802
-    """``DeskIdProblem(id)``: why a desk id is spelled wrong, ``""`` when it is right."""
-    if isinstance(desk_id, str) and DESK_ID.fullmatch(desk_id):
-        return ""
-    return f"desk id {desk_id!r} is not 8 chars of a-z and 0-9"
+def _spelled(id: nu.StrArg, pattern: str) -> nu.Bool:
+    """Whether ``id`` is a str spelled as ``pattern`` whole."""
+    return nu.Bool(
+        nu.If(nu.IsInstance(id, str), nustd.re.fullmatch(pattern, id).is_(None).not_(), False)
+    )
+
+
+def desk_id_spelled(desk_id: nu.StrArg) -> nu.Nu:
+    """Refuse a desk id that is not 8 chars of a-z and 0-9.
+
+    Raises:
+        Refused: (when it runs) the id is spelled otherwise.
+    """
+    why = " is not 8 chars of a-z and 0-9"
+    return nu.Ensure(_spelled(desk_id, DESK_ID), "desk id ", nu.Repr(desk_id), why, exc_cls=Refused)
+
+
+def item_id_spelled(item_id: nu.StrArg) -> nu.Nu:
+    """Refuse an item id that is not 6 chars of a-z and 0-9.
+
+    Raises:
+        Refused: (when it runs) the id is spelled otherwise.
+    """
+    why = " is not 6 chars of a-z and 0-9"
+    return nu.Ensure(_spelled(item_id, ITEM_ID), "item id ", nu.Repr(item_id), why, exc_cls=Refused)
 
 
 def item_id_problem(item_id: object) -> str:
-    """Why an item id is spelled wrong, ``""`` when it is right. Plain python."""
-    if isinstance(item_id, str) and ITEM_ID.fullmatch(item_id):
+    """Why an item id is spelled wrong, ``""`` when it is right. Plain python, for host checks."""
+    if isinstance(item_id, str) and re.fullmatch(ITEM_ID, item_id):
         return ""
     return f"item id {item_id!r} is not 6 chars of a-z and 0-9"
-
-
-#: ``ItemIdProblem(id)``: why an item id is spelled wrong, ``""`` when it is right.
-ItemIdProblem = nu.host(item_id_problem, name="ItemIdProblem")
 
 
 def mint_id(size: int) -> str:

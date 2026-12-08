@@ -28,8 +28,7 @@ from nuspace.errors import Ended, Exists, Missing, Refused, Removed
 from nuspace.shapes.node import CELL, PLANE, ROOT
 from nuspace.shapes.run import EXITS
 from nuspace.shapes.space import Space
-
-from .interactions import InNameChars
+from nustd.re import fullmatch
 
 
 if TYPE_CHECKING:
@@ -51,6 +50,10 @@ __all__ = [
     "row_known",
     "when",
 ]
+
+#: A name's spelling, slug-safe: letters of either case, digits, ``_``, ``-`` and
+#: ``.``, one at least. ``.`` and ``..`` are refused apart.
+NAME_CHARS = r"[A-Za-z0-9_.-]+"
 
 
 def row_known(rows: nustd.kv.DictRef, id: nu.StrArg, what: nu.StrArg) -> nu.Nu:
@@ -155,7 +158,7 @@ def name_spelled(name: nu.StrArg) -> nu.Nu:
     """
     rule = "names are letters, digits, _, - and . only, and not . or .."
     n = nu.Str(name)
-    bad = (n == ".").or_(n == "..").or_(nu.Bool(InNameChars(n)).not_())
+    bad = (n == ".").or_(n == "..").or_(fullmatch(NAME_CHARS, n).is_(None))
     return nu.Reject(bad, "name ", n, ": ", rule, exc_cls=Refused)
 
 

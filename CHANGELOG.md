@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Name and desk id checks use nu's regex terms; local regex atoms dropped
 - Web opens on home when no plane is given; None no longer stands for home
 - Checks and tree walks use nu's own check and walk primitives, local copies dropped
 - Drop a plane lookup step that became a no-op once names resolve at run
