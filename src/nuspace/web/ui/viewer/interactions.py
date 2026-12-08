@@ -11,7 +11,7 @@
   no plane to draw, and a later ``set_head`` clears it. Any order is fine:
   the browser keeps each beside the others.
 - **Layout**, the pane's plane's arrangement of its cells
-  (:mod:`nuspace.web.ui.viewer.layout`): shipped reconciled with the cells, written
+  (:mod:`nuspace.web.layout`): shipped reconciled with the cells, written
   whole as ``rows`` by ``layout.set``, ``layout.transfer`` (the target's
   rows) and ``cell.create`` (the rows with the new cell in place).
 - **Targets**, one ask and one answer on a pane's path: ``cell.targets``
@@ -168,7 +168,7 @@ def set_cells(pane: Ref, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
     """Replace the pane's cells, in order, each ``{id, name, source, draws, classes}``, and the layout drawing them.
 
     ``layout`` is the rows, top to bottom, reconciled with the cells
-    (:func:`nuspace.web.ui.viewer.layout.get`): each ``{kind: "cell", cell}`` or
+    (:func:`nuspace.web.layout.get`): each ``{kind: "cell", cell}`` or
     ``{kind: "strip", columns: [{cells, share}]}``. Every cell sits in
     exactly one row; read in the same commit as the cells, so the two
     always agree.

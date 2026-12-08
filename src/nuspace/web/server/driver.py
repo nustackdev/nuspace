@@ -33,11 +33,11 @@ from __future__ import annotations
 import nu
 import nustd.kv
 
+from .. import desks
+from ..desks.model import FAVORITES
 from ..ops.specs import scan
 from ..shapes import Web
 from ..stores import init_conn, init_web, reset_conn
-from ..ui import desks
-from ..ui.desks.model import FAVORITES
 from . import nav as _nav
 
 

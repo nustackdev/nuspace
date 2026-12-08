@@ -25,7 +25,7 @@ from nuspace.shapes.node import CELL
 from nuspace.shapes.space import Space
 from nuspace.utils.checks import a_plane
 
-from ....shapes import Web
+from ..shapes import Web
 from .model import LayoutReconcile, RowsProblem
 
 

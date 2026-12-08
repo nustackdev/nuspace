@@ -31,10 +31,10 @@ from nuspace.ops.brackets import atomic
 from nuspace.shapes.space import Space
 from nuspace.utils.tree import entry, parent_of
 from nuspace.web import ops as web
+from nuspace.web.desks.model import DeskPlanes, DesksView, Items
 from nuspace.web.shapes import Web
 from nuspace.web.ui.desks import interactions
-from nuspace.web.ui.desks import ops as desk_ops
-from nuspace.web.ui.desks.model import DeskPlanes, DesksView, Items
+from nuspace.web.desks import ops as desk_ops
 from nuspace.web.ui.utils import Arms, field_dict, field_dicts, field_str
 
 

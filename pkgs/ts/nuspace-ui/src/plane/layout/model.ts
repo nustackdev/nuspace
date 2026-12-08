@@ -2,7 +2,7 @@
 // order the keyboard reads, and the new rows a drop, a key, a resize or a
 // create sends.
 //
-// The layout is the server's (`nuspace/web/ui/viewer/layout`), shipped reconciled
+// The layout is the server's (`nuspace/web/layout`), shipped reconciled
 // with the cells (../types.ts `LayoutRow`): rows top to bottom, each one
 // cell alone or a strip of columns at their shares, cells stacked in a
 // column. No row carries an id: a row is named by the first cell it holds

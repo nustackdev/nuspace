@@ -36,13 +36,13 @@ Two families per pane:
 
 **The layout ships with the cells.** One ``set_cells`` holds the cells and
 the layout drawing them, read in one commit: the layout through
-:func:`nuspace.web.ui.viewer.layout.get`, which reconciles it with those cells and
+:func:`nuspace.web.layout.get`, which reconciles it with those cells and
 heals the stored slot when it differs. The pane is the only caller of
 ``get``, on open and on every reship (the plane's ``version`` or a layout
 write), so a change is reconciled once per open plane. A heal is itself a
 layout write, so it reships once more, and that ``get`` finds nothing to
 change and writes nothing. Two layout events, ``layout.set`` (rows, one
-commit) and ``layout.transfer`` (two, :func:`nuspace.web.ui.viewer.layout.transfer`);
+commit) and ``layout.transfer`` (two, :func:`nuspace.web.layout.transfer`);
 ``cell.create`` carries the rows with its new cell in place.
 
 **A pane with nothing to draw is told why.** A plane not in the space, or
@@ -106,11 +106,13 @@ from nuspace.shapes.node import CELL, ROOT
 from nuspace.utils import keys_of
 from nuspace.utils.fabrics import written
 from nuspace.utils.tree import entry, parent_of
+from nuspace.web import layout
 from nuspace.web import ops as web
+from nuspace.web.layout.model import LayoutSwapped
 from nuspace.web.ops.specs import held, installed
 from nuspace.web.shapes import CLASS, VIEWER_INSPECTOR, Conn, Web
 from nuspace.web.ui.utils import Arms, field_dict, field_dicts, field_str, placed
-from nuspace.web.ui.viewer import interactions, layout
+from nuspace.web.ui.viewer import interactions
 from nuspace.web.ui.viewer.interactions import (
     ABSENT_MISSING,
     STATE_FAILED,
@@ -119,7 +121,6 @@ from nuspace.web.ui.viewer.interactions import (
     STATE_STARTING,
     STATE_STOPPED,
 )
-from nuspace.web.ui.viewer.layout.model import LayoutSwapped
 from nuspace.web.ui.viewer.ref import pane_ref
 
 
@@ -477,7 +478,7 @@ def _cells(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
     """The pane's cells and their layout, one commit, shipped again on every cell write or layout write.
 
     A cell write moves the plane's ``version``; a layout write is the
-    layout's own. The layout is :func:`nuspace.web.ui.viewer.layout.get`'s, which may
+    layout's own. The layout is :func:`nuspace.web.layout.get`'s, which may
     heal the slot: its write wakes this once more, and that pass writes
     nothing.
     """

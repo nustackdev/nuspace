@@ -1,4 +1,4 @@
-"""``nuspace.web.ui.desks``: the desk and item ops, the desk model, the role planes' seeding, and the desks feed.
+"""``nuspace.web.desks``: the desk and item ops, the desk model, the role planes' seeding, and the desks feed.
 
 Every op is a bare term, run here inside ``nuspace.atomic`` as a caller
 would. The feed runs in one tab over a fake session, as ``test_web.py``.
@@ -22,9 +22,7 @@ from nuspace.errors import Exists, Missing, Refused
 from nuspace.ops.node import DEFAULT_ICON
 from nuspace.shapes import ROOT
 from nuspace.utils.tree import entry
-from nuspace.web.ops.specs import scan
-from nuspace.web.server.driver import ensure_favorites as install_favorites
-from nuspace.web.ui.desks.model import (
+from nuspace.web.desks.model import (
     DESK_ID,
     desk_view,
     item_problem,
@@ -34,6 +32,8 @@ from nuspace.web.ui.desks.model import (
     saved_entries,
     write_problem,
 )
+from nuspace.web.ops.specs import scan
+from nuspace.web.server.driver import ensure_favorites as install_favorites
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 

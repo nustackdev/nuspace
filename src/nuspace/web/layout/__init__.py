@@ -38,7 +38,7 @@ target, two commits (Space, then Web), transfer first.
     :func:`get`, :func:`set`.
 """
 
-from nuspace.web.ui.viewer.layout.ops import get, set
+from nuspace.web.layout.ops import get, set
 
 
 __all__ = ["get", "set"]

@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Desks, layout and strips are web domains of their own, beside ops, not ui
 - Web modules regroup by role into server, tab, ui and ops; import paths change
 - Web session pipe splits in two: worker client in session, host router in sessions
 - Web keeps its session address in the space's redis while it runs, not a file

@@ -25,9 +25,9 @@ The sdk, what a program calls, is the ops (:mod:`.ops`), flat here::
 - :mod:`.ui`: the frame and its regions, the nodes a tab draws and the feeds
   writing them: the shell, the toaster, the sidebar, the viewer and its
   panes, the desks.
-- ``web.desks``: the desks (:mod:`.ui.desks`): their ops
-  (``web.desks.add_plane``, ...), the browser node and feed.
-- ``web.layout``: how a web plane arranges its cells (:mod:`.ui.viewer.layout`),
+- ``web.desks``: the desks (:mod:`.desks`): their shape, rules and ops
+  (``web.desks.add_plane``, ...); their drawing is :mod:`.ui.desks`.
+- ``web.layout``: how a web plane arranges its cells (:mod:`.layout`),
   rows of cells and strips, read and written whole (``web.layout.get``,
   ``web.layout.set``).
 - :mod:`.tab`: what runs in kernel carriers, for a cell drawing on a tab:
@@ -42,6 +42,7 @@ Safe for a worker to import: nothing imported here pulls in a server.
 
 from typing import TYPE_CHECKING
 
+from . import desks, layout
 from .ops import (
     close_tab,
     collapse,
@@ -82,8 +83,6 @@ from .shapes import (
 )
 from .stores import CONN_STORE, WEB_STORE
 from .tab.here import pane
-from .ui import desks
-from .ui.viewer import layout
 
 
 if TYPE_CHECKING:
