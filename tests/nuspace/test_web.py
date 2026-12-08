@@ -934,6 +934,20 @@ async def test_an_inspector_pane_gets_its_head_and_plane_info_and_no_run(store):
         await _closed(task)
 
 
+async def test_a_pane_listed_with_no_row_draws_nothing_and_says_nothing(store, capsys):
+    """A pane closed as its arm starts (the tab went) has no row to read a plane from: no node, no report."""
+    session, task = await _tab(store)
+    try:
+        capsys.readouterr()
+        # The arm's key without its row, as the arm of a pane just closed finds it.
+        await do(store, web.Conn.connections["s1"].order.set(["ghost"]))
+        await asyncio.sleep(0.5)
+        assert "nuspace web pane" not in capsys.readouterr().out
+        assert not [f for f in session.frames if f.ref[:3] == ("viewer", "panes", "ghost")]
+    finally:
+        await _closed(task)
+
+
 async def test_a_url_asked_is_resolved_on_the_viewer(store):
     """``url.resolve``: a path URL, a permalink with a path, and a URL naming nothing, each answered once."""
     await plane(store, "a", "A")

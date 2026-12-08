@@ -862,9 +862,10 @@ def viewer_feed(viewer: Ref, sid: nu.StrArg, toasts: Ref) -> nu.Nu:
 
     def arm(at: nu.Nu) -> nu.Nu:
         pane = nu.Str(nu.Str(at).partition(_OPEN)[0])
-        # The pane's plane is fixed for its open: read once.
+        # The pane's plane is fixed for its open: read once. None read: the pane
+        # closed as its arm started (its tab went), and there is nothing to draw.
         return nu.let(
-            lambda held: _pane(arms, viewer, sid, pane, nu.Str(held)),
+            lambda held: nu.IfDo(nu.Str(held) != "", _pane(arms, viewer, sid, pane, nu.Str(held))),
             held=atomic(tab.panes[pane].plane.fallback("")),
         )
 

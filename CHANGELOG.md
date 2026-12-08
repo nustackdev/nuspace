@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A tab closed as its pane opens no longer prints viewer feed errors
 - nav says a pane's failed start once, and stays quiet for a pane just closed
 - A pane opened while the notification server restarts draws instead of failing
 - A second `nuspace run` on a running space says it is already running
