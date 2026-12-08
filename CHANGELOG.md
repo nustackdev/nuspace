@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Web sets its session address again when a restarted notification server lost it
 - Closing the terminal stops cleanly; a second Ctrl+C no longer cuts the close
 - Commands exit right after telemetry sends, not after its half second batching window
 - `nuspace run` readies web beside the kernel, not after it, so it serves sooner

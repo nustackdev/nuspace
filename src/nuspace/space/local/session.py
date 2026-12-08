@@ -3,7 +3,10 @@
 Web picks a free port when it starts and sets ``host:port`` under
 :data:`ADDRESS_KEY` in the space's notification server (infra's redis, up
 whenever the kernel or web runs) through :data:`ADDRESS`, and deletes it
-when it stops, however it stops. The ``.web`` entry local hands the
+when it stops, however it stops. While it runs it sets the key again
+whenever it finds it gone, every :data:`KEEP_EVERY` seconds: a notification
+server started again after a crash comes back empty, and the next load finds
+the address all the same. The ``.web`` entry local hands the
 kernel reads that key, as a term, when a tab's cell opens its session. So no process holds a port of a web
 process: a web restarted on another port is found by the next load. No
 key (no web started, or it stopped) fails that cell, and so does an
@@ -28,11 +31,13 @@ if TYPE_CHECKING:
 __all__ = [
     "ADDRESS",
     "ADDRESS_KEY",
+    "KEEP_EVERY",
     "NO_WEB",
     "FreeAddress",
     "address",
     "forgotten",
     "free_address",
+    "kept",
     "recorded",
     "web_selectors",
 ]
@@ -43,6 +48,9 @@ ADDRESS_KEY = ("web", "session_addr")
 
 #: The client web's address is set, read and deleted through, bound to the space's redis.
 ADDRESS = client.RedisRef("nuspace.web.addr")
+
+#: Seconds between web's looks at its key while it runs, set again when gone.
+KEEP_EVERY = 1.0
 
 #: What a tab's cell raises when no web says where its tabs answer.
 NO_WEB = "No web runs on this space: nothing says where its tabs answer"
@@ -76,9 +84,26 @@ FreeAddress = nu.host(free_address, name="FreeAddress")
 def recorded(address: nu.StrArg, body: nu.Nu) -> nu.Nu:
     """``body`` with ``address`` set under :data:`ADDRESS_KEY` while it runs, deleted after, however it ends.
 
-    Needs :data:`ADDRESS` bound to the space's redis.
+    Kept set while ``body`` runs (:func:`kept`). Needs :data:`ADDRESS` bound
+    to the space's redis.
     """
-    return nu.TryCatch(ADDRESS.set(ADDRESS_KEY, address) >> body, finally_=forgotten())
+    held = ADDRESS.set(ADDRESS_KEY, address) >> nu.Race(body, kept(address))
+    return nu.TryCatch(held, finally_=forgotten())
+
+
+def kept(address: nu.StrArg) -> nu.Nu:
+    """:data:`ADDRESS_KEY` set again whenever it is found gone, every :data:`KEEP_EVERY` seconds. Never returns.
+
+    The server went and came back empty (its keeper restarts a crashed one).
+    A look while no server answers is skipped: the next one sets it.
+    """
+    import redis.exceptions  # at build of web's term only
+
+    # Any failure of one look (no server, a timeout, a server mid start) is skipped: web never ends on it.
+    lost = (redis.exceptions.RedisError, OSError)
+    again = nu.IfDo(nu.Not(ADDRESS.exists(ADDRESS_KEY)), ADDRESS.set(ADDRESS_KEY, address))
+    look = nu.TryCatch(again, errors=lost, catch=nu.Noop())
+    return nu.ForeverDo(nu.DelayedDo(KEEP_EVERY, look))
 
 
 def forgotten() -> nu.Nu:

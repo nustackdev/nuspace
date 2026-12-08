@@ -83,7 +83,7 @@ from nuspace.space.local.layout import (
 )
 from nuspace.space.local.layout import STORES as PLACES
 from nuspace.space.local.plane import plane_of
-from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, address
+from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, KEEP_EVERY, address
 from nuspace.space.local.watch import REFUSED, ended
 from nuspace.specs import (
     GROUP,
@@ -1373,6 +1373,52 @@ async def test_web_deletes_its_address_when_it_fails(tmp_path):
         assert (await _web_address(url)).startswith("No web runs on this space")
     finally:
         await _close(done, task)
+
+
+async def test_web_sets_its_address_again_when_the_server_lost_it(tmp_path):
+    """A notification server its keeper started again comes back empty: web sets its address again."""
+    root = tmp_path / "space"
+    ctx, done, task = await _opened(root)
+    try:
+        url, _ = await nu.arun(binding.redis_url(), ctx)
+        wctx, wdone, wtask = await _served(root)
+        try:
+            held, _ = await nu.arun(ADDRESS.get(ADDRESS_KEY), wctx)
+            await nu.arun(ADDRESS.delete(ADDRESS_KEY), wctx)
+            deadline = time.monotonic() + 5 * KEEP_EVERY
+            while await _web_address(url) != held:
+                assert time.monotonic() < deadline, "web never set its address again"
+                await asyncio.sleep(0.05)
+        finally:
+            await _close(wdone, wtask)
+        # Gone with web, and not set again after.
+        await asyncio.sleep(2 * KEEP_EVERY)
+        assert (await _web_address(url)).startswith("No web runs on this space")
+    finally:
+        await _close(done, task)
+
+
+async def test_a_killed_notifier_comes_back_and_the_kernel_hears_writes_again(tmp_path):
+    """The server SIGKILLed under a live kernel: its keeper starts it again and the stores reconnect.
+
+    The ask lands after the restart; the dispatcher's re-checks are 30 s
+    apart, so a start well inside that heard the notification.
+    """
+    root = tmp_path / "space"
+    ctx, done, task = await _opened(root)
+    try:
+        redis = data_dir(root) / REDIS_DIR
+        old = int((redis / "redis.pid").read_text())
+        os.kill(old, signal.SIGKILL)
+        deadline = time.monotonic() + 10
+        while not (_answers(redis) and int((redis / "redis.pid").read_text() or 0) != old):
+            assert time.monotonic() < deadline, "the notifier never came back"
+            await asyncio.sleep(0.05)
+        run = await asyncio.to_thread(_asked, root, "p_mine")
+        await _until(ctx, Space.runs[run].started_at.exists(), bool, timeout=10.0)
+    finally:
+        await _close(done, task)
+    assert not _answers(redis)
 
 
 async def test_init_is_refused_while_web_runs(tmp_path):
