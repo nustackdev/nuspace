@@ -12,7 +12,6 @@ the kernel have acted.
 from __future__ import annotations
 
 import asyncio
-import functools
 import socket
 import tempfile
 import time
@@ -50,7 +49,7 @@ from nuspace.shapes import EXIT_FAILED, EXIT_LOST, ROOT, Space
 from nuspace.space.blocks.workers import worker_pool
 from nuspace.space.local import binding
 from nuspace.space.local.layout import DATA, REDIS_DIR
-from nuspace.space.local.session import ADDRESS_KEY, RedisAddress
+from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, address
 from nuspace.web.nav import BY, nav
 from nuspace.web.selectors import OnTab
 from nuspace.web.session import SessionPipe
@@ -102,8 +101,8 @@ _URL = f"unix://{socket_path_at(Path(_DATA).resolve() / REDIS_DIR)}"
 #: and through local's key in the space's redis with no key set (the real ``.web``).
 SELECTORS = ordered(
     [
-        {".web": OnTab(RedisAddress(_URL, ADDRESS_KEY))},
-        {".deadweb": OnTab(functools.partial(str, _DEAD))},
+        {".web": OnTab(address(), around=client.connect(ADDRESS, _URL))},
+        {".deadweb": OnTab(_DEAD)},
     ]
 )
 

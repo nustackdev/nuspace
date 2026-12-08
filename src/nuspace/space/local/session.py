@@ -1,12 +1,10 @@
-"""How local tells the ``.web`` selector where web's tab sessions answer: a key web sets in infra's redis, the entry reads.
+"""How local tells the ``.web`` selector where web's tab sessions answer: a key web sets in infra's redis.
 
-A selector entry runs as a plain call where a prog loads, so it cannot read a store,
-nor run a term: :class:`RedisAddress` reads the key with a plain redis
-client. Web picks a free port when it starts and sets ``host:port`` under
+Web picks a free port when it starts and sets ``host:port`` under
 :data:`ADDRESS_KEY` in the space's notification server (infra's redis, up
 whenever the kernel or web runs) through :data:`ADDRESS`, and deletes it
 when it stops, however it stops. The ``.web`` entry local hands the
-kernel reads that key at every load. So no process holds a port of a web
+kernel reads that key, as a term, when a tab's cell opens its session. So no process holds a port of a web
 process: a web restarted on another port is found by the next load. No
 key (no web started, or it stopped) fails that cell, and so does an
 address nobody answers at (a web killed before it could delete it); the
@@ -30,8 +28,9 @@ if TYPE_CHECKING:
 __all__ = [
     "ADDRESS",
     "ADDRESS_KEY",
+    "NO_WEB",
     "FreeAddress",
-    "RedisAddress",
+    "address",
     "forgotten",
     "free_address",
     "recorded",
@@ -42,8 +41,25 @@ __all__ = [
 #: The key web keeps its session address under, in the space's redis.
 ADDRESS_KEY = ("web", "session_addr")
 
-#: The client web sets and deletes :data:`ADDRESS_KEY` through, bound to the space's redis.
+#: The client web's address is set, read and deleted through, bound to the space's redis.
 ADDRESS = client.RedisRef("nuspace.web.addr")
+
+#: What a tab's cell raises when no web says where its tabs answer.
+NO_WEB = "No web runs on this space: nothing says where its tabs answer"
+
+
+def address(key: tuple[str, ...] = ADDRESS_KEY) -> nu.Nu:
+    """Web's session address under ``key``, read from the space's redis when it runs. Needs :data:`ADDRESS` bound.
+
+    Raises:
+        ConnectionError: (when it runs) no key, or no server to read it from:
+            no web runs on this space.
+    """
+    import redis.exceptions  # at build of the entry: carriers that load it have redis
+
+    read = nu.Require(ADDRESS.exists(key), ADDRESS.get(key), NO_WEB, exc_cls=ConnectionError)
+    gone = nu.raise_(ConnectionError, NO_WEB)
+    return nu.TryCatch(read, errors=redis.exceptions.ConnectionError, catch=gone)
 
 
 def free_address(host: str = "127.0.0.1") -> str:
@@ -73,46 +89,8 @@ def forgotten() -> nu.Nu:
     return nu.TryCatch(ADDRESS.delete(ADDRESS_KEY), errors=lost, catch=nu.Noop())
 
 
-class RedisAddress:
-    """``() -> "host:port"``: the session address web recorded, read from the space's redis at every call.
-
-    A class, so the factory holding it is plain data. It reads with a plain
-    redis client and decodes with ``nustd.redis.client.codec``: exactly what
-    web wrote through :data:`ADDRESS`.
-
-    Args:
-        url: The space's redis url (``unix://...``).
-        key: The key web keeps its address under: :data:`ADDRESS_KEY`.
-
-    Raises:
-        ConnectionError: (when called) No key, or no server answering: no
-            web runs on this space.
-    """
-
-    __slots__ = ("key", "url")
-
-    def __init__(self, url: str, key: tuple[str, ...] = ADDRESS_KEY) -> None:
-        self.url = url
-        self.key = key
-
-    def __call__(self) -> str:
-        """The address under the key, read now."""
-        import redis  # at use: carriers that never load a .web cell never import it
-
-        try:
-            with redis.Redis.from_url(self.url) as r:
-                raw = r.get(client.codec.encode_key(self.key))
-        except redis.exceptions.ConnectionError:
-            raw = None
-        address = "" if raw is None else client.codec.decode_value(raw)
-        if not address:
-            msg = "No web runs on this space: nothing says where its tabs answer"
-            raise ConnectionError(msg)
-        return address
-
-
 def web_selectors(url: str, uploads: str) -> dict[str, Entry]:
-    """Web's selector map as local hands it to the kernel: the address read from the space's redis at every load.
+    """Web's selector map as local hands it to the kernel: the address read from the space's redis as a term.
 
     Both are asked where the kernel opens: the redis url of local's
     notification server (``binding.redis_url()``) and the upload area's
@@ -124,4 +102,4 @@ def web_selectors(url: str, uploads: str) -> dict[str, Entry]:
         url: The space's redis url, where web keeps its address.
         uploads: The upload area's dir, absolute.
     """
-    return _web_selectors(RedisAddress(url, ADDRESS_KEY), uploads=uploads)
+    return _web_selectors(address(), uploads=uploads, around=client.connect(ADDRESS, url))
