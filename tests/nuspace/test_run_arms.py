@@ -98,10 +98,11 @@ def test_a_kernel_lost_is_started_again_and_a_crash_loop_stops_run(capfd, monkey
     [
         (webs.returns, 0, "the kernel ended, stopping web"),
         (webs.refused, watch.REFUSED, "the kernel was refused"),
+        (webs.raises, 1, "the kernel failed (ValueError: store is corrupt), stopping web"),
     ],
-    ids=["ended", "refused"],
+    ids=["ended", "refused", "raises"],
 )
-def test_a_kernel_that_ends_or_is_refused_stops_run_at_once(
+def test_a_kernel_that_ends_is_refused_or_raises_stops_run_at_once(
     capfd, monkeypatch, tmp_path, kernel, status, words
 ):
     restarts, code, said = _kernel_arm_ends(capfd, monkeypatch, tmp_path, kernel)

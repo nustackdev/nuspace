@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A kernel that fails, its worker fine, stops run at once again
 - A terminal already gone when the hangup arrives no longer fails the close
 - Three Ctrl+C always leave, even while a run holds the loop busy
 - A web run whose pane is gone is stopped, even when its own stop was cut

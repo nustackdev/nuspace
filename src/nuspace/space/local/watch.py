@@ -44,7 +44,7 @@ its worker, when the term runs there.
   fresh worker, as web is, and run goes on: the new kernel's reap ends what
   the lost one left live, the supervisor and nav ask again for what they
   keep up, web never noticed. A crash loop stops run, with its status.
-- **The kernel ends** otherwise (cleanly, refused, interrupted): the race
+- **The kernel ends** otherwise (cleanly, refused, interrupted, failed): the race
   is over, closing the pool stops web, and run ends with the kernel's
   status (:func:`ended`). Infra answers until then: the server never went
   with the kernel.
@@ -212,25 +212,27 @@ def kept_up(
     who: str,
     *,
     healthy: nu.FloatArg,
-    excluded: tuple[type[Exception], ...],
+    errors: type[Exception] = Exception,
+    excluded: tuple[type[Exception], ...] = (),
     gave_up: Callable[[nu.Nu, nu.Nu], nu.Nu],
 ) -> nu.Nu:
-    """``once`` started again each time it fails, until it crash loops: then ``gave_up``.
+    """``once`` started again each time it fails as ``errors``, until it crash loops: then ``gave_up``.
 
     Two retries, one inside the other. The inner counts a crash loop:
     :data:`RESTARTS` restarts at most, waiting :data:`DELAY` seconds doubled
     each time up to :data:`MAX_DELAY`, then ``gave_up(err, attempt)`` runs.
     A failure after ``once`` ran ``healthy`` seconds is not part of a loop:
     it leaves the inner as :class:`Served`, and the outer starts a fresh
-    count, without end. ``excluded`` is never retried and propagates. Each
-    restart is said, ``who`` first.
+    count, without end. Only ``errors`` is retried, ``excluded`` never: any
+    other failure propagates at once. Each restart is said, ``who`` first.
     """
 
     def timed(began: nu.Nu) -> nu.Nu:
         served = nu.Ge(nu.Sub(nustd.time.monotonic(), began), healthy)
 
         def judged(err: nu.Nu) -> nu.Nu:
-            kept = nu.Not(nu.IsInstance(nu.GetAttr(err, "exception"), excluded))
+            exc = nu.GetAttr(err, "exception")
+            kept = nu.And(nu.IsInstance(exc, errors), nu.Not(nu.IsInstance(exc, excluded)))
             fresh = nu.And(served, kept)
             return nu.IfDo(fresh, nu.Raise(ended(err)[1], exc_cls=Served)) >> nu.Raise(err)
 
@@ -242,6 +244,7 @@ def kept_up(
         delay=DELAY,
         backoff=2.0,
         max_delay=MAX_DELAY,
+        errors=errors,
         except_errors=(*excluded, Served),
         on_attempt_fail=lambda err, attempt: say(who, ended(err)[1], ", starting it again"),
         on_fail=gave_up,
@@ -267,16 +270,17 @@ def kernel_arm(
     A kernel lost (its worker killed, a crash) is started again in a fresh
     worker (:func:`kept_up`): its reap ends what the lost one left live,
     the supervisor and nav ask again for what they keep up, web goes on.
-    An end without an error, a refusal or an interrupt stops run, and so
-    does a crash loop, with the last failure's status.
+    Any other end stops run at once (no error, a refusal, an interrupt, a
+    kernel that raised: a fresh worker would raise the same), and so does a
+    crash loop, with the last failure's status.
     """
-    excluded = (Refused, nustd.pool.Cancelled)
+    lost = nustd.pool.CarrierGone
 
     def gave_up(err: nu.Nu, attempt: nu.Nu) -> nu.Nu:
         return stopping("the kernel ", err, f", {RESTARTS + 1} times, stopping web", into)
 
     once = in_worker(kernel, root) >> say("the kernel ended, stopping web") >> put(into, 0)
-    kept = kept_up(once, "the kernel ", healthy=healthy, excluded=excluded, gave_up=gave_up)
+    kept = kept_up(once, "the kernel ", healthy=healthy, errors=lost, gave_up=gave_up)
     return nu.TryCatch(kept, catch=lambda err: stopping("the kernel ", err, ", stopping web", into))
 
 

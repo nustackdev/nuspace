@@ -30,6 +30,12 @@ def refused(root: nu.Nu) -> nu.Nu:
     return nu.raise_(Refused, "a kernel of this space runs on elsewhere")
 
 
+def raises(root: nu.Nu) -> nu.Nu:
+    """A driver whose term fails as it starts, its worker fine: a broken space."""
+    del root
+    return nu.raise_(ValueError, "store is corrupt")
+
+
 def returns(root: nu.Nu) -> nu.Nu:
     """A driver whose term ends without an error."""
     del root
