@@ -26,7 +26,7 @@ __all__ = ["isolated", "kept", "report", "restarting"]
 
 
 def report(name: nu.StrArg, id: nu.StrArg | Unset, error: nu.Nu) -> nu.Nu:
-    """One line on stdout: ``nuspace <name> <id>: <error>``.
+    """One line on stdout, flushed: ``nuspace <name> <id>: <error>``.
 
     Args:
         name: The fold or plane that failed, eg ``"supervisor"`` or ``"web viewer"``.
@@ -37,7 +37,9 @@ def report(name: nu.StrArg, id: nu.StrArg | Unset, error: nu.Nu) -> nu.Nu:
     head = nu.Str("nuspace ") + name
     if id is not UNSET:
         head = head + " " + nu.str(id)
-    return nu.Print(STDOUT, head, ": ", nu.str(error), sep="")
+    # Flushed: a worker's stdout is a pipe under anything but a terminal, and a
+    # line held in its buffer is seen late, or never if the worker is killed.
+    return nu.Print(STDOUT, head, ": ", nu.str(error), sep="", flush=True)
 
 
 def restarting(

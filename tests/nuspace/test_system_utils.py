@@ -2,6 +2,10 @@
 
 from __future__ import annotations
 
+import select
+import subprocess
+import sys
+
 import nu
 import nuspace
 import nustd.kv
@@ -26,6 +30,21 @@ async def _run(term: nu.Nu) -> object:
 
 
 # --- report and the policies ---------------------------------------------------
+
+
+def test_a_report_reaches_a_piped_stdout_when_it_is_said():
+    """A worker's stdout is a pipe under anything but a terminal, block buffered: a report is not held in it."""
+    said = "import time, nu; from nuspace.utils.policies import report; "
+    said += "nu.run(report('t', 'x', 'boom')); time.sleep(60)"
+    # Our own interpreter, a fixed script.
+    proc = subprocess.Popen([sys.executable, "-c", said], stdout=subprocess.PIPE)  # noqa: S603
+    try:
+        ready, _, _ = select.select([proc.stdout], [], [], 30)
+        assert ready, "the report was held in the buffer"
+        assert proc.stdout.readline() == b"nuspace t x: boom\n"
+    finally:
+        proc.kill()
+        proc.wait()
 
 
 async def test_report_says_name_id_and_error_on_one_line(capsys):

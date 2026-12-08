@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Failure reports reach a redirected log when they happen, not when the worker ends
 - A tab closed as its pane opens no longer prints viewer feed errors
 - nav says a pane's failed start once, and stays quiet for a pane just closed
 - A pane opened while the notification server restarts draws instead of failing
