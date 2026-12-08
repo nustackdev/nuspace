@@ -18,10 +18,11 @@ dir is made, reaches both workers as the path it is. Building a term opens
 nothing: whatever a driver holds (the uploads area, a server) is opened in
 its worker, when the term runs there.
 
-- **Start.** Infra's checks, lock and server here, then both arms at once:
-  the kernel's worker, and web's once the kernel holds its lock (a kernel
-  holding its lock has infra answering), or refused after
-  :data:`KERNEL_UP` seconds.
+- **Start.** Infra's checks, lock and server here, then both arms at once,
+  each in its worker: the kernel, and web, whose term waits there for the
+  kernel to hold its lock (a kernel holding its lock has infra answering),
+  or is refused after :data:`KERNEL_UP` seconds. So web's worker starts and
+  readies its term while the kernel comes up, not after.
 - **Ctrl+C**, or the term cancelled: both arms are cancelled, which
   cancels the drivers in their workers, and the pool closes, stopping both
   workers at once within :data:`GRACE` (its stop ladder: a polite stop,
@@ -204,7 +205,7 @@ def web_arm(
     beside: nu.Nu | Unset,
     into: nu.Ref | Unset,
 ) -> nu.Nu:
-    """Web, its term built on ``root``, in a worker once the kernel is up, started again when it ends, ``beside`` with it; a refusal or a give up written to ``into``.
+    """Web, its term built on ``root``, in a worker waiting there for the kernel, started again when it ends, ``beside`` with it once the kernel is up; a refusal or a give up written to ``into``.
 
     Every end of web is a failure to ``Retry``: one without an error
     raises once its worker is done. A refusal is excluded from what is
@@ -235,7 +236,7 @@ def web_arm(
         ),
     )
     return nu.TryCatch(
-        up >> (restarted if beside is UNSET else nu.Race(restarted, beside)),
+        restarted if beside is UNSET else nu.Race(restarted, up >> beside),
         catch=lambda err: stopping("web ", err, ", stopping the kernel", into),
         errors=Refused,
     )
@@ -335,7 +336,14 @@ def run(
     def on(root: nu.StrArg) -> nu.Nu:
         race = nu.Race(
             kernel_arm(lambda r: drivers.kernel(r, **kernel), root, into),
-            web_arm(lambda r: drivers.web(r, **{**web, "open_browser": False}), root, beside, into),
+            web_arm(
+                lambda r: drivers.web(
+                    r, **{**web, "open_browser": False, "kernel_wait": KERNEL_UP}
+                ),
+                root,
+                beside,
+                into,
+            ),
         )
         pooled = mp.pool(name=POOL_NAME, grace=GRACE, tags=(POOL_TAG,), body=race)
         return drivers.infra(root, body=pooled)
