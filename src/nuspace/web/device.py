@@ -339,7 +339,7 @@ def server(
     *,
     host: nu.StrArg,
     port: nu.IntArg,
-    static: nu.StrArg | None,
+    static: nu.StrArg | nu.NoneArg,
     open_browser: nu.BoolArg,
     log_level: nu.StrArg,
     session_address: nu.StrArg,

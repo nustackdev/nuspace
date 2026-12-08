@@ -73,10 +73,10 @@ def _cleared() -> nu.Nu:
 
 def driver(
     *,
-    extensions: nu.ListArg[str] | None = None,
+    extensions: nu.ListArg[str] | nu.NoneArg = None,
     host: nu.StrArg,
     port: nu.IntArg,
-    static: nu.StrArg | None,
+    static: nu.StrArg | nu.NoneArg,
     open_browser: nu.BoolArg,
     log_level: nu.StrArg,
     session_address: nu.StrArg,

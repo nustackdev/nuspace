@@ -302,12 +302,12 @@ def opened_on(
 def web(
     path: PathLikeArg,
     *,
-    extensions: nu.ListArg[str] | None = None,
+    extensions: nu.ListArg[str] | nu.NoneArg = None,
     host: nu.StrArg = "127.0.0.1",
     port: nu.IntArg = 8080,
-    static: nu.StrArg | None = "nuspace_ui",
+    static: nu.StrArg | nu.NoneArg = "nuspace_ui",
     open_browser: nu.BoolArg = True,
-    plane: PlaneSpec | str | None = None,
+    plane: PlaneSpec | nu.StrArg | Unset = UNSET,
     blobs: Provide | Unset = UNSET,
     blob_backend: BlobBackend | nu.Nu | Unset = UNSET,
     body: nu.Nu | Unset = UNSET,
@@ -336,7 +336,7 @@ def web(
         open_browser: Open a tab once web is up.
         plane: A plane spec, or its registered name (``nudemos.movies``), to
             open on: its newest plane, made from it when there is none, and
-            the tab opens on it rather than on home. None opens on home.
+            the tab opens on it rather than on home. Not given, on home.
         blobs: The blob store, as :func:`kernel`. Both must bind the same.
         blob_backend: The backend web's blob routes serve, not open yet, or
             a term yielding one: the same store as ``blobs``, eg
@@ -347,7 +347,7 @@ def web(
 
     Raises:
         TypeError: ``blobs`` given without the ``blob_backend`` its routes serve.
-        Missing: No plane spec of the name ``plane`` (at build).
+        Missing: (at run) No plane spec of the name ``plane``.
         Refused: As :func:`kernel`, with web for the kernel; or no kernel
             running on the space.
     """
@@ -357,7 +357,7 @@ def web(
     blobs = binding.blobs() if blobs is UNSET else blobs
     blob_backend = binding.blob_backend() if blob_backend is UNSET else blob_backend
     beside = []
-    if plane is not None:
+    if plane is not UNSET:
         beside.append(opened_on(plane, browse=open_browser, host=host, port=port))
     if body is not UNSET:
         beside.append(body)
@@ -369,7 +369,7 @@ def web(
             port=port,
             static=static,
             # A plane opened on opens its own tab.
-            open_browser=open_browser if plane is None else False,
+            open_browser=open_browser if plane is UNSET else False,
             log_level="warning",
             session_address=address,
             upload_root=DATA.where(UPLOADS_DIR),

@@ -193,7 +193,7 @@ def _loaded() -> nu.List:
     return nu.List(nustd.sys.entry_points(GROUP)).iter().map(one).to_list()
 
 
-def registry(packages: nu.ListArg[str] | None = None) -> nu.Nu:
+def registry(packages: nu.ListArg[str] | nu.NoneArg = None) -> nu.Nu:
     """One scan, yielding the merged :class:`~nuspace.specs.Registry`: the specs themselves.
 
     Args:
@@ -206,7 +206,7 @@ def registry(packages: nu.ListArg[str] | None = None) -> nu.Nu:
     return Merged(packages, _loaded())
 
 
-def listing(packages: nu.ListArg[str] | None = None) -> nu.Nu:
+def listing(packages: nu.ListArg[str] | nu.NoneArg = None) -> nu.Nu:
     """One scan, yielding the listing: the plain data the tabs read (see the module).
 
     Args:
@@ -222,7 +222,7 @@ def listing(packages: nu.ListArg[str] | None = None) -> nu.Nu:
     return nu.let(listed, taken=packages)
 
 
-def scan(packages: nu.ListArg[str] | None = None) -> nu.Nu:
+def scan(packages: nu.ListArg[str] | nu.NoneArg = None) -> nu.Nu:
     """Scan, then hold the listing at ``Conn.listing``: one Conn commit, after the imports.
 
     Every open tab hears the write and ships its menus again.
