@@ -15,7 +15,7 @@ Inside the data dir (``.nuspace/``, with ``meta.json``, both the blocks')::
     devices/web/session.addr   where workers reach web's tab sessions
     infra/infra.lock           one infra per space
     infra/infra.log            what infra says
-    infra/valkey/              the notification server's dir
+    infra/redis/              the notification server's dir
 
 Every name is relative to the data dir, which local's entry points bind
 as one ``nustd.fs`` mount under a tag of local's own (:data:`DATA`): the
@@ -57,12 +57,12 @@ __all__ = [
     "META",
     "MOUNT",
     "OLDER",
+    "REDIS_DIR",
     "ROOT",
     "ROOT_MOUNT",
     "SESSION_ADDR",
     "STORES",
     "UPLOADS_DIR",
-    "VALKEY_DIR",
     "WEB_LOCK",
     "WEB_LOG",
     "Placed",
@@ -132,7 +132,7 @@ UPLOADS_DIR = "devices/web/uploads"
 SESSION_ADDR = "devices/web/session.addr"
 
 #: The notification server's dir: ``infra/`` holds what runs the space, not what it holds.
-VALKEY_DIR = "infra/valkey"
+REDIS_DIR = "infra/redis"
 
 #: The dirs local makes in the data dir before anything opens.
 DIRS = ("store", "kernel", "devices/web", "infra")

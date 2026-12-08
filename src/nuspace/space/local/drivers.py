@@ -257,7 +257,7 @@ GRACE = 2.0
 def needs_infra() -> nu.Nu:
     """Infra's notification server answering, or the kernel refused: start infra first."""
     return required(
-        Answers(binding.valkey_dir()),
+        Answers(binding.redis_dir()),
         "infra of this space is not running: start it first",
         wait=INFRA_WAIT,
         waiting=held(DATA / INFRA_LOCK),

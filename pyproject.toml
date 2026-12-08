@@ -11,12 +11,12 @@ license = "AGPL-3.0-or-later"
 authors = [{ name = "Gor Arakelyan", email = "gorarkln@gmail.com" }]
 requires-python = ">=3.10"
 dependencies = [
-    # The fabrics a space runs on, nothing more: kv for the store, valkey for
+    # The fabrics a space runs on, nothing more: kv for the store, redis for
     # its change notifications, ui for the browser, mp for the carriers,
     # proxy (invisibles) for the worker's session, blob for the media store.
     # 0.9.3: the first release with nustd.pool and nustd.sys.
     "nucore>=0.9.3",
-    "nustd[kv,ui,valkey,mp,proxy,blob]>=0.9.3",
+    "nustd[kv,ui,redis,mp,proxy,blob]>=0.9.3",
     # The store's change notifications run over virtuals' redis backend.
     "virtuals-py[redis]>=0.2.2",
     # The compiled web bundle. A separate distribution only because PyPI caps

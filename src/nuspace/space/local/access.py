@@ -68,5 +68,5 @@ def open(
     blobs = binding.blobs() if blobs is UNSET else blobs
     published = nu.With(binding.stores(ROOTS), blobs, body=body)
     quiet = nu.With(binding.quiet(ROOTS), blobs, body=body)
-    chosen = nu.IfDo(Answers(binding.valkey_dir()), published, quiet)
+    chosen = nu.IfDo(Answers(binding.redis_dir()), published, quiet)
     return entered(resolve_root(path), chosen, any_space=True)

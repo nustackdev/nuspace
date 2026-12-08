@@ -1,4 +1,4 @@
-"""Local's bindings: each store on its SQLite file, notified through the space's one Valkey, blobs as files.
+"""Local's bindings: each store on its SQLite file, notified through the space's one Redis, blobs as files.
 
 What every process on a local space binds, the same way: the kernel, web,
 an ``open``, and each worker (the pool gets the same term pickled). The
@@ -9,7 +9,7 @@ Every path is a path on local's mount of the data dir, asked when the term
 runs (``DATA.where(name)``), so a binding needs that mount bound around it:
 an entry point's, or a worker's own (:mod:`.drivers`).
 
-Infra owns the Valkey server (:func:`served`); the kernel, web and every
+Infra owns the Redis server (:func:`served`); the kernel, web and every
 worker publish to it. With no infra up nobody listens, so ``open`` and
 ``init`` bind :func:`quiet` stores then: the same files, nothing published.
 """
@@ -22,12 +22,12 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.blob
 import nustd.kv
-import nustd.valkey
+import nustd.redis
 from nuspace.shapes import Blobs
 
 from ..blocks import navigators
 from ..blocks import notifier as _notifier
-from .layout import BLOBS_DIR, DATA, STORES, VALKEY_DIR
+from .layout import BLOBS_DIR, DATA, REDIS_DIR, STORES
 
 
 if TYPE_CHECKING:
@@ -36,26 +36,26 @@ if TYPE_CHECKING:
     from nu.context import Provide
 
 
-__all__ = ["blob_backend", "blobs", "quiet", "served", "stores", "valkey_dir", "valkey_url"]
+__all__ = ["blob_backend", "blobs", "quiet", "redis_dir", "redis_url", "served", "stores"]
 
 
-def valkey_dir() -> nu.Nu:
+def redis_dir() -> nu.Nu:
     """The notification server's dir, absolute, on local's mount of the data dir. A query."""
-    return DATA.where(VALKEY_DIR)
+    return DATA.where(REDIS_DIR)
 
 
-def valkey_url() -> nu.Nu:
+def redis_url() -> nu.Nu:
     """The notification server's url, a unix socket derived from its dir. A query.
 
     The dir is read from the mount, made absolute against the process the
     tree runs in, and hashed into the socket path, all when it runs.
     """
-    return nustd.valkey.url_for(valkey_dir())
+    return nustd.redis.url_for(redis_dir())
 
 
 def served() -> Provide:
     """The space's notification server, started and owned for the body: infra's."""
-    return _notifier.served(valkey_dir())
+    return _notifier.served(redis_dir())
 
 
 def stores(roots: Iterable[type[nu.Shape]]) -> nu.With:
@@ -66,7 +66,7 @@ def stores(roots: Iterable[type[nu.Shape]]) -> nu.With:
     Args:
         roots: The stores' root shapes, eg ``(Space, State)``.
     """
-    url = valkey_url()
+    url = redis_url()
     return nu.With(
         *(
             navigators.navigator(
