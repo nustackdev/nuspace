@@ -35,15 +35,15 @@ from nuspace.utils.placement import anchor_of, place
 from ..shapes import Web
 from .model import (
     KIND_PLANE,
-    DeskIdProblem,
     DeskView,
-    ItemIdProblem,
     ItemProblem,
     NewId,
     OrderMoves,
     ResetItem,
     SavedEntries,
     WriteProblem,
+    desk_id_spelled,
+    item_id_spelled,
 )
 
 
@@ -152,10 +152,9 @@ def create_desk(
     """
 
     def write(desk_id: nu.Str) -> nu.Nu:
-        spelled = nu.Str(DeskIdProblem(desk_id))
         desk = Web.desks[desk_id]
         return (
-            nu.Reject(spelled != "", spelled, exc_cls=Refused)
+            desk_id_spelled(desk_id)
             >> nu.Reject(Web.desks.contains(desk_id), "desk ", desk_id, " exists", exc_cls=Exists)
             >> anchor_known(Web.desks, before, after, "desk")
             >> place(Web.desks, desk_id, before=before, after=after, value=nu.Dict.of(name=name))
@@ -254,10 +253,9 @@ def add_item(
     entries = Web.desks[desk_id].entries
 
     def write(item_id: nu.Str) -> nu.Nu:
-        spelled = nu.Str(ItemIdProblem(item_id))
         return (
             _desk_known(desk_id)
-            >> nu.Reject(spelled != "", spelled, exc_cls=Refused)
+            >> item_id_spelled(item_id)
             >> nu.Reject(entries.contains(item_id), "item ", item_id, " exists", exc_cls=Exists)
             >> _item_shaped(item)
             >> anchor_known(entries, before, after, "item")

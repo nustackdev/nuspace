@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import re
 
 import pytest
 from _support import fixed
@@ -150,7 +151,7 @@ async def test_create_get_rename_list_delete_a_desk(store):
 async def test_a_desk_left_without_an_id_gets_one_minted(store):
     await do(store, D.create_desk("Runs"))
     (desk_id,) = await store.read(D.list_desks())
-    assert DESK_ID.fullmatch(desk_id)
+    assert re.fullmatch(DESK_ID, desk_id)
 
 
 async def test_desks_list_in_placement_order_not_by_id(store):
@@ -485,7 +486,7 @@ async def test_install_favorites_seeds_an_empty_one_once_and_a_closed_one_stays_
     await store.run(install_favorites())
     desk_id, desk = await _favorites(store)
     assert desk == {"name": "Favorites", "items": []}
-    assert DESK_ID.fullmatch(desk_id)
+    assert re.fullmatch(DESK_ID, desk_id)
     assert await store.read(web.Web.desks_seeded) is True
     await store.run(install_favorites())
     assert await store.read(D.list_desks()) == [desk_id]
