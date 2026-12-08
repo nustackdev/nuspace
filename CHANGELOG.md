@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A space records at create whether it is throwaway, so readers stop guessing from paths
 - Spaces start faster: their trees drop forms before compiling, a fifth fewer nodes
 - The notification server is named redis throughout, its dir now infra/redis
 - Name and desk id checks use nu's regex terms; local regex atoms dropped

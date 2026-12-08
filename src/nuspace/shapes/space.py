@@ -21,14 +21,18 @@ FORMAT = 2
 class Info(nu.Shape):
     """``Space.info``: about the space as a whole.
 
-    ``format`` is the store layout number (:data:`FORMAT`) and
-    ``created_at`` when the space was made, both written once, at create.
-    ``path`` (the space dir) and ``opened_at`` are rewritten at every open.
+    ``format`` is the store layout number (:data:`FORMAT`), ``created_at``
+    when the space was made and ``throwaway`` whether it was made to be
+    removed at close (``nuspace run --tmp``), all written once, at create.
+    A space made before ``throwaway`` existed has none: read it with
+    ``.fallback(False)``. ``path`` (the space dir) and ``opened_at`` are
+    rewritten at every open.
     """
 
     format = nustd.kv.IntRef.slot()
     path = nustd.kv.StrRef.slot()
     created_at = nustd.kv.FloatRef.slot()
+    throwaway = nustd.kv.BoolRef.slot()
     opened_at = nustd.kv.FloatRef.slot()
 
 

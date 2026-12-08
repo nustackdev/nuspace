@@ -125,8 +125,13 @@ def throwaway_on(space: ModuleType, on: Callable[[nu.Nu], nu.Nu]) -> nu.Nu:
     The entry points take the ref the tmp lambda hands over the dir's path
     as their root, so one term makes the root, inits it, runs on it and
     removes it, and the workers ``run`` teleports to get it as a Teleport arg.
+    The space records itself throwaway (``Space.info.throwaway``).
     """
-    return nustd.fs.tmp(tag=TMP, prefix="nuspace-", body=lambda root: space.init(root) >> on(root))
+
+    def made(root: nu.Nu) -> nu.Nu:
+        return space.init(root, throwaway=True) >> on(root)
+
+    return nustd.fs.tmp(tag=TMP, prefix="nuspace-", body=made)
 
 
 #: The flags that run one component alone, by the name of the entry point.
