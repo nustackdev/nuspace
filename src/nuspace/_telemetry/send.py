@@ -199,11 +199,17 @@ def _post(batch: list[dict[str, Any]]) -> bool:
 _Item = tuple[str, float, "Callable[[], None] | None"]
 
 
+#: Put on the queue by a flush to cut the gather short: not an event, never sent.
+_WAKE: _Item = ("", 0.0, None)
+
+
 class _Sender:
     """The queue and the one thread that drains it, made on first use per process."""
 
     def __init__(self) -> None:
         self.queue: queue.Queue[_Item] = queue.Queue(maxsize=_QUEUE_CAP)
+        # Set by a flush: send what is queued now, no waiting for more to land.
+        self.hurry = threading.Event()
         self.thread = threading.Thread(target=self._drain, name="nuspace-telemetry", daemon=True)
         self.thread.start()
 
@@ -214,15 +220,29 @@ class _Sender:
             pass
 
     def _gather(self) -> list[_Item]:
-        """The next batch: wait for one event, then take what lands shortly after."""
-        items = [self.queue.get()]
+        """The next batch: wait for one event, then take what lands shortly after.
+
+        Once a flush hurries it, it takes only what is queued already: exit
+        waits for the send, never for the rest of the gather window.
+        """
+        items: list[_Item] = []
+        item = self.queue.get()
         deadline = time.monotonic() + _GATHER_SECONDS
-        while len(items) < _BATCH_CAP:
-            left = deadline - time.monotonic()
-            try:
-                items.append(self.queue.get(timeout=left) if left > 0 else self.queue.get_nowait())
-            except queue.Empty:
+        while True:
+            if item is _WAKE:
+                self.queue.task_done()
+            else:
+                items.append(item)
+            if len(items) >= _BATCH_CAP:
                 break
+            left = 0.0 if self.hurry.is_set() else deadline - time.monotonic()
+            try:
+                item = self.queue.get(timeout=left) if left > 0 else self.queue.get_nowait()
+            except queue.Empty:
+                if items:
+                    break
+                item = self.queue.get()
+                deadline = time.monotonic() + _GATHER_SECONDS
         return items
 
     def _drain(self) -> None:
@@ -257,8 +277,14 @@ class _Sender:
                 on_success()
 
     def flush(self, timeout: float) -> bool:
-        """Wait up to ``timeout`` seconds for the queue to empty. Whether it did."""
+        """Wait up to ``timeout`` seconds for the queue to empty. Whether it did.
+
+        The thread is told to send what it holds now rather than gather more.
+        """
         deadline = time.monotonic() + timeout
+        if self.queue.unfinished_tasks:
+            self.hurry.set()
+            self.put(_WAKE)
         with self.queue.all_tasks_done:
             while self.queue.unfinished_tasks:
                 left = deadline - time.monotonic()

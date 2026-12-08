@@ -11,6 +11,8 @@ separately here.
 
 ## Unreleased
 
+- Commands exit right after telemetry sends, not after its half second batching window
+- `nuspace run` readies web beside the kernel, not after it, so it serves sooner
 - Specs without an icon show a document; the empty plane's icon shuffles gricons
 - `nuspace run` closes cleanly on SIGTERM, the same as Ctrl+C
 - Desk and layout ops live under web ops, strips under web utils, not ui

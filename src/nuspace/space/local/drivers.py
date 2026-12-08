@@ -266,12 +266,12 @@ def needs_infra() -> nu.Nu:
     )
 
 
-def needs_kernel() -> nu.Nu:
-    """The kernel's lock held, or web refused: start the kernel first. A kernel up has infra up."""
+def needs_kernel(wait: nu.FloatArg = GRACE) -> nu.Nu:
+    """The kernel's lock held within ``wait`` seconds, or web refused: start the kernel first. A kernel up has infra up."""
     return required(
         held(DATA / KERNEL_LOCK),
         "the kernel of this space is not running: start it first",
-        wait=GRACE,
+        wait=wait,
     )
 
 
@@ -312,11 +312,12 @@ def web(
     blobs: Provide | Unset = UNSET,
     blob_backend: BlobBackend | nu.Nu | Unset = UNSET,
     body: nu.Nu | Unset = UNSET,
+    kernel_wait: nu.FloatArg = GRACE,
 ) -> nu.Nu:
     """The space's web in this process, served until ``body`` returns, or until cancelled without one.
 
     See the module for the order. A kernel must run on the space: web
-    looks for its lock held, for up to :data:`GRACE` seconds for one
+    looks for its lock held, for up to ``kernel_wait`` seconds for one
     coming up, and is refused when there is none. A space not
     initialized, of another store format, another assembly's, or one whose
     web runs elsewhere, is refused before anything is written. Logs to
@@ -345,6 +346,10 @@ def web(
             in ``.nuspace/store/blobs/`` (:func:`~.binding.blob_backend`),
             and needs ``blobs`` not given too.
         body: Nu run beside web. Web stops when it returns.
+        kernel_wait: Seconds web looks for the kernel's lock before it is
+            refused: :data:`GRACE` for a kernel started beside it.
+            ``local.run`` starts both workers at once and gives its kernel
+            longer, so web's term is in hand by the time the kernel is up.
 
     Raises:
         TypeError: ``blobs`` given without the ``blob_backend`` its routes serve.
@@ -385,7 +390,7 @@ def web(
         resolve_root(path),
         locks=[(WEB_LOCK, "web")],
         log=(WEB_LOG, "web"),
-        required=needs_kernel(),
+        required=needs_kernel(kernel_wait),
         blobs=blobs,
         body=running,
     )
