@@ -34,7 +34,7 @@ def boot(plane: nu.StrArg, *, exists_ok: nu.BoolArg = False) -> nu.Nu:
         Exists: It is on the list already, unless ``exists_ok``.
     """
     planes = boot_list()
-    listed = nu.RaiseIf(
+    listed = nu.Reject(
         planes[plane].exists(), "plane ", plane, " is booted already", exc_cls=Exists
     )
     return (
@@ -56,7 +56,7 @@ def unboot(plane: nu.StrArg, *, missing_ok: nu.BoolArg = False) -> nu.Nu:
     """
     planes = boot_list()
     unlisted = planes[plane].exists().not_()
-    refused = nu.RaiseIf(unlisted, "plane ", plane, " is not booted", exc_cls=Missing)
+    refused = nu.Reject(unlisted, "plane ", plane, " is not booted", exc_cls=Missing)
     return nu.IfDo(missing_ok, nu.Noop(), refused) >> planes.del_item(plane, missing_ok=True)
 
 

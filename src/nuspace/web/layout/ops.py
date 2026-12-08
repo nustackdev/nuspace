@@ -78,7 +78,7 @@ def set(plane: nu.StrArg, rows: nu.ListArg[dict]) -> nu.Nu:
     checks = a_plane(plane)
 
     def write(said: nu.ObjectRef) -> nu.Nu:
-        shaped = nu.RaiseIf(nu.Str(said) != "", said, exc_cls=Refused)
+        shaped = nu.Reject(nu.Str(said) != "", said, exc_cls=Refused)
         return shaped >> _slot(plane).set(nu.List(LayoutReconcile(rows, _cells(plane))))
 
     return checks >> nu.let(write, said=RowsProblem(rows))

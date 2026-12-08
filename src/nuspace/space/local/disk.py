@@ -18,7 +18,7 @@ done). ``open`` looks for a space at all before that. The mounts of a
 driver never make anything, so a refused space is left as it was.
 
 Each check is a step (``step >> body``): a query on a mount, raised by
-``nu.RaiseIf`` with a ``Str`` formatted at run. Each
+``nu.Reject`` with a ``Str`` formatted at run. Each
 write is a write on the data dir's mount.
 
 A driver's lock is ``nustd.fs.Lock``, refused with ``FsLocked``;
@@ -128,20 +128,18 @@ def older() -> nu.Nu:
         " There is no converter: open a fresh directory.",
         root=ROOT.where(),
     )
-    return nu.RaiseIf(is_older(), why, exc_cls=Refused)
+    return nu.Reject(is_older(), why, exc_cls=Refused)
 
 
 def bare() -> nu.Nu:
     """The root refused for having no data dir at all: no init ever ran there. A step on the root's mount."""
-    return nu.RaiseIf(
-        nu.Not(ROOT.has(DATA_DIR, kind="dir")), uninitialized(ROOT.where()), exc_cls=Refused
-    )
+    return nu.Ensure(ROOT.has(DATA_DIR, kind="dir"), uninitialized(ROOT.where()), exc_cls=Refused)
 
 
 def found() -> nu.Nu:
     """The root refused as ``Missing`` for holding no space of any kind. A step on the root's mount."""
     why = said("no space at {root}: make one with local.init", root=ROOT.where())
-    return nu.RaiseIf(nu.Not(nu.Or(is_space(), made_before(), _any_older())), why, exc_cls=Missing)
+    return nu.Ensure(nu.Or(is_space(), made_before(), _any_older()), why, exc_cls=Missing)
 
 
 def there(root: nu.StrArg, why: nu.StrArg, exc_cls: type[Exception] | nu.Nu) -> nu.Nu:
@@ -186,7 +184,7 @@ def checked() -> nu.Nu:
     return nu.let(
         lambda meta: (
             not_other(meta, where, ASSEMBLY)
-            >> nu.RaiseIf(nu.Not(ran(meta)), uninitialized(where), exc_cls=Refused)
+            >> nu.Ensure(ran(meta), uninitialized(where), exc_cls=Refused)
         ),
         meta=meta_in(META),
     )

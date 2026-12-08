@@ -5,7 +5,7 @@ driver fails as it fails when what it runs on goes. So the check lives in
 the entry point, once, before anything else: the kernel's needs infra
 answering, web's needs a kernel running. :func:`required` is that check as
 flow, a step to put before the body (``required(...) >> body``). A plain
-refusal, a condition and what it says, is ``nu.RaiseIf``.
+refusal, a condition and what it says, is ``nu.Reject``.
 
 A requirement may be coming up beside the entry point, eg two shells
 started at once, or ``local.run`` starting web as soon as its kernel
@@ -71,4 +71,4 @@ def required(
             ),
             first=nu.If(nu.Float(grace) < wait, grace, wait),
         )
-    return looks >> nu.RaiseIf(missing, refusal, exc_cls=Refused)
+    return looks >> nu.Reject(missing, refusal, exc_cls=Refused)

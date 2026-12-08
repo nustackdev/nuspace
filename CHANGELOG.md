@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Checks and tree walks use nu's own check and walk primitives, local copies dropped
 - Drop a plane lookup step that became a no-op once names resolve at run
 - Web session and feed options left out are absent, not None; values take terms
 - Web builds once at start; reload refreshes every tab's menus, labels and icons

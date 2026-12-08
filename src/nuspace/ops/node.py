@@ -33,7 +33,7 @@ from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.ops.run import chain_term
 from nuspace.shapes.node import CELL, PLANE, ROOT, UNTITLED
 from nuspace.shapes.space import Space
-from nuspace.utils import Iterate, Require, anchor_of, keys_of, place
+from nuspace.utils import anchor_of, keys_of, place
 from nuspace.utils.checks import (
     a_plane,
     anchored,
@@ -122,7 +122,7 @@ def _icon_spelled(icon: nu.StrArg) -> nu.Nu:
     known = nu.List.of(*ICON_PREFIXES).contains(head)
     ok = (i == "").or_(known.and_(i.len() > head.len()))
     why = ": spell it lucide:<name>, emoji:<char> or gricon:<seed>, or '' for none"
-    return nu.RaiseIf(ok.not_(), "icon ", i, why, exc_cls=Refused)
+    return nu.Ensure(ok, "icon ", i, why, exc_cls=Refused)
 
 
 def _classes_spelled(classes: nu.ListArg) -> nu.Nu:
@@ -137,10 +137,10 @@ def _classes_spelled(classes: nu.ListArg) -> nu.Nu:
         n = nu.Str(c)
         bad = nu.Bool(nu.IsInstance(c, str)).not_().or_(n == "").or_(n.startswith("."))
         why = ": a name, written without the selector's dot"
-        return nu.RaiseIf(bad, "class ", nu.ToStr(c), why, exc_cls=TypeError)
+        return nu.Reject(bad, "class ", nu.ToStr(c), why, exc_cls=TypeError)
 
-    return nu.RaiseIf(
-        listed.not_(),
+    return nu.Ensure(
+        listed,
         "classes is a list of names, eg ['web'], not a bare string",
         exc_cls=TypeError,
     ) >> nu.ForEachDo(classes, one)
@@ -182,8 +182,8 @@ def _entry_live(container: nu.StrArg, node: nu.StrArg) -> nu.Nu:
     listed = Space.entries[container].children
     kind = kind_of(node)
     return (
-        nu.RaiseIf(
-            listed.contains(node).not_(),
+        nu.Ensure(
+            listed.contains(node),
             kind,
             " ",
             node,
@@ -191,8 +191,8 @@ def _entry_live(container: nu.StrArg, node: nu.StrArg) -> nu.Nu:
             container,
             exc_cls=Missing,
         )
-        >> nu.RaiseIf(stamped(container, node), kind, " ", node, " is removed", exc_cls=Removed)
-        >> nu.RaiseIf(
+        >> nu.Reject(stamped(container, node), kind, " ", node, " is removed", exc_cls=Removed)
+        >> nu.Reject(
             stamped_above(container) != "", kind, " ", node, " is removed", exc_cls=Removed
         )
     )
@@ -211,7 +211,7 @@ def _minted() -> nu.Str:
         Exists: Every try was taken.
     """
     return nu.Str(
-        Iterate(
+        nu.StepUntil(
             generated_name(),
             lambda n: generated_name(),
             lambda n: Space.nodes.contains(n).not_(),
@@ -330,8 +330,8 @@ def add(
             _icon_spelled(icon)
             >> _classes_spelled(classes)
             >> name_spelled(called)
-            >> nu.RaiseIf(nid == ROOT, kind, " id ", nid, " is root's", exc_cls=Refused)
-            >> nu.RaiseIf(nodes.contains(nid), kind, " ", nid, " exists", exc_cls=Exists)
+            >> nu.Reject(nid == ROOT, kind, " id ", nid, " is root's", exc_cls=Refused)
+            >> nu.Reject(nodes.contains(nid), kind, " ", nid, " exists", exc_cls=Exists)
             >> a_plane(container)
             >> anchored(container, anchor, nid)
             >> name_free(container, called)
@@ -413,7 +413,7 @@ def link(
         called = current if name is UNSET else name
         checks = (
             node_live(node)
-            >> nu.RaiseIf(
+            >> nu.Reject(
                 Space.nodes[node].kind == PLANE,
                 "plane ",
                 node,
@@ -421,7 +421,7 @@ def link(
                 exc_cls=Refused,
             )
             >> a_plane(plane)
-            >> nu.RaiseIf(
+            >> nu.Reject(
                 Space.entries[plane].children.contains(node),
                 "cell ",
                 node,
@@ -499,14 +499,14 @@ def _system_checks(node: nu.StrArg, old: nu.StrArg, to: nu.StrArg) -> nu.Nu:
     system = nodes[node].system.fallback(False)
     target = nodes[to].system.fallback(False)
     source = nodes[old].system.fallback(False)
-    a_plane_moves = nu.RaiseIf(
+    a_plane_moves = nu.Reject(
         system, "plane ", node, " is a system plane", exc_cls=Refused
-    ) >> nu.RaiseIf(
+    ) >> nu.Reject(
         (nu.Str(to) != ROOT).and_(target), "plane ", to, " is a system plane", exc_cls=Refused
     )
-    a_cell_moves = nu.RaiseIf(
+    a_cell_moves = nu.Reject(
         source, "plane ", old, " is a system plane", exc_cls=Refused
-    ) >> nu.RaiseIf(target, "plane ", to, " is a system plane", exc_cls=Refused)
+    ) >> nu.Reject(target, "plane ", to, " is a system plane", exc_cls=Refused)
     return nu.IfDo(nodes[node].kind == PLANE, a_plane_moves, a_cell_moves)
 
 
@@ -548,12 +548,12 @@ def transfer(
             >> node_known(node)
             >> _entry_live(old, node)
             >> a_plane(to)
-            >> nu.RaiseIf(
+            >> nu.Reject(
                 nu.Str(to) == old, kind, " ", node, " is on plane ", to, " already", exc_cls=Refused
             )
             >> _system_checks(node, old, to)
             >> nu.IfDo(Space.nodes[node].kind == PLANE, no_cycle(node, to))
-            >> nu.RaiseIf(
+            >> nu.Reject(
                 Space.entries[to].children.contains(node),
                 kind,
                 " ",
@@ -662,7 +662,7 @@ def remove(cell: Cell) -> nu.Nu:
             not_root(node, "removed")
             >> node_known(node)
             >> _entry_live(container, node)
-            >> nu.RaiseIf(
+            >> nu.Reject(
                 Space.nodes[node].system.fallback(False),
                 kind,
                 " ",
@@ -705,8 +705,8 @@ def restore(cell: Cell) -> nu.Nu:
         checks = (
             not_root(node, "restored")
             >> node_known(node)
-            >> nu.RaiseIf(
-                listed.contains(node).not_(),
+            >> nu.Ensure(
+                listed.contains(node),
                 kind,
                 " ",
                 node,
@@ -714,7 +714,7 @@ def restore(cell: Cell) -> nu.Nu:
                 container,
                 exc_cls=Missing,
             )
-            >> nu.RaiseIf(
+            >> nu.Reject(
                 unstamped.and_(above != ""),
                 kind,
                 " ",
@@ -724,8 +724,8 @@ def restore(cell: Cell) -> nu.Nu:
                 ": restore that one",
                 exc_cls=Refused,
             )
-            >> nu.RaiseIf(unstamped, kind, " ", node, " is not removed", exc_cls=Refused)
-            >> nu.RaiseIf(above != "", "plane ", container, " is removed", exc_cls=Removed)
+            >> nu.Reject(unstamped, kind, " ", node, " is not removed", exc_cls=Refused)
+            >> nu.Reject(above != "", "plane ", container, " is removed", exc_cls=Removed)
             >> name_free(container, at.name)
         )
         version = Space.nodes[node].prog_version
@@ -890,7 +890,9 @@ def title(cell: Cell) -> nu.Str:
     def body(node: nu.Str, container: nu.Str) -> nu.Nu:
         shown = nu.If(nu.Str(node) == ROOT, UNTITLED, entry(container, node).name.fallback(""))
         return nu.Str(
-            Require(Space.nodes.contains(node), shown, nu.Str("no cell ") + node, exc_cls=Missing)
+            nu.Require(
+                Space.nodes.contains(node), shown, nu.Str("no cell ") + node, exc_cls=Missing
+            )
         )
 
     return nu.Str(with_entry(cell, body))

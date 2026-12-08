@@ -18,7 +18,7 @@ config whether or not home is a space: a data dir alone is no space.
 ``m.with_init(flag)``. Everything here is nu ops over that form: the file
 is read through an fs mount the assembly binds (``nustd.fs``), parsed and
 written with ``nustd.json``, stamped with ``nustd.datetime``, and each
-refusal is a ``nu.RaiseIf`` with a formatted ``Str``. :func:`meta_in`,
+refusal is a ``nu.Reject`` with a formatted ``Str``. :func:`meta_in`,
 :func:`stamp`, :func:`set_init`, :func:`init_done` each take the file on
 that mount, a ``FileRef``, so the block never knows the assembly's tag.
 The command line reads it the same way, over a mount of its own.
@@ -199,7 +199,7 @@ def not_other(meta: nu.Nu, root: nu.StrArg, assembly: nu.StrArg) -> nu.Nu:
         other=other,
         assembly=assembly,
     )
-    return nu.RaiseIf(nu.And(nu.Not(nu.Is(meta, None)), other != assembly), why, exc_cls=Refused)
+    return nu.Reject(nu.And(nu.Not(nu.Is(meta, None)), other != assembly), why, exc_cls=Refused)
 
 
 def dumped(meta: MetaForm) -> nu.Str:
@@ -244,7 +244,7 @@ def set_init(file: FileRef, root: nu.StrArg, init: nu.BoolArg = True) -> nu.Nu:
     none = said("no space at {root} to set init on", root=root)
     return nu.let(
         lambda meta: (
-            nu.RaiseIf(nu.Is(meta, None), none, exc_cls=Refused)
+            nu.Reject(nu.Is(meta, None), none, exc_cls=Refused)
             >> file.write_text(dumped(MetaForm(meta).with_init(init)))
         ),
         meta=meta_in(file),

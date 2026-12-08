@@ -2,7 +2,7 @@
 
 Every walk is bounded by a local K, never by the space's size: path depth
 going up, a node's link count across its parents. Each is a query (an
-:class:`~nuspace.utils.interactions.Iterate` or a reduce over a short
+:class:`nu.StepUntil` or a reduce over a short
 list), so it yields a value and sits wherever a value goes, a kv key
 included.
 
@@ -32,7 +32,6 @@ from nuspace.shapes.node import ROOT
 from nuspace.shapes.space import Space
 from nustd.functools import reduce
 
-from .interactions import Iterate, Require
 from .reads import keys_of
 
 
@@ -95,16 +94,16 @@ def chain_of(node: nu.StrArg) -> nu.List:
     Raises:
         Missing: No node with that id, or one with no way up to root.
     """
-    climbed = Iterate(
+    climbed = nu.StepUntil(
         nu.List.of(node),
         lambda chain: nu.List.of(parent_of(nu.List(chain)[0])) + nu.List(chain),
         lambda chain: (nu.List(chain)[0] == ROOT).or_(nu.List(chain)[0] == ""),
     )
     known = Space.nodes.contains(node)
     return nu.List(
-        Require(
+        nu.Require(
             known,
-            Require(
+            nu.Require(
                 nu.List(climbed)[0] == ROOT,
                 climbed,
                 nu.Str("cell ") + node + " is in no plane",
@@ -132,7 +131,7 @@ def stamped_above(plane: nu.StrArg) -> nu.Str:
     stamped, else the plane above it whose removal took it along. Climbs a
     plane's one parent a step: O(depth) reads. Root is never stamped.
     """
-    walk = Iterate(
+    walk = nu.StepUntil(
         nu.List.of(plane, ""),
         lambda at: nu.List.of(
             parent_of(nu.List(at)[0]),
@@ -169,7 +168,7 @@ def no_cycle(id: nu.StrArg, parent: nu.StrArg) -> nu.Nu:
         Refused: The move would make a cycle.
     """
     cycle = nu.Contains(chain_of(parent), id)
-    return nu.RaiseIf(
+    return nu.Reject(
         cycle, "plane ", id, " cannot move under itself or a plane below it", exc_cls=Refused
     )
 

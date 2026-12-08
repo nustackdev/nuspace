@@ -4,9 +4,7 @@ Generic nu-level definitions kept out of the files that use them, many
 waiting to move into nu itself, so this package should shrink over time:
 
 - :mod:`.interactions`: :class:`MintId` (run time ids), :class:`InKeyChars`
-  (id spelling), :class:`Require` (a value or a raise, for reads that
-  refuse), :class:`Iterate` (a value stepped until a condition holds, a walk
-  as a query).
+  (id spelling).
 - :mod:`.names`: :func:`~.names.generated_name`, ``quiet-breeze-k3XaPq``.
 - :mod:`.placement`: putting an id before or after an anchor, or at the end.
 - :mod:`.reads`: :func:`keys_of`, a mapping's keys or ``[]`` when absent.
@@ -31,9 +29,7 @@ from .interactions import (
     NAME_CHARS,
     InKeyChars,
     InNameChars,
-    Iterate,
     MintId,
-    Require,
     in_key_chars,
     in_name_chars,
     mint_ordered_id,
@@ -47,9 +43,7 @@ __all__ = [
     "NAME_CHARS",
     "InKeyChars",
     "InNameChars",
-    "Iterate",
     "MintId",
-    "Require",
     "anchor_of",
     "in_key_chars",
     "in_name_chars",

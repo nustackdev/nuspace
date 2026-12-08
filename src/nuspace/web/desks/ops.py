@@ -94,7 +94,7 @@ def _item_shaped(item: nu.DictArg) -> nu.Nu:
         Refused: What is wrong with it, the first thing found.
     """
     problem = nu.Str(ItemProblem(item))
-    return nu.RaiseIf(problem != "", problem, exc_cls=Refused)
+    return nu.Reject(problem != "", problem, exc_cls=Refused)
 
 
 def minted(id: nu.StrArg | Unset, size: nu.IntArg, write: Callable[[nu.Str], nu.Nu]) -> nu.Nu:
@@ -155,8 +155,8 @@ def create_desk(
         spelled = nu.Str(DeskIdProblem(desk_id))
         desk = Web.desks[desk_id]
         return (
-            nu.RaiseIf(spelled != "", spelled, exc_cls=Refused)
-            >> nu.RaiseIf(Web.desks.contains(desk_id), "desk ", desk_id, " exists", exc_cls=Exists)
+            nu.Reject(spelled != "", spelled, exc_cls=Refused)
+            >> nu.Reject(Web.desks.contains(desk_id), "desk ", desk_id, " exists", exc_cls=Exists)
             >> anchor_known(Web.desks, before, after, "desk")
             >> place(Web.desks, desk_id, before=before, after=after, value=nu.Dict.of(name=name))
             >> desk.entries.set(nu.Dict.create())
@@ -257,8 +257,8 @@ def add_item(
         spelled = nu.Str(ItemIdProblem(item_id))
         return (
             _desk_known(desk_id)
-            >> nu.RaiseIf(spelled != "", spelled, exc_cls=Refused)
-            >> nu.RaiseIf(entries.contains(item_id), "item ", item_id, " exists", exc_cls=Exists)
+            >> nu.Reject(spelled != "", spelled, exc_cls=Refused)
+            >> nu.Reject(entries.contains(item_id), "item ", item_id, " exists", exc_cls=Exists)
             >> _item_shaped(item)
             >> anchor_known(entries, before, after, "item")
             >> place(entries, item_id, before=before, after=after, value=item)
@@ -335,7 +335,7 @@ def move_item(
     itself = (
         nu.Noop()
         if anchor is UNSET
-        else nu.RaiseIf(
+        else nu.Reject(
             nu.Str(anchor) == item_id,
             "item ",
             item_id,
@@ -352,7 +352,7 @@ def move_item(
 
     def across(held: nu.Nu) -> nu.Nu:
         return (
-            nu.RaiseIf(
+            nu.Reject(
                 there.contains(item_id),
                 "item ",
                 item_id,
@@ -415,7 +415,7 @@ def write_items(
     )
     steps = (
         _desk_known(desk_id)
-        >> nu.RaiseIf(problem != "", problem, exc_cls=Refused)
+        >> nu.Reject(problem != "", problem, exc_cls=Refused)
         >> gone
         >> written
     )

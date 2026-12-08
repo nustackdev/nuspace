@@ -58,7 +58,7 @@ def _format() -> nu.Nu:
     other = info.format.exists().and_(info.format != FORMAT)
     why = "the Space store holds another store format; this nuspace reads format "
     return (
-        nu.RaiseIf(other, why, FORMAT, " only", exc_cls=Refused)
+        nu.Reject(other, why, FORMAT, " only", exc_cls=Refused)
         >> info.format.init(FORMAT)
         >> info.created_at.init(nustd.time.time())
     )

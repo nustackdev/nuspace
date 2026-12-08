@@ -150,7 +150,7 @@ class PaneRef(SpaceRef):
         modes = interactions.FOLLOWS
         known = nu.List.of(*modes).contains(mode)
         why = f"follow takes one of {', '.join(modes)}, not "
-        return nu.RaiseIf(known.not_(), why, mode, exc_cls=ValueError) >> interactions.set_follow(
+        return nu.Ensure(known, why, mode, exc_cls=ValueError) >> interactions.set_follow(
             self, mode
         )
 
@@ -166,10 +166,7 @@ class PaneRef(SpaceRef):
         known = nu.List.of(*ends).contains(to)
         why = f"scroll goes to one of {', '.join(ends)}, not "
         scrolled = interactions.scroll(self, to=to, cell_id="", smooth=smooth, seq=MintId("sc"))
-        return (
-            nu.RaiseIf(known.not_(), why, to, "; a cell is scroll_to", exc_cls=ValueError)
-            >> scrolled
-        )
+        return nu.Ensure(known, why, to, "; a cell is scroll_to", exc_cls=ValueError) >> scrolled
 
     def scroll_to(self, cell: StrArg, *, smooth: BoolArg = False) -> Nu:
         """Scroll the pane's body once, so the cell ``cell`` (an id, eg ``Here.cell``) starts at its top."""
