@@ -33,6 +33,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
+from nu.lang import UNSET, Unset
+
 from .session import piped_session
 from .shell import Shell
 from .utils import CellRoot, cell_ui
@@ -72,12 +74,12 @@ class OnTab:
         address: ``() -> "host:port"``, where web serves its tab sessions
             now, asked at every load. Raises when no web says where it is.
         uploads: The upload area's root, where the tab's posted files land.
-            None binds no upload view.
+            Not given, no upload view is bound.
     """
 
     __slots__ = ("address", "uploads")
 
-    def __init__(self, address: Callable[[], str], uploads: str | None = None) -> None:
+    def __init__(self, address: Callable[[], str], uploads: str | Unset = UNSET) -> None:
         self.address = address
         self.uploads = uploads
 
@@ -98,18 +100,16 @@ class OnTab:
         def on_tab(term: nu.Nu) -> nu.Nu:
             rooted = CellRoot(Shell.viewer, pane, node)(term)
             erase = cell_ui(Shell.viewer, pane, node).erase()
-            # The entry is pickled to workers, so it holds None for no uploads: cut here.
-            given = {} if uploads is None else {"uploads": uploads}
-            return piped_session(address, sid, erase >> rooted, **given)
+            return piped_session(address, sid, erase >> rooted, uploads=uploads)
 
         return (on_tab,)
 
 
-def selectors(address: Callable[[], str], uploads: str | None = None) -> dict[str, Entry]:
+def selectors(address: Callable[[], str], uploads: str | Unset = UNSET) -> dict[str, Entry]:
     """The web device's selector map, for the kernel's: ``{".web": OnTab(address, uploads)}``.
 
     Args:
         address: ``() -> "host:port"``, asked at every load.
-        uploads: The upload area's root. None binds no upload view.
+        uploads: The upload area's root. Not given, no upload view is bound.
     """
     return {SELECTOR: OnTab(address, uploads)}
