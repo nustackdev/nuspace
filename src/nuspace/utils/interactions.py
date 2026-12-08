@@ -2,8 +2,6 @@
 
 - :class:`MintId`: a fresh time ordered id, minted each time it evaluates.
 - :class:`InKeyChars`: whether a key is spelled in key chars.
-
-Each is hand written rather than ``nu.host``, so a term holding it pickles.
 """
 
 from __future__ import annotations

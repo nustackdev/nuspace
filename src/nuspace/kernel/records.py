@@ -55,15 +55,13 @@ def error_text(error: nu.Nu) -> nu.Str:
     return nu.Str(nu.If(exc.is_(None), error, nu.If(text, name + ": " + text, name)))
 
 
-def _traceback(error: object) -> str:
+@nu.host
+def Traceback(error: object) -> str:  # noqa: N802
+    """``Traceback(err)``: a caught error's whole traceback. Host: nu has no traceback formatting."""
     exc = getattr(error, "exception", None)
     if exc is None:
         return str(error)
     return "".join(traceback.format_exception(type(exc), exc, exc.__traceback__))
-
-
-#: ``Traceback(err)``: a caught error's whole traceback. Host: nu has no traceback formatting.
-Traceback = nu.host(_traceback, name="Traceback")
 
 
 def live_runs() -> nu.Nu:

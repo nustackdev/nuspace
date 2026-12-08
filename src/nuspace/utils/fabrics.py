@@ -27,16 +27,14 @@ __all__ = ["UI", "GetFabricsList", "written"]
 UI = "ui"
 
 
-def _fabrics_list(term: nu.Nu) -> list[str]:
+@nu.host
+def GetFabricsList(term: nu.Nu) -> list[str]:  # noqa: N802
     """The fabrics ``term`` uses: ``["ui"]`` when it holds a nustd ui ``Ref``, else ``[]``.
 
     TODO: list every fabric the term uses, not only ui.
     """
     drawn = nu.tree.find_first(term, lambda node: isinstance(node, UiRef)) is not None
     return [UI] if drawn else []
-
-
-GetFabricsList = nu.host(_fabrics_list, name="GetFabricsList")
 
 
 def written(
