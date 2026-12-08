@@ -246,10 +246,13 @@ def hold(term: nu.Nu) -> int:
 
     Compiled and evaluated without law validation: the space program is ours
     and tested, and validating its whole tree costs seconds per start.
+    Its forms are stripped first (``nu.tree.strip_forms``), which only the
+    skipped validation would need: a fifth of the nodes, the drivers'
+    terms shipped to the workers included, and web is up about 0.6s sooner.
     """
     out: dict[str, object] = {}
     try:
-        nu.eval_in_loop(nu.compile(term), nu.Context().bind(dict, out, Out))
+        nu.eval_in_loop(nu.compile(nu.tree.strip_forms(term)), nu.Context().bind(dict, out, Out))
     except KeyboardInterrupt:
         console.print("[dim]Stopped[/dim]")
         return 0
