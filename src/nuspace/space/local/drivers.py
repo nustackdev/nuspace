@@ -21,13 +21,13 @@ not run (``local.init``). Only infra takes a throwaway root (no path),
 a ``nustd.fs.tmp`` dir it inits first: nothing else could find it, so the
 kernel and web take a root, a path or a term yielding one (eg the
 ref a ``nustd.fs.tmp`` lambda hands, beside infra in one term). The kernel and web open the space the same way
-(:mod:`.opening`) and meet only through the stores, the notifier and two
-files of local's: ``devices/web/session.addr``, where web's tab sessions
-answer (:mod:`.session`), and the uploads dir, both named by :mod:`.layout`.
+(:mod:`.opening`) and meet only through the stores, the notifier (whose
+redis also holds where web's tab sessions answer, :mod:`.session`) and
+the uploads dir, named by :mod:`.layout`.
 
 Each runs with local's mounts of the root and the data dir bound
-(:func:`~.disk.entered`), and the files local keeps there, the locks,
-``session.addr`` and the uploads dir, go through them (``nustd.fs``).
+(:func:`~.disk.entered`), and the files local keeps there, the locks
+and the uploads dir, go through them (``nustd.fs``).
 Every absolute path a driver hands on (a store's file, a log, the
 notification server's dir, web's upload area) is asked of the data dir's
 mount when the term runs. What leaves this process is made from those
@@ -50,16 +50,17 @@ context, the selectors, and the backend web's blob routes serve.
     path, telemetry       Space.info.path; the open told to telemetry
     worker pool           spare workers, each mounting the data dir and
                           binding the same stores, blobs and selectors
-    selectors             web's .web entry (reading session.addr at every
-                          load) first, then the assembly's, in order
+    selectors             web's .web entry (reading web's address from the
+                          space's redis at every load) first, then the
+                          assembly's, in order
     race                  the kernel's driver (reap, stamp, system planes,
                           loop, finally close), and the body when given
 
 ``web``, inside the shared brackets::
 
     uploads               the dir wiped: no tab of a web before outlives it
-    session.addr          a free address picked for the tab sessions, held
-                          (``nustd.fs.Hold``): removed at a clean stop
+    session address       a free address picked for the tab sessions, set
+                          in the space's redis, deleted when web stops
     race                  web's driver (Conn cleared, nav's old runs stopped,
                           wakes, server and nav), the plane opened on
                           when given, and the body when given
@@ -83,6 +84,7 @@ from nu.lang import UNSET, Unset
 from nuspace import kernel as _kernel
 from nuspace._telemetry.usage import opened
 from nuspace.selector import ordered as _ordered
+from nustd.redis import client as redis_client
 from nustd.webbrowser import tab_opened
 
 from ..blocks.logs import logged_to
@@ -99,14 +101,13 @@ from .layout import (
     INFRA_LOG,
     KERNEL_LOCK,
     KERNEL_LOG,
-    SESSION_ADDR,
     UPLOADS_DIR,
     WEB_LOCK,
     WEB_LOG,
 )
 from .opening import ROOTS, bracketed, fresh, path_set
 from .plane import plane_of
-from .session import FreeAddress, web_selectors
+from .session import ADDRESS, FreeAddress, recorded, web_selectors
 
 
 if TYPE_CHECKING:
@@ -123,15 +124,15 @@ __all__ = ["infra", "kernel", "web"]
 
 
 def selectors_of(
-    address: str, uploads: str, selectors: Mapping[str, Entry]
+    url: str, uploads: str, selectors: Mapping[str, Entry]
 ) -> tuple[tuple[str, Entry], ...]:
     """Every selector entry a local space's progs load with: each device type's first, then the assembly's.
 
-    Local knows one device type, web: its ``.web`` entry reads ``address``
-    (the file web holds its session address in) at every load. Made where
-    the kernel opens, from local's mount of the data dir.
+    Local knows one device type, web: its ``.web`` entry reads web's
+    session address from the space's redis at ``url`` at every load. Made
+    where the kernel opens, from local's mount of the data dir.
     """
-    return _ordered([web_selectors(address, uploads)], selectors)
+    return _ordered([web_selectors(url, uploads)], selectors)
 
 
 def infra(path: PathLikeArg | Unset = UNSET, *, body: nu.Nu | Unset = UNSET) -> nu.Nu:
@@ -224,7 +225,7 @@ def kernel(
     blobs = binding.blobs() if blobs is UNSET else blobs
     ordered = nu.Literal(
         factory=selectors_of,
-        address=DATA.where(SESSION_ADDR),
+        url=binding.redis_url(),
         uploads=DATA.where(UPLOADS_DIR),
         selectors=nu.Literal(own),
     )
@@ -375,8 +376,9 @@ def web(
             upload_root=DATA.where(UPLOADS_DIR),
             blobs=blob_backend,
         )
-        recorded = nustd.fs.Hold(DATA / SESSION_ADDR, nu.Str(address) + "\n")
-        return nu.With(recorded, body=nu.Race(driver, *beside) if beside else driver)
+        running = nu.Race(driver, *beside) if beside else driver
+        # Where the tabs answer, for the kernel's carriers: set while web runs, gone when it stops.
+        return redis_client.connect(ADDRESS, binding.redis_url(), body=recorded(address, running))
 
     running = DATA.remove(UPLOADS_DIR, tree=True) >> nu.let(served, address=FreeAddress())
     return bracketed(

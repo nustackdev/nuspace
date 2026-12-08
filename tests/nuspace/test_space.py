@@ -64,7 +64,7 @@ from nuspace.space.blocks.logs import Logged
 from nuspace.space.blocks.meta import DATA_DIR, META_FILE, Meta, meta_in
 from nuspace.space.blocks.notifier import Answers, served
 from nuspace.space.blocks.required import required
-from nuspace.space.local import disk
+from nuspace.space.local import binding, disk
 from nuspace.space.local.layout import (
     DATA,
     DIRS,
@@ -80,6 +80,7 @@ from nuspace.space.local.layout import (
 )
 from nuspace.space.local.layout import STORES as PLACES
 from nuspace.space.local.plane import plane_of
+from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, RedisAddress
 from nuspace.space.local.watch import REFUSED, ended
 from nuspace.specs import (
     GROUP,
@@ -1315,6 +1316,53 @@ async def test_a_second_kernel_and_a_second_web_are_refused_and_init_too(tmp_pat
     finally:
         await _close(done, task)
     await nu.arun(local.init(root))
+
+
+async def test_web_keeps_its_address_in_the_spaces_redis_while_it_runs(tmp_path):
+    """Set when web starts, read by the carriers' callable, deleted when web stops."""
+    root = tmp_path / "space"
+    ctx, done, task = await _opened(root)
+    try:
+        url, _ = await nu.arun(binding.redis_url(), ctx)
+        address = RedisAddress(url)
+        with pytest.raises(ConnectionError, match="No web runs on this space"):
+            address()
+        wctx, wdone, wtask = await _served(root)
+        try:
+            held, _ = await nu.arun(ADDRESS.get(ADDRESS_KEY), wctx)
+            assert held.startswith("127.0.0.1:")
+            assert address() == held
+        finally:
+            await _close(wdone, wtask)
+        with pytest.raises(ConnectionError, match="No web runs on this space"):
+            address()
+    finally:
+        await _close(done, task)
+
+
+async def test_web_deletes_its_address_when_it_fails(tmp_path):
+    root = tmp_path / "space"
+    ctx, done, task = await _opened(root)
+    try:
+        url, _ = await nu.arun(binding.redis_url(), ctx)
+        seen: list[str] = []
+        look = nu.host(
+            lambda url: seen.append(RedisAddress(url)()),
+            name="LookAddress",
+            base=nu.lang.ScalarAction,
+            mutates=frozenset({0}),
+        )
+        boom = look(url) >> nu.raise_(RuntimeError, "web broke")
+        web = local.web(
+            root, port=_free_port(), open_browser=False, static=None, extensions=(), body=boom
+        )
+        with pytest.raises(RuntimeError, match="web broke"):
+            await nu.arun(web)
+        assert seen and seen[0].startswith("127.0.0.1:")
+        with pytest.raises(ConnectionError, match="No web runs on this space"):
+            RedisAddress(url)()
+    finally:
+        await _close(done, task)
 
 
 async def test_init_is_refused_while_web_runs(tmp_path):

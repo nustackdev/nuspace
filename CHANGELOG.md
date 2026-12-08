@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Web keeps its session address in the space's redis while it runs, not a file
 - A space records at create whether it is throwaway, so readers stop guessing from paths
 - The notification server is named redis throughout, its dir now infra/redis
 - Name and desk id checks use nu's regex terms; local regex atoms dropped

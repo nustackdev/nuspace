@@ -12,10 +12,11 @@ Inside the data dir (``.nuspace/``, with ``meta.json``, both the blocks')::
     devices/web/web_state.db   Web      channel nuspace.web
     devices/web/conn.db        Conn     channel nuspace.conn
     devices/web/uploads/       files tabs posted, wiped when web starts
-    devices/web/session.addr   where workers reach web's tab sessions
     infra/infra.lock           one infra per space
     infra/infra.log            what infra says
-    infra/redis/              the notification server's dir
+    infra/redis/               the notification server's dir; its redis
+                               also holds where web's tab sessions answer
+                               (:mod:`.session`)
 
 Every name is relative to the data dir, which local's entry points bind
 as one ``nustd.fs`` mount under a tag of local's own (:data:`DATA`): the
@@ -60,7 +61,6 @@ __all__ = [
     "REDIS_DIR",
     "ROOT",
     "ROOT_MOUNT",
-    "SESSION_ADDR",
     "STORES",
     "UPLOADS_DIR",
     "WEB_LOCK",
@@ -127,9 +127,6 @@ WEB_LOG = "devices/web/web.log"
 
 #: Files tabs posted, read by workers by path. Wiped when web starts.
 UPLOADS_DIR = "devices/web/uploads"
-
-#: Where web writes the address its tab sessions answer at, for the kernel's workers.
-SESSION_ADDR = "devices/web/session.addr"
 
 #: The notification server's dir: ``infra/`` holds what runs the space, not what it holds.
 REDIS_DIR = "infra/redis"
