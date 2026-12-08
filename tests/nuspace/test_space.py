@@ -20,6 +20,8 @@ import importlib
 import json
 import logging
 import os
+import pty
+import select
 import signal
 import socket
 import sqlite3
@@ -1801,7 +1803,16 @@ def _kill(pid: int) -> None:
     os.kill(pid, signal.SIGTERM)
 
 
-@pytest.mark.parametrize("stop", [_ctrl_c, _kill], ids=["ctrl_c", "sigterm"])
+def _ctrl_c_twice(pid: int) -> None:
+    """An impatient Ctrl+C: the second only says the close is under way, it does not cut it."""
+    _ctrl_c(pid)
+    time.sleep(0.3)
+    _ctrl_c(pid)
+
+
+@pytest.mark.parametrize(
+    "stop", [_ctrl_c, _kill, _ctrl_c_twice], ids=["ctrl_c", "sigterm", "ctrl_c_twice"]
+)
 def test_nuspace_run_stops_on_ctrl_c_or_sigterm_ends_what_is_live_and_leaves_no_process(
     tmp_path, stop
 ):
@@ -1831,6 +1842,68 @@ def test_nuspace_run_stops_on_ctrl_c_or_sigterm_ends_what_is_live_and_leaves_no_
     left = {r: rows[r] for r in live}
     assert all(row.get("started_at") is None for row in left.values()), left
     # Nothing left running in any run: no exec live.
+    sheets = _read(root, Space.execs.extract(), stores=stores.CORE)
+    assert all(sheet["live"] == {} for sheet in sheets.values()), sheets
+    assert not _answers(data_dir(root) / REDIS_DIR)
+
+
+@pytest.mark.filterwarnings("ignore:This process .* is multi-threaded:DeprecationWarning")
+def test_closing_the_terminal_of_nuspace_run_stops_it_as_ctrl_c_does(tmp_path):
+    """The terminal window closes: SIGHUP to its session, and every write to it fails after.
+
+    Run closes as for Ctrl+C: what is live ends interrupted, nothing is left.
+    """
+    root = tmp_path / "space"
+    _make(root)
+    env = dict(os.environ, NUSPACE_TELEMETRY="0")
+    argv = [
+        sys.executable,
+        "-m",
+        "nuspace._cli",
+        "run",
+        "--no-browser",
+        "-p",
+        str(_free_port()),
+        str(root),
+    ]
+    pid, fd = pty.fork()
+    if pid == 0:  # the child: run under the terminal, as a shell would start it
+        os.execve(sys.executable, argv, env)  # noqa: S606 -- our own interpreter, fixed argv
+
+    # Read what run says, so it never blocks on a full terminal. Stopped
+    # before the close: a read blocked on the fd would keep it open.
+    closing = threading.Event()
+
+    def reading() -> None:
+        with contextlib.suppress(OSError):
+            while not closing.is_set():
+                if select.select([fd], [], [], 0.05)[0] and not os.read(fd, 65536):
+                    return
+
+    reader = threading.Thread(target=reading, daemon=True)
+    reader.start()
+    status = None
+    try:
+        runs = _live_runs(root)
+        _child(pid, root, "web")
+        up = _tree(pid)
+        closing.set()
+        reader.join()
+        os.close(fd)
+        deadline = time.monotonic() + 60
+        while status is None and time.monotonic() < deadline:
+            done, code = os.waitpid(pid, os.WNOHANG)
+            status = os.waitstatus_to_exitcode(code) if done else None
+            time.sleep(0.05)
+    finally:
+        if status is None:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+    assert status == 0
+    assert _gone(up) == [], {p: up[p] for p in _alive(up)}
+    rows = _read(root, Space.runs.extract(), stores=stores.CORE)
+    assert {(rows[r]["exit"], rows[r]["error"]) for r in runs} == {(EXIT_INTERRUPTED, CLOSED)}
     sheets = _read(root, Space.execs.extract(), stores=stores.CORE)
     assert all(sheet["live"] == {} for sheet in sheets.values()), sheets
     assert not _answers(data_dir(root) / REDIS_DIR)

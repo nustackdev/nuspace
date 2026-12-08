@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import signal
 import socket
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -859,3 +861,92 @@ def test_header_names_the_version_and_the_space(size):
     assert "nuspace 9.9.9" in text
     assert "~/space" in text
     assert len(text.splitlines()) == (1 if size == "sm" else 8)
+
+
+# --- stop signals ------------------------------------------------------
+
+
+class _Task:
+    def __init__(self) -> None:
+        self.cancels = 0
+
+    def cancel(self) -> None:
+        self.cancels += 1
+
+
+def test_the_first_stop_cancels_the_second_says_so_the_third_forces(capsys, monkeypatch):
+    from nuspace._cli import _meta
+
+    forced: list[bool] = []
+    monkeypatch.setattr(_meta, "_forced", lambda: forced.append(True))
+    task = _Task()
+    stops = _meta._Stops(task, None)
+    stops.stop(signal.SIGINT)
+    assert task.cancels == 1
+    assert capsys.readouterr().out == ""
+    stops.stop(signal.SIGTERM)
+    assert task.cancels == 1
+    assert "Ctrl+C again to force" in capsys.readouterr().out
+    assert forced == []
+    stops.stop(signal.SIGINT)
+    assert forced == [True]
+
+
+def test_one_terminal_closing_counts_once_however_many_sighups(monkeypatch):
+    """The shell relays SIGHUP and the kernel sends its own: still the first stop, not a force."""
+    from nuspace._cli import _meta
+
+    monkeypatch.setattr(_meta, "_hung_up", lambda: None)
+    task = _Task()
+    stops = _meta._Stops(task, None)
+    for _ in range(3):
+        stops.stop(signal.SIGHUP)
+    assert (task.cancels, stops.count) == (1, 1)
+
+
+def test_a_hangup_leaves_a_redirected_stdout_alone(tmp_path):
+    """Only a terminal that hung up is swapped for the null device: a log file keeps what the close says."""
+    log = tmp_path / "run.log"
+    code = "from nuspace._cli._meta import _hung_up\n_hung_up()\nprint('kept', flush=True)\n"
+    with log.open("w") as out:
+        subprocess.run([sys.executable, "-c", code], stdout=out, stderr=out, check=True)  # noqa: S603
+    assert log.read_text() == "kept\n"
+
+
+def _ignored() -> set[int]:
+    from nuspace._cli._meta import STOPS
+
+    return {sig for sig in STOPS if signal.getsignal(sig) is signal.SIG_IGN}
+
+
+def test_a_stop_signal_ignored_at_start_stays_ignored():
+    """Started in the background or under nohup: SIGINT and SIGHUP are not taken."""
+    from nuspace._cli._meta import _Stops
+
+    async def taken() -> list[int]:
+        with _Stops(asyncio.current_task(), asyncio.get_running_loop()) as stops:
+            return list(stops.taken)
+
+    watched = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)
+    before = {sig: signal.getsignal(sig) for sig in watched}
+    for sig in (signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, signal.SIG_IGN)
+    try:
+        assert asyncio.run(taken()) == ([] if signal.SIGTERM in _ignored() else [signal.SIGTERM])
+        assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN
+    finally:
+        for sig, handler in before.items():
+            signal.signal(sig, handler)
+
+
+def test_every_stop_signal_is_taken_while_held_and_given_back_after():
+    from nuspace._cli._meta import STOPS, _Stops
+
+    before = {sig: signal.getsignal(sig) for sig in STOPS}
+
+    async def taken() -> list[int]:
+        with _Stops(asyncio.current_task(), asyncio.get_running_loop()) as stops:
+            return list(stops.taken)
+
+    assert sorted(asyncio.run(taken())) == sorted(set(STOPS) - _ignored())
+    assert {sig: signal.getsignal(sig) for sig in STOPS} == before

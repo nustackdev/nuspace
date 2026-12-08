@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Closing the terminal stops cleanly; a second Ctrl+C no longer cuts the close
 - Commands exit right after telemetry sends, not after its half second batching window
 - `nuspace run` readies web beside the kernel, not after it, so it serves sooner
 - Specs without an icon show a document; the empty plane's icon shuffles gricons

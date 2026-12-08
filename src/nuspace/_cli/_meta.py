@@ -21,8 +21,13 @@ it (:data:`EXIT`), bound to a dict the CLI reads once the run is over.
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import importlib
+import os
 import signal
+import stat
+import sys
 from collections.abc import Callable
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -42,7 +47,7 @@ from nuspace.space.local.layout import MADE_BEFORE
 
 
 if TYPE_CHECKING:
-    from types import FrameType, ModuleType
+    from types import ModuleType
 
     from nuspace.space.blocks.meta import Meta
 
@@ -232,9 +237,14 @@ EXIT = Out.code
 
 
 def hold(term: nu.Nu) -> int:
-    """Run a space until interrupted (Ctrl+C or SIGTERM), then let the brackets close it. The exit status.
+    """Run a space until stopped, then let the brackets close it. The exit status.
 
-    Closing unwinds the term's brackets from the inside out: the drivers
+    Ctrl+C, SIGTERM and SIGHUP (its terminal closed) stop it alike: the
+    first starts the close, the second only says it is under way, a third
+    leaves at once, status 130, leaving what the close had not ended for the
+    next kernel's reap. A signal ignored when the command started (a run in
+    the background, ``nohup``) stays ignored. Closing unwinds the term's
+    brackets from the inside out: the drivers
     end what is live (in their workers under ``run``), the pool stops its
     workers, then the stores, the notification server and the locks close.
     A run
@@ -243,7 +253,7 @@ def hold(term: nu.Nu) -> int:
     :mod:`nuspace._telemetry`) gets a short grace to go at the end.
 
     The term runs with :class:`Out` bound, so whatever it writes to
-    :data:`EXIT` is read back: 0 when nothing did, or at a Ctrl+C here.
+    :data:`EXIT` is read back: 0 when nothing did, or at a stop here.
 
     Compiled and evaluated without law validation: the space program is ours
     and tested, and validating its whole tree costs seconds per start.
@@ -252,26 +262,107 @@ def hold(term: nu.Nu) -> int:
     terms shipped to the workers included, and web is up about 0.6s sooner.
     """
     out: dict[str, object] = {}
-    before = signal.signal(signal.SIGTERM, _as_interrupt)
+    program = nu.compile(nu.tree.strip_forms(term))
     try:
-        nu.eval_in_loop(nu.compile(nu.tree.strip_forms(term)), nu.Context().bind(dict, out, Out))
-    except KeyboardInterrupt:
+        asyncio.run(_held(program, nu.Context().bind(dict, out, Out)))
+    except (KeyboardInterrupt, asyncio.CancelledError):
         console.print("[dim]Stopped[/dim]")
         return 0
     except Refused as e:
         raise click.ClickException(str(e)) from None
     finally:
-        signal.signal(signal.SIGTERM, before)
         _telemetry.flush()
     return int(out.get("code", 0))
 
 
-def _as_interrupt(_sig: int, frame: FrameType | None) -> None:
-    """SIGTERM as a Ctrl+C, so ``kill`` closes a run the same way.
+#: The signals that stop a held run, as Ctrl+C does.
+STOPS = tuple(
+    getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP") if hasattr(signal, name)
+)
 
-    The loop's own SIGINT handler when it has one (it cancels the run), else
-    a plain KeyboardInterrupt. Called, not re-raised: a process started in the
-    background ignores SIGINT, and the loop then installs no handler.
+
+async def _held(program: nu.Program, ctx: nu.Context) -> None:
+    """``program`` evaluated on this loop, each stop signal counted by :class:`_Stops` while it runs."""
+    stops = _Stops(asyncio.current_task(), asyncio.get_running_loop())
+    with stops:
+        await nu.aeval(program, ctx)
+
+
+class _Stops:
+    """The stop signals on the loop, while a held run evaluates: the first cancels it, the second says so, the third forces.
+
+    Forcing is leaving at once, exit status 130, whatever the close was
+    doing: the next kernel's reap ends what it had not, the workers end with
+    their parent. One terminal closing can send its SIGHUP more than once
+    (the shell's relay, then the kernel's), so SIGHUP counts once. Where the
+    loop takes no signal handlers (Windows), asyncio's own Ctrl+C stays.
     """
-    on_int = signal.getsignal(signal.SIGINT)
-    (on_int if callable(on_int) else signal.default_int_handler)(signal.SIGINT, frame)
+
+    def __init__(self, task: asyncio.Task | None, loop: asyncio.AbstractEventLoop | None) -> None:
+        self.task = task
+        self.loop = loop
+        self.count = 0
+        self.hung_up = False
+        self.taken: dict[int, object] = {}
+
+    def __enter__(self) -> _Stops:
+        for sig in STOPS:
+            before = signal.getsignal(sig)
+            if before is signal.SIG_IGN:
+                continue  # started in the background, or under nohup: not ours to take
+            try:
+                self.loop.add_signal_handler(sig, self.stop, sig)  # type: ignore[union-attr]
+            except (NotImplementedError, RuntimeError, ValueError):
+                continue
+            self.taken[sig] = before
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        for sig, before in self.taken.items():
+            self.loop.remove_signal_handler(sig)  # type: ignore[union-attr]
+            with contextlib.suppress(TypeError, ValueError):
+                signal.signal(sig, before)  # type: ignore[arg-type]
+
+    def stop(self, sig: int) -> None:
+        """One stop signal: cancel, then say the close is under way, then force."""
+        if sig == getattr(signal, "SIGHUP", None):
+            if self.hung_up:
+                return
+            self.hung_up = True
+            _hung_up()
+        self.count += 1
+        if self.count == 1:
+            if self.task is not None:
+                self.task.cancel()
+            return
+        if self.count == 2:
+            console.print("[dim]Stopping, closing what runs. Ctrl+C again to force[/dim]")
+            return
+        _forced()
+
+
+def _forced() -> None:
+    """Out at once, status 130: no close, no wait for what is still unwinding."""
+    for stream in (sys.stdout, sys.stderr):
+        with contextlib.suppress(Exception):
+            stream.flush()
+    os._exit(130)
+
+
+def _hung_up() -> None:
+    """The terminal closed: this process's stdout and stderr, where they were that terminal, go to the null device.
+
+    Writing to a terminal that hung up fails, so the close would fail on its
+    first line. A stream redirected to a file is left alone: it still takes
+    what the close says. The workers' writes fail where they print and their
+    close goes on; their logs keep what they say.
+    """
+    null = os.open(os.devnull, os.O_WRONLY)
+    try:
+        for fd in (1, 2):
+            with contextlib.suppress(OSError):
+                # A terminal is a character device; a hung up one may no longer say it is a tty.
+                if stat.S_ISCHR(os.fstat(fd).st_mode):
+                    os.dup2(null, fd)
+    finally:
+        os.close(null)
