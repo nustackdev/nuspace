@@ -15,7 +15,7 @@ from nu.lang import wire
 from nuspace.cell import Cell
 from nuspace.selector import Selectors, class_of, ordered, selected
 from nuspace.space.local import drivers
-from nuspace.space.local.session import ADDRESS_KEY, RedisAddress, web_selectors
+from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, NO_WEB, address, web_selectors
 from nuspace.web.selectors import SELECTOR, OnTab, selectors
 from nustd.redis import client
 from nustd.redis.server.resources import socket_path_at
@@ -139,73 +139,58 @@ def test_the_web_device_declares_its_entry_as_data():
 
 @pytest.mark.parametrize("env", [{}, {"other": {"sid": "t1"}}, {"web": {}}, {"web": {"sid": ""}}])
 def test_the_web_entry_gives_nothing_for_a_run_with_no_tab(env):
-    asked: list[int] = []
-
-    def address() -> str:
-        asked.append(1)
-        return "127.0.0.1:9"
-
-    assert OnTab(address)(CELL, env) == ()
-    assert asked == []
+    assert OnTab("127.0.0.1:9")(CELL, env) == ()
 
 
-def test_the_web_entry_asks_where_web_is_at_every_load():
-    at = ["127.0.0.1:9"]
-    entry = OnTab(lambda: at[0], "/tmp/up")
+def test_the_web_entry_builds_a_fresh_transform_at_every_load():
+    entry = OnTab(address(), "/tmp/up", around=client.connect(ADDRESS, "unix:///tmp/r.sock"))
     env = {"web": {"sid": "tab-7", "pane": "x"}}
     (first,) = entry(CELL, env)
     assert isinstance(first(nu.Literal(1)), nu.With)
-    at[0] = "127.0.0.1:10"
     (second,) = entry(CELL, env)
     assert first is not second
 
 
-def test_the_web_entry_fails_the_load_when_no_web_says_where_it_is(tmp_path):
-    entry = OnTab(RedisAddress(f"unix://{tmp_path / 'none.sock'}"))
-    with pytest.raises(ConnectionError, match="No web runs on this space"):
-        entry(CELL, {"web": {"sid": "t1"}})
+def test_the_web_entry_loads_without_asking_where_web_is(tmp_path):
+    """The address is a term in the transform, read when the cell's session opens, not at load."""
+    entry = web_selectors(f"unix://{tmp_path / 'none.sock'}", "/tmp/up")[".web"]
+    assert len(entry(CELL, {"web": {"sid": "t1"}})) == 1
 
 
-def test_the_web_entry_pickles_with_its_redis_address_and_uploads():
-    entry = wire.loads(wire.dumps(OnTab(RedisAddress("unix:///tmp/r.sock"), "/tmp/up")))
-    assert (entry.address.url, entry.address.key, entry.uploads) == (
-        "unix:///tmp/r.sock",
-        ADDRESS_KEY,
-        "/tmp/up",
-    )
+def test_the_web_entry_pickles_with_its_address_term_and_uploads():
+    entry = wire.loads(wire.dumps(web_selectors("unix:///tmp/r.sock", "/tmp/up")[".web"]))
+    assert isinstance(entry.address, nu.Nu)
+    assert isinstance(entry.around, nu.Nu)
+    assert entry.uploads == "/tmp/up"
 
 
 #: A client to the test's own redis, standing in for web's.
 _WEB = client.RedisRef("test.web.addr")
 
 
-def _said(url: str) -> str:
-    """What the carriers' callable reads at ``url`` now: the address, or the error it raises."""
-    try:
-        return RedisAddress(url)()
-    except ConnectionError as e:
-        return str(e)
-
-
-async def test_the_redis_address_reads_the_key_web_sets_and_fails_once_deleted(tmp_path):
+async def test_the_address_term_reads_the_key_web_sets(tmp_path):
     data = tmp_path / "redis"
     url = f"unix://{socket_path_at(data)}"
-    seen: list[str] = []
+    seen: list[object] = []
     look = nu.host(
-        lambda url, _step: seen.append(_said(url)),
+        lambda value, _step: seen.append(value),
         name="LookWebAddress",
         base=nu.lang.ScalarAction,
         mutates=frozenset({0}),
     )
+    reads = client.connect(ADDRESS, url, body=look(address(), 2))
     term = client.local(
         _WEB,
         str(data),
-        body=look(url, 1)
-        >> _WEB.set(ADDRESS_KEY, "127.0.0.1:9")
-        >> look(url, 2)
-        >> _WEB.delete(ADDRESS_KEY)
-        >> look(url, 3),
+        body=_WEB.set(ADDRESS_KEY, "127.0.0.1:9") >> reads >> _WEB.delete(ADDRESS_KEY),
     )
     await nu.arun(term)
-    none = "No web runs on this space: nothing says where its tabs answer"
-    assert seen == [none, "127.0.0.1:9", none]
+    assert seen == ["127.0.0.1:9"]
+
+
+async def test_the_address_term_raises_when_no_web_set_it(tmp_path):
+    data = tmp_path / "redis"
+    url = f"unix://{socket_path_at(data)}"
+    reads = client.connect(ADDRESS, url, body=address())
+    with pytest.raises(ConnectionError, match=NO_WEB):
+        await nu.arun(client.local(_WEB, str(data), body=reads))
