@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- `nuspace run` restarts a lost kernel; a driver stops run only when crash looping
 - Web sets its session address again when a restarted notification server lost it
 - Closing the terminal stops cleanly; a second Ctrl+C no longer cuts the close
 - Commands exit right after telemetry sends, not after its half second batching window

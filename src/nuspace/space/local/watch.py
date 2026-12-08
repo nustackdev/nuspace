@@ -36,11 +36,18 @@ its worker, when the term runs there.
   ``nu.Retry``, which takes every end for a failure (a clean one raises):
   :data:`RESTARTS` times at most, waiting :data:`DELAY` seconds doubled
   each time up to :data:`MAX_DELAY`. Past that, run stops, saying why.
-  Refused (a web runs elsewhere) is what ``Retry`` never retries: run
-  stops at once.
-- **The kernel ends**: the race is over, closing the pool stops web, and
-  run ends with the kernel's status (:func:`ended`). Infra answers
-  until then: the server never went with the kernel.
+  A web that served :data:`HEALTHY` seconds before it ended was not crash
+  looping: its restarts start over, so a space that runs for weeks is
+  not stopped by a web lost now and then. Refused (a web runs elsewhere)
+  is what ``Retry`` never retries: run stops at once.
+- **The kernel is lost** (its worker killed, a crash): started again in a
+  fresh worker, as web is, and run goes on: the new kernel's reap ends what
+  the lost one left live, the supervisor and nav ask again for what they
+  keep up, web never noticed. A crash loop stops run, with its status.
+- **The kernel ends** otherwise (cleanly, refused, interrupted): the race
+  is over, closing the pool stops web, and run ends with the kernel's
+  status (:func:`ended`). Infra answers until then: the server never went
+  with the kernel.
 - **No path**: one throwaway root, made and initialized here before
   infra's init check (:func:`~.opening.fresh`); both workers use it, and it
   is removed once all is gone. Any other path must be initialized already
@@ -64,6 +71,7 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.pool
+import nustd.time
 from nu.core.io import STDERR
 from nu.lang import UNSET, Unset, wire
 from nuspace.errors import Refused
@@ -87,7 +95,7 @@ if TYPE_CHECKING:
     from nustd.pathlib import PathLikeArg
 
 
-__all__ = ["GRACE", "REFUSED", "RESTARTS", "ended", "run"]
+__all__ = ["GRACE", "HEALTHY", "REFUSED", "RESTARTS", "Served", "ended", "kept_up", "run"]
 
 
 #: The status run ends with when a driver was refused: run does not try again.
@@ -98,6 +106,10 @@ REFUSED = 2
 RESTARTS = 5
 DELAY = 1.0
 MAX_DELAY = 30.0
+
+#: Seconds web serves before its end no longer counts toward a crash loop: past
+#: it, the restarts start over.
+HEALTHY = 60.0
 
 #: Seconds the pool gives its workers to stop when it closes, polite first,
 #: killed past it. The kernel's close ends what is live and stops its own
@@ -117,6 +129,10 @@ POOL = mp.Pool(POOL_TAG)
 #: The options each entry point takes, so ``run`` hands each its own.
 KERNEL = frozenset({"selectors", "spares", "name", "blobs"})
 WEB = frozenset({"extensions", "host", "port", "static", "open_browser", "blobs", "blob_backend"})
+
+
+class Served(Exception):  # noqa: N818 - an end, not a fault
+    """Web ended after serving :data:`HEALTHY` seconds: its message says how it ended."""
 
 
 def say(*parts: object) -> nu.Nu:
@@ -191,12 +207,77 @@ def stopping(who: str, err: nu.Nu, then: str, into: nu.Ref | Unset) -> nu.Nu:
     )
 
 
-def kernel_arm(kernel: Callable[[nu.Nu], nu.Nu], root: nu.StrArg, into: nu.Ref | Unset) -> nu.Nu:
-    """The kernel, its term built on ``root`` in its worker; its end said and its status written to ``into``."""
-    return nu.TryCatch(
-        in_worker(kernel, root) >> say("the kernel ended, stopping web") >> put(into, 0),
-        catch=lambda err: stopping("the kernel ", err, ", stopping web", into),
+def kept_up(
+    once: nu.Nu,
+    who: str,
+    *,
+    healthy: nu.FloatArg,
+    excluded: tuple[type[Exception], ...],
+    gave_up: Callable[[nu.Nu, nu.Nu], nu.Nu],
+) -> nu.Nu:
+    """``once`` started again each time it fails, until it crash loops: then ``gave_up``.
+
+    Two retries, one inside the other. The inner counts a crash loop:
+    :data:`RESTARTS` restarts at most, waiting :data:`DELAY` seconds doubled
+    each time up to :data:`MAX_DELAY`, then ``gave_up(err, attempt)`` runs.
+    A failure after ``once`` ran ``healthy`` seconds is not part of a loop:
+    it leaves the inner as :class:`Served`, and the outer starts a fresh
+    count, without end. ``excluded`` is never retried and propagates. Each
+    restart is said, ``who`` first.
+    """
+
+    def timed(began: nu.Nu) -> nu.Nu:
+        served = nu.Ge(nu.Sub(nustd.time.monotonic(), began), healthy)
+
+        def judged(err: nu.Nu) -> nu.Nu:
+            kept = nu.Not(nu.IsInstance(nu.GetAttr(err, "exception"), excluded))
+            fresh = nu.And(served, kept)
+            return nu.IfDo(fresh, nu.Raise(ended(err)[1], exc_cls=Served)) >> nu.Raise(err)
+
+        return nu.TryCatch(once, catch=judged)
+
+    looping = nu.Retry(
+        nu.let(timed, began=nustd.time.monotonic()),
+        max_attempts=RESTARTS + 1,
+        delay=DELAY,
+        backoff=2.0,
+        max_delay=MAX_DELAY,
+        except_errors=(*excluded, Served),
+        on_attempt_fail=lambda err, attempt: say(who, ended(err)[1], ", starting it again"),
+        on_fail=gave_up,
     )
+    return nu.Retry(
+        looping,
+        max_attempts=None,
+        delay=DELAY,
+        errors=Served,
+        on_attempt_fail=lambda err, attempt: say(who, nu.Str(err), ", starting it again"),
+    )
+
+
+def kernel_arm(
+    kernel: Callable[[nu.Nu], nu.Nu],
+    root: nu.StrArg,
+    into: nu.Ref | Unset,
+    *,
+    healthy: nu.FloatArg = HEALTHY,
+) -> nu.Nu:
+    """The kernel, its term built on ``root`` in its worker, started again when it fails; its end said and its status written to ``into``.
+
+    A kernel lost (its worker killed, a crash) is started again in a fresh
+    worker (:func:`kept_up`): its reap ends what the lost one left live,
+    the supervisor and nav ask again for what they keep up, web goes on.
+    An end without an error, a refusal or an interrupt stops run, and so
+    does a crash loop, with the last failure's status.
+    """
+    excluded = (Refused, nustd.pool.Cancelled)
+
+    def gave_up(err: nu.Nu, attempt: nu.Nu) -> nu.Nu:
+        return stopping("the kernel ", err, f", {RESTARTS + 1} times, stopping web", into)
+
+    once = in_worker(kernel, root) >> say("the kernel ended, stopping web") >> put(into, 0)
+    kept = kept_up(once, "the kernel ", healthy=healthy, excluded=excluded, gave_up=gave_up)
+    return nu.TryCatch(kept, catch=lambda err: stopping("the kernel ", err, ", stopping web", into))
 
 
 def web_arm(
@@ -204,37 +285,28 @@ def web_arm(
     root: nu.StrArg,
     beside: nu.Nu | Unset,
     into: nu.Ref | Unset,
+    *,
+    healthy: nu.FloatArg = HEALTHY,
 ) -> nu.Nu:
     """Web, its term built on ``root``, in a worker waiting there for the kernel, started again when it ends, ``beside`` with it once the kernel is up; a refusal or a give up written to ``into``.
 
     Every end of web is a failure to ``Retry``: one without an error
     raises once its worker is done. A refusal is excluded from what is
     retried and ends the arm. A restart ships only the root to its worker,
-    nothing a hook caught.
+    nothing a hook caught. A crash loop stops run (:func:`kept_up`).
     """
     up = required(
         held(DATA / KERNEL_LOCK),
         f"the kernel did not come up within {KERNEL_UP:.0f} s",
         wait=KERNEL_UP,
     )
-    restarted = nu.Retry(
-        in_worker(web, root) >> nu.Raise("ended on its own"),
-        max_attempts=RESTARTS + 1,
-        delay=DELAY,
-        backoff=2.0,
-        max_delay=MAX_DELAY,
-        except_errors=Refused,
-        on_attempt_fail=lambda err, attempt: say("web ", ended(err)[1], ", starting it again"),
-        on_fail=lambda err, attempt: (
-            say(
-                "web ",
-                ended(err)[1],
-                f", {RESTARTS + 1} times, stopping. See ",
-                DATA.where(WEB_LOG),
-            )
-            >> put(into, 1)
-        ),
-    )
+
+    def gave_up(err: nu.Nu, attempt: nu.Nu) -> nu.Nu:
+        times = f", {RESTARTS + 1} times, stopping. See "
+        return say("web ", ended(err)[1], times, DATA.where(WEB_LOG)) >> put(into, 1)
+
+    once = in_worker(web, root) >> nu.Raise("ended on its own")
+    restarted = kept_up(once, "web ", healthy=healthy, excluded=(Refused,), gave_up=gave_up)
     return nu.TryCatch(
         restarted if beside is UNSET else nu.Race(restarted, up >> beside),
         catch=lambda err: stopping("web ", err, ", stopping the kernel", into),

@@ -1738,7 +1738,7 @@ print("exited", out.get("code"), flush=True)
 """
 
 
-def test_run_restarts_a_killed_web_and_ends_with_a_killed_kernel_infra_up_till_the_end(tmp_path):
+def test_run_restarts_a_killed_web_and_a_killed_kernel_infra_up_till_the_end(tmp_path):
     root = tmp_path / "space"
     env = dict(os.environ, NUSPACE_TELEMETRY="0")
     port = _free_port()
@@ -1780,19 +1780,19 @@ def test_run_restarts_a_killed_web_and_ends_with_a_killed_kernel_infra_up_till_t
             time.sleep(0.1)
         redis = data_dir(root) / REDIS_DIR
         assert _answers(redis)
-        # Web held stopped, so run waits on it: the moment between the kernel's death and run's end.
-        web = _child(run.pid, root, "web")
-        os.kill(web, signal.SIGSTOP)
+        web_now = _child(run.pid, root, "web")
+        # The kernel killed: a new one in a fresh worker, run and web go on.
         os.kill(kernel, signal.SIGKILL)
-        deadline = time.monotonic() + 30
-        while held(root, KERNEL_LOCK):
-            assert time.monotonic() < deadline, "the killed kernel kept its lock"
-            time.sleep(0.1)
-        # The kernel is gone; infra, in run's own process, still answers.
+        again = _child(run.pid, root, "kernel", not_=kernel, timeout=60)
+        assert _child(run.pid, root, "web") == web_now
+        seen |= set(_tree(run.pid))
+        # The new kernel's open runs every booted plane again: its reap ended what the lost one left.
+        _live_runs(root)
         assert _answers(redis)
         assert run.poll() is None
-        os.kill(web, signal.SIGCONT)
+        _ctrl_c(run.pid)
         run.wait(timeout=60)
+        assert again
     finally:
         if run.poll() is None:
             os.killpg(run.pid, signal.SIGKILL)
@@ -1803,8 +1803,8 @@ def test_run_restarts_a_killed_web_and_ends_with_a_killed_kernel_infra_up_till_t
     assert said.count("tab ") == 1, said
     assert f"tab http://localhost:{port}\n" in said
     assert "web exited (137, crashed), starting it again" in said
-    assert "the kernel exited (137, crashed), stopping web" in said
-    assert "exited 137" in said
+    assert "the kernel exited (137, crashed), starting it again" in said
+    assert "stopping web" not in said
     assert _gone(seen) == [], [_tree(p) for p in seen]
     assert not _answers(redis)
     assert _redis_procs(redis) == []
