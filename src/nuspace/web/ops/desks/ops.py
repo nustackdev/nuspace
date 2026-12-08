@@ -32,7 +32,7 @@ from nuspace.errors import Exists, Refused
 from nuspace.utils.checks import node_known, row_known
 from nuspace.utils.placement import anchor_of, place
 
-from ..shapes import Web
+from ...shapes import Web
 from .model import (
     KIND_PLANE,
     DeskView,

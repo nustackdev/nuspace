@@ -216,7 +216,7 @@ export function coerceCells(raw: unknown): Cell[] {
 // -- Layout ------------------------------------------------------------------
 //
 // How a web plane arranges its cells, as `set_cells` ships it beside them
-// (`nuspace/web/layout`): rows top to bottom, each one cell alone or a strip
+// (`nuspace/web/ops/layout`): rows top to bottom, each one cell alone or a strip
 // of columns side by side at their shares, the cells of a column stacked.
 // Reconciled on the server against the same cells, so every cell sits in
 // exactly one row. No ids: a row is named by its first cell. The pure logic

@@ -96,7 +96,7 @@ class View(nu.Shape):
     "strip", columns: [{cells, share}]}``. ``Plane.cells`` stays which cells
     are on the plane; the layout only arranges them. Internal: only
     ``web.layout.get`` and ``web.layout.set`` read or write it, and both
-    reconcile it with the cells (:mod:`nuspace.web.layout`). Missing, the
+    reconcile it with the cells (:mod:`nuspace.web.ops.layout`). Missing, the
     plane draws each cell on its own row.
     """
 

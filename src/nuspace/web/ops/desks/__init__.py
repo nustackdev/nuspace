@@ -2,7 +2,7 @@
 
 The ops a program calls are re-exported here::
 
-    import nuspace.web.desks as desks
+    import nuspace.web.ops.desks as desks
 
     nuspace.atomic(desks.add_plane(desk_id, plane))
 
@@ -12,7 +12,7 @@ it says and hears) is the region :mod:`nuspace.web.ui.desks`.
 
 from __future__ import annotations
 
-from nuspace.web.desks.ops import (
+from nuspace.web.ops.desks.ops import (
     add_item,
     add_plane,
     create_desk,

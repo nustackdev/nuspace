@@ -1,4 +1,4 @@
-"""``nuspace.web.layout``: the rows' shape and the reconcile, ``get`` / ``set``, the viewer's drop, and the pane.
+"""``nuspace.web.ops.layout``: the rows' shape and the reconcile, ``get`` / ``set``, the viewer's drop, and the pane.
 
 The ops are bare terms, run here inside ``nuspace.atomic`` as a caller
 would (the drop, ``cell.transfer`` then ``web.set_view(layout=)``, brackets
@@ -21,7 +21,7 @@ from nuspace import Cell
 from nuspace.errors import Missing, Refused, Removed
 from nuspace.shapes import ROOT
 from nuspace.utils.tree import parent_of
-from nuspace.web.layout.model import reconcile, rows_problem
+from nuspace.web.ops.layout.model import reconcile, rows_problem
 from nuspace.web.ops.specs import scan
 from nuspace.web.shapes import Web
 from nuspace.web.ui.viewer.feed import _transfer

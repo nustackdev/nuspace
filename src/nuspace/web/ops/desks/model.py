@@ -7,7 +7,7 @@
   ``{name, items}``), :data:`DeskPlanes` (every plane on the desks).
 - Placing: :data:`OrderMoves` (the moves putting items in an order),
   :data:`Items` (a desk's items list as entries), :data:`NewId`. The share
-  checks and rules are the strips' (:mod:`nuspace.web.strips`).
+  checks and rules are the strips' (:mod:`nuspace.web.utils.strips`).
 - Changing items: :data:`SavedEntries`, :data:`ResetItem`,
   :data:`PrunedEntries`.
 
@@ -24,7 +24,7 @@ from collections.abc import Mapping
 import nu
 import nustd.re
 from nuspace.errors import Refused
-from nuspace.web.strips import fraction, ids, keys_problem, listed, rescaled, shares_problem
+from nuspace.web.utils.strips import fraction, ids, keys_problem, listed, rescaled, shares_problem
 
 
 __all__ = [
