@@ -94,13 +94,16 @@ def path_set() -> nu.Nu:
     return nustd.kv.atomic(Space.info.path.set(ROOT.where()))
 
 
-def initialized(root: nu.StrArg) -> nu.Nu:
-    """``init`` on ``root``, a path or a term yielding one: see the module for its steps. Yields nothing."""
+def initialized(root: nu.StrArg, throwaway: nu.BoolArg = False) -> nu.Nu:
+    """``init`` on ``root``, a path or a term yielding one: see the module for its steps. Yields nothing.
+
+    ``throwaway`` is recorded in ``Space.info`` when the space is made.
+    """
     locks = [(INFRA_LOCK, "infra"), (KERNEL_LOCK, "kernel"), (WEB_LOCK, "web")]
     # Autoseed after every component's own seeding: an install tree may use any store.
     # It installs the system planes too (nuverse's: reactions, web's planes, supervisor).
     inits = (
-        stores.init()
+        stores.init(throwaway)
         >> kernel.seed()
         >> nuspace.web.init()
         >> nuspace.specs.autoseed()
@@ -114,7 +117,7 @@ def initialized(root: nu.StrArg) -> nu.Nu:
     return marked(root, told(DATA.mkdir(*DIRS) >> held))
 
 
-def init(path: PathLikeArg) -> nu.Nu:
+def init(path: PathLikeArg, throwaway: nu.BoolArg = False) -> nu.Nu:
     """The space at ``path`` made and initialized: every component's init, then the flag. Nothing runs.
 
     The root, the data dir, ``meta.json``, every store and its containers, the
@@ -125,11 +128,14 @@ def init(path: PathLikeArg) -> nu.Nu:
     A space already there keeps what it holds: a second init changes
     nothing. Every component's lock is held while it works.
 
+    ``throwaway`` says the space is made to be removed at close (``nuspace
+    run --tmp``): recorded once, at create, in ``Space.info.throwaway``.
+
     Raises:
         Refused: An older store format, another assembly's space, or
             infra, a kernel or a web of this space running.
     """
-    return initialized(resolve_root(path))
+    return initialized(resolve_root(path), throwaway)
 
 
 def fresh(path: PathLikeArg | Unset, on: Callable[[nu.Nu], nu.Nu]) -> nu.Nu:
@@ -138,13 +144,16 @@ def fresh(path: PathLikeArg | Unset, on: Callable[[nu.Nu], nu.Nu]) -> nu.Nu:
     A throwaway root is a ``nustd.fs.tmp`` dir (``nuspace-`` in the
     system's temp dir), initialized first, the term built on the
     ref its lambda hands over the dir's path, the dir removed once all of
-    it closed. The path is a plain value in the lambda's frame; a term
-    teleported to a worker gets it as a Teleport arg (``watch.in_worker``).
+    it closed; the space records itself throwaway (``Space.info``). The
+    path is a plain value in the lambda's frame; a term teleported to a
+    worker gets it as a Teleport arg (``watch.in_worker``).
     Yields nothing.
     """
     if path is not UNSET:
         return nu.let(lambda root: on(nu.Str(root)), root=resolve_root(path))
-    return nustd.fs.tmp(tag=TMP, prefix="nuspace-", body=lambda root: initialized(root) >> on(root))
+    return nustd.fs.tmp(
+        tag=TMP, prefix="nuspace-", body=lambda root: initialized(root, throwaway=True) >> on(root)
+    )
 
 
 def bracketed(

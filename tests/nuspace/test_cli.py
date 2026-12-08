@@ -493,10 +493,13 @@ def _seen(ran: list[tuple[str, str]], name: str) -> _Recorder:
 def test_run_tmp_is_a_throwaway_initialized_then_removed(monkeypatch, args):
     """Held for real: one throwaway root for whatever runs on it, its init first, gone at close."""
     ran: list[tuple[str, str]] = []
-    for name in ("init", "run", "infra", "kernel"):
-        monkeypatch.setattr(local, name, _seen(ran, name))
+    seen = {name: _seen(ran, name) for name in ("init", "run", "infra", "kernel")}
+    for name, recorder in seen.items():
+        monkeypatch.setattr(local, name, recorder)
     result = _invoke("run", *args)
     assert result.exit_code == 0, result.output
+    # The space is made throwaway: the fact is recorded at its init.
+    assert [kwargs for _, kwargs in seen["init"].calls] == [{"throwaway": True}]
     names = [name for name, _ in ran]
     assert names == (["init", "infra", "kernel"] if "--headless" in args else ["init", "run"])
     (root,) = {root for _, root in ran}

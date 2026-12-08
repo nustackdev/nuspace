@@ -643,6 +643,7 @@ def test_init_seeds_a_fresh_space_and_keeps_an_existing_one(tmp_path):
     assert is_space(root)
     info = _read(root, Space.info.extract())
     assert info["format"] == FORMAT
+    assert info["throwaway"] is False
     nodes = set(_read(root, nu.list(Space.nodes.keys())))
     first = _read(root, plane_named(init.NAME))
     assert {ROOT_ID, first} <= nodes
@@ -657,6 +658,22 @@ def test_init_seeds_a_fresh_space_and_keeps_an_existing_one(tmp_path):
     _make(root)
     assert "mine" in _read(root, nu.list(init.boot_list().keys()))
     assert _read(root, Space.info.created_at) == info["created_at"]
+
+
+def test_init_records_a_throwaway_space_once(tmp_path):
+    """``throwaway`` is written at create: a second init does not change it."""
+    root = tmp_path / "space"
+    nu.eval_in_loop(nu.compile(local.init(root, throwaway=True)), nu.Context())
+    assert _read(root, Space.info.throwaway) is True
+    _make(root)
+    assert _read(root, Space.info.throwaway) is True
+
+
+def test_a_space_made_before_throwaway_reads_it_false(tmp_path):
+    root = tmp_path / "space"
+    _make(root)
+    _write(root, stores.SPACE_STORE, Space.info.throwaway.erase())
+    assert _read(root, Space.info.throwaway.fallback(False)) is False
 
 
 def _dump(root: Path) -> dict[str, list]:

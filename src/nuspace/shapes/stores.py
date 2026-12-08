@@ -46,10 +46,10 @@ __all__ = [
 ]
 
 
-def _format() -> nu.Nu:
-    """Refuse a store of another layout; stamp :data:`FORMAT` and ``created_at`` on a fresh one.
+def _format(throwaway: nu.BoolArg) -> nu.Nu:
+    """Refuse a store of another layout; stamp :data:`FORMAT`, ``created_at`` and ``throwaway`` on a fresh one.
 
-    A store with no format is fresh: both are written, once.
+    A store with no format is fresh: all three are written, once.
 
     Raises:
         Refused: The store holds another format. No converter.
@@ -61,6 +61,7 @@ def _format() -> nu.Nu:
         nu.Reject(other, why, FORMAT, " only", exc_cls=Refused)
         >> info.format.init(FORMAT)
         >> info.created_at.init(nustd.time.time())
+        >> info.throwaway.init(throwaway)
     )
 
 
@@ -92,10 +93,11 @@ def _root() -> nu.Nu:
     return nu.IfDo(Space.nodes.contains(ROOT).not_(), nu.let(made, now=nustd.time.time()))
 
 
-def init_space() -> nu.Nu:
+def init_space(throwaway: nu.BoolArg = False) -> nu.Nu:
     """The Space store ready: format checked, every fixed container and the root plane made where missing.
 
-    One term, one commit: the format, ``created_at``, the containers and the
+    One term, one commit: the format, ``created_at``, ``throwaway`` (whether
+    the space is made to be removed at close), the containers and the
     root plane ``/`` land together. ``info.path`` is the assembly's, ``info.opened_at``
     the kernel's, written at every kernel start. ``run_indexes.live`` is the
     kernel's too: ``nuspace.kernel.seed``, run after this.
@@ -105,7 +107,7 @@ def init_space() -> nu.Nu:
     """
     indexes = Space.indexes
     return (
-        _format()
+        _format(throwaway)
         >> Space.nodes.init(nu.Dict.create())
         >> Space.entries.init(nu.Dict.create())
         >> indexes.by_node.init(nu.Dict.create())
@@ -136,13 +138,14 @@ STATE_STORE = Store(State, init_state)
 CORE = (SPACE_STORE, STATE_STORE)
 
 
-def init() -> nu.Nu:
+def init(throwaway: nu.BoolArg = False) -> nu.Nu:
     """Core's init: the Space format checked, then Space's and State's containers. A commit per store.
 
     Idempotent: what is there is left as it is. An assembly runs it once,
     when it inits a space, before the kernel's seed and every device's init.
+    ``throwaway`` is recorded in ``Space.info`` when the space is made.
 
     Raises:
         Refused: The Space store holds another format. Nothing is written.
     """
-    return nu.Sequential(*(nustd.kv.atomic(s.init()) for s in CORE))
+    return nustd.kv.atomic(init_space(throwaway)) >> nustd.kv.atomic(init_state())
