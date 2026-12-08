@@ -12,6 +12,7 @@ the kernel have acted.
 from __future__ import annotations
 
 import asyncio
+import functools
 import socket
 import tempfile
 import time
@@ -48,14 +49,16 @@ from nuspace.selector import ordered
 from nuspace.shapes import EXIT_FAILED, EXIT_LOST, ROOT, Space
 from nuspace.space.blocks.workers import worker_pool
 from nuspace.space.local import binding
-from nuspace.space.local.layout import DATA
-from nuspace.space.local.session import AddressFile
+from nuspace.space.local.layout import DATA, REDIS_DIR
+from nuspace.space.local.session import ADDRESS_KEY, RedisAddress
 from nuspace.web.nav import BY, nav
 from nuspace.web.selectors import OnTab
 from nuspace.web.session import SessionPipe
 from nuspace.web.specs import scan
 from nuspace.web.stores import CONN_STORE, WEB_STORE
 from nuspace.web.viewer import PROGRAM
+from nustd.redis import client
+from nustd.redis.server.resources import socket_path_at
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 
@@ -90,22 +93,27 @@ def _dead_address() -> str:
 
 
 _DEAD = _dead_address()
-_HELD = Path(tempfile.mkdtemp(prefix="nuspace-nav-addr-"))
-(_HELD / "dead.addr").write_text(_DEAD)
+
+#: The module space's data dir, and its redis url as the kernel's mount derives it.
+_DATA = tempfile.mkdtemp(prefix="nuspace-nav-")
+_URL = f"unix://{socket_path_at(Path(_DATA).resolve() / REDIS_DIR)}"
 
 #: Web's entry with no web: at an address nobody answers (class ``deadweb``),
-#: and through local's address file with no file written (the real ``.web``).
+#: and through local's key in the space's redis with no key set (the real ``.web``).
 SELECTORS = ordered(
     [
-        {".web": OnTab(AddressFile(_HELD / "none.addr"))},
-        {".deadweb": OnTab(AddressFile(_HELD / "dead.addr"))},
+        {".web": OnTab(RedisAddress(_URL, ADDRESS_KEY))},
+        {".deadweb": OnTab(functools.partial(str, _DEAD))},
     ]
 )
+
+#: A client to the module space's redis, standing in for local's web.
+_WEB = client.RedisRef("test.nav.web")
 
 
 @pytest_asyncio.fixture(loop_scope="module", scope="module")
 async def space():
-    data = tempfile.mkdtemp(prefix="nuspace-nav-")
+    data = _DATA
     loop = asyncio.get_running_loop()
     ready, done = loop.create_future(), asyncio.Event()
     stores = nu.With(*(nustd.kv.memory_navigator(tags=(s.root,)) for s in (WEB_STORE, CONN_STORE)))
@@ -453,8 +461,7 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
     pipe._server = await asyncio.start_server(pipe._serve, "127.0.0.1", 0)
     port = pipe._server.sockets[0].getsockname()[1]
     # Where local's web says its tabs answer: the ``.web`` entry reads it at every load.
-    held = _HELD / "none.addr"
-    held.write_text(f"127.0.0.1:{port}")
+    await nu.arun(client.connect(_WEB, _URL, body=_WEB.set(ADDRESS_KEY, f"127.0.0.1:{port}")))
     task = asyncio.create_task(
         nu.arun(scan(["testing"]) >> connection(nu.Str("dr1")), k.ctx.bind(Session, tab))
     )
@@ -481,7 +488,7 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-        held.unlink(missing_ok=True)
+        await nu.arun(client.connect(_WEB, _URL, body=_WEB.delete(ADDRESS_KEY)))
         await pipe.acleanup()
 
 

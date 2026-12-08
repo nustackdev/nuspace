@@ -90,7 +90,7 @@ SLOW = 20.0
 _live = Space.run_indexes.live
 
 #: Where no web ever answers: the ``.web`` selector fails a cell it wraps.
-_NO_WEB = str(Path(tempfile.gettempdir()) / "nuspace-kernel-no-web" / "session.addr")
+_NO_WEB = f"unix://{Path(tempfile.gettempdir()) / 'nuspace-kernel-no-web.sock'}"
 
 #: The module kernel's selectors: the web device's and a test device's first, the assembly's on top.
 SELECTORS = ordered(

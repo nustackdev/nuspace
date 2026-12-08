@@ -5,7 +5,7 @@ read only one over the space's root (:func:`rooted`, :data:`~.layout.ROOT`),
 and inside it one over the data dir (:func:`mounted`, :data:`~.layout.DATA`),
 opened at ``ROOT.where(".nuspace")``. Every file local touches goes through
 them: the checks before the data dir opens look through the root's,
-``meta.json``, the locks, the session address and the uploads dir sit on
+``meta.json``, the locks and the uploads dir sit on
 the data dir's. The root may be a term, eg a temp dir's ``where()``: it is
 read when the mounts open.
 
