@@ -38,6 +38,9 @@ from .records import end_started, error_text, live_runs, seed_live, started
 __all__ = ["LEFT_OVER", "REAPERS", "reap"]
 
 
+#: How many leftover runs reap names one by one; the rest are one line, counted.
+SHOWN = 5
+
 #: The error a reaped run is ended with.
 LEFT_OVER = "Left live by a kernel that is gone, reaped at its next start"
 
@@ -53,21 +56,23 @@ def _warn(*parts: object) -> nu.Nu:
 
 
 def _warnings() -> nu.Nu:
-    """A line per started leftover run, read before anything ends."""
+    """A line per started leftover run, :data:`SHOWN` at most, then one for the rest; read before anything ends.
+
+    A crash of a busy space leaves hundreds live: their names would bury
+    what else the start says.
+    """
     runs = Space.runs
-    return nu.ForEachDo(
-        live_runs(),
-        lambda r: nu.IfDo(
-            started(nu.Str(r)),
-            _warn(
-                "run ",
-                r,
-                " of cell ",
-                runs[nu.Str(r)].cell.fallback(["?"])[-1],
-                " was left live, ending it lost",
-            ),
-        ),
-    )
+
+    def one(r: nu.Nu) -> nu.Nu:
+        cell = runs[nu.Str(r)].cell.fallback(["?"])[-1]
+        return _warn("run ", r, " of cell ", cell, " was left live, ending it lost")
+
+    def said(left: nu.Nu) -> nu.Nu:
+        rest = nu.Sub(nu.List(left).len(), SHOWN)
+        more = _warn("and ", rest, " more left live, ending them lost too")
+        return nu.ForEachDo(nu.List(left)[:SHOWN], one) >> nu.IfDo(nu.Gt(rest, 0), more)
+
+    return nu.let(said, left=nu.Collect(nu.Filter(live_runs(), lambda r: started(nu.Str(r)))))
 
 
 def _kill(handle: nu.Nu) -> nu.Nu:

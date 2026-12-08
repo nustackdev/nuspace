@@ -651,6 +651,25 @@ async def test_reap_ends_what_was_started_lost_and_keeps_the_asks(store, capfd):
     assert sorted(await store.read(nu.list(_live.keys()))) == sorted([asked, r])
 
 
+async def test_reap_names_a_few_leftovers_and_counts_the_rest(store, capfd):
+    """A crash of a busy space: the first few named, one line for the rest, every one ended."""
+    await _plane(store)
+    many = reap_module.SHOWN + 3
+    runs = []
+    for _ in range(many):
+        r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
+        await store.run(nuspace.atomic(nuspace.run.start(r, carrier={"kind": "mp", "pid": 1})))
+        runs.append(r)
+
+    await store.run(reap())
+
+    err = capfd.readouterr().err
+    assert err.count("was left live, ending it lost") == reap_module.SHOWN
+    assert "nuspace reap: and 3 more left live, ending them lost too" in err
+    for r in runs:
+        assert (await store.read(Space.runs[r].exit)) == EXIT_LOST
+
+
 async def test_reap_on_a_clean_store_writes_nothing_and_says_nothing(store, capfd):
     await store.run(reap())
     assert capfd.readouterr().err == ""
