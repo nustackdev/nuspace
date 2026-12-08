@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Spaces start faster: their trees drop forms before compiling, a fifth fewer nodes
 - The notification server is named redis throughout, its dir now infra/redis
 - Name and desk id checks use nu's regex terms; local regex atoms dropped
 - Web opens on home when no plane is given; None no longer stands for home
