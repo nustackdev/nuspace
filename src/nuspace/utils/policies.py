@@ -21,7 +21,7 @@ from nu.lang import UNSET, Unset
 __all__ = ["isolated", "report", "restarting"]
 
 
-def report(name: str, id: nu.StrArg | Unset, error: nu.Nu) -> nu.Nu:
+def report(name: nu.StrArg, id: nu.StrArg | Unset, error: nu.Nu) -> nu.Nu:
     """One line on stdout: ``nuspace <name> <id>: <error>``.
 
     Args:
@@ -30,14 +30,14 @@ def report(name: str, id: nu.StrArg | Unset, error: nu.Nu) -> nu.Nu:
             ``UNSET`` for an arm with no id.
         error: The error, as a policy hands it.
     """
-    head = nu.Str(f"nuspace {name}")
+    head = nu.Str("nuspace ") + name
     if id is not UNSET:
         head = head + " " + nu.str(id)
     return nu.Print(STDOUT, head, ": ", nu.str(error), sep="")
 
 
 def restarting(
-    arm: nu.Nu, name: str, id: nu.StrArg | Unset = UNSET, *, delay: nu.FloatArg = 0.1
+    arm: nu.Nu, name: nu.StrArg, id: nu.StrArg | Unset = UNSET, *, delay: nu.FloatArg = 0.1
 ) -> nu.Nu:
     """``arm``, run again ``delay`` seconds after every raise, each failure reported.
 
@@ -55,7 +55,7 @@ def restarting(
     )
 
 
-def isolated(arm: nu.Nu, name: str, id: nu.StrArg | Unset = UNSET) -> nu.Nu:
+def isolated(arm: nu.Nu, name: nu.StrArg, id: nu.StrArg | Unset = UNSET) -> nu.Nu:
     """``arm``, its raise reported and swallowed: the arm ends, its siblings keep going.
 
     The web policy.

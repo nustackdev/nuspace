@@ -1,7 +1,7 @@
 """The sidebar: the web planes, as one lazy tree per tab.
 
 ``ref``
-    The node the browser draws, mounted with the registered PlaneSpecs.
+    The node the browser draws, holding the registered PlaneSpecs.
 ``interactions``
     Everything that node says and hears, in the browser's words.
 ``feed``

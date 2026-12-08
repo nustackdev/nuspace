@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from types import SimpleNamespace
 
 import pytest
 from _support import fixed
@@ -28,7 +29,9 @@ async def kids(store, p):
 
 
 async def cell_names(store, p):
-    return [await store.read(nuspace.cell.title(nuspace.Cell.from_id(c))) for c in await kids(store, p)]
+    return [
+        await store.read(nuspace.cell.title(nuspace.Cell.from_id(c))) for c in await kids(store, p)
+    ]
 
 
 def test_a_spec_is_its_fields_and_an_install():
@@ -140,12 +143,13 @@ async def test_install_with_no_parent_seeds(store):
 async def test_autoseed_installs_only_the_specs_that_ask(store, monkeypatch):
     seeded = PlaneSpec("auto", "Auto", autoseed=True, install=plane_install(own="Auto"))
     not_seeded = PlaneSpec("manual", "Manual", install=plane_install())
-    fake = reg._Installed(
-        reg.Registry(planes={"x.auto": seeded, "x.manual": not_seeded}), names={}, kinds={}
-    )
+    term = autoseed()
+    # Built before anything is installed: which specs autoseed is read when it runs.
+    planes = {"x.auto": seeded, "x.manual": not_seeded}
+    fake = SimpleNamespace(registry=reg.Registry(planes=planes), names={})
     monkeypatch.setattr(reg, "_installed", lambda group=reg.GROUP: fake)
-    await store.run(autoseed())
-    await store.run(autoseed())
+    await store.run(term)
+    await store.run(term)
     assert await cell_names(store, ROOT) == ["Auto"]
 
 

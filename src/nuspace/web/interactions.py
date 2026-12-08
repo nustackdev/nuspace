@@ -46,21 +46,18 @@ def _exception(error: object) -> BaseException | None:
     return held if isinstance(held, BaseException) else None
 
 
-def _error_type(error: object) -> str:
+@nu.host
+def ErrorType(error: object) -> str:  # noqa: N802
+    """``ErrorType(err)``: the class name of a caught error, ``Missing``, ``Refused``, ``KeyError``."""
     held = _exception(error)
     return type(held).__name__ if held is not None else "Error"
 
 
-def _error_message(error: object) -> str:
+@nu.host
+def ErrorMessage(error: object) -> str:  # noqa: N802
+    """``ErrorMessage(err)``: a caught error's message, as ``str(exc)`` says it."""
     held = _exception(error)
     return str(held) if held is not None else str(error)
-
-
-#: ``ErrorType(err)``: the class name of a caught error, ``Missing``, ``Refused``, ``KeyError``.
-ErrorType = nu.host(_error_type, name="ErrorType")
-
-#: ``ErrorMessage(err)``: a caught error's message, as ``str(exc)`` says it.
-ErrorMessage = nu.host(_error_message, name="ErrorMessage")
 
 
 #: Where a cell's URL starts: ``/c/<path>``, or ``/c/@<id>`` for its permalink.
@@ -104,17 +101,15 @@ def seed_of(id: str) -> str:
     return id[cut + 1 :] or id
 
 
-def _link_icon(icon: object, id: object) -> str:
+@nu.host
+def LinkIcon(icon: object, id: object) -> str:  # noqa: N802
+    """``LinkIcon(icon, id)``: a node's icon as a page link takes it, a full scheme string."""
     # A page link draws all three schemes: the node's own icon, a bare one read
     # as lucide, or with none the gricon of its id, as the sidebar draws it.
     text = "" if icon is None else str(icon)
     if text:
         return text if ":" in text else f"lucide:{text}"
     return f"gricon:{seed_of('' if id is None else str(id))}"
-
-
-#: ``LinkIcon(icon, id)``: a node's icon as a page link takes it, a full scheme string.
-LinkIcon = nu.host(_link_icon, name="LinkIcon")
 
 
 # --- Events ----------------------------------------------------------------------------

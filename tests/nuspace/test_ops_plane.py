@@ -213,6 +213,8 @@ async def test_children_can_leave_out_planes_and_child_planes_keeps_only_them(st
     await do(store, nuspace.cell.remove(nuspace.Cell.from_id("q")))
     assert await children(store) == ["c1", "p1", "c2", "p2"]
     assert await store.read(nuspace.plane.children(ROOT, exclude_planes=True)) == ["c1", "c2"]
+    held = nuspace.plane.children(ROOT, exclude_planes=nu.Bool(True))
+    assert await store.read(held) == ["c1", "c2"]
     assert await store.read(nuspace.plane.child_planes(ROOT)) == ["p1", "p2"]
     # One level only: a child plane's own cells are not the parent's.
     assert await store.read(nuspace.plane.children("p1", exclude_planes=True)) == ["inner"]

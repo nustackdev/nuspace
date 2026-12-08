@@ -11,16 +11,16 @@ There is no route slot. What a tab has open lives in the store
 device from the viewer's ``planes.open``, which the browser sends one way;
 nothing reads them off the browser.
 
-:class:`Boot` seeds one tab. The shell is a static class, because a worker
-unpickles cell chains rooted on it, so what varies per space (the viewer's
-``/`` menu, the sidebar's registered Planes) is seeded here, as init frame
-props, rather than declared on the slot. Chain props are a create time seed in the browser, so writes that come
-later carry the slot's own props and change nothing.
+:class:`Boot` seeds one tab: its slots, as the shell declares them. The
+shell is a static class, because a worker unpickles cell chains rooted on
+it, so what varies per space (the viewer's ``/`` menu, the sidebar's
+registered Planes) is no prop of a slot: the device writes it after the
+boot, from the listing the store holds (:func:`~nuspace.web.device.listing_feed`).
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 import nu
 from nu.engine.structure import Declared
@@ -29,27 +29,18 @@ from nuspace.web.desks.ref import DesksRef
 from nuspace.web.ref import ToastRef
 from nuspace.web.sidebar.ref import SidebarRef
 from nuspace.web.viewer.ref import ViewerRef
-from nustd.ui.core import Chain, boot_chains
+from nustd.ui.core import boot_chains
 from nustd.ui.core.protocol import OP_INIT, OP_REMOVE, Frame
 from nustd.ui.core.session import Session
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable
 
     from nu.lang.runtime import Runtime
 
 
 __all__ = ["Boot", "Shell"]
-
-
-def _seeded(chain: Chain, seeds: Mapping[str, Mapping[str, Any]]) -> Chain:
-    """``chain`` with the props ``seeds`` gives its top level merged in."""
-    (segment, kind, props), *rest = chain
-    extra = seeds.get(segment)
-    if not extra:
-        return chain
-    return ((segment, kind, {**props, **extra}), *rest)
 
 
 class Boot(Command):
@@ -61,7 +52,6 @@ class Boot(Command):
 
     Args:
         shape_cls: The shell whose slots seed the tree.
-        seeds: Extra props per top level slot, eg the viewer's ``/`` menu.
     """
 
     # A Command names a slot it writes through. What this one moves is a
@@ -70,14 +60,9 @@ class Boot(Command):
     _mutates = Declared(value=frozenset({0}), name="mutates")
     _requires_async = Declared(value=True, name="requires_async")
 
-    def __init__(
-        self,
-        shape_cls: type[nu.Shape],
-        seeds: Mapping[str, Mapping[str, Any]] | None = None,
-    ) -> None:
+    def __init__(self, shape_cls: type[nu.Shape]) -> None:
         super().__init__()
         self.shape_cls = shape_cls
-        self.seeds = {name: dict(props) for name, props in (seeds or {}).items()}
 
     def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
         def thunk(rt: Runtime) -> None:
@@ -87,7 +72,7 @@ class Boot(Command):
         return thunk
 
     def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        chains = [_seeded(chain, self.seeds) for chain in boot_chains((), self.shape_cls)]
+        chains = list(boot_chains((), self.shape_cls))
 
         async def athunk(rt: Runtime) -> None:
             session = rt.ctx.get(Session)
@@ -107,20 +92,6 @@ class Shell(nu.Shape):
     desks = DesksRef.slot()
 
     @classmethod
-    def boot(
-        cls,
-        cell_specs: Sequence[Mapping[str, Any]] | None = None,
-        registered: Sequence[Mapping[str, Any]] | None = None,
-    ) -> Boot:
-        """This shell's slots as the batch that seeds a tab.
-
-        Args:
-            cell_specs: The ``/`` menu's entries, the registered Cells as ``{name,
-                label, group, icon, description, tags}`` in order,
-                mounted on the viewer.
-            registered: The add plane popup's entries, ``{name, label, group,
-                icon, description, tags}`` in order, mounted on the sidebar.
-        """
-        viewer = {"cell_specs": [dict(s) for s in cell_specs or ()]}
-        sidebar = {"registered": [dict(r) for r in registered or ()]}
-        return Boot(cls, {"viewer": viewer, "sidebar": sidebar})
+    def boot(cls) -> Boot:
+        """This shell's slots as the batch that seeds a tab. Its menus are written after it."""
+        return Boot(cls)

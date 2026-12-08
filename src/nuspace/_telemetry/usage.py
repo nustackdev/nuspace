@@ -69,7 +69,7 @@ class Track(Command):
 
     _mutates = Declared(value=frozenset({0}), name="mutates")
 
-    def __init__(self, ref: TelemetryRef, event: str) -> None:
+    def __init__(self, ref: TelemetryRef, event: nu.StrArg) -> None:
         super().__init__(ref, event)
 
     @staticmethod
@@ -99,11 +99,11 @@ class Track(Command):
         return athunk
 
 
-def track(event: str) -> Track:
+def track(event: nu.StrArg) -> Track:
     """Queue ``event`` as nuspace's own, eg ``plane_created``. Never raises, never waits.
 
     Args:
-        event: What happened, a plain str.
+        event: What happened, a str or a term yielding one.
     """
     return Track(TELEMETRY, event)
 
@@ -117,24 +117,15 @@ def opened() -> Track:
     return Track(TELEMETRY, "")
 
 
-def created(what: str, *, system: nu.BoolArg = False, spec: nu.StrArg = "") -> nu.Nu:
+def created(what: nu.StrArg, *, system: nu.BoolArg = False, spec: nu.StrArg = "") -> nu.Nu:
     """``<what>_created_system``, ``<what>_created_spec`` or ``<what>_created``. Reads no key.
 
-    Picked from the args at build when they are literals, else from their
-    values when the term runs.
+    The name is worked out when the term runs, from the args' values.
 
     Args:
         what: ``plane`` or ``cell``.
         system: Made by nuspace itself.
         spec: The spec it was made from, ``""`` for none.
     """
-    plain = track(f"{what}_created")
-    by_spec = track(f"{what}_created_spec")
-    by_system = track(f"{what}_created_system")
-    if isinstance(spec, str):
-        not_system = by_spec if spec else plain
-    else:
-        not_system = nu.IfDo(nu.Str(spec) != "", by_spec, plain)
-    if isinstance(system, bool):
-        return by_system if system else not_system
-    return nu.IfDo(nu.bool(system), by_system, not_system)
+    by = nu.If(system, "_system", nu.If(nu.Str(spec) != "", "_spec", ""))
+    return track(nu.Str(what) + "_created" + nu.Str(by))

@@ -18,7 +18,7 @@ done). ``open`` looks for a space at all before that. The mounts of a
 driver never make anything, so a refused space is left as it was.
 
 Each check is a step (``step >> body``): a query on a mount, raised by
-:func:`~..blocks.required.refused` with a ``Str`` formatted at run. Each
+``nu.Reject`` with a ``Str`` formatted at run. Each
 write is a write on the data dir's mount.
 
 A driver's lock is ``nustd.fs.Lock``, refused with ``FsLocked``;
@@ -33,7 +33,6 @@ left by a single-process open of before is ignored.
 
 from __future__ import annotations
 
-from functools import reduce
 from typing import TYPE_CHECKING
 
 import nu
@@ -41,7 +40,6 @@ import nustd.fs
 from nuspace.errors import Missing, Refused
 
 from ..blocks.meta import DATA_DIR, META_FILE, meta_in, not_other, ran, said, set_init, stamp
-from ..blocks.required import refused
 from .layout import ASSEMBLY, DATA, MADE_BEFORE, META, OLDER, ROOT
 
 
@@ -64,7 +62,7 @@ __all__ = [
 ]
 
 
-def rooted(root: str | nu.Nu, body: nu.Nu, *, create: bool = False) -> nu.Nu:
+def rooted(root: nu.StrArg, body: nu.Nu, *, create: nu.BoolArg = False) -> nu.Nu:
     """``body`` with local's read only mount of the space's root bound. Yields nothing.
 
     It follows any symlink: a data dir linked elsewhere is the space's own.
@@ -77,7 +75,7 @@ def rooted(root: str | nu.Nu, body: nu.Nu, *, create: bool = False) -> nu.Nu:
     return nustd.fs.mount(root, tag=ROOT, readonly=True, create=create, follow="any", body=body)
 
 
-def mounted(body: nu.Nu, *, create: bool = False) -> nu.Nu:
+def mounted(body: nu.Nu, *, create: nu.BoolArg = False) -> nu.Nu:
     """``body`` with local's mount of the data dir bound, inside :func:`rooted`. Yields nothing.
 
     Args:
@@ -88,9 +86,13 @@ def mounted(body: nu.Nu, *, create: bool = False) -> nu.Nu:
     return nustd.fs.mount(ROOT.where(DATA_DIR), tag=DATA, create=create, body=body)
 
 
-def _file(name: str) -> nu.Nu:
+def _file(name: nu.StrArg) -> nu.Nu:
     """Whether the file ``name``, relative to the root, is there. On the root's mount."""
     return ROOT.has(name, kind="file")
+
+
+#: Where a nuspace of an older store format left one of :data:`OLDER`: the data dir, or loose in the root.
+_OLDER_FILES = [*(f"{DATA_DIR}/{f}" for f in OLDER), *OLDER]
 
 
 def is_space() -> nu.Nu:
@@ -104,7 +106,7 @@ def made_before() -> nu.Nu:
 
 
 def _any_older() -> nu.Nu:
-    return nu.Or(*(_file(f"{DATA_DIR}/{f}") for f in OLDER), *(_file(f) for f in OLDER))
+    return nu.List(_OLDER_FILES).iter().map(_file).any()
 
 
 def is_older() -> nu.Nu:
@@ -126,21 +128,21 @@ def older() -> nu.Nu:
         " There is no converter: open a fresh directory.",
         root=ROOT.where(),
     )
-    return refused(is_older(), why)
+    return nu.Reject(is_older(), why, exc_cls=Refused)
 
 
 def bare() -> nu.Nu:
     """The root refused for having no data dir at all: no init ever ran there. A step on the root's mount."""
-    return refused(nu.Not(ROOT.has(DATA_DIR, kind="dir")), uninitialized(ROOT.where()))
+    return nu.Ensure(ROOT.has(DATA_DIR, kind="dir"), uninitialized(ROOT.where()), exc_cls=Refused)
 
 
 def found() -> nu.Nu:
     """The root refused as ``Missing`` for holding no space of any kind. A step on the root's mount."""
     why = said("no space at {root}: make one with local.init", root=ROOT.where())
-    return refused(nu.Not(nu.Or(is_space(), made_before(), _any_older())), why, Missing)
+    return nu.Ensure(nu.Or(is_space(), made_before(), _any_older()), why, exc_cls=Missing)
 
 
-def there(root: str | nu.Nu, why: nu.Str, exc_cls: type[Exception]) -> nu.Nu:
+def there(root: nu.StrArg, why: nu.StrArg, exc_cls: type[Exception] | nu.Nu) -> nu.Nu:
     """The root there as a directory, or ``exc_cls(why)``: a mount over it opened and closed. A step.
 
     A mount that does not make its dir refuses a missing one with
@@ -154,7 +156,7 @@ def there(root: str | nu.Nu, why: nu.Str, exc_cls: type[Exception]) -> nu.Nu:
     )
 
 
-def marked(root: str | nu.Nu, body: nu.Nu) -> nu.Nu:
+def marked(root: nu.StrArg, body: nu.Nu) -> nu.Nu:
     """``body`` on the space at ``root`` marked as local's: the root and data dir made, ``meta.json`` written where missing.
 
     ``init``'s way in, where :func:`entered` is every other entry point's:
@@ -181,13 +183,14 @@ def checked() -> nu.Nu:
     where = ROOT.where()
     return nu.let(
         lambda meta: (
-            not_other(meta, where, ASSEMBLY) >> refused(nu.Not(ran(meta)), uninitialized(where))
+            not_other(meta, where, ASSEMBLY)
+            >> nu.Ensure(ran(meta), uninitialized(where), exc_cls=Refused)
         ),
         meta=meta_in(META),
     )
 
 
-def entered(root: str | nu.Nu, body: nu.Nu, *, any_space: bool = False) -> nu.Nu:
+def entered(root: nu.StrArg, body: nu.Nu, *, any_space: nu.BoolArg = False) -> nu.Nu:
     """``body`` on the space at ``root``, initialized: checked, then run with local's mounts bound.
 
     The root there, then through its mount: no older store format, a data
@@ -206,13 +209,13 @@ def entered(root: str | nu.Nu, body: nu.Nu, *, any_space: bool = False) -> nu.Nu
         Refused: (at run) An older store format, another assembly's space,
             or one whose init has not run.
     """
-    if any_space:
-        gone = there(root, said("no space at {root}: make one with local.init", root=root), Missing)
-        steps = [found(), older(), bare()]
-    else:
-        gone = there(root, uninitialized(root), Refused)
-        steps = [older(), bare()]
-    inside = reduce(lambda a, b: a >> b, [*steps, mounted(checked() >> body)])
+    nowhere = said("no space at {root}: make one with local.init", root=root)
+    gone = there(
+        root,
+        nu.If(any_space, nowhere, uninitialized(root)),
+        nu.If(any_space, Missing, Refused),
+    )
+    inside = nu.IfDo(any_space, found()) >> older() >> bare() >> mounted(checked() >> body)
     return gone >> rooted(root, inside)
 
 

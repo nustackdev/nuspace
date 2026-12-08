@@ -18,7 +18,7 @@ config whether or not home is a space: a data dir alone is no space.
 ``m.with_init(flag)``. Everything here is nu ops over that form: the file
 is read through an fs mount the assembly binds (``nustd.fs``), parsed and
 written with ``nustd.json``, stamped with ``nustd.datetime``, and each
-refusal is a ``Raise`` of a formatted ``Str``. :func:`meta_in`,
+refusal is a ``nu.Reject`` with a formatted ``Str``. :func:`meta_in`,
 :func:`stamp`, :func:`set_init`, :func:`init_done` each take the file on
 that mount, a ``FileRef``, so the block never knows the assembly's tag.
 The command line reads it the same way, over a mount of its own.
@@ -35,13 +35,10 @@ from nuspace.errors import Refused
 from nustd.datetime import datetime, timezone
 from nustd.pathlib import Path
 
-from .required import refused
-
 
 if TYPE_CHECKING:
-    import os
-
     from nustd.fs import FileRef
+    from nustd.pathlib import PathLikeArg
 
 
 __all__ = [
@@ -188,7 +185,7 @@ def ran(meta: nu.Nu) -> nu.Bool:
     return nu.Bool(nu.And(nu.Not(nu.Is(meta, None)), MetaForm(meta).init()))
 
 
-def not_other(meta: nu.Nu, root: nu.StrArg, assembly: str) -> nu.Nu:
+def not_other(meta: nu.Nu, root: nu.StrArg, assembly: nu.StrArg) -> nu.Nu:
     """The space at ``root`` refused when ``meta``, a meta or None, is another assembly's. A step.
 
     Raises:
@@ -201,7 +198,7 @@ def not_other(meta: nu.Nu, root: nu.StrArg, assembly: str) -> nu.Nu:
         other=other,
         assembly=assembly,
     )
-    return refused(nu.And(nu.Not(nu.Is(meta, None)), other != assembly), why)
+    return nu.Reject(nu.And(nu.Not(nu.Is(meta, None)), other != assembly), why, exc_cls=Refused)
 
 
 def dumped(meta: MetaForm) -> nu.Str:
@@ -209,7 +206,7 @@ def dumped(meta: MetaForm) -> nu.Str:
     return nustd.json.dumps(meta.as_dict()) + "\n"
 
 
-def stamp(file: FileRef, root: nu.StrArg, assembly: str) -> nu.Nu:
+def stamp(file: FileRef, root: nu.StrArg, assembly: nu.StrArg) -> nu.Nu:
     """The space marked as ``assembly``'s: its ``meta.json`` written when there is none. A step.
 
     Args:
@@ -232,7 +229,7 @@ def stamp(file: FileRef, root: nu.StrArg, assembly: str) -> nu.Nu:
     )
 
 
-def set_init(file: FileRef, root: nu.StrArg, init: bool = True) -> nu.Nu:
+def set_init(file: FileRef, root: nu.StrArg, init: nu.BoolArg = True) -> nu.Nu:
     """``init`` set in the space's ``meta.json``, the file written whole. A step.
 
     Args:
@@ -246,7 +243,7 @@ def set_init(file: FileRef, root: nu.StrArg, init: bool = True) -> nu.Nu:
     none = said("no space at {root} to set init on", root=root)
     return nu.let(
         lambda meta: (
-            refused(nu.Is(meta, None), none)
+            nu.Reject(nu.Is(meta, None), none, exc_cls=Refused)
             >> file.write_text(dumped(MetaForm(meta).with_init(init)))
         ),
         meta=meta_in(file),
@@ -265,14 +262,10 @@ def init_done(file: FileRef) -> nu.Bool:
     return nu.Bool(nu.let(lambda meta: ran(meta), meta=meta_in(file)))
 
 
-def resolve_root(path: nu.StrArg | os.PathLike[str]) -> nu.Str:
+def resolve_root(path: PathLikeArg) -> nu.Str:
     """The root an entry point runs on, a path or a term yielding one: absolute, a leading ``~`` expanded.
 
     Nothing on disk is looked at: the mount over the root resolves it when
     it opens, and says where it is with ``where()``.
     """
-    given = nu.Str(Path.of(path).as_posix())
-    home = nu.Str(Path.home().as_posix())
-    tilde = (given == "~").or_(given.startswith("~/"))
-    held = Path.of(nu.If(tilde, home + given[1:], given))
-    return nu.Str(nu.If(held.is_absolute(), held.as_posix(), (Path.cwd() / held).as_posix()))
+    return nu.Str(Path.of(path).expanduser().absolute().as_posix())

@@ -34,8 +34,8 @@ from nuspace.shapes.run import (
     EXIT_REVOKED,
 )
 from nuspace.shapes.space import Space
-from nuspace.utils import MintId, Require, keys_of
-from nuspace.utils.checks import exit_known, node_live, not_ended, refuse, row_known, text
+from nuspace.utils import MintId, keys_of
+from nuspace.utils.checks import exit_known, node_live, not_ended, row_known
 from nuspace.utils.tree import chain_through
 
 
@@ -123,7 +123,7 @@ def add(
             return writes if into is UNSET else writes >> into.set(r)
 
         return (
-            refuse(node == ROOT, Refused, "root does not run: its prog is a noop")
+            nu.Reject(node == ROOT, "root does not run: its prog is a noop", exc_cls=Refused)
             >> node_live(node)
             >> nu.let(write, rid=MintId("r"))
         )
@@ -304,7 +304,9 @@ def any_live(cell: nu.StrArg) -> nu.Bool:
     def read(node: nu.ObjectRef) -> nu.Nu:
         ids = _idx.live_by_node[node].ids
         has = nu.If(ids.exists(), nu.Bool(nu.Not(ids)).not_(), False)
-        return Require(Space.nodes.contains(node), has, text("no cell ", node), exc_cls=Missing)
+        return nu.Require(
+            Space.nodes.contains(node), has, nu.Str("no cell ") + node, exc_cls=Missing
+        )
 
     return nu.Bool(nu.let(read, node=cell))
 

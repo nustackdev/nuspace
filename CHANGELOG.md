@@ -11,6 +11,21 @@ separately here.
 
 ## Unreleased
 
+- Web opens on home when no plane is given; None no longer stands for home
+- Checks and tree walks use nu's own check and walk primitives, local copies dropped
+- Drop a plane lookup step that became a no-op once names resolve at run
+- Web session and feed options left out are absent, not None; values take terms
+- Web builds once at start; reload refreshes every tab's menus, labels and icons
+- Blob tests read the mount url as the term it now is
+- Init finds and installs autoseed specs when it runs, by name
+- Left out options cut their step; a plane name is looked up when it runs
+- Space checks, waits and names are nu values, read when the space opens
+- The store format check refuses through the shared check like every other refusal
+- Node ops take origin and child filters as terms; telemetry names its event when run
+- Reap picks the pool that kills a leftover carrier in one step by its kind
+- System plane installs take their cells, names and boot flags as data or terms
+- Checks and error reports take every message part as a term, literal or computed
+- Checks raise through nu's shared RaiseIf; the local refusal helper is gone
 - Specs install only when created, so web starts in seconds instead of minutes
 - Entities gain a text line for display; repr becomes plain data for agents and programs
 - An Entity's repr is now plain text, readable alike by agents, programs and people

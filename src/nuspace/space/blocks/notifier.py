@@ -24,11 +24,13 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.valkey
-from nustd.valkey.resources import ping, socket_path_for
+from nustd.valkey.resources import ping, socket_path_at
 
 
 if TYPE_CHECKING:
     import os
+
+    from nustd.pathlib import PathLikeArg
 
 
 __all__ = ["Answers", "answers", "served"]
@@ -40,7 +42,7 @@ PING = 0.5
 
 def answers(path: str | os.PathLike[str]) -> bool:
     """Whether the server of the dir ``path`` answers a ping now."""
-    return ping(socket_path_for(Path(path)), PING)
+    return ping(socket_path_at(Path(path)), PING)
 
 
 #: ``Answers(path)``: :func:`answers` as a query, asked when the term runs. A ping over
@@ -48,7 +50,7 @@ def answers(path: str | os.PathLike[str]) -> bool:
 Answers = nu.host(answers)
 
 
-def served(path: str | os.PathLike[str] | nu.Nu) -> nu.Provide:
+def served(path: PathLikeArg) -> nu.Provide:
     """The server of the dir ``path`` started for the body and stopped at its end. The owner's.
 
     Put before the navigators in a ``nu.With``: the server answers before
@@ -60,4 +62,4 @@ def served(path: str | os.PathLike[str] | nu.Nu) -> nu.Provide:
         path: The server's dir, absolute, or a query yielding it: read when
             the bracket opens.
     """
-    return nustd.valkey.server(path)  # type: ignore[arg-type]  # a config child, a term is read at open
+    return nustd.valkey.server(path)

@@ -73,7 +73,7 @@ class SelectorsRef(FabricRef):
     fabric = Selectors
 
 
-def bound(pairs: Sequence[tuple[str, Entry]] | nu.Nu = ()) -> nu.Provide:
+def bound(pairs: nu.ListArg[tuple[str, Entry]] | nu.TupleArg = ()) -> nu.Provide:
     """:class:`Selectors` bound for the body: around the kernel, and in every carrier's context.
 
     Args:

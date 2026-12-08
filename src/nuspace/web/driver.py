@@ -11,8 +11,12 @@ the same init.
                          of a web before outlives it
     nav's runs stopped   every live plane run asked ``by="nav"``: their tabs
                          are gone with Conn
-    specs scanned        the device's listing (:mod:`.specs`), kept
+    specs scanned        the listing held at ``Conn.listing`` (:mod:`.specs`)
     server + nav         side by side, never returning
+
+The whole of it is one term, built once: every tab reads the listing from
+the store when it runs, and the upload dir and the blob backend are values
+read where their brackets open.
 
 It works on the shapes (Space, State, Web, Conn) and on what it finds in
 context: the stores bound and the ``Blobs`` store. It picks no file, port,
@@ -26,8 +30,6 @@ the store open.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import nu
 import nustd.kv
 
@@ -35,14 +37,8 @@ from . import desks
 from . import nav as _nav
 from .desks.model import FAVORITES
 from .shapes import Web
-from .specs import Specs, listing
+from .specs import scan
 from .stores import init_conn, init_web, reset_conn
-
-
-if TYPE_CHECKING:
-    from collections.abc import Sequence
-
-    from nustd.blob import BlobBackend
 
 
 __all__ = ["driver", "ensure_favorites", "init"]
@@ -77,21 +73,21 @@ def _cleared() -> nu.Nu:
 
 def driver(
     *,
-    extensions: Sequence[str] | None = None,
-    host: str,
-    port: int,
-    static: str | None,
-    open_browser: bool,
-    log_level: str,
-    session_address: str,
-    upload_root: str,
-    blobs: BlobBackend,
+    extensions: nu.ListArg[str] | nu.NoneArg = None,
+    host: nu.StrArg,
+    port: nu.IntArg,
+    static: nu.StrArg | nu.NoneArg,
+    open_browser: nu.BoolArg,
+    log_level: nu.StrArg,
+    session_address: nu.StrArg,
+    upload_root: nu.StrArg,
+    blobs: nu.Nu,
 ) -> nu.Nu:
-    """Web, its whole life: Conn cleared, nav's old runs stopped, then server and nav.
+    """Web, its whole life: Conn cleared, nav's old runs stopped, the specs scanned, then server and nav.
 
     Never returns. Needs the stores bound and the ``Blobs`` store around
     it, and :func:`init` run on the space once; makes none of them. Building it imports the web server, so a worker
-    never calls it.
+    never calls it. Every argument may be a term, read when it runs.
 
     Args:
         extensions: The packages whose specs the space takes, by entry
@@ -106,27 +102,23 @@ def driver(
             the assembly's choice. The kernel's ``.web`` selector is handed the same.
         upload_root: The upload area's dir, absolute, the assembly's choice.
             Wiping it before start is the assembly's too.
-        blobs: The backend the server's blob routes serve, not open yet:
-            the same store as the ``Blobs`` spec the assembly binds around
-            the driver.
+        blobs: A term yielding the backend the server's blob routes serve,
+            not open yet: the same store as the ``Blobs`` spec the assembly
+            binds around the driver. Read when the server opens.
     """
     # Here, not at the top: importing nuspace.web must not load the server.
     from .device import server
 
-    specs = Specs(extensions)
-    # Built when it runs, after the scan: each tab is built from the listing.
-    served = nu.MEval(
-        nu.Literal(
-            factory=server,
-            specs=specs,
-            host=host,
-            port=port,
-            static=static,
-            open_browser=open_browser,
-            log_level=log_level,
-            session_address=session_address,
-            upload_root=upload_root,
-            blobs=blobs,
-        )
+    served = server(
+        host=host,
+        port=port,
+        static=static,
+        open_browser=open_browser,
+        log_level=log_level,
+        session_address=session_address,
+        upload_root=upload_root,
+        blobs=blobs,
     )
-    return _cleared() >> _nav.stop_left() >> listing(specs) >> nu.ParallelAsync(served, _nav.nav())
+    return (
+        _cleared() >> _nav.stop_left() >> scan(extensions) >> nu.ParallelAsync(served, _nav.nav())
+    )

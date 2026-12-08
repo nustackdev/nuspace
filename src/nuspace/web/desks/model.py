@@ -87,14 +87,12 @@ KIND_STRIP = "strip"
 FAVORITES = "Favorites"
 
 
-def _desk_id_problem(desk_id: object) -> str:
+@nu.host
+def DeskIdProblem(desk_id: object) -> str:  # noqa: N802
+    """``DeskIdProblem(id)``: why a desk id is spelled wrong, ``""`` when it is right."""
     if isinstance(desk_id, str) and DESK_ID.fullmatch(desk_id):
         return ""
     return f"desk id {desk_id!r} is not 8 chars of a-z and 0-9"
-
-
-#: ``DeskIdProblem(id)``: why a desk id is spelled wrong, ``""`` when it is right.
-DeskIdProblem = nu.host(_desk_id_problem, name="DeskIdProblem")
 
 
 def item_id_problem(item_id: object) -> str:

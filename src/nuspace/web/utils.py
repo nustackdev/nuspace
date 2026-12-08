@@ -35,6 +35,7 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.kv
 import nustd.ui
+from nu.lang import UNSET, Unset
 from nuspace.utils.policies import isolated, report
 from nustd.ui.core import Changed, Ref, SectionRef, Write
 
@@ -196,12 +197,12 @@ class Arms:
 
     Args:
         label: What its failures print under.
-        toasts: The tab's :class:`~nuspace.web.ref.ToastRef`. None for a feed with no events.
+        toasts: The tab's :class:`~nuspace.web.ref.ToastRef`. Not given for a feed with no events.
     """
 
     __slots__ = ("label", "toasts")
 
-    def __init__(self, label: str, toasts: Ref | None = None) -> None:
+    def __init__(self, label: str, toasts: Ref | Unset = UNSET) -> None:
         self.label = label
         self.toasts = toasts
 
@@ -221,7 +222,7 @@ class Arms:
 
         def caught(error: nu.Nu) -> nu.Nu:
             said = self.report(what, error)
-            if self.toasts is None:
+            if self.toasts is UNSET:
                 return said
             return said >> toast(self.toasts, ErrorType(error), ErrorMessage(error))
 
@@ -246,7 +247,7 @@ class Arms:
         sid: nu.StrArg,
         token: nu.StrArg,
         make: Callable[[nu.Ref, nu.Ref], nu.Nu],
-        then: Callable[[nu.Str], nu.Nu] | None = None,
+        then: Callable[[nu.Str], nu.Nu] | Unset = UNSET,
     ) -> nu.Nu:
         """A create the browser sent with ``token``: ``make(id_into, name_into)``, then the tab told.
 
@@ -261,10 +262,10 @@ class Arms:
 
         id, name = nu.Str(_Made.id), nu.Str(_Made.name)
         steps = make(_Made.id, _Made.name)
-        if then is not None:
+        if then is not UNSET:
             steps = steps >> then(id)
         steps = steps >> nustd.kv.atomic(created(sid, token, id, name))
-        if self.toasts is not None:
+        if self.toasts is not UNSET:
             steps = steps >> write(self.toasts, "created", token=token, id=id, name=name)
         return nu.let(_Made, steps, id="", name="")
 
@@ -352,7 +353,7 @@ def field_dict(row: nu.Nu, field: str) -> nu.Dict:
 def placed(row: nu.Nu, op: Callable[..., nu.Nu]) -> nu.Nu:
     """``op`` with the event's placement: ``before=`` or ``after=`` an id, or neither for the end.
 
-    ``op(before=None, after=None)`` builds the op. The event names one of
+    ``op(before=id)``, ``op(after=id)`` or ``op()`` builds the op. The event names one of
     ``before`` and ``after``, or neither; a given one must be a string, and
     both raise ``ValueError``.
     """

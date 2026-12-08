@@ -23,6 +23,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
+from nu.lang import UNSET, Unset
 
 from ..blocks.meta import resolve_root
 from ..blocks.notifier import Answers
@@ -32,19 +33,18 @@ from .opening import ROOTS
 
 
 if TYPE_CHECKING:
-    import os
-
     from nu.context import Provide
+    from nustd.pathlib import PathLikeArg
 
 
 __all__ = ["open"]
 
 
 def open(
-    path: str | os.PathLike[str] | nu.Nu,
+    path: PathLikeArg,
     *,
     body: nu.Nu,
-    blobs: Provide | None = None,
+    blobs: Provide | Unset = UNSET,
 ) -> nu.Nu:
     """The space at ``path``'s stores bound around ``body``, a body of ops. No driver runs.
 
@@ -58,14 +58,14 @@ def open(
         path: The space's root, a path or a term yielding one. It must be a
             local space, initialized.
         body: What runs with the stores bound.
-        blobs: The blob store, as ``local.kernel``. None is local's files.
+        blobs: The blob store, as ``local.kernel``. Left out, local's files.
 
     Raises:
         Missing: No space at ``path`` (at run).
         Refused: A space not initialized, another assembly's, or of an
             older store format (at run).
     """
-    blobs = binding.blobs() if blobs is None else blobs
+    blobs = binding.blobs() if blobs is UNSET else blobs
     published = nu.With(binding.stores(ROOTS), blobs, body=body)
     quiet = nu.With(binding.quiet(ROOTS), blobs, body=body)
     chosen = nu.IfDo(Answers(binding.valkey_dir()), published, quiet)

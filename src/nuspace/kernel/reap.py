@@ -71,10 +71,14 @@ def _warnings() -> nu.Nu:
 
 
 def _kill(handle: nu.Nu) -> nu.Nu:
-    """Kill a carrier by handle through the pool its kind names; an unknown kind is nothing."""
+    """Kill a carrier by handle through the pool its kind names; an unknown kind is nothing.
+
+    One case per pool the kernel knows: each kill addresses its own pool's
+    ref, so the cases are vocabulary, picked by the handle's kind when it runs.
+    """
     kind = nu.Dict(handle).get_item("kind", "")
-    kills = [nu.IfDo(kind == k, pool.kill(handle)) for k, pool in REAPERS.items()]  # type: ignore[attr-defined]
-    return nu.Sequential(*kills)
+    kills = {k: pool.kill(handle) for k, pool in REAPERS.items()}  # type: ignore[attr-defined]
+    return nu.SwitchDo(kind, kills)
 
 
 def _handles() -> nu.Nu:

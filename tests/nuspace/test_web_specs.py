@@ -1,4 +1,4 @@
-"""The web's Specs endpoint: the installed specs scanned live through ``nustd.sys``, kept, scanned again."""
+"""The web's Specs endpoint: the installed specs scanned live through ``nustd.sys``, held as data, scanned again."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import pytest
 
 import nu
 from nuspace.specs import GROUP, RegistryWarning
-from nuspace.web.specs import Specs, listing, rescan
+from nuspace.web.specs import EMPTY, held, listing, registry, rescan, scan
 
 
 def _package(root, name: str, label: str) -> None:
@@ -37,64 +37,83 @@ def site(tmp_path, monkeypatch):
         del sys.modules[mod]
 
 
-def _scan(term):
-    nu.run(term)
+def _ours(listed: dict) -> set[str]:
+    return {e["name"] for e in listed["planes"] if e["name"].startswith("s4apkg")}
 
 
-def test_scans_on_first_need_and_keeps_the_listing(site):
+async def _held(store, *steps: nu.Nu) -> dict:
+    """``steps`` run on ``store``, then the listing it holds."""
+    for step in steps:
+        await store.run(step)
+    return await store.read(held())
+
+
+async def test_a_scan_holds_the_listing_as_plain_data(site, store):
     _package(site, "s4apkg_a", "Alpha")
-    specs = Specs(packages=["s4apkg_a"])
-    with pytest.raises(LookupError):
-        _ = specs.registry
-    _scan(listing(specs))
-    assert list(specs.registry.planes) == ["s4apkg_a.one"]
-    held = specs.registry
-    _scan(listing(specs))
-    assert specs.registry is held
+    listed = await _held(store, scan(["s4apkg_a"]))
+    assert listed["packages"] == ["s4apkg_a"]
+    assert [e["name"] for e in listed["planes"]] == ["s4apkg_a.one"]
+    assert listed["planes"][0]["label"] == "Alpha"
+    assert listed["plane_labels"] == {"s4apkg_a.one": "Alpha"}
+    assert (listed["cells"], listed["cell_labels"], listed["cell_icons"]) == ([], {}, {})
 
 
-def _ours(specs: Specs) -> set[str]:
-    return {name for name in specs.registry.planes if name.startswith("s4apkg")}
+async def test_nothing_scanned_holds_the_empty_listing(store):
+    assert await _held(store) == EMPTY
 
 
-def test_a_rescan_picks_up_a_package_installed_since(site):
+def test_the_registry_yields_the_specs(site):
     _package(site, "s4apkg_a", "Alpha")
-    specs = Specs()
-    _scan(listing(specs))
-    assert _ours(specs) == {"s4apkg_a.one"}
+    reg = nu.run(registry(["s4apkg_a"]))[0]
+    assert list(reg.planes) == ["s4apkg_a.one"]
+
+
+async def test_a_rescan_picks_up_a_package_installed_since(site, store):
+    _package(site, "s4apkg_a", "Alpha")
+    first = await _held(store, scan())
+    assert _ours(first) == {"s4apkg_a.one"}
+    assert first["packages"] is None
     _package(site, "s4apkg_b", "Beta")
-    _scan(listing(specs))
-    assert _ours(specs) == {"s4apkg_a.one"}
-    _scan(rescan(specs))
-    assert _ours(specs) == {"s4apkg_a.one", "s4apkg_b.one"}
+    assert _ours(await _held(store)) == {"s4apkg_a.one"}
+    again = await _held(store, rescan())
+    assert _ours(again) == {"s4apkg_a.one", "s4apkg_b.one"}
+
+
+async def test_a_rescan_keeps_the_packages_taken(site, store):
+    _package(site, "s4apkg_a", "Alpha")
+    _package(site, "s4apkg_b", "Beta")
+    listed = await _held(store, scan(["s4apkg_a"]), rescan())
+    assert listed["packages"] == ["s4apkg_a"]
+    assert _ours(listed) == {"s4apkg_a.one"}
 
 
 def test_a_package_named_but_not_installed_is_refused(site):
     _package(site, "s4apkg_a", "Alpha")
-    specs = Specs(packages=["s4apkg_a", "s4apkg_nobody"])
     with pytest.raises(LookupError, match="s4apkg_nobody"):
-        _scan(listing(specs))
-    assert specs.held is None
+        nu.run(listing(["s4apkg_a", "s4apkg_nobody"]))
+
+
+async def test_a_refused_scan_keeps_what_was_held(site, store):
+    _package(site, "s4apkg_a", "Alpha")
+    before = await _held(store, scan(["s4apkg_a"]))
+    with pytest.raises(LookupError, match="s4apkg_nobody"):
+        await store.run(scan(["s4apkg_nobody"]))
+    assert await _held(store) == before
 
 
 def test_no_package_named_lists_nothing(site):
     _package(site, "s4apkg_a", "Alpha")
-    specs = Specs(packages=())
-    _scan(listing(specs))
-    assert dict(specs.registry.planes) == {}
+    assert nu.run(listing([]))[0]["planes"] == []
 
 
 def test_a_package_that_fails_to_load_is_skipped_with_a_warning(site):
     _package(site, "s4apkg_a", "Alpha")
     (site / "s4apkg_a.py").write_text("raise RuntimeError('broken')\n")
-    specs = Specs(packages=["s4apkg_a"])
     with pytest.warns(RegistryWarning, match="s4apkg_a"):
-        _scan(listing(specs))
-    assert dict(specs.registry.planes) == {}
+        listed = nu.run(listing(["s4apkg_a"]))[0]
+    assert listed["planes"] == []
 
 
 def test_every_installed_package_when_none_named(site):
     _package(site, "s4apkg_a", "Alpha")
-    specs = Specs()
-    _scan(listing(specs))
-    assert "s4apkg_a.one" in specs.registry.planes
+    assert "s4apkg_a.one" in {e["name"] for e in nu.run(listing())[0]["planes"]}

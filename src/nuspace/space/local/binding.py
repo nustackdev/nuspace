@@ -47,10 +47,10 @@ def valkey_dir() -> nu.Nu:
 def valkey_url() -> nu.Nu:
     """The notification server's url, a unix socket derived from its dir. A query.
 
-    ``nustd.valkey.url_for`` hashes the dir, a plain function over a
-    value: it runs on every evaluation, the dir read from the mount first.
+    The dir is read from the mount, made absolute against the process the
+    tree runs in, and hashed into the socket path, all when it runs.
     """
-    return nu.Literal(factory=nustd.valkey.url_for, data_dir=valkey_dir())
+    return nustd.valkey.url_for(valkey_dir())
 
 
 def served() -> Provide:
@@ -107,18 +107,12 @@ def quiet(roots: Iterable[type[nu.Shape]]) -> nu.With:
 def blobs() -> Provide:
     """The blob store: plain files in the data dir's ``store/blobs``. Any size the disk holds.
 
-    ``nustd.blob.files`` fixes its dir when the tree is built, so this is
-    its ``Provide`` with the dir a query on the mount instead.
+    The dir is a query on the mount, read when the store opens.
 
     An assembly of one's own picks any other ``nustd.blob`` spec, eg
     ``nustd.blob.lmdb(nuspace.Blobs, path)`` for many small blobs.
     """
-    options = nu.Dict.of(root=DATA.where(BLOBS_DIR))
-    return nu.Provide(
-        nustd.blob.BlobFabric,
-        kwargs={"backend": nustd.blob.FilesBackend, "options": options},
-        tag=Blobs.name,
-    )
+    return nustd.blob.files(Blobs, DATA.where(BLOBS_DIR))
 
 
 def blob_backend() -> nu.Nu:

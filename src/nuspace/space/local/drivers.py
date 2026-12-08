@@ -17,7 +17,7 @@ leaves infra and web up; web's tabs hear again once a kernel is back.
 
 Each takes its own lock, so one of each runs on a space, in one process
 or several. None makes or inits a space: each refuses one whose init has
-not run (``local.init``). Only infra takes a throwaway root (path None),
+not run (``local.init``). Only infra takes a throwaway root (no path),
 a ``nustd.fs.tmp`` dir it inits first: nothing else could find it, so the
 kernel and web take a root, a path or a term yielding one (eg the
 ref a ``nustd.fs.tmp`` lambda hands, beside infra in one term). The kernel and web open the space the same way
@@ -29,11 +29,10 @@ Each runs with local's mounts of the root and the data dir bound
 (:func:`~.disk.entered`), and the files local keeps there, the locks,
 ``session.addr`` and the uploads dir, go through them (``nustd.fs``).
 Every absolute path a driver hands on (a store's file, a log, the
-notification server's dir) is asked of the data dir's mount when the term
-runs. What leaves this process, or a nustd preset fixes when its tree is
-built, is made from those values where it opens (``nu.Literal(factory=...)``):
-the cell workers' context, the selectors, web's upload area and the backend
-its blob routes serve.
+notification server's dir, web's upload area) is asked of the data dir's
+mount when the term runs. What leaves this process is made from those
+values where it opens (``nu.Literal(factory=...)``): the cell workers'
+context, the selectors, and the backend web's blob routes serve.
 
 ``infra``::
 
@@ -59,7 +58,7 @@ its blob routes serve.
 ``web``, inside the shared brackets::
 
     uploads               the dir wiped: no tab of a web before outlives it
-    session.addr          the address picked for the tab sessions, held
+    session.addr          a free address picked for the tab sessions, held
                           (``nustd.fs.Hold``): removed at a clean stop
     race                  web's driver (Conn cleared, nav's old runs stopped,
                           wakes, server and nav), the plane opened on
@@ -75,12 +74,12 @@ re-import the main module.
 
 from __future__ import annotations
 
-import functools
 from typing import TYPE_CHECKING
 
 import nu
 import nuspace.web
 import nustd.fs
+from nu.lang import UNSET, Unset
 from nuspace import kernel as _kernel
 from nuspace._telemetry.usage import opened
 from nuspace.selector import ordered as _ordered
@@ -106,18 +105,18 @@ from .layout import (
     WEB_LOG,
 )
 from .opening import ROOTS, bracketed, fresh, path_set
-from .plane import found, plane_of
-from .session import free_address, web_selectors
+from .plane import plane_of
+from .session import FreeAddress, web_selectors
 
 
 if TYPE_CHECKING:
-    import os
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Mapping
 
     from nu.context import Provide
     from nuspace.selector import Entry
     from nuspace.specs import PlaneSpec
     from nustd.blob import BlobBackend
+    from nustd.pathlib import PathLikeArg
 
 
 __all__ = ["infra", "kernel", "web"]
@@ -135,9 +134,7 @@ def selectors_of(
     return _ordered([web_selectors(address, uploads)], selectors)
 
 
-def infra(
-    path: str | os.PathLike[str] | nu.Nu | None = None, *, body: nu.Nu | None = None
-) -> nu.Nu:
+def infra(path: PathLikeArg | Unset = UNSET, *, body: nu.Nu | Unset = UNSET) -> nu.Nu:
     """The space's infra in this process, run until ``body`` returns, or until cancelled without one.
 
     Infra is what the space runs on: in local, the notification server. It
@@ -148,9 +145,10 @@ def infra(
 
     Args:
         path: The space's root, initialized (``local.init``), or a term
-            yielding it. None is a throwaway one, made and initialized
+            yielding it. Left out, a throwaway one, made and initialized
             here, removed at close.
-        body: Nu run inside infra, eg the drivers. Infra stops when it returns.
+        body: Nu run inside infra, eg the drivers. Infra stops when it
+            returns. Left out, infra runs until cancelled.
 
     Raises:
         Refused: A space not initialized, another assembly's space, or
@@ -160,7 +158,7 @@ def infra(
         nustd.fs.Lock(DATA / INFRA_LOCK, "infra"),
         logged_to(DATA.where(INFRA_LOG), "infra"),
         binding.served(),
-        body=nu.Park() if body is None else body,
+        body=nu.Park() if body is UNSET else body,
     )
     return fresh(path, lambda root: entered(root, told(DATA.mkdir(*DIRS) >> served)))
 
@@ -180,13 +178,13 @@ def workers_on(data: str, blobs: nu.Nu, selectors: tuple[tuple[str, Entry], ...]
 
 
 def kernel(
-    path: str | os.PathLike[str] | nu.Nu,
+    path: PathLikeArg,
     *,
-    selectors: Mapping[str, Entry] | None = None,
-    spares: int = DEFAULT_SPARES,
-    name: str = DEFAULT_NAME,
-    blobs: Provide | None = None,
-    body: nu.Nu | None = None,
+    selectors: Mapping[str, Entry] | Unset = UNSET,
+    spares: nu.IntArg = DEFAULT_SPARES,
+    name: nu.StrArg = DEFAULT_NAME,
+    blobs: Provide | Unset = UNSET,
+    body: nu.Nu | Unset = UNSET,
 ) -> nu.Nu:
     """The space's kernel in this process, run until ``body`` returns, or until cancelled without one.
 
@@ -205,13 +203,14 @@ def kernel(
         selectors: The assembly's selector map (``{".gpu": (on_gpu,)}``), on
             top of the devices' own in declared order: the transforms a
             class gets when a prog loads (:mod:`nuspace.selector`). It
-            reaches every carrier through cloudpickle.
+            reaches every carrier through cloudpickle. Left out, the devices' alone.
         spares: Idle workers to keep up.
         name: Process name prefix for workers.
         blobs: The blob store (``nuspace.Blobs``): a ``nustd.blob`` spec,
-            eg ``nustd.blob.s3(nuspace.Blobs, bucket="models")``. None is
+            eg ``nustd.blob.s3(nuspace.Blobs, bucket="models")``. Left out,
             plain files in ``.nuspace/store/blobs/`` (:func:`~.binding.blobs`).
         body: Nu run beside the kernel. The kernel closes when it returns.
+            Left out, the kernel runs until cancelled.
 
     Raises:
         ValueError: A selector this version does not take (one class, ``.web``), at build.
@@ -220,9 +219,9 @@ def kernel(
             assembly's space, no infra running on it, or a kernel of this
             space running already.
     """
-    own = dict(selectors or {})
-    _ordered((), own)  # refused at build, not at open
-    blobs = binding.blobs() if blobs is None else blobs
+    own = {} if selectors is UNSET else dict(selectors)
+    _ordered((), own)  # refused at build, not at open: selectors are code
+    blobs = binding.blobs() if blobs is UNSET else blobs
     ordered = nu.Literal(
         factory=selectors_of,
         address=DATA.where(SESSION_ADDR),
@@ -236,7 +235,7 @@ def kernel(
     running = nu.With(
         worker_pool(pool_init, name=name, spares=spares),
         _kernel.bound(ordered),
-        body=driver if body is None else nu.Race(driver, body),
+        body=driver if body is UNSET else nu.Race(driver, body),
     )
     return bracketed(
         resolve_root(path),
@@ -276,7 +275,11 @@ def needs_kernel() -> nu.Nu:
 
 
 def opened_on(
-    spec: PlaneSpec, *, browse: bool = False, host: str = "127.0.0.1", port: int = 8080
+    spec: PlaneSpec,
+    *,
+    browse: nu.BoolArg = False,
+    host: nu.StrArg = "127.0.0.1",
+    port: nu.IntArg = 8080,
 ) -> nu.Nu:
     """The plane of ``spec`` resolved or made, with ``browse`` a tab opened on it once web answers, then held.
 
@@ -286,32 +289,28 @@ def opened_on(
         host: Where web binds.
         port: The port web binds.
     """
+    # Web's own url, so the tab opens on the same encoded path a link would.
+    from nuspace.web.interactions import Href
 
     def on(plane: nu.ObjectRef) -> nu.Nu:
-        steps = [plane_of(spec, plane)]
-        if browse:
-            # Web's own url, so the tab opens on the same encoded path a link would.
-            from nuspace.web.interactions import Href
-
-            url = nu.Str(f"http://{host}:{port}") + nu.Str(Href(plane, {}))
-            steps.append(tab_opened(url, host, port))
-        return nu.Sequential(*steps, nu.Park())
+        url = nu.Str("http://") + nu.str(host) + ":" + nu.str(port) + nu.Str(Href(plane, {}))
+        return plane_of(spec, plane) >> nu.IfDo(browse, tab_opened(url, host, port)) >> nu.Park()
 
     return nu.let(on, plane="")
 
 
 def web(
-    path: str | os.PathLike[str] | nu.Nu,
+    path: PathLikeArg,
     *,
-    extensions: Sequence[str] | None = None,
-    host: str = "127.0.0.1",
-    port: int = 8080,
-    static: str | None = "nuspace_ui",
-    open_browser: bool = True,
-    plane: PlaneSpec | str | None = None,
-    blobs: Provide | None = None,
-    blob_backend: BlobBackend | nu.Nu | None = None,
-    body: nu.Nu | None = None,
+    extensions: nu.ListArg[str] | nu.NoneArg = None,
+    host: nu.StrArg = "127.0.0.1",
+    port: nu.IntArg = 8080,
+    static: nu.StrArg | nu.NoneArg = "nuspace_ui",
+    open_browser: nu.BoolArg = True,
+    plane: PlaneSpec | nu.StrArg | Unset = UNSET,
+    blobs: Provide | Unset = UNSET,
+    blob_backend: BlobBackend | nu.Nu | Unset = UNSET,
+    body: nu.Nu | Unset = UNSET,
 ) -> nu.Nu:
     """The space's web in this process, served until ``body`` returns, or until cancelled without one.
 
@@ -322,10 +321,9 @@ def web(
     web runs elsewhere, is refused before anything is written. Logs to
     ``devices/web/web.log``.
 
-    Web's driver is made where it starts, from the upload area's dir on the
-    data dir's mount: the uploads preset fixes its dir when its tree is built.
-    The blob routes serve a backend of their own over the same store, made
-    there too.
+    Web's driver is one term, built here: the upload area's dir on the data
+    dir's mount, the blob backend its routes serve and the session address
+    picked for the tab sessions are values read when it runs.
 
     Args:
         path: The space's root, as :func:`kernel`.
@@ -338,49 +336,49 @@ def web(
         open_browser: Open a tab once web is up.
         plane: A plane spec, or its registered name (``nudemos.movies``), to
             open on: its newest plane, made from it when there is none, and
-            the tab opens on it rather than on home.
+            the tab opens on it rather than on home. Not given, on home.
         blobs: The blob store, as :func:`kernel`. Both must bind the same.
         blob_backend: The backend web's blob routes serve, not open yet, or
             a term yielding one: the same store as ``blobs``, eg
-            ``nustd.blob.S3Backend(bucket="models")``. None is plain files
+            ``nustd.blob.S3Backend(bucket="models")``. Not given, plain files
             in ``.nuspace/store/blobs/`` (:func:`~.binding.blob_backend`),
-            and needs ``blobs`` None too.
+            and needs ``blobs`` not given too.
         body: Nu run beside web. Web stops when it returns.
 
     Raises:
         TypeError: ``blobs`` given without the ``blob_backend`` its routes serve.
-        Missing: No plane spec of the name ``plane`` (at build).
+        Missing: (at run) No plane spec of the name ``plane``.
         Refused: As :func:`kernel`, with web for the kernel; or no kernel
             running on the space.
     """
-    if blobs is not None and blob_backend is None:
+    if blobs is not UNSET and blob_backend is UNSET:
         msg = "local.web serves its blob routes over a backend: give blob_backend with blobs"
         raise TypeError(msg)
-    blobs = binding.blobs() if blobs is None else blobs
-    blob_backend = binding.blob_backend() if blob_backend is None else blob_backend
-    address = free_address()
-    driver = functools.partial(
-        nuspace.web.driver,
-        extensions=extensions,
-        host=host,
-        port=port,
-        static=static,
-        open_browser=open_browser and plane is None,
-        log_level="warning",
-        session_address=address,
-    )
-    served = nu.MEval(
-        nu.Literal(factory=driver, upload_root=DATA.where(UPLOADS_DIR), blobs=blob_backend)
-    )
+    blobs = binding.blobs() if blobs is UNSET else blobs
+    blob_backend = binding.blob_backend() if blob_backend is UNSET else blob_backend
     beside = []
-    if plane is not None:
-        beside.append(opened_on(found(plane), browse=open_browser, host=host, port=port))
-    if body is not None:
+    if plane is not UNSET:
+        beside.append(opened_on(plane, browse=open_browser, host=host, port=port))
+    if body is not UNSET:
         beside.append(body)
-    recorded = nustd.fs.Hold(DATA / SESSION_ADDR, address + "\n")
-    running = DATA.remove(UPLOADS_DIR, tree=True) >> nu.With(
-        recorded, body=nu.Race(served, *beside) if beside else served
-    )
+
+    def served(address: nu.ObjectRef) -> nu.Nu:
+        driver = nuspace.web.driver(
+            extensions=extensions,
+            host=host,
+            port=port,
+            static=static,
+            # A plane opened on opens its own tab.
+            open_browser=open_browser if plane is UNSET else False,
+            log_level="warning",
+            session_address=address,
+            upload_root=DATA.where(UPLOADS_DIR),
+            blobs=blob_backend,
+        )
+        recorded = nustd.fs.Hold(DATA / SESSION_ADDR, nu.Str(address) + "\n")
+        return nu.With(recorded, body=nu.Race(driver, *beside) if beside else driver)
+
+    running = DATA.remove(UPLOADS_DIR, tree=True) >> nu.let(served, address=FreeAddress())
     return bracketed(
         resolve_root(path),
         locks=[(WEB_LOCK, "web")],

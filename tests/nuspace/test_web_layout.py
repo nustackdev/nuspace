@@ -23,7 +23,7 @@ from nuspace.shapes import ROOT
 from nuspace.utils.tree import parent_of
 from nuspace.web.layout.model import reconcile, rows_problem
 from nuspace.web.shapes import Web
-from nuspace.web.specs import Specs, listing
+from nuspace.web.specs import scan
 from nuspace.web.viewer.feed import _transfer
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
@@ -322,9 +322,6 @@ class FakeSession(WsSession):
 #: A tab compiles its whole term before the first frame: slow on a loaded machine.
 BOOT_TIMEOUT = 30.0
 
-#: The device's listing of the tests' specs, scanned once, as each tab is built from it.
-SPECS = Specs(packages=["testing"])
-nu.run(listing(SPECS))
 
 #: How long a pane is left to settle before its ships are counted.
 SETTLE = 0.3
@@ -346,7 +343,7 @@ def _tab(store, sid):
 
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
-    task = asyncio.create_task(nu.arun(connection(nu.Str(sid), specs=SPECS), ctx))
+    task = asyncio.create_task(nu.arun(scan(["testing"]) >> connection(nu.Str(sid)), ctx))
     return session, task
 
 

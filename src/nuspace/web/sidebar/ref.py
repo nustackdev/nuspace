@@ -4,9 +4,9 @@ A component ref like ``ButtonRef``, only wider: it renders the tree of web
 planes. It holds no state and knows no store; everything it ships is
 handed to it.
 
-It is mounted with one prop off the registry: ``registered``, what the add
-plane popup offers, in order. Seeded when the shell boots, like the viewer's
-``/`` menu.
+It holds one prop off the registry: ``registered``, what the add plane
+popup offers, in order. Written after the shell boots and after every
+rescan (``set_registered``), like the viewer's ``/`` menu.
 """
 
 from __future__ import annotations
@@ -15,7 +15,6 @@ from typing import TYPE_CHECKING, ClassVar
 
 from typing_extensions import Self
 
-from nuspace.specs import registered_name
 from nuspace.web.sidebar import interactions
 from nuspace.web.utils import SpaceRef
 
@@ -32,18 +31,13 @@ __all__ = ["SidebarRef", "registered_entries"]
 
 
 def registered_entries(planes: Iterable[PlaneSpec]) -> list[dict]:
-    """The popup's entries, ``{name, label, group, icon, description, tags}`` in registry order."""
-    return [
-        {
-            "name": registered_name(p),
-            "label": p.label,
-            "group": p.group,
-            "icon": p.icon,
-            "description": p.description,
-            "tags": list(p.tags),
-        }
-        for p in planes
-    ]
+    """The popup's entries, ``{name, label, group, icon, description, tags}`` in registry order.
+
+    Plain data, as the listing holds them (:func:`nuspace.web.specs.entries`).
+    """
+    from nuspace.web.specs import entries  # specs reads the web's shapes
+
+    return entries(planes)
 
 
 class SidebarRef(SpaceRef):
@@ -52,9 +46,9 @@ class SidebarRef(SpaceRef):
     _wire_type: ClassVar[str] = "SidebarRef"
 
     @classmethod
-    def slot(cls, *, registered: Sequence[Mapping[str, object]] | None = None) -> Self:
-        """Mount the sidebar, seeded with the registered Planes."""
-        return super().slot(registered=[dict(r) for r in registered or ()])
+    def slot(cls, *, registered: Sequence[Mapping[str, object]] = ()) -> Self:
+        """Mount the sidebar, seeded with registered Planes (the device writes the listing's after boot)."""
+        return super().slot(registered=[dict(r) for r in registered])
 
     def set_tree(self, rows: ListArg[dict]) -> Nu:
         """Replace the tree."""

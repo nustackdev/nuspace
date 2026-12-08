@@ -2,12 +2,6 @@
 
 - :class:`MintId`: a fresh time ordered id, minted each time it evaluates.
 - :class:`InKeyChars`: whether a key is spelled in key chars.
-- :class:`Require`: a value, or a raise when a condition does not hold. The
-  query form of ``IfDo(check, Raise)``, for a read that must yield.
-- :class:`Iterate`: a value stepped until a condition holds, as a query:
-  a walk of unknown length (up a tree, along a chain) that yields its end.
-
-Each is hand written rather than ``nu.host``, so a term holding it pickles.
 """
 
 from __future__ import annotations
@@ -19,13 +13,11 @@ import uuid
 from typing import TYPE_CHECKING
 
 from nu.lang import ScalarQuery, is_null
-from nu.lang.binding import Binding
 
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    import nu
     from nu.lang.runtime import Runtime
 
 
@@ -34,9 +26,7 @@ __all__ = [
     "NAME_CHARS",
     "InKeyChars",
     "InNameChars",
-    "Iterate",
     "MintId",
-    "Require",
     "in_key_chars",
     "in_name_chars",
     "mint_ordered_id",
@@ -153,121 +143,5 @@ class InNameChars(ScalarQuery):
 
         async def athunk(rt: Runtime) -> object:
             return in_name_chars(await name(rt))
-
-        return athunk
-
-
-class Require(ScalarQuery):
-    """``value`` when ``cond`` holds, else raise ``exc_cls(msg)``.
-
-    ``Raise`` is a flow, so it cannot sit where a value goes. A read that
-    must refuse (eg the title of a plane that is not there) yields through
-    this instead. ``value`` is read only when ``cond`` holds, ``msg`` only
-    when it does not.
-
-    Args:
-        cond: What must hold. NULL counts as not holding.
-        value: What it yields when it does.
-        msg: The error's message, any term.
-        exc_cls: The error raised, a config child.
-
-    Example:
-        Require(Space.planes.contains(p), Space.planes[p].name, "no plane", exc_cls=Missing)
-    """
-
-    def __init__(
-        self, cond: nu.Nu, value: object, msg: object, *, exc_cls: type[BaseException] | nu.Nu
-    ) -> None:
-        super().__init__(cond, value, msg, exc_cls)
-
-    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        cond, value, msg, exc_cls = children
-
-        def thunk(rt: Runtime) -> object:
-            if cond(rt):
-                return value(rt)
-            raise exc_cls(rt)(msg(rt))
-
-        return thunk
-
-    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        cond, value, msg, exc_cls = children
-
-        async def athunk(rt: Runtime) -> object:
-            if await cond(rt):
-                return await value(rt)
-            raise (await exc_cls(rt))(await msg(rt))
-
-        return athunk
-
-
-class Iterate(ScalarQuery):
-    """``initial`` stepped by ``step`` until ``until`` holds; yields the value it stops at.
-
-    ``step`` and ``until`` are lambdas over the current value, called once
-    at construction with a ref to it (as ``nustd.functools.reduce``'s
-    function is): each builds a query, run per step. ``until`` is checked
-    first, so a value that holds already is yielded as is, with no step.
-    The steps may read stores: a walk up a tree is one read per step.
-
-    Args:
-        initial: The starting value, any term.
-        step: ``lambda value: next_value``.
-        until: ``lambda value: Bool``. NULL counts as not holding.
-        limit: The most values checked; past it, a raise. A guard against a
-            walk that never ends, which a sound store never takes, or a cap
-            on retries.
-        exc_cls: What it raises past ``limit``.
-        msg: The raise's message. Absent: a generic one naming ``limit``.
-
-    Raises:
-        RuntimeError: ``until`` did not hold within ``limit`` steps, or
-            ``exc_cls`` when given.
-    """
-
-    def __init__(
-        self,
-        initial: object,
-        step: object,
-        until: object,
-        *,
-        limit: int = 10_000,
-        exc_cls: type[BaseException] = RuntimeError,
-        msg: str | None = None,
-    ) -> None:
-        body, self._step = Binding.of_lambda("Iterate", step, 1)
-        done, self._until = Binding.of_lambda("Iterate", until, 1)
-        self._limit = limit
-        self._exc_cls = exc_cls
-        self._msg = msg or f"Iterate: no end within {limit} steps"
-        super().__init__(initial, body, done)
-
-    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        initial, step, until = children
-        sb, ub, limit = self._step, self._until, self._limit
-        exc_cls, msg = self._exc_cls, self._msg
-
-        def thunk(rt: Runtime) -> object:
-            value = initial(rt)
-            for _ in range(limit):
-                if until(rt.on(ub.push(rt.ctx, value))) is True:
-                    return value
-                value = step(rt.on(sb.push(rt.ctx, value)))
-            raise exc_cls(msg)
-
-        return thunk
-
-    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        initial, step, until = children
-        sb, ub, limit = self._step, self._until, self._limit
-        exc_cls, msg = self._exc_cls, self._msg
-
-        async def athunk(rt: Runtime) -> object:
-            value = await initial(rt)
-            for _ in range(limit):
-                if await until(rt.on(ub.push(rt.ctx, value))) is True:
-                    return value
-                value = await step(rt.on(sb.push(rt.ctx, value)))
-            raise exc_cls(msg)
 
         return athunk

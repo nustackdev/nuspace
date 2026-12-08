@@ -40,7 +40,7 @@ its worker, when the term runs there.
 - **The kernel ends**: the race is over, closing the pool stops web, and
   run ends with the kernel's status (:func:`ended`). Infra answers
   until then: the server never went with the kernel.
-- **path None**: one throwaway root, made and initialized here before
+- **No path**: one throwaway root, made and initialized here before
   infra's init check (:func:`~.opening.fresh`); both workers use it, and it
   is removed once all is gone. Any other path must be initialized already
   (``local.init``): infra's init check refuses it.
@@ -64,7 +64,7 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.pool
 from nu.core.io import STDERR
-from nu.lang import wire
+from nu.lang import UNSET, Unset, wire
 from nuspace.errors import Refused
 from nuspace.kernel.records import error_text
 from nustd.pool.pools import mp
@@ -76,15 +76,14 @@ from . import binding, drivers
 from .disk import held
 from .layout import DATA, KERNEL_LOCK, WEB_LOG
 from .opening import ROOTS, fresh
-from .plane import found
 
 
 if TYPE_CHECKING:
-    import os
     from collections.abc import Callable, Mapping
 
     from nu.context import Provide
     from nuspace.specs import PlaneSpec
+    from nustd.pathlib import PathLikeArg
 
 
 __all__ = ["GRACE", "REFUSED", "RESTARTS", "ended", "run"]
@@ -124,12 +123,12 @@ def say(*parts: object) -> nu.Nu:
     return nu.Print(STDERR, "nuspace run: ", *parts, sep="")
 
 
-def put(into: nu.Ref | None, code: object) -> nu.Nu:
+def put(into: nu.Ref | Unset, code: object) -> nu.Nu:
     """``code`` written to ``into``; nothing when there is no ``into``."""
-    return nu.Noop() if into is None else into.set(code)
+    return nu.Noop() if into is UNSET else into.set(code)
 
 
-def in_worker(build: Callable[[nu.Nu], nu.Nu], root: str | nu.Nu) -> nu.Nu:
+def in_worker(build: Callable[[nu.Nu], nu.Nu], root: nu.StrArg) -> nu.Nu:
     """The term ``build`` makes on ``root``, run in a fresh worker of the pool; its value or its error here.
 
     ``root`` is a Teleport arg: evaluated here, its path shipped with the
@@ -184,14 +183,14 @@ def ended(err: nu.Nu) -> nu.Tuple:
     )
 
 
-def stopping(who: str, err: nu.Nu, then: str, into: nu.Ref | None) -> nu.Nu:
+def stopping(who: str, err: nu.Nu, then: str, into: nu.Ref | Unset) -> nu.Nu:
     """``who`` ended as ``err`` tells, said with ``then`` after it, its status written to ``into``."""
     return nu.let(
         lambda e: say(who, nu.Tuple(e)[1], then) >> put(into, nu.Tuple(e)[0]), e=ended(err)
     )
 
 
-def kernel_arm(kernel: Callable[[nu.Nu], nu.Nu], root: str | nu.Nu, into: nu.Ref | None) -> nu.Nu:
+def kernel_arm(kernel: Callable[[nu.Nu], nu.Nu], root: nu.StrArg, into: nu.Ref | Unset) -> nu.Nu:
     """The kernel, its term built on ``root`` in its worker; its end said and its status written to ``into``."""
     return nu.TryCatch(
         in_worker(kernel, root) >> say("the kernel ended, stopping web") >> put(into, 0),
@@ -201,9 +200,9 @@ def kernel_arm(kernel: Callable[[nu.Nu], nu.Nu], root: str | nu.Nu, into: nu.Ref
 
 def web_arm(
     web: Callable[[nu.Nu], nu.Nu],
-    root: str | nu.Nu,
-    beside: nu.Nu | None,
-    into: nu.Ref | None,
+    root: nu.StrArg,
+    beside: nu.Nu | Unset,
+    into: nu.Ref | Unset,
 ) -> nu.Nu:
     """Web, its term built on ``root``, in a worker once the kernel is up, started again when it ends, ``beside`` with it; a refusal or a give up written to ``into``.
 
@@ -236,31 +235,35 @@ def web_arm(
         ),
     )
     return nu.TryCatch(
-        up >> (restarted if beside is None else nu.Race(restarted, beside)),
+        up >> (restarted if beside is UNSET else nu.Race(restarted, beside)),
         catch=lambda err: stopping("web ", err, ", stopping the kernel", into),
         errors=Refused,
     )
 
 
 def tab(
-    plane: PlaneSpec | str | None, *, browse: bool, host: str, port: int, blobs: Provide | None
-) -> nu.Nu | None:
+    plane: PlaneSpec | nu.StrArg | Unset,
+    *,
+    browse: nu.BoolArg,
+    host: nu.StrArg,
+    port: nu.IntArg,
+    blobs: Provide | Unset,
+) -> nu.Nu:
     """What runs beside web's restarts in this process, once: the tab web's first start would have opened, then held.
 
     The url is web's own: its server's on home, ``/p/<plane>`` on a plane.
     A plane is resolved or made here, once, with the stores bound (as
     ``local.open`` binds them), so every web start serves the same one.
-    None when there is neither a plane nor a tab.
+    With no plane and ``browse`` false, it only holds.
     """
-    if plane is not None:
-        blobs = binding.blobs() if blobs is None else blobs
-        on = drivers.opened_on(found(plane), browse=browse, host=host, port=port)
+    if plane is not UNSET:
+        blobs = binding.blobs() if blobs is UNSET else blobs
+        on = drivers.opened_on(plane, browse=browse, host=host, port=port)
         return nu.With(binding.stores(ROOTS), blobs, body=on)
-    if not browse:
-        return None
     # As the server says where it runs: localhost for a loopback or any interface.
-    shown = "localhost" if host in ("0.0.0.0", "127.0.0.1") else host  # noqa: S104
-    return tab_opened(f"http://{shown}:{port}", host, port) >> nu.Park()
+    loopback = nu.List.of("0.0.0.0", "127.0.0.1").contains(host)  # noqa: S104
+    url = nu.Str("http://") + nu.Str(nu.If(loopback, "localhost", host)) + ":" + nu.str(port)
+    return nu.IfDo(browse, tab_opened(url, host, port)) >> nu.Park()
 
 
 def pickled(what: str, options: Mapping[str, object]) -> Mapping[str, object]:
@@ -283,10 +286,10 @@ def pickled(what: str, options: Mapping[str, object]) -> Mapping[str, object]:
 
 
 def run(
-    path: str | os.PathLike[str] | nu.Nu | None = None,
+    path: PathLikeArg | Unset = UNSET,
     *,
-    into: nu.Ref | None = None,
-    plane: PlaneSpec | str | None = None,
+    into: nu.Ref | Unset = UNSET,
+    plane: PlaneSpec | nu.StrArg | Unset = UNSET,
     **options: object,
 ) -> nu.Nu:
     """The space at ``path``: infra in this process, its kernel and its web in two workers of one pool.
@@ -297,21 +300,21 @@ def run(
     Args:
         path: The space's root, initialized (``local.init``), or a term
             yielding it, eg the ref a ``nustd.fs.tmp`` lambda hands: each
-            worker gets its value as a Teleport arg. None is a
+            worker gets its value as a Teleport arg. Left out, a
             throwaway one, made and initialized here, removed at the end.
         into: Where run's status is written, eg an ``nu.IntRef`` slot the
             caller binds and reads after: the kernel's, or 2 when web was
-            refused, 1 when web ended too often. None records it nowhere.
+            refused, 1 when web ended too often. Left out, recorded nowhere.
         plane: A plane spec, or its registered name, the tab opens on (see
             ``local.web``). Resolved or made here once, beside web's first
-            start (:func:`tab`).
+            start (:func:`tab`); a name looked up then.
         **options: ``local.kernel``'s and ``local.web``'s options, each
             handed to the entry point that takes it (``extensions`` and
             ``blobs`` to both), pickled to its worker: they must pickle.
 
     Raises:
         TypeError: An option neither entry point takes, or one that does not pickle.
-        Missing: No plane spec of the name ``plane``.
+        Missing: (at run) No plane spec of the name ``plane``.
         Refused: A space not initialized, or infra of this space running
             already (at run).
     """
@@ -319,8 +322,6 @@ def run(
     if unknown:
         msg = f"local.run got options no entry point takes: {', '.join(sorted(unknown))}"
         raise TypeError(msg)
-    if plane is not None:
-        found(plane)
     kernel = pickled("kernel", {k: v for k, v in options.items() if k in KERNEL})
     web = pickled("web", {k: v for k, v in options.items() if k in WEB})
     beside = tab(
@@ -328,10 +329,10 @@ def run(
         browse=web.get("open_browser", True),
         host=web.get("host", "127.0.0.1"),
         port=web.get("port", 8080),
-        blobs=web.get("blobs"),
+        blobs=web.get("blobs", UNSET),
     )
 
-    def on(root: str | nu.Nu) -> nu.Nu:
+    def on(root: nu.StrArg) -> nu.Nu:
         race = nu.Race(
             kernel_arm(lambda r: drivers.kernel(r, **kernel), root, into),
             web_arm(lambda r: drivers.web(r, **{**web, "open_browser": False}), root, beside, into),

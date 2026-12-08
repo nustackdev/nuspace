@@ -1,19 +1,27 @@
-"""The Specs endpoint: what the installed packages offer, scanned live through ``nustd.sys``.
+"""The Specs endpoint: what the installed packages offer, scanned live through ``nustd.sys``, held as data.
 
-The web device collects no specs at start and keeps no list of its own. It
-scans when something first needs the listing (a tab's ``+`` popup and ``/``
-menu), keeps the result as device state (:class:`Specs`, one per server),
-and scans again when asked (the sidebar's reload chip, :func:`rescan`).
-A scan reads the ``nuspace.extensions`` entry points (``EntryPoints``),
-imports each target (``LoadEntryPoint``) and merges them by today's rules:
-``<package>.<name>`` naming, the first to name a thing keeps it, a package
-that fails to load skipped with a warning (:class:`~nuspace.specs.Registry`).
+The web device collects no specs at build and keeps no Python list of its
+own. Its driver scans as it starts (:func:`scan`): it reads the
+``nuspace.extensions`` entry points (``EntryPoints``), imports each target
+(``LoadEntryPoint``) and merges them by today's rules: ``<package>.<name>``
+naming, the first to name a thing keeps it, a package that fails to load
+skipped with a warning (:class:`~nuspace.specs.Registry`). What it keeps is
+plain data, the listing, at ``Conn.listing``::
 
-A rescan picks up packages installed or removed since the last; changed
-code of a package already imported needs a restart (Python keeps the
-module). A tab built after a rescan offers the new listing; a tab open
-before it gets the new ``+`` list pushed (the sidebar's
-``set_registered``).
+    packages      the packages the space takes, None for every installed one
+    cells         the ``/`` menu's entries, ``{name, label, group, icon,
+                  description, tags}`` in registry order
+    planes        the ``+`` popup's entries, the same fields
+    cell_labels   a CellSpec's label by registered name
+    cell_icons    a CellSpec's icon by registered name
+    plane_labels  a PlaneSpec's label by registered name
+
+Every tab reads it when it runs (:func:`held`): its menus, and the labels
+and icons a cell's or a plane's info names its spec by. The sidebar's
+reload chip scans again (:func:`rescan`, the same packages) and writes the
+new listing: every open tab hears it and ships its menus again. A rescan
+picks up packages installed or removed since the last; changed code of a
+package already imported needs a restart (Python keeps the module).
 
 The listing is only what the menus show. A create holds no spec: it finds
 the one its name names when it runs (:func:`installed`), loading that
@@ -23,20 +31,71 @@ package's entry point then, and builds only that spec's install.
 from __future__ import annotations
 
 import warnings
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING, Any, Literal
 
 import nu
 import nustd.sys
 from nu.lang import UNSET, Unset
 from nuspace.errors import Missing
-from nuspace.specs.registry import GROUP, Extension, Registry, RegistryWarning, qualified
+from nuspace.ops.brackets import atomic
+from nuspace.specs.registry import (
+    GROUP,
+    Extension,
+    Registry,
+    RegistryWarning,
+    qualified,
+    registered_name,
+)
+
+from .shapes import Conn
 
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterable, Sequence
+
+    from nuspace.specs import CellSpec, PlaneSpec
 
 
-__all__ = ["Specs", "installed", "listing", "rescan"]
+__all__ = [
+    "EMPTY",
+    "entries",
+    "held",
+    "installed",
+    "listing",
+    "registry",
+    "rescan",
+    "scan",
+]
+
+
+#: The listing before any scan: nothing offered, every installed package taken.
+EMPTY: dict[str, Any] = {
+    "packages": None,
+    "cells": [],
+    "planes": [],
+    "cell_labels": {},
+    "cell_icons": {},
+    "plane_labels": {},
+}
+
+
+def entries(specs: Iterable[PlaneSpec | CellSpec]) -> list[dict]:
+    """The menu entries of ``specs``, ``{name, label, group, icon, description, tags}`` in order.
+
+    The browser reads the tags: the first CellSpec tagged
+    ``default-for-<class>`` is what typing creates for that class.
+    """
+    return [
+        {
+            "name": registered_name(s),
+            "label": s.label,
+            "group": s.group,
+            "icon": s.icon,
+            "description": s.description,
+            "tags": list(s.tags),
+        }
+        for s in specs
+    ]
 
 
 def _merged(loaded: Sequence[tuple[str, object]], packages: Sequence[str] | None) -> Registry:
@@ -73,96 +132,119 @@ class _Failed:
         self.error = getattr(error, "exception", error)
 
 
-def _held(specs: Specs, loaded: object) -> Registry:
-    """Merge what one scan loaded, keep it as ``specs``' listing, and yield it.
+def _registry(packages: Sequence[str] | None, loaded: object) -> Registry:
+    """Merge what one scan loaded, for ``packages`` (None: every one).
 
     Raises:
-        LookupError: The packages the space takes name one not installed.
+        LookupError: ``packages`` names one not installed.
     """
-    pairs = []
+    taken = None if packages is None else tuple(packages)
     rows = loaded if isinstance(loaded, list) else []
-    if specs.packages is not None:
+    if taken is not None:
         listed = {ep.name for ep, _ in rows}
-        missing = [name for name in specs.packages if name not in listed]
+        missing = [name for name in taken if name not in listed]
         if missing:
             msg = f"No extension installed as {', '.join(map(repr, missing))}: see nuspace verse"
             raise LookupError(msg)
+    pairs = []
     for ep, value in rows:
         if isinstance(value, _Failed):
             msg = f"Extension {ep.name!r} failed to load: {value.error!r}"
             warnings.warn(msg, RegistryWarning, stacklevel=2)
             continue
         pairs.append((ep.name, value))
-    specs.held = _merged(pairs, specs.packages)
-    return specs.held
+    return _merged(pairs, taken)
 
 
-#: ``Held(specs, loaded)``: :func:`_held` as a term.
-Held = nu.host(_held, name="SpecsHeld")
+def _listing(packages: Sequence[str] | None, reg: Registry) -> dict[str, Any]:
+    """``reg`` as the listing: plain data, what the tabs read (see the module)."""
+    cells, planes = list(reg.cells.values()), list(reg.planes.values())
+    return {
+        "packages": None if packages is None else list(packages),
+        "cells": entries(cells),
+        "planes": entries(planes),
+        "cell_labels": {registered_name(s): s.label for s in cells},
+        "cell_icons": {registered_name(s): s.icon or "" for s in cells},
+        "plane_labels": {registered_name(s): s.label for s in planes},
+    }
+
+
+#: ``Merged(packages, loaded)``: :func:`_registry` as a term.
+Merged = nu.host(_registry, name="SpecsMerged")
+
+#: ``Listed(packages, registry)``: :func:`_listing` as a term.
+Listed = nu.host(_listing, name="SpecsListed")
 
 #: ``Failed(err)``: a caught import error, as the merge takes it.
 Failed = nu.host(_Failed, name="SpecsFailed")
 
 
-class Specs:
-    """The device's listing: scanned on first need, kept, scanned again on :func:`rescan`.
+def _loaded() -> nu.List:
+    """Every entry point of the group, each ``[entry point, its target imported]``, read now.
+
+    A target that fails to import is held as the failure, for the merge to
+    warn about and skip.
+    """
+
+    def one(at: nu.Nu) -> nu.Nu:
+        pair = nu.List.of(at, nustd.sys.load_entry_point(at))
+        return nu.TryCatch(pair, catch=lambda err: nu.List.of(at, Failed(err)))
+
+    return nu.List(nustd.sys.entry_points(GROUP)).iter().map(one).to_list()
+
+
+def registry(packages: nu.ListArg[str] | nu.NoneArg = None) -> nu.Nu:
+    """One scan, yielding the merged :class:`~nuspace.specs.Registry`: the specs themselves.
 
     Args:
         packages: The packages whose extensions the space takes, by entry
-            point name, the assembly's choice. None takes every installed one,
-            ``()`` none. A scan raises ``LookupError`` when it names one not
-            installed.
+            point name. None takes every installed one, ``[]`` none.
+
+    Raises:
+        LookupError: (when it runs) ``packages`` names one not installed.
+    """
+    return Merged(packages, _loaded())
+
+
+def listing(packages: nu.ListArg[str] | nu.NoneArg = None) -> nu.Nu:
+    """One scan, yielding the listing: the plain data the tabs read (see the module).
+
+    Args:
+        packages: As :func:`registry`.
+
+    Raises:
+        LookupError: (when it runs) ``packages`` names one not installed.
     """
 
-    def __init__(self, packages: Sequence[str] | None = None) -> None:
-        self.packages = None if packages is None else tuple(packages)
-        self.held: Registry | None = None
+    def listed(taken: nu.ObjectRef) -> nu.Nu:
+        return Listed(taken, registry(taken))
 
-    @property
-    def registry(self) -> Registry:
-        """The listing as it was last scanned. Raises before the first scan."""
-        if self.held is None:
-            msg = "no scan yet: run listing() or rescan() first"
-            raise LookupError(msg)
-        return self.held
-
-    def scan(self) -> nu.Nu:
-        """One scan as a term: list the group, import each target, merge, keep. Yields nothing.
-
-        A target that fails to import is skipped with a warning, as today.
-        """
-
-        def body(loaded: nu.ObjectRef, merged: nu.ObjectRef) -> nu.Nu:
-            def one(at: nu.Nu) -> nu.Nu:
-                load = nu.let(
-                    lambda v: loaded.set(nu.List(loaded) + nu.List.of(nu.List.of(at, v))),
-                    v=nustd.sys.LoadEntryPoint(nustd.sys.PROCESS, at),
-                )
-                return nu.TryCatch(
-                    load,
-                    catch=lambda err: loaded.set(
-                        nu.List(loaded) + nu.List.of(nu.List.of(at, Failed(err)))
-                    ),
-                )
-
-            listed = nustd.sys.EntryPoints(GROUP)
-            return nu.ForEachDo(listed, one) >> merged.set(Held(self, nu.list(loaded)))
-
-        return nu.let(body, loaded=[], merged=None)
-
-    def listing(self) -> nu.Nu:
-        """Scan when nothing is held yet; else nothing. Read :attr:`registry` after."""
-        return nu.Noop() if self.held is not None else self.scan()
+    return nu.let(listed, taken=packages)
 
 
-def listing(specs: Specs) -> nu.Nu:
-    """``specs``' listing ready, scanned on first need. Read ``specs.registry`` after."""
-    return specs.listing()
+def scan(packages: nu.ListArg[str] | nu.NoneArg = None) -> nu.Nu:
+    """Scan, then hold the listing at ``Conn.listing``: one Conn commit, after the imports.
+
+    Every open tab hears the write and ships its menus again.
+
+    Args:
+        packages: As :func:`registry`.
+
+    Raises:
+        LookupError: (when it runs) ``packages`` names one not installed;
+            nothing is written.
+    """
+    return nu.let(lambda got: atomic(Conn.listing.set(got)), got=listing(packages))
 
 
-def rescan(specs: Specs) -> nu.Nu:
-    """Scan again, whatever is held. Read ``specs.registry`` after."""
-    return specs.scan()
+def held() -> nu.Dict:
+    """The listing as last scanned, :data:`EMPTY` before any scan. Bare read: the caller brackets."""
+    return nu.Dict(Conn.listing.fallback(EMPTY))
+
+
+def rescan() -> nu.Nu:
+    """Scan again, for the packages the listing held was scanned for, and hold the new one."""
+    return scan(nu.Dict(atomic(held())).get_item("packages", None))
 
 
 def _install(

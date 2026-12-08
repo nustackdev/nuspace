@@ -53,7 +53,7 @@ from nuspace.space.local.session import AddressFile
 from nuspace.web.nav import BY, nav
 from nuspace.web.selectors import OnTab
 from nuspace.web.session import SessionPipe
-from nuspace.web.specs import Specs, listing
+from nuspace.web.specs import scan
 from nuspace.web.stores import CONN_STORE, WEB_STORE
 from nuspace.web.viewer import PROGRAM
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
@@ -455,10 +455,8 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
     # Where local's web says its tabs answer: the ``.web`` entry reads it at every load.
     held = _HELD / "none.addr"
     held.write_text(f"127.0.0.1:{port}")
-    specs = Specs(packages=["testing"])
-    await nu.arun(listing(specs))
     task = asyncio.create_task(
-        nu.arun(connection(nu.Str("dr1"), specs=specs), k.ctx.bind(Session, tab))
+        nu.arun(scan(["testing"]) >> connection(nu.Str("dr1")), k.ctx.bind(Session, tab))
     )
     try:
         p = await k.made(nuspace.plane.add(ROOT, serve.async_.SOURCE, id_into=MADE))

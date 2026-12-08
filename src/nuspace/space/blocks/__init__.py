@@ -27,7 +27,7 @@ from .meta import (
     stamp,
 )
 from .notifier import Answers, answers, served
-from .required import refused, required
+from .required import required
 from .resources import Warmed
 from .workers import worker_context, worker_pool
 
@@ -48,7 +48,6 @@ __all__ = [
     "navigators",
     "not_other",
     "ran",
-    "refused",
     "required",
     "resolve_root",
     "said",
