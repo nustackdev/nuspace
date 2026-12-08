@@ -1,5 +1,5 @@
 // ViewerRef: the node type the stage is mounted as. Mirrors
-// `nuspace/web/viewer`; the wire type keeps its name (the server sends it).
+// `nuspace/web/ui/viewer`; the wire type keeps its name (the server sends it).
 // The component is ../stage/Stage.tsx.
 //
 // Its one write handler hears the answer to a path url's ask (`set_resolved`,

@@ -14,29 +14,34 @@ The sdk, what a program calls, is the ops (:mod:`.ops`), flat here::
     nuspace.atomic(web.set_role("home", plane))       # make a plane the home
 
 - :func:`init`, :func:`driver`: web's init, once per space, and its whole
-  life as one term, for an assembly to run (:mod:`.driver`). The driver
-  imports the server only when called.
+  life as one term, for an assembly to run (:mod:`.server.driver`). Loaded
+  on first use, so importing this package loads no server module.
 - :mod:`.shapes`: :class:`Web` (plane views and their layouts, recents, desks, roles) and :class:`Conn`
   (browser tabs, their panes and sidebar folds); :mod:`.stores`: their
   init terms and Conn's reset.
-- :mod:`.ops`: the ops over them, all but the desks'.
-- :mod:`.desks`: the desks: their ops (``web.desks.add_plane``, ...), the
-  browser node and feed.
-- :mod:`.layout`: how a web plane arranges its cells, rows of cells and
-  strips, read and written whole (``web.layout.get``, ``web.layout.set``).
-- :mod:`.items`: desk item ids, placing, and the shape and share rules layouts share.
-- :mod:`.nav`: the driver running what the panes show.
-- :mod:`.device`: the server and one arm per tab, the sidebar, viewer and
-  desks feeds under it. Imported by the driver only when built: it pulls
-  in the web server.
+- :mod:`.ops`: the ops over them, all but the desks' and the layout's, one
+  module a store; the specs listing (:mod:`.ops.specs`) and URLs
+  (:mod:`.ops.urls`) beside them.
+- :mod:`.ui`: the frame and its regions, the nodes a tab draws and the feeds
+  writing them: the shell, the toaster, the sidebar, the viewer and its
+  panes, the desks.
+- ``web.desks``: the desks (:mod:`.ui.desks`): their ops
+  (``web.desks.add_plane``, ...), the browser node and feed.
+- ``web.layout``: how a web plane arranges its cells (:mod:`.ui.viewer.layout`),
+  rows of cells and strips, read and written whole (``web.layout.get``,
+  ``web.layout.set``).
+- :mod:`.tab`: what runs in kernel carriers, for a cell drawing on a tab:
+  the ``.web`` selector, the worker's half of the session pipe, the cell's
+  own pane. Never imports the server.
+- :mod:`.server`: what runs in web's own process: the server and one arm
+  per tab (:mod:`.server.device`), nav, the specs scan at start, the host
+  half of the session pipe.
 
 Safe for a worker to import: nothing imported here pulls in a server.
 """
 
-from . import desks, layout
-from .driver import driver, init
-from .here import pane
-from .interactions import url
+from typing import TYPE_CHECKING
+
 from .ops import (
     close_tab,
     collapse,
@@ -61,6 +66,7 @@ from .ops import (
     viewer_of,
     visit,
 )
+from .ops.urls import url
 from .shapes import (
     RECENTS_CAP,
     ROLES,
@@ -75,6 +81,13 @@ from .shapes import (
     Web,
 )
 from .stores import CONN_STORE, WEB_STORE
+from .tab.here import pane
+from .ui import desks
+from .ui.viewer import layout
+
+
+if TYPE_CHECKING:
+    from .server.driver import driver, init
 
 
 __all__ = [
@@ -120,3 +133,15 @@ __all__ = [
     "viewer_of",
     "visit",
 ]
+
+
+def __getattr__(name: str) -> object:
+    """:func:`init` and :func:`driver`, loaded from :mod:`.server.driver` on first use."""
+    if name in ("driver", "init"):
+        from .server import driver as built
+
+        found = getattr(built, name)
+        globals()[name] = found
+        return found
+    msg = f"module {__name__!r} has no attribute {name!r}"
+    raise AttributeError(msg)

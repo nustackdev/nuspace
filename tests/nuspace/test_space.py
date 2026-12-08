@@ -95,7 +95,7 @@ from nuspace.specs import (
 )
 from nuspace.specs import registry as registry_module
 from nuspace.web import CONN_STORE, WEB_STORE, Conn, Web
-from nuspace.web.specs import registry
+from nuspace.web.ops.specs import registry
 from nustd.redis import client as redis_client
 from nustd.redis.server.resources import ping, socket_path_at
 

@@ -6,7 +6,7 @@ body an ``open`` would run, so it works wherever the stores are bound.
 
 A spec is named, or held. A name is a value: the installed spec it names is
 found when the term runs, its package's entry point loaded then, and its
-install built and run in place (``nuspace.web.specs.installed``), so a name
+install built and run in place (``nuspace.web.ops.specs.installed``), so a name
 no package adds is ``Missing`` at run. A spec held is code, its install
 called when the tree is built, as any install tree is.
 """
@@ -29,7 +29,7 @@ def _made(spec: PlaneSpec | nu.StrArg, plane: nu.Ref) -> nu.Nu:
     if isinstance(spec, PlaneSpec):
         # A spec held is code: its install is built here, once.
         return spec.install(spec, parent=ROOT, name=UNSET, id_into=plane, name_into=UNSET)
-    from nuspace.web.specs import installed
+    from nuspace.web.ops.specs import installed
 
     return nu.let(
         lambda called: installed("planes", spec, parent=ROOT, id_into=plane, name_into=called),

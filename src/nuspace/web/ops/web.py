@@ -1,7 +1,7 @@
 """The ops over Web: how each plane shows, what was opened lately and which plane fills each role.
 
-The desk ops are :mod:`nuspace.web.desks.ops`; the layout ops
-:mod:`nuspace.web.layout.ops`. Every op is a bare term the caller brackets,
+The desk ops are :mod:`nuspace.web.ui.desks.ops`; the layout ops
+:mod:`nuspace.web.ui.viewer.layout.ops`. Every op is a bare term the caller brackets,
 as the core ops are: ``nuspace.atomic(...)`` in code without flows. Each
 writes Web and may read Space to check a plane. Writes raise when they cannot
 do what they say (:mod:`nuspace.errors`); reads that may find nothing give
@@ -110,7 +110,7 @@ def set_view(
     if width is not UNSET:
         term = term >> _width_ok(width) >> row.width.set(width)
     if layout is not UNSET:
-        from ..layout.ops import set as set_layout  # layout reads this module's shapes
+        from ..ui.viewer.layout.ops import set as set_layout  # layout reads this module's shapes
 
         term = term >> set_layout(plane, layout)
     return term

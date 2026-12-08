@@ -45,7 +45,7 @@ INIT_ID = "init"
 #: What ``/.init``'s own run is recorded as ``by`` when :func:`start` asks for it.
 START_BY = "host"
 
-#: The class a drawing cell carries (``nuspace.web.selectors.CLASS``): its fabrics are ``["ui"]``.
+#: The class a drawing cell carries (``nuspace.web.tab.selectors.CLASS``): its fabrics are ``["ui"]``.
 _WEB = "web"
 
 #: A system cell: ``(name, prog)``, or ``(name, prog, classes)``.

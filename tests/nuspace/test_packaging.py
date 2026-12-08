@@ -14,7 +14,7 @@ from pathlib import Path
 
 import nu
 from nuspace.specs import GROUP
-from nuspace.web.specs import registry
+from nuspace.web.ops.specs import registry
 
 
 ROOT = Path(__file__).parents[2]

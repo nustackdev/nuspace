@@ -6,7 +6,7 @@ An :class:`Extension` is a bundle of specs, one tuple per extension point
 ``nuspace.extensions`` entry point group, and that is the only way anything
 registers: what registers is what installed packages' extensions add. An
 assembly picks which packages a space takes (the web device's live
-listing, ``nuspace.web.specs.Specs``), never adds specs of its own. Selectors are no spec: they are the assembly's
+listing, ``nuspace.web.ops.specs.Specs``), never adds specs of its own. Selectors are no spec: they are the assembly's
 configuration (``nuspace.selector``).
 
 Everything installed is named ``<package>.<name>``, the package being its

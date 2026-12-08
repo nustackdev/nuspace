@@ -44,15 +44,15 @@ from nuspace.shapes import (
     Space,
 )
 from nuspace.utils.tree import entry, parent_of
-from nuspace.web import selectors as web_selectors
-from nuspace.web.driver import ensure_favorites
-from nuspace.web.selectors import OnTab
+from nuspace.web.ops.specs import registry, scan
+from nuspace.web.server.driver import ensure_favorites
 from nuspace.web.shapes import Web
-from nuspace.web.shell import Shell
-from nuspace.web.sidebar import registered_entries, rows
-from nuspace.web.specs import registry, scan
-from nuspace.web.utils import CellRoot
-from nuspace.web.viewer import (
+from nuspace.web.tab import selectors as web_selectors
+from nuspace.web.tab.selectors import OnTab
+from nuspace.web.ui.shell import Shell
+from nuspace.web.ui.sidebar import registered_entries, rows
+from nuspace.web.ui.utils import CellRoot
+from nuspace.web.ui.viewer import (
     PROGRAM,
     cell_info,
     plane_cells,
@@ -161,6 +161,29 @@ def test_worker_unpickling_imports_no_web_server(tmp_path):
         "import nuspace.web\n"
         f"pickle.loads(open({str(path)!r}, 'rb').read())\n"
         "bad = [m for m in ('uvicorn', 'starlette') if m in sys.modules]\n"
+        "print(bad)\n"
+        "sys.exit(1 if bad else 0)\n"
+    )
+    done = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_the_tab_side_loads_no_web_server(tmp_path):
+    """The border: a carrier imports ``web.tab`` and unpickles what ``.web`` builds, and no server loads."""
+    env = {"web": {"sid": "tab-7", "pane": "left"}}
+    (on_tab,) = OnTab("127.0.0.1:9", "/tmp/uploads")(CELL, env)
+    body = nu.let(Here, on_tab(nustd.ui.TextRef("t").set("hi")), cell=CHAIN, run="", env=env)
+    path = tmp_path / "body.pkl"
+    path.write_bytes(wire.dumps(body))
+    code = (
+        "import pickle, sys\n"
+        "import nuspace.web.tab, nuspace.web.tab.selectors, nuspace.web.tab.session\n"
+        "import nuspace.web.tab.here\n"
+        f"pickle.loads(open({str(path)!r}, 'rb').read())\n"
+        "bad = sorted(m for m in sys.modules if m.split('.')[0] in ('uvicorn', 'starlette')\n"
+        "             or m == 'nuspace.web.server' or m.startswith('nuspace.web.server.'))\n"
         "print(bad)\n"
         "sys.exit(1 if bad else 0)\n"
     )
@@ -623,7 +646,7 @@ def _tree(session):
 
 async def _tab(store, sid="s1"):
     """Tab ``sid`` booted over a fake session: the session and its task."""
-    from nuspace.web.device import connection
+    from nuspace.web.server.device import connection
 
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
@@ -661,7 +684,7 @@ async def test_a_tab_ships_its_menus_and_again_on_every_scan(store):
 
 
 async def test_tab_live(store):
-    from nuspace.web.device import connection
+    from nuspace.web.server.device import connection
 
     await plane(store, "p1", "Notes")
     await do(store, fixed.cell("p1", "x = 1", id="c1", name="one", fabrics=[]))
@@ -1160,7 +1183,7 @@ async def test_a_failed_event_toasts_its_type_and_message(store):
 
 async def test_a_plane_opened_before_it_lands_is_waited_for(store, monkeypatch):
     """The browser opens a plane while its create is in flight: the pane is waited for, then shipped."""
-    from nuspace.web import device
+    from nuspace.web.server import device
 
     # Room for the commit to land well past the wait's early looks.
     monkeypatch.setattr(device, "OPEN_WAIT", 8.0)

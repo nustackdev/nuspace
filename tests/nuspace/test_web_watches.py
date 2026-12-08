@@ -27,8 +27,8 @@ from _support.roles import install_roles
 import nu
 import nuspace
 from nuspace.shapes import ROOT
-from nuspace.web.driver import ensure_favorites
-from nuspace.web.specs import scan
+from nuspace.web.ops.specs import scan
+from nuspace.web.server.driver import ensure_favorites
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 
@@ -100,7 +100,7 @@ DESK = {"name": "Both", "items": [{"id": "k3x9ab", **_link("pa")}, {"id": "q7m2z
 @pytest.fixture
 async def tab(store):
     """Planes ``pa`` and ``pb`` under ``top``, a cell each, open in panes ``xa`` and ``xb``, both on a desk."""
-    from nuspace.web.device import connection
+    from nuspace.web.server.device import connection
 
     await store.run(install_roles())
     await store.run(ensure_favorites())

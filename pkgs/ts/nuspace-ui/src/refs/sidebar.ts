@@ -1,5 +1,5 @@
 // SidebarRef: the node type the sidebar is mounted as. Mirrors
-// `nuspace/web/sidebar`. The component and the write body live in ../sidebar.
+// `nuspace/web/ui/sidebar`. The component and the write body live in ../sidebar.
 
 import type { NodeEntry } from "@nustackdev/ui-kit";
 import { Sidebar } from "../sidebar/Sidebar";

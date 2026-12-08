@@ -50,12 +50,12 @@ from nuspace.space.blocks.workers import worker_pool
 from nuspace.space.local import binding
 from nuspace.space.local.layout import DATA, REDIS_DIR
 from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, address
-from nuspace.web.nav import BY, nav
-from nuspace.web.selectors import OnTab
-from nuspace.web.sessions import SessionPipe
-from nuspace.web.specs import scan
+from nuspace.web.ops.specs import scan
+from nuspace.web.server.nav import BY, nav
+from nuspace.web.server.sessions import SessionPipe
 from nuspace.web.stores import CONN_STORE, WEB_STORE
-from nuspace.web.viewer import PROGRAM
+from nuspace.web.tab.selectors import OnTab
+from nuspace.web.ui.viewer import PROGRAM
 from nustd.redis import client
 from nustd.redis.server.resources import socket_path_at
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
@@ -451,7 +451,7 @@ class _Book:
 @module_loop
 async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space):
     """The web's add-cell path tags the cell ``web``: the pane's run wraps it in the tab's session."""
-    from nuspace.web.device import connection
+    from nuspace.web.server.device import connection
 
     k = space
     tab = _Tab()

@@ -1,7 +1,7 @@
 """``nuspace.web.ops``: the ops over the web device's stores, one module a store.
 
 - :mod:`.web`: over Web, how each plane shows, the recents and the roles
-  (the desk ops are :mod:`nuspace.web.desks.ops`).
+  (the desk ops are :mod:`nuspace.web.ui.desks.ops`).
 - :mod:`.conn`: over Conn, the open tabs and their panes, and what a cell on
   a pane reads: its params, its pane, links to planes.
 

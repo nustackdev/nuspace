@@ -17,7 +17,7 @@ import socket
 from typing import TYPE_CHECKING
 
 import nu
-from nuspace.web.selectors import selectors as _web_selectors
+from nuspace.web.tab.selectors import selectors as _web_selectors
 from nustd.redis import client
 
 

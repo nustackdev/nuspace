@@ -47,8 +47,8 @@ from nuspace.utils import MintId
 from nuspace.utils.checks import node_live
 from nuspace.utils.tree import chain_of, entry, parent_of, path_of
 
-from ..interactions import CELL_URL, Href, LinkIcon, Unquote
 from ..shapes import Conn
+from .urls import CELL_URL, Href, LinkIcon, Unquote
 
 
 if TYPE_CHECKING:

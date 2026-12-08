@@ -291,7 +291,7 @@ def opened_on(
         port: The port web binds.
     """
     # Web's own url, so the tab opens on the same encoded path a link would.
-    from nuspace.web.interactions import Href
+    from nuspace.web.ops.urls import Href
 
     def on(plane: nu.ObjectRef) -> nu.Nu:
         url = nu.Str("http://") + nu.str(host) + ":" + nu.str(port) + nu.Str(Href(plane, {}))

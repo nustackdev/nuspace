@@ -475,7 +475,9 @@ async def test_params_read_the_running_cells_own_pane(store):
 async def test_params_are_empty_for_a_run_on_no_tab(store):
     await plane(store, "a")
     run = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("a"), into=_made())))
-    got = await store.run(inside(nuspace.atomic(web.params()), cell=nuspace.Cell.from_id("a"), run=run))
+    got = await store.run(
+        inside(nuspace.atomic(web.params()), cell=nuspace.Cell.from_id("a"), run=run)
+    )
     assert got == {}
     assert await store.run(inside(web.pane_id(), cell=nuspace.Cell.from_id("a"), run=run)) == ""
 
@@ -523,7 +525,7 @@ def test_url_is_href_in_plain_python():
 
 
 def test_path_url_spells_a_cell_by_its_names():
-    path_url = web.interactions.path_url
+    path_url = web.ops.urls.path_url
     assert path_url("/a b/c") == "/c/a%20b/c"
     assert path_url("/a", {"id": 3, "gone": None}) == "/c/a?id=3"
     assert path_url("/") == "/c/"

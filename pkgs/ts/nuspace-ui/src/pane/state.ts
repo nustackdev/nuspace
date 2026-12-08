@@ -1,5 +1,5 @@
 // The PaneRef node: one open pane, at `<viewer>/panes/<pane id>`. Mirrors
-// `nuspace/web/viewer/ref.py` `PaneRef`.
+// `nuspace/web/ui/viewer/ref.py` `PaneRef`.
 //
 // Everything one pane shows lives on its own node, and the pane reads that
 // node and nothing else: its header, its `...` and its body. Five writes land
@@ -58,7 +58,7 @@ import {
 import type { PaneId } from "./id";
 import { coerceFollow, coerceScroll, type Follow, type ScrollCommand } from "./scroll";
 
-/** The segment every pane hangs under, below the viewer. `PANES` in `nuspace/web/utils.py`. */
+/** The segment every pane hangs under, below the viewer. `PANES` in `nuspace/web/ui/utils.py`. */
 export const PANES = "panes";
 
 /** Where the pane `pane` lives, under the stage (the ViewerRef node). */

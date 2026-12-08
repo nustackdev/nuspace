@@ -9,7 +9,7 @@ from nu.lang import UNSET
 from nuspace.shapes import ROOT, State
 from nuspace.shapes.stores import STATE_STORE
 from nuspace.utils.policies import isolated, report, restarting
-from nuspace.web.utils import Arms, field_str
+from nuspace.web.ui.utils import Arms, field_str
 
 
 #: A command that raises when it runs: a flow body must be one.
