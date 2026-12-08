@@ -11,6 +11,8 @@ separately here.
 
 ## Unreleased
 
+- A pane opened while the notification server restarts draws instead of failing
+- A second `nuspace run` on a running space says it is already running
 - A notification server gone for good stops the space with an error, not deaf
 - A tab's feeds come back after a failed watch, no reload needed
 - Test kernels remove the data dirs they make, so tests leave nothing in /tmp

@@ -8,10 +8,13 @@ whenever it finds it gone, every :data:`KEEP_EVERY` seconds: a notification
 server started again after a crash comes back empty, and the next load finds
 the address all the same. The ``.web`` entry local hands the
 kernel reads that key, as a term, when a tab's cell opens its session. So no process holds a port of a web
-process: a web restarted on another port is found by the next load. No
-key (no web started, or it stopped) fails that cell, and so does an
-address nobody answers at (a web killed before it could delete it); the
-kernel goes on.
+process: a web restarted on another port is found by the next load. The
+kernel's entry looks :data:`ADDRESS_TRIES` times, :data:`ADDRESS_RETRY`
+seconds apart: a cell loading while the notification server is being
+started again, or before web has set its key again, finds the address a
+moment later instead of failing. No key past that (no web started, or it
+stopped) fails that cell, and so does an address nobody answers at (a web
+killed before it could delete it); the kernel goes on.
 """
 
 from __future__ import annotations
@@ -31,6 +34,8 @@ if TYPE_CHECKING:
 __all__ = [
     "ADDRESS",
     "ADDRESS_KEY",
+    "ADDRESS_RETRY",
+    "ADDRESS_TRIES",
     "KEEP_EVERY",
     "NO_WEB",
     "FreeAddress",
@@ -52,22 +57,37 @@ ADDRESS = client.RedisRef("nuspace.web.addr")
 #: Seconds between web's looks at its key while it runs, set again when gone.
 KEEP_EVERY = 1.0
 
+#: How many times the kernel's ``.web`` entry looks for web's address before a
+#: tab's cell fails, and the seconds between two looks. Together they outlast a
+#: notification server started again and web's next :data:`KEEP_EVERY` look.
+ADDRESS_TRIES = 10
+ADDRESS_RETRY = 0.5
+
 #: What a tab's cell raises when no web says where its tabs answer.
 NO_WEB = "No web runs on this space: nothing says where its tabs answer"
 
 
-def address(key: tuple[str, ...] = ADDRESS_KEY) -> nu.Nu:
+def address(key: tuple[str, ...] = ADDRESS_KEY, *, tries: nu.IntArg = 1) -> nu.Nu:
     """Web's session address under ``key``, read from the space's redis when it runs. Needs :data:`ADDRESS` bound.
 
+    Args:
+        key: The key web keeps its address under.
+        tries: How many times it looks before it raises, :data:`ADDRESS_RETRY`
+            seconds apart. A notification server started again comes back
+            empty, and web sets its key again within :data:`KEEP_EVERY`
+            seconds: a reader that must not fail in that gap looks more than
+            once. 1, the default, looks once.
+
     Raises:
-        ConnectionError: (when it runs) no key, or no server to read it from:
-            no web runs on this space.
+        ConnectionError: (when it runs) no key, or no server to read it from,
+            at every look: no web runs on this space.
     """
     import redis.exceptions  # at build of the entry: carriers that load it have redis
 
     read = nu.Require(ADDRESS.exists(key), ADDRESS.get(key), NO_WEB, exc_cls=ConnectionError)
     gone = nu.raise_(ConnectionError, NO_WEB)
-    return nu.TryCatch(read, errors=redis.exceptions.ConnectionError, catch=gone)
+    look = nu.TryCatch(read, errors=redis.exceptions.ConnectionError, catch=gone)
+    return nu.Retry(look, max_attempts=tries, delay=ADDRESS_RETRY, errors=ConnectionError)
 
 
 def free_address(host: str = "127.0.0.1") -> str:
@@ -127,4 +147,5 @@ def web_selectors(url: str, uploads: str) -> dict[str, Entry]:
         url: The space's redis url, where web keeps its address.
         uploads: The upload area's dir, absolute.
     """
-    return _web_selectors(address(), uploads=uploads, around=client.connect(ADDRESS, url))
+    found = address(tries=ADDRESS_TRIES)
+    return _web_selectors(found, uploads=uploads, around=client.connect(ADDRESS, url))
