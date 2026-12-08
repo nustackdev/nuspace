@@ -71,7 +71,7 @@ from nuspace.ops.brackets import atomic
 from nuspace.shapes import blobs as blob_mount
 from nustd.blob.http.serving import routes as blob_routes
 from nustd.ui.core import WsSession
-from nustd.ui.uploads import uploads
+from nustd.ui.hosting.uploads import uploads
 from nustd.ws_server import SessionId, listen, run_once, session_for, sessions_fold
 
 from . import ops as web
