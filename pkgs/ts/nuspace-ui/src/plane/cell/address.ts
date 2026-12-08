@@ -23,7 +23,7 @@
 // Under the pane, not the plane: each pane owns its run, so two panes on one
 // plane draw apart and never over each other (../../pane/id.ts).
 //
-// `nuspace/web/utils.py` is the other half of it and nothing else on either
+// `nuspace/web/ui/utils.py` is the other half of it and nothing else on either
 // side spells it out. Moving it here without moving it there is the one way to
 // break drawing.
 //

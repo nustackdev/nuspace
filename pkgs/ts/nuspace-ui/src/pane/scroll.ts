@@ -1,5 +1,5 @@
 // A pane body's scroll, driven from the server or a cell. Mirrors the
-// `set_follow` and `scroll` writes in `nuspace/web/viewer/interactions.py`.
+// `set_follow` and `scroll` writes in `nuspace/web/ui/viewer/interactions.py`.
 //
 // Two things ride the pane's node (./state.ts):
 //

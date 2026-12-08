@@ -9,7 +9,7 @@ import pytest
 
 import nu
 from nuspace.specs import GROUP, RegistryWarning
-from nuspace.web.specs import EMPTY, held, listing, registry, rescan, scan
+from nuspace.web.ops.specs import EMPTY, held, listing, registry, rescan, scan
 
 
 def _package(root, name: str, label: str) -> None:

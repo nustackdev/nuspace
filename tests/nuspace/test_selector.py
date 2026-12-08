@@ -16,7 +16,7 @@ from nuspace.cell import Cell
 from nuspace.selector import Selectors, class_of, ordered, selected
 from nuspace.space.local import drivers
 from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, NO_WEB, address, web_selectors
-from nuspace.web.selectors import SELECTOR, OnTab, selectors
+from nuspace.web.tab.selectors import SELECTOR, OnTab, selectors
 from nustd.redis import client
 from nustd.redis.server.resources import socket_path_at
 

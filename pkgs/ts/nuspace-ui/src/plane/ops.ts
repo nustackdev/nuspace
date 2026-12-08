@@ -1,5 +1,5 @@
 // The pane's op table, browser side, and the viewer's one op. Mirrors
-// `nuspace/web/viewer/interactions.py`.
+// `nuspace/web/ui/viewer/interactions.py`.
 //
 // One ref per op: a notify goes to `<ref>.ops.<name>` and the payload
 // carries that op's arguments and nothing else. There is no `op` key, because

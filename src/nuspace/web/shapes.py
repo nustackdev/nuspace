@@ -30,6 +30,7 @@ import nustd.kv
 
 
 __all__ = [
+    "CLASS",
     "RECENTS_CAP",
     "ROLES",
     "VIEWERS",
@@ -46,6 +47,16 @@ __all__ = [
     "Web",
 ]
 
+
+#: The class the web device's ``.web`` selector wraps (:mod:`nuspace.web.tab.selectors`):
+#: a cell that draws on a tab.
+#:
+#: Given at creation, never derived. A spec's install gives it to the
+#: drawing cells it makes; the starter cell added from a tab (the viewer's
+#: ``cell.create`` with no spec) gets it; code adding a drawing cell by hand
+#: passes ``classes=["web"]``. A cell without it runs headless, from a tab
+#: too.
+CLASS = "web"
 
 #: How many planes ``Web.recents`` keeps. Past it the oldest drops.
 RECENTS_CAP = 50
@@ -85,7 +96,7 @@ class View(nu.Shape):
     "strip", columns: [{cells, share}]}``. ``Plane.cells`` stays which cells
     are on the plane; the layout only arranges them. Internal: only
     ``web.layout.get`` and ``web.layout.set`` read or write it, and both
-    reconcile it with the cells (:mod:`nuspace.web.layout`). Missing, the
+    reconcile it with the cells (:mod:`nuspace.web.ops.layout`). Missing, the
     plane draws each cell on its own row.
     """
 
@@ -184,7 +195,7 @@ class Conn(nu.Shape):
     ``listing`` is the installed specs as the tabs' menus offer them, plain
     data read and written whole: written by each scan (web's driver as it
     starts, the sidebar's reload chip), read by every tab
-    (:mod:`nuspace.web.specs`).
+    (:mod:`nuspace.web.ops.specs`).
     """
 
     listing = nustd.kv.PrimitiveDictRef.slot()

@@ -7,7 +7,7 @@ from _support import fixed
 import nuspace
 import nuspace.web as web
 from nuspace.shapes import ROOT
-from nuspace.web.interactions import path_url, url
+from nuspace.web.ops.urls import path_url, url
 
 
 PROG = "def out():\n    return None\n"

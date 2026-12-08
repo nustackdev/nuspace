@@ -1,4 +1,4 @@
-"""``nuspace.web.desks``: the desk and item ops, the desk model, the role planes' seeding, and the desks feed.
+"""``nuspace.web.ops.desks``: the desk and item ops, the desk model, the role planes' seeding, and the desks feed.
 
 Every op is a bare term, run here inside ``nuspace.atomic`` as a caller
 would. The feed runs in one tab over a fake session, as ``test_web.py``.
@@ -22,7 +22,7 @@ from nuspace.errors import Exists, Missing, Refused
 from nuspace.ops.node import DEFAULT_ICON
 from nuspace.shapes import ROOT
 from nuspace.utils.tree import entry
-from nuspace.web.desks.model import (
+from nuspace.web.ops.desks.model import (
     DESK_ID,
     desk_view,
     item_problem,
@@ -32,8 +32,8 @@ from nuspace.web.desks.model import (
     saved_entries,
     write_problem,
 )
-from nuspace.web.driver import ensure_favorites as install_favorites
-from nuspace.web.specs import scan
+from nuspace.web.ops.specs import scan
+from nuspace.web.server.driver import ensure_favorites as install_favorites
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 
@@ -549,7 +549,7 @@ async def _until(check, timeout: float = 3.0) -> None:
 
 
 def _tab(store, sid):
-    from nuspace.web.device import connection
+    from nuspace.web.server.device import connection
 
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
@@ -642,7 +642,7 @@ async def test_two_tabs_get_desks_and_roles_live(store):
 
 
 async def test_titles_cover_the_planes_on_a_desk_originals_and_recents(store):
-    from nuspace.web.desks.feed import titles
+    from nuspace.web.ui.desks.feed import titles
 
     await do(store, plane("p1", name="Train-run-42", icon="lucide:flame"))
     await do(store, plane("p4", name="Train-run-43"))

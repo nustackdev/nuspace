@@ -95,7 +95,7 @@ from nuspace.specs import (
 )
 from nuspace.specs import registry as registry_module
 from nuspace.web import CONN_STORE, WEB_STORE, Conn, Web
-from nuspace.web.specs import registry
+from nuspace.web.ops.specs import registry
 from nustd.redis import client as redis_client
 from nustd.redis.server.resources import ping, socket_path_at
 
@@ -1218,7 +1218,9 @@ async def test_open_after_a_kernel_alone_lands_a_desk_op(tmp_path):
     (desk,) = await _aread(root, nu.list(Web.desks.keys()))
     plane = await _aread(root, plane_named(init.NAME))
     assert await _aread(root, Web.desks[desk].entries.extract()) == {}
-    await nu.arun(local.open(root, body=nuspace.atomic(nuspace.web.desks.add_plane(desk, plane))))
+    await nu.arun(
+        local.open(root, body=nuspace.atomic(nuspace.web.ops.desks.add_plane(desk, plane)))
+    )
     # open yields nothing: the body keeps what it read in a ref this test holds.
     kept: dict[str, object] = {}
     read = Kept.value.set(nuspace.atomic(Web.desks[desk].entries.extract()))

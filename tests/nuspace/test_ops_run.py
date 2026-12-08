@@ -236,7 +236,9 @@ async def test_wait_returns_once_the_run_ended(plane):
 
 async def test_on_live_change_fires_on_add(plane):
     store = plane
-    writer = nu.Delay(0.05) >> nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"))) >> nu.Park()
+    writer = (
+        nu.Delay(0.05) >> nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"))) >> nu.Park()
+    )
     for watch in (nuspace.run.on_live_change(), nuspace.run.on_live_change(cell="p")):
         await store.run(nu.Timeout(5, nu.Race(nu.ReactOnce(nuspace.atomic(watch)), writer)))
 

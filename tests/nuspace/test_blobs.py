@@ -34,8 +34,9 @@ from nuspace.space.blocks.meta import DATA_DIR
 from nuspace.space.blocks.workers import worker_context
 from nuspace.space.local import binding
 from nuspace.space.local.layout import BLOBS_DIR, DATA, UPLOADS_DIR
-from nuspace.web.device import HeldBackend, PlacedBackend
-from nuspace.web.session import SessionPipe, piped_session
+from nuspace.web.server.device import HeldBackend, PlacedBackend
+from nuspace.web.server.sessions import SessionPipe
+from nuspace.web.tab.session import piped_session
 from nustd.blob.backends import FilesBackend
 from nustd.ui.core import WsSession
 from nustd.ui.uploads import UploadView, tab_dir

@@ -119,7 +119,7 @@ export type Missing = "plane" | "desk" | "item" | "url";
 /** A plane id's shape in a url: key chars, as the core spells keys. */
 const PLANE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
-/** Where a cell url starts. `CELL_URL` in `nuspace/web/interactions.py`. */
+/** Where a cell url starts. `CELL_URL` in `nuspace/web/ops/urls.py`. */
 const CELL = "/c/";
 
 /** The anchor that starts a permalink, or a path from a cell by id. */

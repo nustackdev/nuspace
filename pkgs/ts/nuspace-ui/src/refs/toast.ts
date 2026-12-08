@@ -1,5 +1,5 @@
 // ToastRef: where the server tells this tab something went wrong. Mirrors
-// `nuspace/web/ref.py` `ToastRef`.
+// `nuspace/web/ui/toaster.py` `ToastRef`.
 //
 // It draws nothing of its own. A `show` write is one failed interaction (a
 // click, an edit, a move the server refused), its error's type as the title
