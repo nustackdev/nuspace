@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A tab's feeds come back after a failed watch, no reload needed
 - Test kernels remove the data dirs they make, so tests leave nothing in /tmp
 - Tests cover cells that do not build or quit while they run
 - Reap names the first few runs a crashed kernel left and counts the rest

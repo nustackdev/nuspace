@@ -36,7 +36,7 @@ import nu
 import nustd.kv
 import nustd.ui
 from nu.lang import UNSET, Unset
-from nuspace.utils.policies import isolated, report
+from nuspace.utils.policies import isolated, kept, report
 from nustd.ui.core import Changed, Ref, SectionRef, Write
 
 from .interactions import ErrorMessage, ErrorType, EventField
@@ -211,8 +211,16 @@ class Arms:
         return report(f"web {self.label}", what, error)
 
     def guard(self, term: nu.Nu, what: str) -> nu.Nu:
-        """Run ``term``, and survive it raising: report and end the arm. For feeds, never events."""
+        """Run ``term``, and survive it raising: report and end it. For one step inside an arm, a ship."""
         return isolated(term, f"web {self.label}", what)
+
+    def kept(self, term: nu.Nu, what: str) -> nu.Nu:
+        """Run ``term``, an arm, again whenever it raises, after a backoff, each failure reported.
+
+        A tab's arm is never lost to one failed watch: a level feed run again
+        ships what is true now.
+        """
+        return kept(term, f"web {self.label}", what)
 
     def toasted(self, term: nu.Nu, what: str) -> nu.Nu:
         """Run ``term``; on a raise, report it and toast its type and message on the tab.
@@ -232,15 +240,15 @@ class Arms:
         """One browser subscription, every event, each one toasted when it fails.
 
         The inner guard keeps the arm alive across a failed event and tells
-        the tab; the outer turns a dead subscription into a completed arm
-        rather than a raise that takes the tab's other arms with it.
+        the tab; the outer runs a failed subscription again rather than
+        raise and take the tab's other arms with it.
 
         Args:
             name: What failures say.
             change: The subscription, built fresh per arm.
             body: Builds what runs per event from the event's ref.
         """
-        return self.guard(nu.ReactEvery(change, lambda ev: self.toasted(body(ev), name)), name)
+        return self.kept(nu.ReactEvery(change, lambda ev: self.toasted(body(ev), name)), name)
 
     def created(
         self,
@@ -280,7 +288,7 @@ class Arms:
         missed notification leaves it stale until the next change, which is
         fine: no re-checks.
         """
-        return self.guard(nu.Reconcile(change, self.guard(ship, name)), name)
+        return self.kept(nu.Reconcile(change, self.guard(ship, name)), name)
 
     def states(self, name: str, changes: Sequence[nu.Nu], ship: nu.Nu) -> nu.Nu:
         """:meth:`state` over several subscriptions: ship on a change of any of them.
@@ -290,7 +298,7 @@ class Arms:
             changes: Subscriptions, each built fresh, heard as one.
             ship: Reads the store and writes the browser.
         """
-        return self.guard(nu.Reconcile(nu.OnAny(*changes), self.guard(ship, name)), name)
+        return self.kept(nu.Reconcile(nu.OnAny(*changes), self.guard(ship, name)), name)
 
     def distinct(
         self,
