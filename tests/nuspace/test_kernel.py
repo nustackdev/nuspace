@@ -200,6 +200,51 @@ async def test_a_failing_cell_records_why_and_fails_the_run(space):
     assert any("boom" in t for t in texts(x, "stderr"))
 
 
+#: Cell sources that do not build, as people write them: each fails its exec, never the run's siblings.
+_BROKEN = {
+    "syntax": "def out(:\n    pass\n",
+    "import": "import no_such_module_anywhere\n\ndef out():\n    return None\n",
+    "no_out": "x = 1\n",
+    "not_a_term": "def out():\n    return 42\n",
+    "exits": "import sys\n\ndef out():\n    sys.exit(3)\n",
+    "interrupts": "def out():\n    raise KeyboardInterrupt\n",
+}
+
+#: Cells that build, then take their way out while they run.
+_QUITS = {
+    "exits": "import sys\nimport nu\n\ndef out():\n    return nu.Delay(0.2) >> nu.host(lambda: sys.exit(3), name='Exit')()\n",
+    "interrupts": "import nu\n\ndef _stop():\n    raise KeyboardInterrupt\n\ndef out():\n    return nu.Delay(0.2) >> nu.host(_stop, name='Stop')()\n",
+}
+
+
+@pytest.mark.parametrize("kind", ["async", "mp"])
+@pytest.mark.parametrize("broken", sorted(_BROKEN))
+@module_loop
+async def test_a_cell_that_does_not_build_fails_alone_and_the_run_ends(space, kind, broken):
+    p, (bad, good) = await space.plane(_BROKEN[broken], SET_42, core=kind)
+    r = await space.start(p)
+    row = await space.run_row(r, ended, SLOW)
+    assert row["exit"] == EXIT_FAILED
+    assert cell_of(row, bad)["exit"] == EXIT_FAILED
+    assert cell_of(row, bad)["error"]
+    assert cell_of(row, good)["exit"] == EXIT_OK
+    assert await space.read(tick(good).n) == 42
+    await gone_from_live(space, r)
+
+
+@pytest.mark.parametrize("kind", ["async", "mp"])
+@pytest.mark.parametrize("quits", sorted(_QUITS))
+@module_loop
+async def test_a_cell_quitting_while_it_runs_ends_and_the_run_ends(space, kind, quits):
+    """sys.exit or a KeyboardInterrupt raised in a cell: its exec ends, the run ends, nothing is left live."""
+    p, (bad, _good) = await space.plane(_QUITS[quits], SET_42, core=kind)
+    r = await space.start(p)
+    row = await space.run_row(r, ended, SLOW)
+    assert row["exit"] != EXIT_OK
+    assert cell_of(row, bad)["exit"] != EXIT_OK
+    await gone_from_live(space, r)
+
+
 @module_loop
 async def test_a_failing_plane_prog_fails_the_run(space):
     p, _ = await space.plane(SET_42, prog=RAISES)
