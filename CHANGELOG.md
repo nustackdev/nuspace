@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Web session pipe splits in two: worker client in session, host router in sessions
 - Web keeps its session address in the space's redis while it runs, not a file
 - A space records at create whether it is throwaway, so readers stop guessing from paths
 - Spaces start faster: their trees drop forms before compiling, a fifth fewer nodes

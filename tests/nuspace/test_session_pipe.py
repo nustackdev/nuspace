@@ -14,7 +14,8 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from nuspace.web.session import PipeSession, SessionPipe, _Pipe
+from nuspace.web.session import PipeSession, _Pipe
+from nuspace.web.sessions import SessionPipe
 from nustd.ui.core import OP_NOTIFY, OP_UNWATCH, OP_WATCH, Frame, WsSession
 
 

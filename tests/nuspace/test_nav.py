@@ -52,7 +52,7 @@ from nuspace.space.local.layout import DATA, REDIS_DIR
 from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, address
 from nuspace.web.nav import BY, nav
 from nuspace.web.selectors import OnTab
-from nuspace.web.session import SessionPipe
+from nuspace.web.sessions import SessionPipe
 from nuspace.web.specs import scan
 from nuspace.web.stores import CONN_STORE, WEB_STORE
 from nuspace.web.viewer import PROGRAM

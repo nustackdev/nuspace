@@ -76,7 +76,7 @@ from nustd.ws_server import SessionId, listen, run_once, session_for, sessions_f
 
 from . import ops as web
 from .desks.feed import desks_feed
-from .session import served_sessions
+from .sessions import served_sessions
 from .shapes import Conn, Web
 from .shell import Shell
 from .sidebar import sidebar_feed

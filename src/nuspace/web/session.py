@@ -1,4 +1,4 @@
-"""One browser connection, and how a worker reaches it.
+"""One browser connection, as a worker reaches it: the client half of the session pipe.
 
 A cell never runs in the host, so a cell that draws is always across a
 process boundary. The two ends talk over a frame pipe: one TCP stream per
@@ -11,9 +11,11 @@ multiplexed over it by sid.
   intake lands a posted file on disk, and the worker reads it by path. This module imports no web server at module
   scope: a worker unpickling a body would otherwise load uvicorn and starlette
   for a server it never runs.
-- **host side**: :func:`served_sessions` puts :class:`SessionPipe` on one
-  socket, a router on the host's loop between the pipe and the ws server's
-  book of connections.
+- **host side**: :func:`~nuspace.web.sessions.served_sessions` puts
+  :class:`~nuspace.web.sessions.SessionPipe` on one socket, a router on the
+  host's loop between the pipe and the ws server's book of connections. It
+  lives in :mod:`nuspace.web.sessions`, with the web server; this module holds
+  the wire both halves speak.
 
 **Why a pipe and not a proxy.** Both ends are asyncio loops, and the host's
 is the one every browser socket lives on. A proxy is a blocking call: a
@@ -52,7 +54,7 @@ import msgpack
 
 import nu
 from nu.lang import UNSET, Unset, is_null
-from nustd.ui.core.protocol import decode, encode
+from nustd.ui.core.protocol import encode
 from nustd.ui.core.session import Session
 from nustd.ui.uploads import UploadView
 
@@ -63,15 +65,12 @@ if TYPE_CHECKING:
     from nu.lang.runtime import Context
     from nustd.ui.core.protocol import Frame
     from nustd.ui.core.session import Subscription
-    from nustd.ws_server import WebServer
 
 
 __all__ = [
     "ConnectedSession",
     "PipeSession",
-    "SessionPipe",
     "piped_session",
-    "served_sessions",
 ]
 
 
@@ -341,7 +340,7 @@ class ConnectedSession(nu.Bracket):
     nothing.
 
     Args:
-        address: ``host:port`` where :func:`served_sessions` listens.
+        address: ``host:port`` where :func:`~nuspace.web.sessions.served_sessions` listens.
         sid: The connection id, fixed when the run's env is built.
         uploads: The upload area's root. Given, the tab's
             :class:`UploadView` is bound too, so the upload refs read what
@@ -395,162 +394,9 @@ def piped_session(
     """``body`` with connection ``sid`` bound as the session it draws on.
 
     Args:
-        address: ``host:port`` where :func:`served_sessions` listens.
+        address: ``host:port`` where :func:`~nuspace.web.sessions.served_sessions` listens.
         sid: The connection id.
         body: What runs with the connection bound. Pickled into the worker.
         uploads: The upload area's root, bound as the tab's view. Not given, none is bound.
     """
     return nu.With(ConnectedSession(address, sid, uploads), body=body)
-
-
-# --- Host side -------------------------------------------------------------------
-
-
-class _Worker:
-    """One worker's stream, as the host sees it: its subscriptions by id."""
-
-    def __init__(self, writer: asyncio.StreamWriter) -> None:
-        self.writer = writer
-        self.subs: dict[int, tuple[Subscription, Callable[[object], None]]] = {}
-
-    def post(self, message: list[Any]) -> None:
-        """Queue one message to the worker. Never waits, never blocks the loop."""
-        if self.writer.is_closing():
-            msg = "worker pipe closed"
-            raise ConnectionError(msg)
-        self.writer.write(_pack(message))
-
-    def unsubscribe(self, sub_id: int) -> None:
-        """Release one forwarded subscription: the host session hears the unbind and the close."""
-        entry = self.subs.pop(sub_id, None)
-        if entry is not None:
-            sub, cb = entry
-            sub.unbind(cb)
-            sub.close()
-
-    def drop(self) -> None:
-        for sub_id in tuple(self.subs):
-            self.unsubscribe(sub_id)
-
-
-class SessionPipe(nu.Fabric):
-    """The host end: routes every worker's messages to the ws server's book.
-
-    Runs on the loop the browser sockets live on and only ever reads and
-    writes messages there, so a worker can never hold that loop up. Async
-    only: it listens on that loop.
-
-    Args:
-        address: ``host:port`` to listen on.
-    """
-
-    async_only = True
-
-    def __init__(self, address: str) -> None:
-        self.address = address
-        self._web: WebServer | None = None
-        self._server: asyncio.Server | None = None
-        self._workers: set[asyncio.Task[None]] = set()
-
-    async def asetup(self, ctx: Context) -> None:
-        """Take the server's book and start listening."""
-        # Here, not at the top: see the module docstring. The process running
-        # this is the one that called ``listen``, so it is loaded already.
-        from nustd.ws_server import WebServer
-
-        self._web = ctx.get(WebServer)
-        host, port = _split(self.address)
-        self._server = await asyncio.start_server(self._serve, host, port)
-
-    async def acleanup(self) -> None:
-        """Stop listening and drop every worker's stream."""
-        if self._server is not None:
-            self._server.close()
-            self._server = None
-        for task in tuple(self._workers):
-            task.cancel()
-        for task in tuple(self._workers):
-            with suppress(asyncio.CancelledError, Exception):
-                await task
-
-    def _session(self, sid: str) -> Session | None:
-        return None if self._web is None else self._web.session(sid)
-
-    async def _serve(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
-        task = asyncio.current_task()
-        if task is not None:
-            self._workers.add(task)
-        worker = _Worker(writer)
-        try:
-            while True:
-                await self._handle(worker, await _receive(reader))
-        except (asyncio.IncompleteReadError, ConnectionError, OSError):
-            pass  # the worker went away
-        finally:
-            if task is not None:
-                self._workers.discard(task)
-            worker.drop()
-            writer.close()
-
-    async def _handle(self, worker: _Worker, message: list[Any]) -> None:
-        kind = message[0]
-        if kind == _SEND:
-            # Awaited in line: frames from one worker reach the socket in the
-            # order they were sent, and a slow tab slows only its writers.
-            session = self._session(message[1])
-            if session is not None:
-                with suppress(Exception):  # the tab closed mid write
-                    await session.send(decode(message[2]))
-        elif kind == _SUB:
-            self._subscribe(worker, message[1], message[2], tuple(message[3]), message[4])
-        elif kind == _UNSUB:
-            worker.unsubscribe(message[1])
-        elif kind == _READ:
-            # Its own task: a read waits on the browser, and the stream does
-            # not stop for it.
-            asyncio.get_running_loop().create_task(
-                self._read(worker, message[1], message[2], tuple(message[3]), message[4])
-            )
-        elif kind == _OPEN:
-            with suppress(ConnectionError):
-                worker.post([_REPLY, message[1], True, self._session(message[2]) is not None])
-
-    def _subscribe(
-        self, worker: _Worker, sub_id: int, sid: str, path: tuple[str, ...], event: str | None
-    ) -> None:
-        worker.unsubscribe(sub_id)  # a rebind after the last unbind reuses the id
-        session = self._session(sid)
-        if session is None:
-            return  # the tab is gone; nothing will ever notify
-        sub = session.subscribe(path, event)
-
-        def forward(payload: object) -> None:
-            worker.post([_NOTIFY, sub_id, payload])
-
-        sub.bind(forward)
-        worker.subs[sub_id] = (sub, forward)
-
-    async def _read(
-        self, worker: _Worker, rid: int, sid: str, path: tuple[str, ...], field: str | None
-    ) -> None:
-        session = self._session(sid)
-        if session is None:
-            reply = [_REPLY, rid, False, f"No live connection for {sid!r}"]
-        else:
-            try:
-                reply = [_REPLY, rid, True, await session.aread(path, field)]
-            except Exception as exc:
-                reply = [_REPLY, rid, False, f"{type(exc).__name__}: {exc}"]
-        with suppress(ConnectionError):
-            worker.post(reply)
-
-
-def served_sessions(address: nu.StrArg) -> nu.With:
-    """Every live connection on one socket, so a worker can draw on one.
-
-    Goes inside the server bracket: the book it reads is the server's.
-
-    Args:
-        address: ``host:port`` to listen on.
-    """
-    return nu.With(nu.Provide(SessionPipe, kwargs={"address": address}))
