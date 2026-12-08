@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Test kernels remove the data dirs they make, so tests leave nothing in /tmp
 - Tests cover cells that do not build or quit while they run
 - Reap names the first few runs a crashed kernel left and counts the rest
 - `nuspace run` restarts a lost kernel; a driver stops run only when crash looping

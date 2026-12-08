@@ -126,7 +126,7 @@ async def space():
     finished, _ = await asyncio.wait({waiting, task}, timeout=30, return_when="FIRST_COMPLETED")
     if task in finished:
         task.result()
-    k = Kernel(await waiting, done, task, data)
+    k = Kernel(await waiting, done, task, data, owned=True)
     yield k
     await k.close()
 
