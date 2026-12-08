@@ -1421,6 +1421,39 @@ async def test_a_killed_notifier_comes_back_and_the_kernel_hears_writes_again(tm
     assert not _answers(redis)
 
 
+async def test_infra_stops_saying_so_when_its_notifier_is_gone_for_good(tmp_path, monkeypatch):
+    """Server and keeper both killed, so nothing starts it again: infra ends rather than run on deaf."""
+    from nuspace.space.blocks import notifier as notifier_block
+
+    monkeypatch.setattr(notifier_block, "WATCH_EVERY", 0.2)
+    root = tmp_path / "space"
+    await nu.arun(local.init(root))
+    redis = data_dir(root) / REDIS_DIR
+    task = asyncio.create_task(nu.arun(local.infra(root)))
+    try:
+        deadline = time.monotonic() + 30
+        while not (redis / "redis.pid").exists() or not _answers(redis):
+            assert time.monotonic() < deadline, "infra never served"
+            await asyncio.sleep(0.05)
+        await asyncio.sleep(1.0)  # past the server's start: infra's body runs
+        server = int((redis / "redis.pid").read_text())
+        ppid = subprocess.run(  # noqa: S603 -- ps on a pid we read
+            ["ps", "-o", "ppid=", "-p", str(server)],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        os.kill(int(ppid.stdout), signal.SIGKILL)  # the keeper
+        os.kill(server, signal.SIGKILL)
+        with pytest.raises(notifier_block.NotifierGone, match=r"redis\.log"):
+            await asyncio.wait_for(task, 15)
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.wait({task})
+    assert not held(root, INFRA_LOCK)
+
+
 async def test_init_is_refused_while_web_runs(tmp_path):
     root = tmp_path / "space"
     _, done, task = await _opened(root)

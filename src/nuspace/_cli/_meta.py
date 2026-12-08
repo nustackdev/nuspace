@@ -43,6 +43,7 @@ from nuspace import _telemetry
 from nuspace._branding import BLUE, header
 from nuspace.errors import Refused
 from nuspace.space.blocks.meta import DATA_DIR, META_FILE, meta_in
+from nuspace.space.blocks.notifier import NotifierGone
 from nuspace.space.local.layout import MADE_BEFORE
 
 
@@ -268,7 +269,7 @@ def hold(term: nu.Nu) -> int:
     except (KeyboardInterrupt, asyncio.CancelledError):
         console.print("[dim]Stopped[/dim]")
         return 0
-    except Refused as e:
+    except (Refused, NotifierGone) as e:
         raise click.ClickException(str(e)) from None
     finally:
         _telemetry.flush()
