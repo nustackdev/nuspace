@@ -43,7 +43,11 @@ plane's runs are stopped by the dispatcher.
 The stop wraps the start, so a pane closed mid start, a tab going and nav
 itself stopping all leave nothing live behind. A start that raises (the
 plane removed or not runnable) is reported and the pane waits for its next
-restart token: nav catches per pane and never ends for one.
+restart token: nav catches per pane and never ends for one. The wait before
+the start is not the start: a watch of it that fails (the notification
+server away) raises out of the turn, which is run again. An arm may outlive
+its pane's row by a moment (the tab closed as it started): it reads no
+plane, starts nothing and says nothing until it is cancelled.
 
 Re-checks: the folds over tabs and panes and the waits re-read the store
 on the standard schedule, so a missed notification is late, never lost.
@@ -121,7 +125,9 @@ def _turn(sid: nu.Str, pane: nu.Str, token: nu.Str) -> nu.Nu:
     # only a pane the web viewer draws owns a run: wait for both. A plane
     # whose cells come to draw (a cell added or edited) is heard on its
     # node's version.
-    shown = nuspace.cell.exists(Cell.from_id(plane)).and_(viewer_of(plane) == VIEWER_WEB)
+    # No plane read: the pane's row went (its tab closed), and the arm is about to be cancelled.
+    drawn = nuspace.cell.exists(Cell.from_id(plane)).and_(viewer_of(plane) == VIEWER_WEB)
+    shown = nu.Bool(nu.If(plane == "", False, drawn))
     landing = nu.OnAny(
         nuspace.Space.nodes.on_children_change(),
         nuspace.Space.nodes.on_descendants_change(plane, "version"),
@@ -130,17 +136,21 @@ def _turn(sid: nu.Str, pane: nu.Str, token: nu.Str) -> nu.Nu:
 
     def held(made: nu.ObjectRef) -> nu.Nu:
         run = nu.Str(made)
-        start = on_web >> atomic(nuspace.run.add(Cell.from_id(plane), by=BY, env=env, into=made))
+        added = nuspace.run.add(Cell.from_id(plane), by=BY, env=env, into=made)
+        add = atomic(nu.IfDo(plane != "", added))
         # The pane may have closed meanwhile: never write a pane back into being.
         open_now = nu.If(panes.exists(), panes.contains(pane), False)
         remember = atomic(nu.IfDo(open_now, panes[pane].run.set(run)))
-        failed = nu.TryCatch(start >> remember, catch=lambda err: report("nav", plane, err))
+        # Only the start is caught: a wait that raised is a watch that failed, and
+        # the turn runs again. Said by the pane: its plane is a Conn read, and the
+        # catch holds no bracket.
+        started = nu.TryCatch(add >> remember, catch=lambda err: report("nav", pane, err))
         # The tab watched from the tabs, which always exist: a closed tab's row is deleted.
         changed = nu.OnAny(_tabs.on_child_change(sid), _runs[run].on_change())
         over = (asked.fallback("") != token).or_(_gone(run))
         moved = nu.WaitUntil(atomic(changed), atomic(over), **_RECHECK)
         stop = nu.IfDo(run != "", atomic(nuspace.run.stop(run)))
-        return nu.TryCatch(failed >> moved, finally_=stop)
+        return nu.TryCatch(on_web >> started >> moved, finally_=stop)
 
     return nu.let(held, made="")
 

@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- nav says a pane's failed start once, and stays quiet for a pane just closed
 - A pane opened while the notification server restarts draws instead of failing
 - A second `nuspace run` on a running space says it is already running
 - A notification server gone for good stops the space with an error, not deaf

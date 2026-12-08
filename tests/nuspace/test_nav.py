@@ -52,6 +52,7 @@ from nuspace.space.local.layout import DATA, REDIS_DIR
 from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, address
 from nuspace.web.ops.specs import scan
 from nuspace.web.server.nav import BY, nav
+from nuspace.web.server.nav import pane as pane_arm
 from nuspace.web.server.sessions import SessionPipe
 from nuspace.web.stores import CONN_STORE, WEB_STORE
 from nuspace.web.tab.selectors import OnTab
@@ -158,6 +159,11 @@ async def ended(k: Kernel, run: str) -> dict:
         lambda row: row.get("ended_at") is not None,
         SLOW,
     )
+
+
+def _said(capsys, head: str) -> list[str]:
+    """The lines printed since the last read that start with ``head``."""
+    return [line for line in capsys.readouterr().out.splitlines() if line.startswith(head)]
 
 
 def is_live(run: str) -> nu.Nu:
@@ -378,6 +384,34 @@ async def test_a_failed_plane_waits_for_its_restart_and_never_loops(space):
     await k.do(web.restart_pane("e1", "a"))
     await pane_run(k, "e1", "a", not_=run)
     await k.do(web.close_tab("e1"))
+
+
+@module_loop
+async def test_a_start_that_raises_is_said_once_by_its_pane_and_waits_for_a_restart(space, capsys):
+    """The add refused (root never runs; ``set_panes`` refuses it, so its row is written by hand): said, never looped."""
+    k = space
+    await k.do(web.open_tab("sr"))
+    row = web.Conn.connections["sr"].panes["refused"]
+    capsys.readouterr()
+    await k.do(row.plane.set(ROOT) >> row.restart.set("") >> row.opened.set("o1"))
+    await asyncio.sleep(1.0)
+    said = "nuspace nav refused: root does not run: its prog is a noop"
+    assert _said(capsys, "nuspace nav refused") == [said]
+    assert await k.read(row.run.fallback("")) == ""
+    # A restart asks again, once.
+    await k.do(web.restart_pane("sr", "refused"))
+    await asyncio.sleep(1.0)
+    assert _said(capsys, "nuspace nav refused") == [said]
+    await k.do(web.close_tab("sr"))
+
+
+@module_loop
+async def test_an_arm_whose_pane_has_no_row_starts_nothing_and_says_nothing(space, capsys):
+    """A tab closed as its pane's arm started: the arm reads no plane until it is cancelled."""
+    k = space
+    capsys.readouterr()
+    await k.run(nu.Race(pane_arm("no-such-tab", "ghost"), nu.Delay(1.0)))
+    assert _said(capsys, "nuspace nav ghost") == []
 
 
 @module_loop
