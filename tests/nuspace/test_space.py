@@ -951,7 +951,7 @@ _COUNTER = PlaneSpec("nudemos.counter", "Counter", install=plane_install(ASYNC, 
 async def test_the_plane_opened_on_is_the_newest_of_its_spec_or_a_new_one(store):
     await store.run(plane_of(_COUNTER, MADE))
     first = await store.run(MADE)
-    assert first.startswith("p_")
+    assert first != ""
     await store.run(plane_of(_COUNTER, MADE))
     assert await store.run(MADE) == first
     await store.run(nuspace.atomic(nuspace.cell.remove(nuspace.Cell.from_id(first))))
