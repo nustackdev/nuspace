@@ -22,6 +22,7 @@ it (:data:`EXIT`), bound to a dict the CLI reads once the run is over.
 from __future__ import annotations
 
 import importlib
+import signal
 from collections.abc import Callable
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -41,7 +42,7 @@ from nuspace.space.local.layout import MADE_BEFORE
 
 
 if TYPE_CHECKING:
-    from types import ModuleType
+    from types import FrameType, ModuleType
 
     from nuspace.space.blocks.meta import Meta
 
@@ -231,7 +232,7 @@ EXIT = Out.code
 
 
 def hold(term: nu.Nu) -> int:
-    """Run a space until interrupted (Ctrl+C), then let the brackets close it. The exit status.
+    """Run a space until interrupted (Ctrl+C or SIGTERM), then let the brackets close it. The exit status.
 
     Closing unwinds the term's brackets from the inside out: the drivers
     end what is live (in their workers under ``run``), the pool stops its
@@ -251,6 +252,7 @@ def hold(term: nu.Nu) -> int:
     terms shipped to the workers included, and web is up about 0.6s sooner.
     """
     out: dict[str, object] = {}
+    before = signal.signal(signal.SIGTERM, _as_interrupt)
     try:
         nu.eval_in_loop(nu.compile(nu.tree.strip_forms(term)), nu.Context().bind(dict, out, Out))
     except KeyboardInterrupt:
@@ -259,5 +261,17 @@ def hold(term: nu.Nu) -> int:
     except Refused as e:
         raise click.ClickException(str(e)) from None
     finally:
+        signal.signal(signal.SIGTERM, before)
         _telemetry.flush()
     return int(out.get("code", 0))
+
+
+def _as_interrupt(_sig: int, frame: FrameType | None) -> None:
+    """SIGTERM as a Ctrl+C, so ``kill`` closes a run the same way.
+
+    The loop's own SIGINT handler when it has one (it cancels the run), else
+    a plain KeyboardInterrupt. Called, not re-raised: a process started in the
+    background ignores SIGINT, and the loop then installs no handler.
+    """
+    on_int = signal.getsignal(signal.SIGINT)
+    (on_int if callable(on_int) else signal.default_int_handler)(signal.SIGINT, frame)

@@ -7,7 +7,8 @@ on sqlite with the space's notifier, with real workers, held open while
 the test reads. ``local.run`` runs in a process of its own, holding infra,
 with its two children: killed web comes back, a killed kernel ends it
 while infra still answers. ``nuspace run`` stops on SIGINT, as Ctrl+C
-does, and ``nuspace run --headless`` is killed with SIGKILL, as a crash is.
+does, or on SIGTERM, as ``kill`` does, and ``nuspace run --headless`` is
+killed with SIGKILL, as a crash is.
 """
 
 from __future__ import annotations
@@ -1761,7 +1762,7 @@ def test_run_restarts_a_killed_web_and_ends_with_a_killed_kernel_infra_up_till_t
     assert _redis_procs(redis) == []
 
 
-# --- nuspace run and Ctrl+C ----------------------------------------------------------------
+# --- nuspace run, Ctrl+C and SIGTERM ------------------------------------------------------
 
 
 def _nuspace_run(root: Path, *args: str) -> subprocess.Popen:
@@ -1790,7 +1791,20 @@ def _live_runs(root: Path) -> list[str]:
     return asyncio.run(_alive_runs(root))
 
 
-def test_nuspace_run_stops_on_ctrl_c_ends_what_is_live_and_leaves_no_process(tmp_path):
+def _ctrl_c(pid: int) -> None:
+    """Ctrl+C: it reaches the terminal's group, run's own, not its children's."""
+    os.killpg(pid, signal.SIGINT)
+
+
+def _kill(pid: int) -> None:
+    """``kill``: SIGTERM to run alone."""
+    os.kill(pid, signal.SIGTERM)
+
+
+@pytest.mark.parametrize("stop", [_ctrl_c, _kill], ids=["ctrl_c", "sigterm"])
+def test_nuspace_run_stops_on_ctrl_c_or_sigterm_ends_what_is_live_and_leaves_no_process(
+    tmp_path, stop
+):
     root = tmp_path / "space"
     _make(root)
     run = _nuspace_run(root, "--no-browser", "-p", str(_free_port()))
@@ -1799,8 +1813,7 @@ def test_nuspace_run_stops_on_ctrl_c_ends_what_is_live_and_leaves_no_process(tmp
         _child(run.pid, root, "web")
         up = _tree(run.pid)
         assert up, "the space never came up"
-        # Ctrl+C reaches the terminal's group: run's own, not its children's.
-        os.killpg(run.pid, signal.SIGINT)
+        stop(run.pid)
         out, _ = run.communicate(timeout=60)
     finally:
         if run.poll() is None:

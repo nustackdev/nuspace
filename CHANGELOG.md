@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- `nuspace run` closes cleanly on SIGTERM, the same as Ctrl+C
 - Desk and layout ops live under web ops, strips under web utils, not ui
 - Web modules regroup by role into server, tab, ui and ops; import paths change
 - Web session pipe splits in two: worker client in session, host router in sessions
