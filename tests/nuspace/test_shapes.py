@@ -99,7 +99,7 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
         "execs",
         "run_indexes",
     }
-    assert slots(Info) == {"format", "path", "created_at", "opened_at"}
+    assert slots(Info) == {"format", "path", "created_at", "throwaway", "opened_at"}
     # Everything a cell is but its name; no key, no backend, no parent.
     assert slots(Node) == {
         "kind",

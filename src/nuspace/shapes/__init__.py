@@ -6,7 +6,7 @@ and it reads nothing back. Two roots, each its own store and tag:
 what programs keep (``store/state.db``). Only ids cross between them::
 
     Space
-      info                           format, path, created_at, opened_at
+      info                           format, path, created_at, throwaway, opened_at
       nodes[id]                      Node: kind, prog, fabrics, classes, system, icon, meta,
                                      prog_version, version, spec, created/modified_at
       entries[container].children[node]

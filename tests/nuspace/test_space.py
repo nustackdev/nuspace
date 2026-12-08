@@ -64,7 +64,7 @@ from nuspace.space.blocks.logs import Logged
 from nuspace.space.blocks.meta import DATA_DIR, META_FILE, Meta, meta_in
 from nuspace.space.blocks.notifier import Answers, served
 from nuspace.space.blocks.required import required
-from nuspace.space.local import disk
+from nuspace.space.local import binding, disk
 from nuspace.space.local.layout import (
     DATA,
     DIRS,
@@ -80,6 +80,7 @@ from nuspace.space.local.layout import (
 )
 from nuspace.space.local.layout import STORES as PLACES
 from nuspace.space.local.plane import plane_of
+from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, address
 from nuspace.space.local.watch import REFUSED, ended
 from nuspace.specs import (
     GROUP,
@@ -95,6 +96,7 @@ from nuspace.specs import (
 from nuspace.specs import registry as registry_module
 from nuspace.web import CONN_STORE, WEB_STORE, Conn, Web
 from nuspace.web.specs import registry
+from nustd.redis import client as redis_client
 from nustd.redis.server.resources import ping, socket_path_at
 
 
@@ -643,6 +645,7 @@ def test_init_seeds_a_fresh_space_and_keeps_an_existing_one(tmp_path):
     assert is_space(root)
     info = _read(root, Space.info.extract())
     assert info["format"] == FORMAT
+    assert info["throwaway"] is False
     nodes = set(_read(root, nu.list(Space.nodes.keys())))
     first = _read(root, plane_named(init.NAME))
     assert {ROOT_ID, first} <= nodes
@@ -657,6 +660,22 @@ def test_init_seeds_a_fresh_space_and_keeps_an_existing_one(tmp_path):
     _make(root)
     assert "mine" in _read(root, nu.list(init.boot_list().keys()))
     assert _read(root, Space.info.created_at) == info["created_at"]
+
+
+def test_init_records_a_throwaway_space_once(tmp_path):
+    """``throwaway`` is written at create: a second init does not change it."""
+    root = tmp_path / "space"
+    nu.eval_in_loop(nu.compile(local.init(root, throwaway=True)), nu.Context())
+    assert _read(root, Space.info.throwaway) is True
+    _make(root)
+    assert _read(root, Space.info.throwaway) is True
+
+
+def test_a_space_made_before_throwaway_reads_it_false(tmp_path):
+    root = tmp_path / "space"
+    _make(root)
+    _write(root, stores.SPACE_STORE, Space.info.throwaway.erase())
+    assert _read(root, Space.info.throwaway.fallback(False)) is False
 
 
 def _dump(root: Path) -> dict[str, list]:
@@ -1298,6 +1317,57 @@ async def test_a_second_kernel_and_a_second_web_are_refused_and_init_too(tmp_pat
     finally:
         await _close(done, task)
     await nu.arun(local.init(root))
+
+
+async def _web_address(url: str) -> str:
+    """What a tab's cell reads of web's address at ``url`` now: the address, or the error it raises."""
+    try:
+        return (await nu.arun(redis_client.connect(ADDRESS, url, body=address())))[0]
+    except ConnectionError as e:
+        return str(e)
+
+
+async def test_web_keeps_its_address_in_the_spaces_redis_while_it_runs(tmp_path):
+    """Set when web starts, read by a tab's cell as a term, deleted when web stops."""
+    root = tmp_path / "space"
+    ctx, done, task = await _opened(root)
+    try:
+        url, _ = await nu.arun(binding.redis_url(), ctx)
+        assert (await _web_address(url)).startswith("No web runs on this space")
+        wctx, wdone, wtask = await _served(root)
+        try:
+            held, _ = await nu.arun(ADDRESS.get(ADDRESS_KEY), wctx)
+            assert held.startswith("127.0.0.1:")
+            assert await _web_address(url) == held
+        finally:
+            await _close(wdone, wtask)
+        assert (await _web_address(url)).startswith("No web runs on this space")
+    finally:
+        await _close(done, task)
+
+
+async def test_web_deletes_its_address_when_it_fails(tmp_path):
+    root = tmp_path / "space"
+    ctx, done, task = await _opened(root)
+    try:
+        url, _ = await nu.arun(binding.redis_url(), ctx)
+        seen: list[str] = []
+        look = nu.host(
+            lambda held: seen.append(held),
+            name="LookAddress",
+            base=nu.lang.ScalarAction,
+            mutates=frozenset({0}),
+        )
+        boom = look(ADDRESS.get(ADDRESS_KEY)) >> nu.raise_(RuntimeError, "web broke")
+        web = local.web(
+            root, port=_free_port(), open_browser=False, static=None, extensions=(), body=boom
+        )
+        with pytest.raises(RuntimeError, match="web broke"):
+            await nu.arun(web)
+        assert seen and seen[0].startswith("127.0.0.1:")
+        assert (await _web_address(url)).startswith("No web runs on this space")
+    finally:
+        await _close(done, task)
 
 
 async def test_init_is_refused_while_web_runs(tmp_path):

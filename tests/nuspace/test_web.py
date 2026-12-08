@@ -105,7 +105,7 @@ CELL = Cell.from_entry(CHAIN)
 
 def _body():
     """A cell's program as the ``.web`` selector wraps it for a run on a tab."""
-    (on_tab,) = OnTab(lambda: "127.0.0.1:9")(CELL, ENV)
+    (on_tab,) = OnTab("127.0.0.1:9")(CELL, ENV)
     return on_tab(nustd.ui.TextRef("t").set("hi"))
 
 
@@ -140,7 +140,7 @@ async def test_a_cells_refs_land_in_a_column_with_no_gap():
 async def test_the_web_selector_roots_the_ui_under_the_pane_its_env_names(monkeypatch):
     """One cell run from two panes draws in each pane's own node, its old drawing erased first."""
     monkeypatch.setattr(web_selectors, "piped_session", lambda _at, _sid, body, **_: body)
-    entry = OnTab(lambda: "127.0.0.1:9")
+    entry = OnTab("127.0.0.1:9")
     for pane in ("left", "right"):
         env = {"web": {"sid": "tab-7", "pane": pane}}
         session = FakeSession()

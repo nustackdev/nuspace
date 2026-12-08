@@ -1,34 +1,65 @@
-"""How local tells the ``.web`` selector where web's tab sessions answer: a file web writes, the entry reads.
+"""How local tells the ``.web`` selector where web's tab sessions answer: a key web sets in infra's redis.
 
-A selector entry runs as a plain call where a prog loads, so it cannot read a store,
-nor run a term: :class:`AddressFile` reads the file as plain Python. Web
-picks a free port when it starts and holds ``host:port`` in
-``devices/web/session.addr`` for as long as it runs (``nustd.fs.Hold`` on
-local's mount, removed at a clean stop while it is still web's); the
-``.web`` entry local hands the kernel reads that file at every load. So no
-process holds a port of a web process: a web restarted on another port is
-found by the next load. No file (no web started, or it stopped cleanly)
-fails that cell, and so does an address nobody answers at (a web that
-crashed); the kernel goes on.
+Web picks a free port when it starts and sets ``host:port`` under
+:data:`ADDRESS_KEY` in the space's notification server (infra's redis, up
+whenever the kernel or web runs) through :data:`ADDRESS`, and deletes it
+when it stops, however it stops. The ``.web`` entry local hands the
+kernel reads that key, as a term, when a tab's cell opens its session. So no process holds a port of a web
+process: a web restarted on another port is found by the next load. No
+key (no web started, or it stopped) fails that cell, and so does an
+address nobody answers at (a web killed before it could delete it); the
+kernel goes on.
 """
 
 from __future__ import annotations
 
 import socket
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import nu
 from nuspace.web.selectors import selectors as _web_selectors
+from nustd.redis import client
 
 
 if TYPE_CHECKING:
-    import os
-
     from nuspace.selector import Entry
 
 
-__all__ = ["AddressFile", "FreeAddress", "free_address", "web_selectors"]
+__all__ = [
+    "ADDRESS",
+    "ADDRESS_KEY",
+    "NO_WEB",
+    "FreeAddress",
+    "address",
+    "forgotten",
+    "free_address",
+    "recorded",
+    "web_selectors",
+]
+
+
+#: The key web keeps its session address under, in the space's redis.
+ADDRESS_KEY = ("web", "session_addr")
+
+#: The client web's address is set, read and deleted through, bound to the space's redis.
+ADDRESS = client.RedisRef("nuspace.web.addr")
+
+#: What a tab's cell raises when no web says where its tabs answer.
+NO_WEB = "No web runs on this space: nothing says where its tabs answer"
+
+
+def address(key: tuple[str, ...] = ADDRESS_KEY) -> nu.Nu:
+    """Web's session address under ``key``, read from the space's redis when it runs. Needs :data:`ADDRESS` bound.
+
+    Raises:
+        ConnectionError: (when it runs) no key, or no server to read it from:
+            no web runs on this space.
+    """
+    import redis.exceptions  # at build of the entry: carriers that load it have redis
+
+    read = nu.Require(ADDRESS.exists(key), ADDRESS.get(key), NO_WEB, exc_cls=ConnectionError)
+    gone = nu.raise_(ConnectionError, NO_WEB)
+    return nu.TryCatch(read, errors=redis.exceptions.ConnectionError, catch=gone)
 
 
 def free_address(host: str = "127.0.0.1") -> str:
@@ -42,45 +73,33 @@ def free_address(host: str = "127.0.0.1") -> str:
 FreeAddress = nu.host(free_address, name="FreeAddress")
 
 
-class AddressFile:
-    """``() -> "host:port"``: the session address web recorded, read from its file at every call.
+def recorded(address: nu.StrArg, body: nu.Nu) -> nu.Nu:
+    """``body`` with ``address`` set under :data:`ADDRESS_KEY` while it runs, deleted after, however it ends.
 
-    A class, so the factory holding it is plain data.
-
-    Args:
-        path: The file, absolute.
-
-    Raises:
-        ConnectionError: (when called) No file: no web runs on this space.
+    Needs :data:`ADDRESS` bound to the space's redis.
     """
-
-    __slots__ = ("path",)
-
-    def __init__(self, path: str | os.PathLike[str]) -> None:
-        self.path = str(path)
-
-    def __call__(self) -> str:
-        """The address in the file, read now."""
-        try:
-            address = Path(self.path).read_text(encoding="utf-8").strip()
-        except FileNotFoundError:
-            address = ""
-        if not address:
-            msg = "No web runs on this space: nothing says where its tabs answer"
-            raise ConnectionError(msg)
-        return address
+    return nu.TryCatch(ADDRESS.set(ADDRESS_KEY, address) >> body, finally_=forgotten())
 
 
-def web_selectors(address: str, uploads: str) -> dict[str, Entry]:
-    """Web's selector map as local hands it to the kernel: the address read from ``address`` at every load.
+def forgotten() -> nu.Nu:
+    """:data:`ADDRESS_KEY` deleted. A server gone already (infra stopped before web) held nothing to delete."""
+    import redis.exceptions  # at build of web's term only
 
-    Both paths are absolute, asked of local's mount of the data dir where
-    the kernel opens (:data:`~.layout.SESSION_ADDR`,
-    :data:`~.layout.UPLOADS_DIR`): the same two web is handed. Carriers run
-    on this machine, so the paths hold in every process a prog loads in.
+    lost = (redis.exceptions.ConnectionError, OSError)
+    return nu.TryCatch(ADDRESS.delete(ADDRESS_KEY), errors=lost, catch=nu.Noop())
+
+
+def web_selectors(url: str, uploads: str) -> dict[str, Entry]:
+    """Web's selector map as local hands it to the kernel: the address read from the space's redis as a term.
+
+    Both are asked where the kernel opens: the redis url of local's
+    notification server (``binding.redis_url()``) and the upload area's
+    dir on local's mount of the data dir (:data:`~.layout.UPLOADS_DIR`), the
+    same web is handed. Carriers run on this machine, so both hold in every
+    process a prog loads in.
 
     Args:
-        address: The file web holds its address in, absolute.
+        url: The space's redis url, where web keeps its address.
         uploads: The upload area's dir, absolute.
     """
-    return _web_selectors(AddressFile(address), uploads=uploads)
+    return _web_selectors(address(), uploads=uploads, around=client.connect(ADDRESS, url))
