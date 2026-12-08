@@ -67,10 +67,10 @@ from .layout import DATA, DIRS, INFRA_LOCK, KERNEL_LOCK, ROOT, WEB_LOCK
 
 
 if TYPE_CHECKING:
-    import os
     from collections.abc import Callable, Sequence
 
     from nu.context import Provide
+    from nustd.pathlib import PathLikeArg
 
 
 __all__ = ["ROOTS", "STORES", "TMP", "bracketed", "fresh", "init", "initialized", "path_set"]
@@ -114,7 +114,7 @@ def initialized(root: nu.StrArg) -> nu.Nu:
     return marked(root, told(DATA.mkdir(*DIRS) >> held))
 
 
-def init(path: nu.StrArg | os.PathLike[str]) -> nu.Nu:
+def init(path: PathLikeArg) -> nu.Nu:
     """The space at ``path`` made and initialized: every component's init, then the flag. Nothing runs.
 
     The root, the data dir, ``meta.json``, every store and its containers, the
@@ -132,7 +132,7 @@ def init(path: nu.StrArg | os.PathLike[str]) -> nu.Nu:
     return initialized(resolve_root(path))
 
 
-def fresh(path: nu.StrArg | os.PathLike[str] | Unset, on: Callable[[nu.Nu], nu.Nu]) -> nu.Nu:
+def fresh(path: PathLikeArg | Unset, on: Callable[[nu.Nu], nu.Nu]) -> nu.Nu:
     """``on(root)``, the term an entry point builds on its root; with no ``path``, on a throwaway one.
 
     A throwaway root is a ``nustd.fs.tmp`` dir (``nuspace-`` in the

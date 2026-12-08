@@ -79,11 +79,11 @@ from .opening import ROOTS, fresh
 
 
 if TYPE_CHECKING:
-    import os
     from collections.abc import Callable, Mapping
 
     from nu.context import Provide
     from nuspace.specs import PlaneSpec
+    from nustd.pathlib import PathLikeArg
 
 
 __all__ = ["GRACE", "REFUSED", "RESTARTS", "ended", "run"]
@@ -286,7 +286,7 @@ def pickled(what: str, options: Mapping[str, object]) -> Mapping[str, object]:
 
 
 def run(
-    path: nu.StrArg | os.PathLike[str] | Unset = UNSET,
+    path: PathLikeArg | Unset = UNSET,
     *,
     into: nu.Ref | Unset = UNSET,
     plane: PlaneSpec | nu.StrArg | Unset = UNSET,

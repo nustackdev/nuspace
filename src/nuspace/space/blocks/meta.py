@@ -37,9 +37,8 @@ from nustd.pathlib import Path
 
 
 if TYPE_CHECKING:
-    import os
-
     from nustd.fs import FileRef
+    from nustd.pathlib import PathLikeArg
 
 
 __all__ = [
@@ -263,14 +262,10 @@ def init_done(file: FileRef) -> nu.Bool:
     return nu.Bool(nu.let(lambda meta: ran(meta), meta=meta_in(file)))
 
 
-def resolve_root(path: nu.StrArg | os.PathLike[str]) -> nu.Str:
+def resolve_root(path: PathLikeArg) -> nu.Str:
     """The root an entry point runs on, a path or a term yielding one: absolute, a leading ``~`` expanded.
 
     Nothing on disk is looked at: the mount over the root resolves it when
     it opens, and says where it is with ``where()``.
     """
-    given = nu.Str(Path.of(path).as_posix())
-    home = nu.Str(Path.home().as_posix())
-    tilde = (given == "~").or_(given.startswith("~/"))
-    held = Path.of(nu.If(tilde, home + given[1:], given))
-    return nu.Str(nu.If(held.is_absolute(), held.as_posix(), (Path.cwd() / held).as_posix()))
+    return nu.Str(Path.of(path).expanduser().absolute().as_posix())

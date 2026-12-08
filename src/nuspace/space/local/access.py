@@ -33,16 +33,15 @@ from .opening import ROOTS
 
 
 if TYPE_CHECKING:
-    import os
-
     from nu.context import Provide
+    from nustd.pathlib import PathLikeArg
 
 
 __all__ = ["open"]
 
 
 def open(
-    path: nu.StrArg | os.PathLike[str],
+    path: PathLikeArg,
     *,
     body: nu.Nu,
     blobs: Provide | Unset = UNSET,

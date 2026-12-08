@@ -362,6 +362,23 @@ def _made_before(root: Path) -> None:
     file.touch()
 
 
+@pytest.mark.parametrize(
+    ("given", "root"),
+    [
+        ("~", "/home/u"),
+        ("~/s", "/home/u/s"),
+        ("s/t", "/w/s/t"),
+        ("/abs", "/abs"),
+        (Path("s"), "/w/s"),
+    ],
+)
+def test_a_root_is_made_absolute_with_its_home_expanded_in_the_process_it_runs_in(given, root):
+    from nustd.os import FakeProcess
+
+    on = nu.Provide(FakeProcess, kwargs={"cwd": "/w", "env": {"HOME": "/home/u"}})
+    assert nu.run(nu.With(on, body=meta_ops.resolve_root(given)))[0] == root
+
+
 def test_a_space_is_found_by_its_meta_up_from_here(tmp_path):
     root = tmp_path / "space"
     nested = root / "a" / "b"

@@ -110,13 +110,13 @@ from .session import FreeAddress, web_selectors
 
 
 if TYPE_CHECKING:
-    import os
     from collections.abc import Mapping
 
     from nu.context import Provide
     from nuspace.selector import Entry
     from nuspace.specs import PlaneSpec
     from nustd.blob import BlobBackend
+    from nustd.pathlib import PathLikeArg
 
 
 __all__ = ["infra", "kernel", "web"]
@@ -134,9 +134,7 @@ def selectors_of(
     return _ordered([web_selectors(address, uploads)], selectors)
 
 
-def infra(
-    path: nu.StrArg | os.PathLike[str] | Unset = UNSET, *, body: nu.Nu | Unset = UNSET
-) -> nu.Nu:
+def infra(path: PathLikeArg | Unset = UNSET, *, body: nu.Nu | Unset = UNSET) -> nu.Nu:
     """The space's infra in this process, run until ``body`` returns, or until cancelled without one.
 
     Infra is what the space runs on: in local, the notification server. It
@@ -180,7 +178,7 @@ def workers_on(data: str, blobs: nu.Nu, selectors: tuple[tuple[str, Entry], ...]
 
 
 def kernel(
-    path: nu.StrArg | os.PathLike[str],
+    path: PathLikeArg,
     *,
     selectors: Mapping[str, Entry] | Unset = UNSET,
     spares: nu.IntArg = DEFAULT_SPARES,
@@ -302,7 +300,7 @@ def opened_on(
 
 
 def web(
-    path: str | os.PathLike[str] | nu.Nu,
+    path: PathLikeArg,
     *,
     extensions: nu.ListArg[str] | None = None,
     host: nu.StrArg = "127.0.0.1",

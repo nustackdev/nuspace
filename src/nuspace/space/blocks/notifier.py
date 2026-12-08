@@ -30,6 +30,8 @@ from nustd.valkey.resources import ping, socket_path_for
 if TYPE_CHECKING:
     import os
 
+    from nustd.pathlib import PathLikeArg
+
 
 __all__ = ["Answers", "answers", "served"]
 
@@ -48,7 +50,7 @@ def answers(path: str | os.PathLike[str]) -> bool:
 Answers = nu.host(answers)
 
 
-def served(path: nu.StrArg | os.PathLike[str]) -> nu.Provide:
+def served(path: PathLikeArg) -> nu.Provide:
     """The server of the dir ``path`` started for the body and stopped at its end. The owner's.
 
     Put before the navigators in a ``nu.With``: the server answers before
