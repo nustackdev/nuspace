@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.blob
 import nustd.kv
-import nustd.redis
+import nustd.redis.server
 from nuspace.shapes import Blobs
 
 from ..blocks import navigators
@@ -50,7 +50,7 @@ def redis_url() -> nu.Nu:
     The dir is read from the mount, made absolute against the process the
     tree runs in, and hashed into the socket path, all when it runs.
     """
-    return nustd.redis.url_for(redis_dir())
+    return nustd.redis.server.url_for(redis_dir())
 
 
 def served() -> Provide:

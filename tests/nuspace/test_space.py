@@ -42,7 +42,7 @@ import nuspace
 import nustd.fs
 import nustd.kv
 import nustd.pool
-import nustd.redis
+import nustd.redis.server
 from nu.lang import UNSET, Unset
 from nuspace._cli._meta import nearest_space
 from nuspace.errors import Missing, Refused
@@ -95,7 +95,7 @@ from nuspace.specs import (
 from nuspace.specs import registry as registry_module
 from nuspace.web import CONN_STORE, WEB_STORE, Conn, Web
 from nuspace.web.specs import registry
-from nustd.redis.resources import ping, socket_path_at
+from nustd.redis.server.resources import ping, socket_path_at
 
 
 if TYPE_CHECKING:
@@ -1352,7 +1352,7 @@ async def test_the_kernel_waits_for_infra_coming_up(tmp_path):
     """Infra's lock held, its server not up yet: the kernel waits past its grace, then comes up."""
     root = tmp_path / "space"
     await nu.arun(local.init(root))
-    server = nustd.redis.RedisServer(data_dir=data_dir(root) / REDIS_DIR)
+    server = nustd.redis.server.RedisServer(data_dir=data_dir(root) / REDIS_DIR)
     starting = threading.Timer(3.0, server.setup, args=(None,))
     async with _locked(root, INFRA_LOCK, "infra"):
         try:
@@ -1425,7 +1425,7 @@ def _answers(path: Path) -> bool:
 
 def test_the_server_goes_with_its_owner_however_it_ends(tmp_path):
     path = tmp_path / "redis"
-    server = nustd.redis.RedisServer(data_dir=path)
+    server = nustd.redis.server.RedisServer(data_dir=path)
     server.setup(None)
     try:
         assert _answers(path)
@@ -1455,7 +1455,7 @@ def test_the_server_goes_with_its_owner_however_it_ends(tmp_path):
 #: A process serving the notifier at argv[1] until its stdin closes or it is killed.
 _HOLD_SERVED = """
 import sys
-from nustd.redis.resources import RedisServer
+from nustd.redis.server.resources import RedisServer
 s = RedisServer(data_dir=sys.argv[1])
 s.setup(None)
 print("up", flush=True)
@@ -1473,7 +1473,7 @@ def test_a_requirement_refuses_after_its_grace_and_waits_for_one_coming_up(tmp_p
         asyncio.run(nu.arun(term))
     # Nothing on its way: refused once the grace is out, not at the end of the wait.
     assert 0.3 <= time.monotonic() - started < 3
-    server = nustd.redis.RedisServer(data_dir=path)
+    server = nustd.redis.server.RedisServer(data_dir=path)
     starting = threading.Timer(0.5, server.setup, args=(None,))
     starting.start()
     try:

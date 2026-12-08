@@ -23,8 +23,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import nu
-import nustd.redis
-from nustd.redis.resources import ping, socket_path_at
+import nustd.redis.server
+from nustd.redis.server.resources import ping, socket_path_at
 
 
 if TYPE_CHECKING:
@@ -55,11 +55,11 @@ def served(path: PathLikeArg) -> nu.Provide:
 
     Put before the navigators in a ``nu.With``: the server answers before
     their publishers connect, and stops after they close. Its url is
-    ``nustd.redis.url_for(path)``, which every other process and every
+    ``nustd.redis.server.url_for(path)``, which every other process and every
     worker build on their own.
 
     Args:
         path: The server's dir, absolute, or a query yielding it: read when
             the bracket opens.
     """
-    return nustd.redis.server(path)
+    return nustd.redis.server.server(path)
