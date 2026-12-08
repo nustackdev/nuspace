@@ -47,10 +47,10 @@ def valkey_dir() -> nu.Nu:
 def valkey_url() -> nu.Nu:
     """The notification server's url, a unix socket derived from its dir. A query.
 
-    ``nustd.valkey.url_for`` hashes the dir, a plain function over a
-    value: it runs on every evaluation, the dir read from the mount first.
+    The dir is read from the mount, made absolute against the process the
+    tree runs in, and hashed into the socket path, all when it runs.
     """
-    return nu.Literal(factory=nustd.valkey.url_for, data_dir=valkey_dir())
+    return nustd.valkey.url_for(valkey_dir())
 
 
 def served() -> Provide:

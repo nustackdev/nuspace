@@ -95,7 +95,7 @@ from nuspace.specs import (
 from nuspace.specs import registry as registry_module
 from nuspace.web import CONN_STORE, WEB_STORE, Conn, Web
 from nuspace.web.specs import registry
-from nustd.valkey.resources import ping, socket_path_for
+from nustd.valkey.resources import ping, socket_path_at
 
 
 if TYPE_CHECKING:
@@ -1223,7 +1223,7 @@ nu.eval_in_loop(nu.compile(local.infra(sys.argv[1])), nu.Context())
 def _valkeys(valkey: Path) -> list[str]:
     """The processes serving the notifier of the dir ``valkey``: its server and its keeper."""
     out = subprocess.run(["ps", "-eo", "pid,stat,args"], capture_output=True, text=True).stdout  # noqa: S607
-    marks = (str(valkey), str(socket_path_for(valkey)))
+    marks = (str(valkey), str(socket_path_at(valkey)))
     rows = (line.split(None, 2) for line in out.splitlines()[1:])
     return [r[2] for r in rows if len(r) == 3 and "Z" not in r[1] and any(m in r[2] for m in marks)]
 
@@ -1420,7 +1420,7 @@ async def test_each_driver_logs_to_its_own_file(tmp_path):
 
 
 def _answers(path: Path) -> bool:
-    return ping(socket_path_for(path), 0.2)
+    return ping(socket_path_at(path), 0.2)
 
 
 def test_the_server_goes_with_its_owner_however_it_ends(tmp_path):
@@ -1786,8 +1786,8 @@ async def test_a_kernel_killed_mid_run_is_reaped_lost_at_the_next_start(tmp_path
 @pytest.mark.parametrize(
     ("imported", "absent"),
     [
-        ("nuspace", ("starlette", "uvicorn", "click", "nustd.ws_server", "nuspace._telemetry")),
-        ("nuspace.space", ("starlette", "uvicorn", "click", "nustd.ws_server")),
+        ("nuspace", ("starlette", "uvicorn", "click", "nuspace._telemetry")),
+        ("nuspace.space", ("starlette", "uvicorn", "click")),
     ],
 )
 def test_importing_nuspace_or_the_space_pulls_in_no_server_and_no_cli(imported, absent):

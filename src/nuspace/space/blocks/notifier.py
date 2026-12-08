@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.valkey
-from nustd.valkey.resources import ping, socket_path_for
+from nustd.valkey.resources import ping, socket_path_at
 
 
 if TYPE_CHECKING:
@@ -42,7 +42,7 @@ PING = 0.5
 
 def answers(path: str | os.PathLike[str]) -> bool:
     """Whether the server of the dir ``path`` answers a ping now."""
-    return ping(socket_path_for(Path(path)), PING)
+    return ping(socket_path_at(Path(path)), PING)
 
 
 #: ``Answers(path)``: :func:`answers` as a query, asked when the term runs. A ping over
