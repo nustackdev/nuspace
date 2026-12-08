@@ -1,4 +1,4 @@
-"""The notifier: the one Valkey server a space's stores send their change notifications through.
+"""The notifier: the one Redis server a space's stores send their change notifications through.
 
 Every process on a space reaches the same server at a unix socket derived
 from its dir, so a write in one process wakes a watch in another. One
@@ -23,8 +23,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import nu
-import nustd.valkey
-from nustd.valkey.resources import ping, socket_path_at
+import nustd.redis.server
+from nustd.redis.server.resources import ping, socket_path_at
 
 
 if TYPE_CHECKING:
@@ -55,11 +55,11 @@ def served(path: PathLikeArg) -> nu.Provide:
 
     Put before the navigators in a ``nu.With``: the server answers before
     their publishers connect, and stops after they close. Its url is
-    ``nustd.valkey.url_for(path)``, which every other process and every
+    ``nustd.redis.server.url_for(path)``, which every other process and every
     worker build on their own.
 
     Args:
         path: The server's dir, absolute, or a query yielding it: read when
             the bracket opens.
     """
-    return nustd.valkey.server(path)
+    return nustd.redis.server.server(path)

@@ -189,7 +189,7 @@ def test_the_driver_compiles_and_validates():
 def test_a_driver_names_no_file_store_backend_or_process(driver):
     """The border: a driver works on shapes and context. Nothing of an assembly's shows in its code."""
     src = Path(nuspace.__file__).parent / driver
-    banned = re.compile(r"\.db\b|Path\(|data_dir|sqlite|valkey|\bos\.")
+    banned = re.compile(r"\.db\b|Path\(|data_dir|sqlite|redis|\bos\.")
     hits = [
         f"{f.relative_to(src)}:{n}: {line.strip()}"
         for f in sorted(src.rglob("*.py"))

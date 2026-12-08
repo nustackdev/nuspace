@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- The notification server is named redis throughout, its dir now infra/redis
 - Name and desk id checks use nu's regex terms; local regex atoms dropped
 - Web opens on home when no plane is given; None no longer stands for home
 - Checks and tree walks use nu's own check and walk primitives, local copies dropped

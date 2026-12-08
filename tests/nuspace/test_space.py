@@ -42,7 +42,7 @@ import nuspace
 import nustd.fs
 import nustd.kv
 import nustd.pool
-import nustd.valkey
+import nustd.redis.server
 from nu.lang import UNSET, Unset
 from nuspace._cli._meta import nearest_space
 from nuspace.errors import Missing, Refused
@@ -73,8 +73,8 @@ from nuspace.space.local.layout import (
     KERNEL_LOCK,
     KERNEL_LOG,
     META,
+    REDIS_DIR,
     ROOT,
-    VALKEY_DIR,
     WEB_LOCK,
     WEB_LOG,
 )
@@ -95,7 +95,7 @@ from nuspace.specs import (
 from nuspace.specs import registry as registry_module
 from nuspace.web import CONN_STORE, WEB_STORE, Conn, Web
 from nuspace.web.specs import registry
-from nustd.valkey.resources import ping, socket_path_at
+from nustd.redis.server.resources import ping, socket_path_at
 
 
 if TYPE_CHECKING:
@@ -1086,10 +1086,10 @@ def test_open_with_nothing_up_writes_and_leaves_nothing_up(tmp_path):
     _make(root)
     _open(root, nuspace.atomic(fixed.plane(ROOT_ID, ASYNC, id="p_mine", name="Mine")))
     assert _read(root, Space.entries[ROOT_ID].children["p_mine"].name) == "Mine"
-    valkey = data_dir(root) / VALKEY_DIR
+    redis = data_dir(root) / REDIS_DIR
     # Nobody listens with no kernel up: open started no server, published nothing.
-    assert not (valkey / "valkey.pid").exists()
-    assert not _answers(valkey)
+    assert not (redis / "redis.pid").exists()
+    assert not _answers(redis)
     # No driver lock was taken: both are free.
     _free(root, KERNEL_LOCK, "kernel")
     _free(root, WEB_LOCK, "web")
@@ -1101,8 +1101,8 @@ async def test_open_beside_a_live_kernel_publishes_to_infra_and_the_kernel_hears
     root = tmp_path / "space"
     ctx, done, task = await _opened(root)
     try:
-        valkey = data_dir(root) / VALKEY_DIR
-        pid = (valkey / "valkey.pid").read_text()
+        redis = data_dir(root) / REDIS_DIR
+        pid = (redis / "redis.pid").read_text()
         run = await asyncio.to_thread(_asked, root, "p_mine")
         # The kernel hears the ask through the notifier and starts the run.
         started = Space.runs[run].started_at.exists()
@@ -1110,8 +1110,8 @@ async def test_open_beside_a_live_kernel_publishes_to_infra_and_the_kernel_hears
         name, _ = await nu.arun(nuspace.atomic(Space.entries[ROOT_ID].children["p_mine"].name), ctx)
         assert name == "Mine"
         # Infra's server is infra's still: not stopped, not replaced.
-        assert (valkey / "valkey.pid").read_text() == pid
-        assert _answers(valkey)
+        assert (redis / "redis.pid").read_text() == pid
+        assert _answers(redis)
     finally:
         await _close(done, task)
 
@@ -1220,10 +1220,10 @@ nu.eval_in_loop(nu.compile(local.infra(sys.argv[1])), nu.Context())
 """
 
 
-def _valkeys(valkey: Path) -> list[str]:
-    """The processes serving the notifier of the dir ``valkey``: its server and its keeper."""
+def _redis_procs(redis: Path) -> list[str]:
+    """The processes serving the notifier of the dir ``redis``: its server and its keeper."""
     out = subprocess.run(["ps", "-eo", "pid,stat,args"], capture_output=True, text=True).stdout  # noqa: S607
-    marks = (str(valkey), str(socket_path_at(valkey)))
+    marks = (str(redis), str(socket_path_at(redis)))
     rows = (line.split(None, 2) for line in out.splitlines()[1:])
     return [r[2] for r in rows if len(r) == 3 and "Z" not in r[1] and any(m in r[2] for m in marks)]
 
@@ -1231,12 +1231,12 @@ def _valkeys(valkey: Path) -> list[str]:
 def test_infra_owns_the_notifier_and_it_dies_with_infra(tmp_path):
     root = tmp_path / "space"
     _make(root)
-    valkey = data_dir(root) / VALKEY_DIR
+    redis = data_dir(root) / REDIS_DIR
     env = dict(os.environ, NUSPACE_TELEMETRY="0")
     infra = subprocess.Popen([sys.executable, "-c", _INFRA, str(root)], env=env)  # noqa: S603
     try:
         deadline = time.monotonic() + 30
-        while not _answers(valkey):
+        while not _answers(redis):
             assert infra.poll() is None, "infra exited"
             assert time.monotonic() < deadline, "infra never served the notifier"
             time.sleep(0.05)
@@ -1245,14 +1245,14 @@ def test_infra_owns_the_notifier_and_it_dies_with_infra(tmp_path):
             f"infra up on {socket.gethostname()}, pid {infra.pid}"
             in (data_dir(root) / INFRA_LOG).read_text()
         )
-        assert _valkeys(valkey)
+        assert _redis_procs(redis)
         os.kill(infra.pid, signal.SIGKILL)
         infra.wait()
         deadline = time.monotonic() + 10
-        while (_answers(valkey) or _valkeys(valkey)) and time.monotonic() < deadline:
+        while (_answers(redis) or _redis_procs(redis)) and time.monotonic() < deadline:
             time.sleep(0.05)
-        assert not _answers(valkey)
-        assert _valkeys(valkey) == []
+        assert not _answers(redis)
+        assert _redis_procs(redis) == []
     finally:
         if infra.poll() is None:
             infra.kill()
@@ -1264,7 +1264,7 @@ async def test_init_is_refused_while_infra_runs(tmp_path):
     await nu.arun(local.init(root))
     _, done, task = await _held(local.infra, root)
     try:
-        assert _answers(data_dir(root) / VALKEY_DIR)
+        assert _answers(data_dir(root) / REDIS_DIR)
         with pytest.raises(Refused, match="the infra of this space runs"):
             await nu.arun(local.init(root))
         here = f"the infra of this space runs on {socket.gethostname()}, pid {os.getpid()}"
@@ -1272,7 +1272,7 @@ async def test_init_is_refused_while_infra_runs(tmp_path):
             await nu.arun(local.infra(root))
     finally:
         await _close(done, task)
-    assert not _answers(data_dir(root) / VALKEY_DIR)
+    assert not _answers(data_dir(root) / REDIS_DIR)
     await nu.arun(local.init(root))
 
 
@@ -1332,7 +1332,7 @@ async def test_web_is_refused_with_no_kernel_running(tmp_path):
             if held is not None:
                 await _close(*held[1:])
     _free(root, WEB_LOCK, "web")
-    assert not _answers(data_dir(root) / VALKEY_DIR)
+    assert not _answers(data_dir(root) / REDIS_DIR)
 
 
 async def test_the_kernel_is_refused_with_no_infra_running(tmp_path):
@@ -1352,7 +1352,7 @@ async def test_the_kernel_waits_for_infra_coming_up(tmp_path):
     """Infra's lock held, its server not up yet: the kernel waits past its grace, then comes up."""
     root = tmp_path / "space"
     await nu.arun(local.init(root))
-    server = nustd.valkey.ValkeyServer(data_dir=data_dir(root) / VALKEY_DIR)
+    server = nustd.redis.server.RedisServer(data_dir=data_dir(root) / REDIS_DIR)
     starting = threading.Timer(3.0, server.setup, args=(None,))
     async with _locked(root, INFRA_LOCK, "infra"):
         try:
@@ -1375,7 +1375,7 @@ async def test_web_hears_again_once_a_stopped_kernel_is_back(tmp_path):
         wctx, wdone, wtask = await _served(root)
         try:
             await _close(done, task)
-            assert _answers(data_dir(root) / VALKEY_DIR)
+            assert _answers(data_dir(root) / REDIS_DIR)
             assert not wtask.done(), "web went down with the kernel"
             ctx, done, task = await _kernel(root)
             try:
@@ -1424,8 +1424,8 @@ def _answers(path: Path) -> bool:
 
 
 def test_the_server_goes_with_its_owner_however_it_ends(tmp_path):
-    path = tmp_path / "valkey"
-    server = nustd.valkey.ValkeyServer(data_dir=path)
+    path = tmp_path / "redis"
+    server = nustd.redis.server.RedisServer(data_dir=path)
     server.setup(None)
     try:
         assert _answers(path)
@@ -1455,8 +1455,8 @@ def test_the_server_goes_with_its_owner_however_it_ends(tmp_path):
 #: A process serving the notifier at argv[1] until its stdin closes or it is killed.
 _HOLD_SERVED = """
 import sys
-from nustd.valkey.resources import ValkeyServer
-s = ValkeyServer(data_dir=sys.argv[1])
+from nustd.redis.server.resources import RedisServer
+s = RedisServer(data_dir=sys.argv[1])
 s.setup(None)
 print("up", flush=True)
 sys.stdin.read()
@@ -1465,7 +1465,7 @@ s.cleanup()
 
 
 def test_a_requirement_refuses_after_its_grace_and_waits_for_one_coming_up(tmp_path):
-    path = tmp_path / "valkey"
+    path = tmp_path / "redis"
     up = Answers(str(path))
     started = time.monotonic()
     with pytest.raises(Refused, match="start one"):
@@ -1473,7 +1473,7 @@ def test_a_requirement_refuses_after_its_grace_and_waits_for_one_coming_up(tmp_p
         asyncio.run(nu.arun(term))
     # Nothing on its way: refused once the grace is out, not at the end of the wait.
     assert 0.3 <= time.monotonic() - started < 3
-    server = nustd.valkey.ValkeyServer(data_dir=path)
+    server = nustd.redis.server.RedisServer(data_dir=path)
     starting = threading.Timer(0.5, server.setup, args=(None,))
     starting.start()
     try:
@@ -1515,7 +1515,7 @@ async def test_a_requirements_times_and_refusal_are_values_read_when_it_runs():
 
 
 def test_served_is_nustds_own_server(tmp_path):
-    assert isinstance(served(tmp_path / "valkey"), nu.Provide)
+    assert isinstance(served(tmp_path / "redis"), nu.Provide)
 
 
 # --- local.run ------------------------------------------------------------------------
@@ -1657,8 +1657,8 @@ def test_run_restarts_a_killed_web_and_ends_with_a_killed_kernel_infra_up_till_t
         while (data_dir(root) / WEB_LOG).read_text().count("web up") < 2:
             assert time.monotonic() < deadline, "the new web never came up"
             time.sleep(0.1)
-        valkey = data_dir(root) / VALKEY_DIR
-        assert _answers(valkey)
+        redis = data_dir(root) / REDIS_DIR
+        assert _answers(redis)
         # Web held stopped, so run waits on it: the moment between the kernel's death and run's end.
         web = _child(run.pid, root, "web")
         os.kill(web, signal.SIGSTOP)
@@ -1668,7 +1668,7 @@ def test_run_restarts_a_killed_web_and_ends_with_a_killed_kernel_infra_up_till_t
             assert time.monotonic() < deadline, "the killed kernel kept its lock"
             time.sleep(0.1)
         # The kernel is gone; infra, in run's own process, still answers.
-        assert _answers(valkey)
+        assert _answers(redis)
         assert run.poll() is None
         os.kill(web, signal.SIGCONT)
         run.wait(timeout=60)
@@ -1685,8 +1685,8 @@ def test_run_restarts_a_killed_web_and_ends_with_a_killed_kernel_infra_up_till_t
     assert "the kernel exited (137, crashed), stopping web" in said
     assert "exited 137" in said
     assert _gone(seen) == [], [_tree(p) for p in seen]
-    assert not _answers(valkey)
-    assert _valkeys(valkey) == []
+    assert not _answers(redis)
+    assert _redis_procs(redis) == []
 
 
 # --- nuspace run and Ctrl+C ----------------------------------------------------------------
@@ -1748,7 +1748,7 @@ def test_nuspace_run_stops_on_ctrl_c_ends_what_is_live_and_leaves_no_process(tmp
     # Nothing left running in any run: no exec live.
     sheets = _read(root, Space.execs.extract(), stores=stores.CORE)
     assert all(sheet["live"] == {} for sheet in sheets.values()), sheets
-    assert not _answers(data_dir(root) / VALKEY_DIR)
+    assert not _answers(data_dir(root) / REDIS_DIR)
 
 
 async def test_a_kernel_killed_mid_run_is_reaped_lost_at_the_next_start(tmp_path, capfd):
