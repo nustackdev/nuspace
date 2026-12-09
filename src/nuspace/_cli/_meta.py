@@ -332,7 +332,10 @@ class _Stops:
             if self.hung_up:
                 return
             self.hung_up = True
-            _hung_up()
+            with contextlib.suppress(
+                OSError
+            ):  # in a signal handler: never raise into the main thread
+                _hung_up()
         self.count += 1
         if self.count == 1:
             self.loop.call_soon_threadsafe(self.task.cancel)  # type: ignore[union-attr]
@@ -361,11 +364,13 @@ def _hung_up() -> None:
     close goes on; their logs keep what they say.
     """
     null = os.open(os.devnull, os.O_WRONLY)
-    try:
-        for fd in (1, 2):
-            with contextlib.suppress(OSError):
-                # A terminal is a character device; a hung up one may no longer say it is a tty.
-                if stat.S_ISCHR(os.fstat(fd).st_mode):
-                    os.dup2(null, fd)
-    finally:
+    for fd in (1, 2):
+        try:
+            # A terminal is a character device; a hung up one may no longer say it is a tty.
+            gone = stat.S_ISCHR(os.fstat(fd).st_mode)
+        except OSError:
+            gone = True  # nor say anything at all, once its session leader left (macOS)
+        if gone:
+            os.dup2(null, fd)
+    if null > 2:  # not one of the two itself, which a closed one hands out
         os.close(null)

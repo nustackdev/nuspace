@@ -921,6 +921,15 @@ def test_a_hangup_leaves_a_redirected_stdout_alone(tmp_path):
     assert log.read_text() == "kept\n"
 
 
+def test_a_hangup_gives_the_null_device_to_a_stream_that_no_longer_answers():
+    """A terminal whose shell left first (macOS) fails even a stat: closed streams stand in for it here."""
+    code = (
+        "import os\nfrom nuspace._cli._meta import _hung_up\n"
+        "os.close(1)\nos.close(2)\n_hung_up()\nos.write(1, b'lost')\nos.write(2, b'lost')\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)  # noqa: S603
+
+
 def _ignored() -> set[int]:
     from nuspace._cli._meta import STOPS
 
