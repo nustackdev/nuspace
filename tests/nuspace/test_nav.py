@@ -437,6 +437,26 @@ async def test_a_restarted_panes_turn_is_ended_by_its_cancel_not_by_its_tab_clos
 
 
 @module_loop
+async def test_a_live_run_of_a_pane_that_is_gone_is_stopped_on_the_next_tab_change(space):
+    """A run no arm holds (its arm's stop was cut): nav stops it from the store, and leaves an open pane's alone."""
+    k = space
+    p, _ = await web_plane(k, FOREVER)
+    await k.do(web.open_tab("sw"))
+    await open_panes(k, "sw", a=p)
+    held = await pane_run(k, "sw", "a")
+    env = {"web": {"sid": "no-such-tab", "pane": "a"}}
+    left = await k.made(nuspace.run.add(nuspace.Cell.from_id(p), by=BY, env=env, into=MADE))
+    # Any tab opening or closing is a pass.
+    await k.do(web.open_tab("sw2"))
+    # Interrupted, or revoked when the pass came before the kernel started it.
+    assert (await ended(k, left))["exit"] in ("interrupted", "revoked")
+    assert await k.read(is_live(held))
+    await k.do(web.close_tab("sw2"))
+    await k.do(web.close_tab("sw"))
+    await ended(k, held)
+
+
+@module_loop
 async def test_an_arm_whose_pane_has_no_row_starts_nothing_and_says_nothing(space, capsys):
     """A tab closed as its pane's arm started: the arm reads no plane until it is cancelled."""
     k = space

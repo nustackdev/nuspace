@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A web run whose pane is gone is stopped, even when its own stop was cut
 - Keep web running when a browser tab leaves before its session starts
 - Two web tests wait for the state they check and leave no temp dirs
 - Closing a tab after restarting its plane no longer leaves the run live
