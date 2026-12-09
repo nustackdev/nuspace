@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Tests pass run's restart waits as arguments instead of patching them
 - A notification server alive but slow to answer no longer stops the space
 - The notification server log is named with the space's other files
 - A kernel that fails, its worker fine, stops run at once again

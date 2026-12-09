@@ -212,6 +212,8 @@ def kept_up(
     who: str,
     *,
     healthy: nu.FloatArg,
+    delay: nu.FloatArg = DELAY,
+    max_delay: nu.FloatArg = MAX_DELAY,
     errors: type[Exception] = Exception,
     excluded: tuple[type[Exception], ...] = (),
     gave_up: Callable[[nu.Nu, nu.Nu], nu.Nu],
@@ -219,8 +221,8 @@ def kept_up(
     """``once`` started again each time it fails as ``errors``, until it crash loops: then ``gave_up``.
 
     Two retries, one inside the other. The inner counts a crash loop:
-    :data:`RESTARTS` restarts at most, waiting :data:`DELAY` seconds doubled
-    each time up to :data:`MAX_DELAY`, then ``gave_up(err, attempt)`` runs.
+    :data:`RESTARTS` restarts at most, waiting ``delay`` seconds doubled
+    each time up to ``max_delay``, then ``gave_up(err, attempt)`` runs.
     A failure after ``once`` ran ``healthy`` seconds is not part of a loop:
     it leaves the inner as :class:`Served`, and the outer starts a fresh
     count, without end. Only ``errors`` is retried, ``excluded`` never: any
@@ -241,9 +243,9 @@ def kept_up(
     looping = nu.Retry(
         nu.let(timed, began=nustd.time.monotonic()),
         max_attempts=RESTARTS + 1,
-        delay=DELAY,
+        delay=delay,
         backoff=2.0,
-        max_delay=MAX_DELAY,
+        max_delay=max_delay,
         errors=errors,
         except_errors=(*excluded, Served),
         on_attempt_fail=lambda err, attempt: say(who, ended(err)[1], ", starting it again"),
@@ -252,7 +254,7 @@ def kept_up(
     return nu.Retry(
         looping,
         max_attempts=None,
-        delay=DELAY,
+        delay=delay,
         errors=Served,
         on_attempt_fail=lambda err, attempt: say(who, nu.Str(err), ", starting it again"),
     )
@@ -264,6 +266,8 @@ def kernel_arm(
     into: nu.Ref | Unset,
     *,
     healthy: nu.FloatArg = HEALTHY,
+    delay: nu.FloatArg = DELAY,
+    max_delay: nu.FloatArg = MAX_DELAY,
 ) -> nu.Nu:
     """The kernel, its term built on ``root`` in its worker, started again when it fails; its end said and its status written to ``into``.
 
@@ -280,7 +284,15 @@ def kernel_arm(
         return stopping("the kernel ", err, f", {RESTARTS + 1} times, stopping web", into)
 
     once = in_worker(kernel, root) >> say("the kernel ended, stopping web") >> put(into, 0)
-    kept = kept_up(once, "the kernel ", healthy=healthy, errors=lost, gave_up=gave_up)
+    kept = kept_up(
+        once,
+        "the kernel ",
+        errors=lost,
+        gave_up=gave_up,
+        healthy=healthy,
+        delay=delay,
+        max_delay=max_delay,
+    )
     return nu.TryCatch(kept, catch=lambda err: stopping("the kernel ", err, ", stopping web", into))
 
 
@@ -291,6 +303,8 @@ def web_arm(
     into: nu.Ref | Unset,
     *,
     healthy: nu.FloatArg = HEALTHY,
+    delay: nu.FloatArg = DELAY,
+    max_delay: nu.FloatArg = MAX_DELAY,
 ) -> nu.Nu:
     """Web, its term built on ``root``, in a worker waiting there for the kernel, started again when it ends, ``beside`` with it once the kernel is up; a refusal or a give up written to ``into``.
 
@@ -310,7 +324,15 @@ def web_arm(
         return say("web ", ended(err)[1], times, DATA.where(WEB_LOG)) >> put(into, 1)
 
     once = in_worker(web, root) >> nu.Raise("ended on its own")
-    restarted = kept_up(once, "web ", healthy=healthy, excluded=(Refused,), gave_up=gave_up)
+    restarted = kept_up(
+        once,
+        "web ",
+        excluded=(Refused,),
+        gave_up=gave_up,
+        healthy=healthy,
+        delay=delay,
+        max_delay=max_delay,
+    )
     return nu.TryCatch(
         restarted if beside is UNSET else nu.Race(restarted, up >> beside),
         catch=lambda err: stopping("web ", err, ", stopping the kernel", into),
