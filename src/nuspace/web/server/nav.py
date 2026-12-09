@@ -147,7 +147,11 @@ def _turn(sid: nu.Str, pane: nu.Str, token: nu.Str) -> nu.Nu:
         started = nu.TryCatch(add >> remember, catch=lambda err: report("nav", pane, err))
         # The tab watched from the tabs, which always exist: a closed tab's row is deleted.
         changed = nu.OnAny(_tabs.on_child_change(sid), _runs[run].on_change())
-        over = (asked.fallback("") != token).or_(_gone(run))
+        # A row that went reads the turn's own token: not a restart. Its arm is
+        # cancelled for it, and the stop runs once, on that way out. A turn that
+        # ended on the close as well would be in its stop when the cancel lands,
+        # and a stop cut there leaves the run live with no pane.
+        over = (asked.fallback(token) != token).or_(_gone(run))
         moved = nu.WaitUntil(atomic(changed), atomic(over), **_RECHECK)
         stop = nu.IfDo(run != "", atomic(nuspace.run.stop(run)))
         return nu.TryCatch(on_web >> started >> moved, finally_=stop)

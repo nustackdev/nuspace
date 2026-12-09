@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Closing a tab after restarting its plane no longer leaves the run live
 - Failure reports reach a redirected log when they happen, not when the worker ends
 - A tab closed as its pane opens no longer prints viewer feed errors
 - nav says a pane's failed start once, and stays quiet for a pane just closed

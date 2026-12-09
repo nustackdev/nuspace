@@ -51,7 +51,7 @@ from nuspace.space.local import binding
 from nuspace.space.local.layout import DATA, REDIS_DIR
 from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, address
 from nuspace.web.ops.specs import scan
-from nuspace.web.server.nav import BY, nav
+from nuspace.web.server.nav import BY, _turn, nav
 from nuspace.web.server.nav import pane as pane_arm
 from nuspace.web.server.sessions import SessionPipe
 from nuspace.web.stores import CONN_STORE, WEB_STORE
@@ -403,6 +403,33 @@ async def test_a_start_that_raises_is_said_once_by_its_pane_and_waits_for_a_rest
     await asyncio.sleep(1.0)
     assert _said(capsys, "nuspace nav refused") == [said]
     await k.do(web.close_tab("sr"))
+
+
+@module_loop
+async def test_a_restarted_panes_turn_is_ended_by_its_cancel_not_by_its_tab_closing(space):
+    """A closed tab's row reads no token, which is not a new one: the turn stays until it is cancelled.
+
+    A turn that ended on the close too would be in its stop when the
+    cancel lands, and a stop cut there leaves the run live with no pane.
+    The turn runs on a Conn of its own, so nav's fold holds no arm for it.
+    """
+    k = space
+    p, _ = await web_plane(k, FOREVER)
+    row = web.Conn.connections["tc"].panes["a"]
+    restarted = row.plane.set(p) >> row.restart.set("rs1") >> row.opened.set("o1")
+    recorded = nu.WaitUntil(
+        nustd.kv.atomic(row.run.on_change()), nustd.kv.atomic(row.run.fallback("") != "")
+    )
+    closed = recorded >> nustd.kv.atomic(web.close_tab("tc")) >> nu.Delay(0.5)
+    turn = _turn(nu.Str("tc"), nu.Str("a"), nu.Str("rs1"))
+    raced = nu.Race(turn >> MADE.set("ended"), closed >> MADE.set("held"))
+    opened = nustd.kv.atomic(CONN_STORE.init()) >> nustd.kv.atomic(web.open_tab("tc") >> restarted)
+    own = nustd.kv.memory_navigator(tags=(CONN_STORE.root,))
+    await k.run(nu.With(own, body=opened >> raced))
+    assert await k.run(MADE) == "held"
+    # The cancel that ended it stopped its run.
+    (run,) = await k.read(runs_of(p))
+    assert (await ended(k, run))["by"] == BY
 
 
 @module_loop
