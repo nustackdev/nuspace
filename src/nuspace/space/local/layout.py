@@ -59,6 +59,7 @@ __all__ = [
     "MOUNT",
     "OLDER",
     "REDIS_DIR",
+    "REDIS_LOG",
     "ROOT",
     "ROOT_MOUNT",
     "STORES",
@@ -130,6 +131,9 @@ UPLOADS_DIR = "devices/web/uploads"
 
 #: The notification server's dir: ``infra/`` holds what runs the space, not what it holds.
 REDIS_DIR = "infra/redis"
+
+#: The notification server's own log, written there by nustd's server.
+REDIS_LOG = "infra/redis/redis.log"
 
 #: The dirs local makes in the data dir before anything opens.
 DIRS = ("store", "kernel", "devices/web", "infra")

@@ -101,7 +101,7 @@ from .layout import (
     INFRA_LOG,
     KERNEL_LOCK,
     KERNEL_LOG,
-    REDIS_DIR,
+    REDIS_LOG,
     UPLOADS_DIR,
     WEB_LOCK,
     WEB_LOG,
@@ -158,7 +158,7 @@ def infra(path: PathLikeArg | Unset = UNSET, *, body: nu.Nu | Unset = UNSET) -> 
         Refused: A space not initialized, another assembly's space, or
             infra of this space running already.
     """
-    watched = answering(nu.Str(DATA.where(REDIS_DIR)) + "/redis.log")
+    watched = answering(DATA.where(REDIS_LOG))
     served = nu.With(
         nustd.fs.Lock(DATA / INFRA_LOCK, "infra"),
         logged_to(DATA.where(INFRA_LOG), "infra"),

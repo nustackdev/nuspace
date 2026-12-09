@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- The notification server log is named with the space's other files
 - A kernel that fails, its worker fine, stops run at once again
 - A terminal already gone when the hangup arrives no longer fails the close
 - Three Ctrl+C always leave, even while a run holds the loop busy
