@@ -923,10 +923,9 @@ async def test_an_inspector_pane_gets_its_head_and_plane_info_and_no_run(store):
         # And again on a change to the plane.
         session.notify(("viewer", "panes", "xoff", "ops", "plane.rename"), {"title": "Off-2"})
         await _until(lambda: session.pane("xoff", "set_head")[-1]["title"] == "Off-2")
-        pushed = len(session.pane("xoff", "set_plane_info"))
         await do(store, fixed.cell("off", "y = 1", id="c2", fabrics=[]))
-        await _until(lambda: len(session.pane("xoff", "set_plane_info")) > pushed)
-        assert session.pane("xoff", "set_plane_info")[-1]["info"]["cells"] == 2
+        # The rename pushes the info too, and that push can land after the head's: wait for the cell's.
+        await _until(lambda: session.pane("xoff", "set_plane_info")[-1]["info"]["cells"] == 2)
         assert session.writes("set_absent") == []
         assert await store.read(web.Conn.connections["s1"].panes["xoff"].run) == ""
         assert session.toasts() == []

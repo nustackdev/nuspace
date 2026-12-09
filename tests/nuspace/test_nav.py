@@ -12,6 +12,8 @@ the kernel have acted.
 from __future__ import annotations
 
 import asyncio
+import atexit
+import shutil
 import socket
 import tempfile
 import time
@@ -96,6 +98,8 @@ _DEAD = _dead_address()
 
 #: The module space's data dir, and its redis url as the kernel's mount derives it.
 _DATA = tempfile.mkdtemp(prefix="nuspace-nav-")
+# Every xdist worker imports this module; only the one whose ``space`` fixture runs removes it.
+atexit.register(shutil.rmtree, _DATA, ignore_errors=True)
 _URL = f"unix://{socket_path_at(Path(_DATA).resolve() / REDIS_DIR)}"
 
 #: Web's entry with no web: at an address nobody answers (class ``deadweb``),

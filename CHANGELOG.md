@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Two web tests wait for the state they check and leave no temp dirs
 - Closing a tab after restarting its plane no longer leaves the run live
 - Failure reports reach a redirected log when they happen, not when the worker ends
 - A tab closed as its pane opens no longer prints viewer feed errors
