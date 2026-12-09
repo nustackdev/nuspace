@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import multiprocessing
+import shutil
 import tempfile
 import time
 from dataclasses import dataclass
@@ -215,6 +216,8 @@ class Kernel:
     done: asyncio.Event
     task: asyncio.Task
     data: str
+    #: Whether the data dir is the harness's own, made for this kernel: removed at close.
+    owned: bool = False
 
     async def run(self, term: nu.Nu) -> object:
         value, _ = await nu.arun(term, self.ctx)
@@ -280,6 +283,8 @@ class Kernel:
         if not self.task.done():
             self.done.set()
             await asyncio.wait_for(self.task, 15)
+        if self.owned:
+            shutil.rmtree(self.data, ignore_errors=True)
 
 
 def ended(row: dict) -> bool:
@@ -318,6 +323,7 @@ async def opened(
     name: str = "nuspace-test", *, data: str | None = None, **kwargs: object
 ) -> Kernel:
     """A kernel open on this loop, held until :meth:`Kernel.close`. ``data`` None is a fresh dir."""
+    owned = data is None
     data = data or tempfile.mkdtemp(prefix="nuspace-kernel-")
     loop = asyncio.get_running_loop()
     ready, done = loop.create_future(), asyncio.Event()
@@ -328,4 +334,4 @@ async def opened(
     if task in finished:
         task.result()
     ctx = await waiting
-    return Kernel(ctx, done, task, data)
+    return Kernel(ctx, done, task, data, owned=owned)

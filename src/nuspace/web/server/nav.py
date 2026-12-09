@@ -43,7 +43,18 @@ plane's runs are stopped by the dispatcher.
 The stop wraps the start, so a pane closed mid start, a tab going and nav
 itself stopping all leave nothing live behind. A start that raises (the
 plane removed or not runnable) is reported and the pane waits for its next
-restart token: nav catches per pane and never ends for one.
+restart token: nav catches per pane and never ends for one. The wait before
+the start is not the start: a watch of it that fails (the notification
+server away) raises out of the turn, which is run again. An arm may outlive
+its pane's row by a moment (the tab closed as it started): it reads no
+plane, starts nothing and says nothing until it is cancelled.
+
+Level the other way too: a live run nav asked for wants an open pane.
+:func:`stop_closed` stops the ones whose pane is gone, on every tab opened
+or closed and on the re-checks: what an arm's stop does on its way out,
+done again from the store, so a stop that never landed (its arm cancelled
+in the middle of it) leaves a run live for a moment, not until web starts
+again.
 
 Re-checks: the folds over tabs and panes and the waits re-read the store
 on the standard schedule, so a missed notification is late, never lost.
@@ -63,9 +74,10 @@ from nuspace.utils.policies import report, restarting
 
 from ..ops import viewer_of
 from ..shapes import VIEWER_WEB, Conn
+from ..tab.selectors import NAMESPACE
 
 
-__all__ = ["BY", "nav", "pane", "stop_left"]
+__all__ = ["BY", "nav", "pane", "stop_closed", "stop_left"]
 
 
 #: What runs nav adds are recorded as ``by``.
@@ -106,6 +118,29 @@ def stop_left() -> nu.Nu:
     return atomic(nu.ForEachDo(live, stopped))
 
 
+def stop_closed() -> nu.Nu:
+    """Every live run nav asked for whose pane is not open any more, stopped. One commit. Cost: O(live runs).
+
+    A run names its pane in its env. One whose tab or pane has no row is
+    held by no arm: its arm's stop was cut, or never ran. A run asked to
+    stop already is left alone. A pane open again under the same id keeps
+    what was asked for it: which of its runs is the one its arm holds is the
+    arm's to say, not the store's.
+    """
+    live = keys_of(nuspace.Space.run_indexes.live)
+
+    def stopped(at: nu.Nu) -> nu.Nu:
+        run = nu.Str(at)
+        row = _runs[run]
+        on = nu.Dict(nu.Dict(row.env.fallback({})).get_item(NAMESPACE, {}))
+        sid, pane = nu.Str(on.get_item("sid", "")), nu.Str(on.get_item("pane", ""))
+        open_ = nu.Bool(nu.If(_tabs.contains(sid), _tabs[sid].panes.contains(pane), False))
+        mine = (row.by.fallback("") == BY).and_(row.interrupt_at.exists().not_())
+        return nu.IfDo(mine.and_(open_.not_()), nuspace.run.stop(run))
+
+    return atomic(nu.ForEachDo(live, stopped))
+
+
 def _turn(sid: nu.Str, pane: nu.Str, token: nu.Str) -> nu.Nu:
     """One run of the pane: added, recorded, held until the token moves off ``token`` or the run is gone, stopped.
 
@@ -115,13 +150,15 @@ def _turn(sid: nu.Str, pane: nu.Str, token: nu.Str) -> nu.Nu:
     panes = _tabs[sid].panes
     asked = panes[pane].restart
     plane = nu.Str(panes[pane].plane.fallback(""))
-    env = nu.Dict.of(web=nu.Dict.of(sid=sid, pane=pane))
+    env = nu.Dict.of(**{NAMESPACE: nu.Dict.of(sid=sid, pane=pane)})
 
     # A plane made in the same breath may land after its pane opened, and
     # only a pane the web viewer draws owns a run: wait for both. A plane
     # whose cells come to draw (a cell added or edited) is heard on its
     # node's version.
-    shown = nuspace.cell.exists(Cell.from_id(plane)).and_(viewer_of(plane) == VIEWER_WEB)
+    # No plane read: the pane's row went (its tab closed), and the arm is about to be cancelled.
+    drawn = nuspace.cell.exists(Cell.from_id(plane)).and_(viewer_of(plane) == VIEWER_WEB)
+    shown = nu.Bool(nu.If(plane == "", False, drawn))
     landing = nu.OnAny(
         nuspace.Space.nodes.on_children_change(),
         nuspace.Space.nodes.on_descendants_change(plane, "version"),
@@ -130,17 +167,25 @@ def _turn(sid: nu.Str, pane: nu.Str, token: nu.Str) -> nu.Nu:
 
     def held(made: nu.ObjectRef) -> nu.Nu:
         run = nu.Str(made)
-        start = on_web >> atomic(nuspace.run.add(Cell.from_id(plane), by=BY, env=env, into=made))
+        added = nuspace.run.add(Cell.from_id(plane), by=BY, env=env, into=made)
+        add = atomic(nu.IfDo(plane != "", added))
         # The pane may have closed meanwhile: never write a pane back into being.
         open_now = nu.If(panes.exists(), panes.contains(pane), False)
         remember = atomic(nu.IfDo(open_now, panes[pane].run.set(run)))
-        failed = nu.TryCatch(start >> remember, catch=lambda err: report("nav", plane, err))
+        # Only the start is caught: a wait that raised is a watch that failed, and
+        # the turn runs again. Said by the pane: its plane is a Conn read, and the
+        # catch holds no bracket.
+        started = nu.TryCatch(add >> remember, catch=lambda err: report("nav", pane, err))
         # The tab watched from the tabs, which always exist: a closed tab's row is deleted.
         changed = nu.OnAny(_tabs.on_child_change(sid), _runs[run].on_change())
-        over = (asked.fallback("") != token).or_(_gone(run))
+        # A row that went reads the turn's own token: not a restart. Its arm is
+        # cancelled for it, and the stop runs once, on that way out. A turn that
+        # ended on the close as well would be in its stop when the cancel lands,
+        # and a stop cut there leaves the run live with no pane.
+        over = (asked.fallback(token) != token).or_(_gone(run))
         moved = nu.WaitUntil(atomic(changed), atomic(over), **_RECHECK)
         stop = nu.IfDo(run != "", atomic(nuspace.run.stop(run)))
-        return nu.TryCatch(failed >> moved, finally_=stop)
+        return nu.TryCatch(on_web >> started >> moved, finally_=stop)
 
     return nu.let(held, made="")
 
@@ -184,15 +229,17 @@ def _tab(sid: nu.Str) -> nu.Nu:
 
 
 def nav() -> nu.Nu:
-    """The nav driver: :func:`pane` for every pane of every open tab. Never returns.
+    """The nav driver: :func:`pane` for every pane of every open tab, and :func:`stop_closed` beside it. Never returns.
 
     Needs the stores bound (Space and Conn), and a kernel somewhere to
     make the runs it adds true; none up, they wait for the next.
     Only web's driver runs it.
     """
-    return nu.ReconcileLatestEach(
+    panes = nu.ReconcileLatestEach(
         atomic(keys_of(_tabs)),
         atomic(_tabs.on_children_change()),
         lambda sid: restarting(_tab(nu.Str(sid)), "nav", nu.Str(sid)),
         **_RECHECK,
     )
+    swept = nu.Reconcile(atomic(_tabs.on_children_change()), stop_closed(), **_RECHECK)
+    return nu.ParallelAsync(panes, restarting(swept, "nav", "sweep"))

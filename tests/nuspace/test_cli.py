@@ -13,8 +13,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
+import signal
 import socket
+import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -28,6 +32,7 @@ import nuspace
 import nustd.kv
 from nu.core.flows import Sequential
 from nuspace._cli import _installed, cli
+from nuspace._cli import _meta as cli_meta
 from nuspace._cli._meta import EXIT
 from nuspace._cli.commands import run as run_command
 from nuspace._telemetry import config
@@ -538,6 +543,52 @@ def test_run_refuses_a_space_of_an_older_format(tmp_path, old):
     assert not (tmp_path / DATA_DIR / SPACE_FILE).exists()
 
 
+def _short_error(result, *words: str) -> None:
+    """``result`` the CLI's short error, status 1, naming ``words``: no exception left raised."""
+    assert result.exit_code == 1, result.output
+    assert isinstance(result.exception, SystemExit), result.exception
+    said = _said(result)
+    flat = "".join(said.split())  # the error box wraps a long path anywhere
+    for word in words:
+        assert "".join(word.split()) in flat, said
+
+
+@pytest.mark.parametrize("command", [("run", "--headless"), ("init",)])
+def test_a_space_path_that_is_a_file_is_a_short_error(tmp_path, command):
+    path = tmp_path / "notes.txt"
+    path.write_text("x\n")
+    _short_error(_invoke(*command, str(path)), str(path), "not a directory")
+
+
+@pytest.mark.parametrize("command", [("run", "--headless"), ("init",)])
+def test_a_data_dir_path_that_is_a_file_is_a_short_error(tmp_path, command):
+    (tmp_path / DATA_DIR).write_text("x\n")
+    _short_error(_invoke(*command, str(tmp_path)), str(tmp_path / DATA_DIR), "not a directory")
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="root writes anywhere")
+@pytest.mark.parametrize("command", [("run", "--headless"), ("init",)])
+def test_a_space_dir_it_cannot_write_is_a_short_error(tmp_path, command):
+    root = tmp_path / "ro"
+    root.mkdir()
+    root.chmod(0o555)
+    try:
+        _short_error(_invoke(*command, str(root)), str(root / DATA_DIR), "Permission denied")
+    finally:
+        root.chmod(0o755)
+
+
+def test_a_bug_at_start_keeps_its_traceback(monkeypatch, tmp_path):
+    """Only the host's errors are worded short: anything else is ours, raised as is."""
+
+    async def broken(*_args: object) -> None:
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr(cli_meta, "_held", broken)
+    result = _invoke("init", str(tmp_path))
+    assert isinstance(result.exception, RuntimeError)
+
+
 # --- which assembly ---------------------------------------------------------------
 
 
@@ -859,3 +910,152 @@ def test_header_names_the_version_and_the_space(size):
     assert "nuspace 9.9.9" in text
     assert "~/space" in text
     assert len(text.splitlines()) == (1 if size == "sm" else 8)
+
+
+# --- stop signals ------------------------------------------------------
+
+
+class _Task:
+    def __init__(self) -> None:
+        self.cancels = 0
+
+    def cancel(self) -> None:
+        self.cancels += 1
+
+
+class _Loop:
+    """Runs at once what a stop hands the loop."""
+
+    def call_soon_threadsafe(self, fn, *args) -> None:
+        fn(*args)
+
+
+def test_the_first_stop_cancels_the_second_says_so_the_third_forces(capsys, monkeypatch):
+    from nuspace._cli import _meta
+
+    forced: list[bool] = []
+    monkeypatch.setattr(_meta, "_forced", lambda: forced.append(True))
+    task = _Task()
+    stops = _meta._Stops(task, _Loop())
+    stops.stop(signal.SIGINT)
+    assert task.cancels == 1
+    assert capsys.readouterr().out == ""
+    stops.stop(signal.SIGTERM)
+    assert task.cancels == 1
+    assert "Ctrl+C again to force" in capsys.readouterr().out
+    assert forced == []
+    stops.stop(signal.SIGINT)
+    assert forced == [True]
+
+
+def test_one_terminal_closing_counts_once_however_many_sighups(monkeypatch):
+    """The shell relays SIGHUP and the kernel sends its own: still the first stop, not a force."""
+    from nuspace._cli import _meta
+
+    monkeypatch.setattr(_meta, "_hung_up", lambda: None)
+    task = _Task()
+    stops = _meta._Stops(task, _Loop())
+    for _ in range(3):
+        stops.stop(signal.SIGHUP)
+    assert (task.cancels, stops.count) == (1, 1)
+
+
+def test_a_hangup_leaves_a_redirected_stdout_alone(tmp_path):
+    """Only a terminal that hung up is swapped for the null device: a log file keeps what the close says."""
+    log = tmp_path / "run.log"
+    code = "from nuspace._cli._meta import _hung_up\n_hung_up()\nprint('kept', flush=True)\n"
+    with log.open("w") as out:
+        subprocess.run([sys.executable, "-c", code], stdout=out, stderr=out, check=True)  # noqa: S603
+    assert log.read_text() == "kept\n"
+
+
+def test_a_hangup_gives_the_null_device_to_a_stream_that_no_longer_answers():
+    """A terminal whose shell left first (macOS) fails even a stat: closed streams stand in for it here."""
+    code = (
+        "import os\nfrom nuspace._cli._meta import _hung_up\n"
+        "os.close(1)\nos.close(2)\n_hung_up()\nos.write(1, b'lost')\nos.write(2, b'lost')\n"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)  # noqa: S603
+
+
+def _ignored() -> set[int]:
+    from nuspace._cli._meta import STOPS
+
+    return {sig for sig in STOPS if signal.getsignal(sig) is signal.SIG_IGN}
+
+
+def test_a_stop_signal_ignored_at_start_stays_ignored():
+    """Started in the background or under nohup: SIGINT and SIGHUP are not taken."""
+    from nuspace._cli._meta import _Stops
+
+    async def taken() -> list[int]:
+        with _Stops(asyncio.current_task(), asyncio.get_running_loop()) as stops:
+            return list(stops.taken)
+
+    watched = (signal.SIGINT, signal.SIGHUP, signal.SIGTERM)
+    before = {sig: signal.getsignal(sig) for sig in watched}
+    for sig in (signal.SIGINT, signal.SIGHUP):
+        signal.signal(sig, signal.SIG_IGN)
+    try:
+        assert asyncio.run(taken()) == ([] if signal.SIGTERM in _ignored() else [signal.SIGTERM])
+        assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN
+    finally:
+        for sig, handler in before.items():
+            signal.signal(sig, handler)
+
+
+def test_every_stop_signal_is_taken_while_held_and_given_back_after():
+    from nuspace._cli._meta import STOPS, _Stops
+
+    before = {sig: signal.getsignal(sig) for sig in STOPS}
+
+    async def taken() -> list[int]:
+        with _Stops(asyncio.current_task(), asyncio.get_running_loop()) as stops:
+            return list(stops.taken)
+
+    assert sorted(asyncio.run(taken())) == sorted(set(STOPS) - _ignored())
+    assert {sig: signal.getsignal(sig) for sig in STOPS} == before
+
+
+#: A held term whose host call blocks the loop, as a close stuck in a sync call does.
+_BLOCKED = """
+import time
+import nu
+from nuspace._cli._meta import hold
+
+def block():
+    print("blocked", flush=True)
+    time.sleep(600)
+
+raise SystemExit(hold(nu.host(block, name="Block")()))
+"""
+
+
+def test_a_third_stop_signal_leaves_at_once_even_when_the_loop_is_blocked():
+    """The loop never gets to run a callback: the count and the force must not wait for it."""
+    child = subprocess.Popen(  # noqa: S603
+        [sys.executable, "-c", _BLOCKED], stdout=subprocess.PIPE, text=True
+    )
+    try:
+        assert child.stdout.readline() == "blocked\n"
+        for _ in range(2):
+            child.send_signal(signal.SIGINT)
+            time.sleep(1)
+        assert child.poll() is None  # two only start the close and say so
+        deadline = time.monotonic() + 60
+        while child.poll() is None and time.monotonic() < deadline:
+            child.send_signal(signal.SIGINT)  # again if a loaded machine merged two into one
+            time.sleep(1)
+        assert child.poll() == 130
+    finally:
+        child.kill()
+        child.wait()
+        child.stdout.close()
+
+
+def test_an_os_error_without_a_message_still_says_what(monkeypatch, tmp_path):
+    async def silent(*_args: object) -> None:
+        raise TimeoutError
+
+    monkeypatch.setattr(cli_meta, "_held", silent)
+    _short_error(_invoke("init", str(tmp_path)), "TimeoutError")

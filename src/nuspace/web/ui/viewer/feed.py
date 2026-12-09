@@ -545,7 +545,7 @@ def _status(arms: Arms, pane: Ref, sid: nu.StrArg, pane_id: nu.Str, plane: nu.St
 
     run_of = Conn.connections[sid].panes[pane_id].run
     followed = nu.ReconcileLatest(atomic(run_of.fallback("")), atomic(run_of.on_change()), watch)
-    return arms.guard(followed, "status")
+    return arms.kept(followed, "status")
 
 
 def _inspected(
@@ -576,7 +576,7 @@ def _inspected(
 
     viewer = nu.If(nuspace.cell.exists(Cell.from_id(plane)), web.viewer_of(plane), "")
     changed = Space.nodes.on_descendants_change(plane, "version")
-    return arms.guard(nu.ReconcileLatest(atomic(viewer), atomic(changed), kind), "inspected")
+    return arms.kept(nu.ReconcileLatest(atomic(viewer), atomic(changed), kind), "inspected")
 
 
 # --- Events ----------------------------------------------------------------------
@@ -862,9 +862,10 @@ def viewer_feed(viewer: Ref, sid: nu.StrArg, toasts: Ref) -> nu.Nu:
 
     def arm(at: nu.Nu) -> nu.Nu:
         pane = nu.Str(nu.Str(at).partition(_OPEN)[0])
-        # The pane's plane is fixed for its open: read once.
+        # The pane's plane is fixed for its open: read once. None read: the pane
+        # closed as its arm started (its tab went), and there is nothing to draw.
         return nu.let(
-            lambda held: _pane(arms, viewer, sid, pane, nu.Str(held)),
+            lambda held: nu.IfDo(nu.Str(held) != "", _pane(arms, viewer, sid, pane, nu.Str(held))),
             held=atomic(tab.panes[pane].plane.fallback("")),
         )
 
@@ -874,7 +875,7 @@ def viewer_feed(viewer: Ref, sid: nu.StrArg, toasts: Ref) -> nu.Nu:
     changed = nu.OnAny(tab.order.on_change(), tab.panes.on_descendants_change("*", "opened"))
     panes = nu.ReconcileLatestEach(atomic(listed), atomic(changed), arm)
     viewing = Arms("viewer", toasts)
-    return nu.ParallelAsync(viewing.guard(panes, "panes"), _resolving(viewing, viewer))
+    return nu.ParallelAsync(viewing.kept(panes, "panes"), _resolving(viewing, viewer))
 
 
 def _resolving(arms: Arms, viewer: Ref) -> nu.Nu:

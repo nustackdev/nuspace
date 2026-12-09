@@ -20,6 +20,8 @@ import importlib
 import json
 import logging
 import os
+import pty
+import select
 import signal
 import socket
 import sqlite3
@@ -81,7 +83,7 @@ from nuspace.space.local.layout import (
 )
 from nuspace.space.local.layout import STORES as PLACES
 from nuspace.space.local.plane import plane_of
-from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, address
+from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, KEEP_EVERY, address
 from nuspace.space.local.watch import REFUSED, ended
 from nuspace.specs import (
     GROUP,
@@ -1373,6 +1375,116 @@ async def test_web_deletes_its_address_when_it_fails(tmp_path):
         await _close(done, task)
 
 
+async def test_web_sets_its_address_again_when_the_server_lost_it(tmp_path):
+    """A notification server its keeper started again comes back empty: web sets its address again."""
+    root = tmp_path / "space"
+    ctx, done, task = await _opened(root)
+    try:
+        url, _ = await nu.arun(binding.redis_url(), ctx)
+        wctx, wdone, wtask = await _served(root)
+        try:
+            held, _ = await nu.arun(ADDRESS.get(ADDRESS_KEY), wctx)
+            await nu.arun(ADDRESS.delete(ADDRESS_KEY), wctx)
+            deadline = time.monotonic() + 5 * KEEP_EVERY
+            while await _web_address(url) != held:
+                assert time.monotonic() < deadline, "web never set its address again"
+                await asyncio.sleep(0.05)
+        finally:
+            await _close(wdone, wtask)
+        # Gone with web, and not set again after.
+        await asyncio.sleep(2 * KEEP_EVERY)
+        assert (await _web_address(url)).startswith("No web runs on this space")
+    finally:
+        await _close(done, task)
+
+
+async def test_a_killed_notifier_comes_back_and_the_kernel_hears_writes_again(tmp_path):
+    """The server SIGKILLed under a live kernel: its keeper starts it again and the stores reconnect.
+
+    The ask lands after the restart; the dispatcher's re-checks are 30 s
+    apart, so a start well inside that heard the notification.
+    """
+    root = tmp_path / "space"
+    ctx, done, task = await _opened(root)
+    try:
+        redis = data_dir(root) / REDIS_DIR
+        old = int((redis / "redis.pid").read_text())
+        os.kill(old, signal.SIGKILL)
+        deadline = time.monotonic() + 10
+        while not (_answers(redis) and int((redis / "redis.pid").read_text() or 0) != old):
+            assert time.monotonic() < deadline, "the notifier never came back"
+            await asyncio.sleep(0.05)
+        run = await asyncio.to_thread(_asked, root, "p_mine")
+        await _until(ctx, Space.runs[run].started_at.exists(), bool, timeout=10.0)
+    finally:
+        await _close(done, task)
+    assert not _answers(redis)
+
+
+async def test_infra_stops_saying_so_when_its_notifier_is_gone_for_good(tmp_path, monkeypatch):
+    """Server and keeper both killed, so nothing starts it again: infra ends rather than run on deaf."""
+    from nuspace.space.blocks import notifier as notifier_block
+
+    monkeypatch.setattr(notifier_block, "WATCH_EVERY", 0.2)
+    root = tmp_path / "space"
+    await nu.arun(local.init(root))
+    redis = data_dir(root) / REDIS_DIR
+    task = asyncio.create_task(nu.arun(local.infra(root)))
+    try:
+        deadline = time.monotonic() + 30
+        while not (redis / "redis.pid").exists() or not _answers(redis):
+            assert time.monotonic() < deadline, "infra never served"
+            await asyncio.sleep(0.05)
+        await asyncio.sleep(1.0)  # past the server's start: infra's body runs
+        server = int((redis / "redis.pid").read_text())
+        ppid = subprocess.run(  # noqa: S603 -- ps on a pid we read
+            ["ps", "-o", "ppid=", "-p", str(server)],  # noqa: S607
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        os.kill(int(ppid.stdout), signal.SIGKILL)  # the keeper
+        os.kill(server, signal.SIGKILL)
+        with pytest.raises(notifier_block.NotifierGone, match=r"redis\.log"):
+            await asyncio.wait_for(task, 15)
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.wait({task})
+    assert not held(root, INFRA_LOCK)
+
+
+async def test_infra_goes_on_while_its_notifier_is_alive_and_not_answering(tmp_path, monkeypatch):
+    """The server paused well past the watch's three looks, then resumed: slow is not gone."""
+    from nuspace.space.blocks import notifier as notifier_block
+
+    monkeypatch.setattr(notifier_block, "WATCH_EVERY", 0.2)
+    root = tmp_path / "space"
+    await nu.arun(local.init(root))
+    redis = data_dir(root) / REDIS_DIR
+    task = asyncio.create_task(nu.arun(local.infra(root)))
+    try:
+        deadline = time.monotonic() + 30
+        while not (redis / "redis.pid").exists() or not _answers(redis):
+            assert time.monotonic() < deadline, "infra never served"
+            await asyncio.sleep(0.05)
+        await asyncio.sleep(1.0)  # past the server's start: infra's body runs
+        server = int((redis / "redis.pid").read_text())
+        os.kill(server, signal.SIGSTOP)
+        try:
+            assert not _answers(redis)
+            done, _ = await asyncio.wait({task}, timeout=6.0)
+        finally:
+            with contextlib.suppress(ProcessLookupError):  # stopped with infra, were it to end
+                os.kill(server, signal.SIGCONT)
+        assert not done, task.exception()
+        assert _answers(redis)
+    finally:
+        task.cancel()
+        await asyncio.wait({task})
+    assert not held(root, INFRA_LOCK)
+
+
 async def test_init_is_refused_while_web_runs(tmp_path):
     root = tmp_path / "space"
     _, done, task = await _opened(root)
@@ -1690,7 +1802,7 @@ print("exited", out.get("code"), flush=True)
 """
 
 
-def test_run_restarts_a_killed_web_and_ends_with_a_killed_kernel_infra_up_till_the_end(tmp_path):
+def test_run_restarts_a_killed_web_and_a_killed_kernel_infra_up_till_the_end(tmp_path):
     root = tmp_path / "space"
     env = dict(os.environ, NUSPACE_TELEMETRY="0")
     port = _free_port()
@@ -1732,19 +1844,19 @@ def test_run_restarts_a_killed_web_and_ends_with_a_killed_kernel_infra_up_till_t
             time.sleep(0.1)
         redis = data_dir(root) / REDIS_DIR
         assert _answers(redis)
-        # Web held stopped, so run waits on it: the moment between the kernel's death and run's end.
-        web = _child(run.pid, root, "web")
-        os.kill(web, signal.SIGSTOP)
+        web_now = _child(run.pid, root, "web")
+        # The kernel killed: a new one in a fresh worker, run and web go on.
         os.kill(kernel, signal.SIGKILL)
-        deadline = time.monotonic() + 30
-        while held(root, KERNEL_LOCK):
-            assert time.monotonic() < deadline, "the killed kernel kept its lock"
-            time.sleep(0.1)
-        # The kernel is gone; infra, in run's own process, still answers.
+        again = _child(run.pid, root, "kernel", not_=kernel, timeout=60)
+        assert _child(run.pid, root, "web") == web_now
+        seen |= set(_tree(run.pid))
+        # The new kernel's open runs every booted plane again: its reap ended what the lost one left.
+        _live_runs(root)
         assert _answers(redis)
         assert run.poll() is None
-        os.kill(web, signal.SIGCONT)
+        _ctrl_c(run.pid)
         run.wait(timeout=60)
+        assert again
     finally:
         if run.poll() is None:
             os.killpg(run.pid, signal.SIGKILL)
@@ -1755,8 +1867,8 @@ def test_run_restarts_a_killed_web_and_ends_with_a_killed_kernel_infra_up_till_t
     assert said.count("tab ") == 1, said
     assert f"tab http://localhost:{port}\n" in said
     assert "web exited (137, crashed), starting it again" in said
-    assert "the kernel exited (137, crashed), stopping web" in said
-    assert "exited 137" in said
+    assert "the kernel exited (137, crashed), starting it again" in said
+    assert "stopping web" not in said
     assert _gone(seen) == [], [_tree(p) for p in seen]
     assert not _answers(redis)
     assert _redis_procs(redis) == []
@@ -1801,7 +1913,16 @@ def _kill(pid: int) -> None:
     os.kill(pid, signal.SIGTERM)
 
 
-@pytest.mark.parametrize("stop", [_ctrl_c, _kill], ids=["ctrl_c", "sigterm"])
+def _ctrl_c_twice(pid: int) -> None:
+    """An impatient Ctrl+C: the second only says the close is under way, it does not cut it."""
+    _ctrl_c(pid)
+    time.sleep(0.3)
+    _ctrl_c(pid)
+
+
+@pytest.mark.parametrize(
+    "stop", [_ctrl_c, _kill, _ctrl_c_twice], ids=["ctrl_c", "sigterm", "ctrl_c_twice"]
+)
 def test_nuspace_run_stops_on_ctrl_c_or_sigterm_ends_what_is_live_and_leaves_no_process(
     tmp_path, stop
 ):
@@ -1831,6 +1952,68 @@ def test_nuspace_run_stops_on_ctrl_c_or_sigterm_ends_what_is_live_and_leaves_no_
     left = {r: rows[r] for r in live}
     assert all(row.get("started_at") is None for row in left.values()), left
     # Nothing left running in any run: no exec live.
+    sheets = _read(root, Space.execs.extract(), stores=stores.CORE)
+    assert all(sheet["live"] == {} for sheet in sheets.values()), sheets
+    assert not _answers(data_dir(root) / REDIS_DIR)
+
+
+@pytest.mark.filterwarnings("ignore:This process .* is multi-threaded:DeprecationWarning")
+def test_closing_the_terminal_of_nuspace_run_stops_it_as_ctrl_c_does(tmp_path):
+    """The terminal window closes: SIGHUP to its session, and every write to it fails after.
+
+    Run closes as for Ctrl+C: what is live ends interrupted, nothing is left.
+    """
+    root = tmp_path / "space"
+    _make(root)
+    env = dict(os.environ, NUSPACE_TELEMETRY="0")
+    argv = [
+        sys.executable,
+        "-m",
+        "nuspace._cli",
+        "run",
+        "--no-browser",
+        "-p",
+        str(_free_port()),
+        str(root),
+    ]
+    pid, fd = pty.fork()
+    if pid == 0:  # the child: run under the terminal, as a shell would start it
+        os.execve(sys.executable, argv, env)  # noqa: S606 -- our own interpreter, fixed argv
+
+    # Read what run says, so it never blocks on a full terminal. Stopped
+    # before the close: a read blocked on the fd would keep it open.
+    closing = threading.Event()
+
+    def reading() -> None:
+        with contextlib.suppress(OSError):
+            while not closing.is_set():
+                if select.select([fd], [], [], 0.05)[0] and not os.read(fd, 65536):
+                    return
+
+    reader = threading.Thread(target=reading, daemon=True)
+    reader.start()
+    status = None
+    try:
+        runs = _live_runs(root)
+        _child(pid, root, "web")
+        up = _tree(pid)
+        closing.set()
+        reader.join()
+        os.close(fd)
+        deadline = time.monotonic() + 60
+        while status is None and time.monotonic() < deadline:
+            done, code = os.waitpid(pid, os.WNOHANG)
+            status = os.waitstatus_to_exitcode(code) if done else None
+            time.sleep(0.05)
+    finally:
+        if status is None:
+            with contextlib.suppress(ProcessLookupError):
+                os.killpg(pid, signal.SIGKILL)
+            os.waitpid(pid, 0)
+    assert status == 0
+    assert _gone(up) == [], {p: up[p] for p in _alive(up)}
+    rows = _read(root, Space.runs.extract(), stores=stores.CORE)
+    assert {(rows[r]["exit"], rows[r]["error"]) for r in runs} == {(EXIT_INTERRUPTED, CLOSED)}
     sheets = _read(root, Space.execs.extract(), stores=stores.CORE)
     assert all(sheet["live"] == {} for sheet in sheets.values()), sheets
     assert not _answers(data_dir(root) / REDIS_DIR)

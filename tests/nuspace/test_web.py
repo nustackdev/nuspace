@@ -28,6 +28,7 @@ import nuspace
 import nuspace.web as web
 import nustd.blob
 import nustd.ui
+import nustd.ws_server
 from nu.lang import UNSET, wire
 from nuspace.cell import Cell
 from nuspace.kernel.here import Here
@@ -65,6 +66,8 @@ from nuspace.web.ui.viewer import (
 )
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
+from nustd.ws_server import SessionId
+from nustd.ws_server.fabric import _Connection
 
 
 #: The tests' PlaneSpecs and CellSpecs (``_support.specs``), scanned once.
@@ -923,13 +926,26 @@ async def test_an_inspector_pane_gets_its_head_and_plane_info_and_no_run(store):
         # And again on a change to the plane.
         session.notify(("viewer", "panes", "xoff", "ops", "plane.rename"), {"title": "Off-2"})
         await _until(lambda: session.pane("xoff", "set_head")[-1]["title"] == "Off-2")
-        pushed = len(session.pane("xoff", "set_plane_info"))
         await do(store, fixed.cell("off", "y = 1", id="c2", fabrics=[]))
-        await _until(lambda: len(session.pane("xoff", "set_plane_info")) > pushed)
-        assert session.pane("xoff", "set_plane_info")[-1]["info"]["cells"] == 2
+        # The rename pushes the info too, and that push can land after the head's: wait for the cell's.
+        await _until(lambda: session.pane("xoff", "set_plane_info")[-1]["info"]["cells"] == 2)
         assert session.writes("set_absent") == []
         assert await store.read(web.Conn.connections["s1"].panes["xoff"].run) == ""
         assert session.toasts() == []
+    finally:
+        await _closed(task)
+
+
+async def test_a_pane_listed_with_no_row_draws_nothing_and_says_nothing(store, capsys):
+    """A pane closed as its arm starts (the tab went) has no row to read a plane from: no node, no report."""
+    session, task = await _tab(store)
+    try:
+        capsys.readouterr()
+        # The arm's key without its row, as the arm of a pane just closed finds it.
+        await do(store, web.Conn.connections["s1"].order.set(["ghost"]))
+        await asyncio.sleep(0.5)
+        assert "nuspace web pane" not in capsys.readouterr().out
+        assert not [f for f in session.frames if f.ref[:3] == ("viewer", "panes", "ghost")]
     finally:
         await _closed(task)
 
@@ -1200,3 +1216,58 @@ async def test_a_plane_opened_before_it_lands_is_waited_for(store, monkeypatch):
         assert session.toasts() == []
     finally:
         await _closed(task)
+
+
+class _Gone:
+    async def run_intake(self) -> None:
+        return None
+
+
+class _Leaving(nustd.ws_server.WebServer):
+    """A server whose ``gone`` tab closes between the fold's read and its arm's start."""
+
+    def __init__(self) -> None:
+        super().__init__(session_cls=_Gone)
+
+    def live_ids(self) -> list[str]:
+        ids = super().live_ids()
+        # The endpoint's close, landing right after the pass read the book.
+        if self._connections.pop("gone", None) is not None:
+            self._channel.emit("gone")
+        return ids
+
+    def connect(self, sid: str) -> None:
+        self._connections[sid] = _Connection(_Gone())
+        self._channel.emit(sid)
+
+
+class _Ran(nu.Shape):
+    log = nu.mem.ListRef.slot(object)
+
+
+async def test_a_tab_gone_before_its_arm_starts_leaves_the_fold_running():
+    """A socket that closes right after its handshake is a no-op arm: web and the other tabs go on."""
+    from nuspace.web.server.device import tab_arm
+
+    server = _Leaving()
+    server.connect("gone")
+    server.connect("live")
+    data: dict = {"log": []}
+    ctx = nu.Context().bind(nustd.ws_server.WebServer, server).bind(dict, data, _Ran)
+    fold = nustd.ws_server.sessions_fold(lambda tab: tab_arm(tab, _Ran.log.append(SessionId.sid)))
+    task = asyncio.ensure_future(nu.arun(fold, ctx))
+
+    def ran(*tabs):
+        if task.done():
+            task.result()  # an ended fold says why
+        return data["log"] == list(tabs)
+
+    try:
+        await _until(lambda: ran("live"))
+        # The fold still serves: a tab opened after the miss gets its arm.
+        server.connect("later")
+        await _until(lambda: ran("live", "later"))
+    finally:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task

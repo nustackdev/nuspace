@@ -89,7 +89,7 @@ from nustd.webbrowser import tab_opened
 
 from ..blocks.logs import logged_to
 from ..blocks.meta import resolve_root
-from ..blocks.notifier import Answers
+from ..blocks.notifier import Answers, answering
 from ..blocks.required import required
 from ..blocks.workers import DEFAULT_NAME, DEFAULT_SPARES, worker_context, worker_pool
 from . import binding
@@ -101,6 +101,7 @@ from .layout import (
     INFRA_LOG,
     KERNEL_LOCK,
     KERNEL_LOG,
+    REDIS_LOG,
     UPLOADS_DIR,
     WEB_LOCK,
     WEB_LOG,
@@ -141,8 +142,10 @@ def infra(path: PathLikeArg | Unset = UNSET, *, body: nu.Nu | Unset = UNSET) -> 
     Infra is what the space runs on: in local, the notification server. It
     is served with nustd's keeper watching this process, so the server
     lives exactly as long as it: however this process ends, the server
-    goes with it. It binds no store: it has nothing of its own to write.
-    Logs to ``infra/infra.log``.
+    goes with it. A server that crashes its keeper starts again; one gone
+    for good (a crash loop) ends infra with ``NotifierGone``, so a space
+    never runs on deaf. It binds no store: it has nothing of its own to
+    write. Logs to ``infra/infra.log``.
 
     Args:
         path: The space's root, initialized (``local.init``), or a term
@@ -155,11 +158,12 @@ def infra(path: PathLikeArg | Unset = UNSET, *, body: nu.Nu | Unset = UNSET) -> 
         Refused: A space not initialized, another assembly's space, or
             infra of this space running already.
     """
+    watched = answering(DATA.where(REDIS_LOG))
     served = nu.With(
         nustd.fs.Lock(DATA / INFRA_LOCK, "infra"),
         logged_to(DATA.where(INFRA_LOG), "infra"),
         binding.served(),
-        body=nu.Park() if body is UNSET else body,
+        body=nu.Race(nu.Park() if body is UNSET else body, watched),
     )
     return fresh(path, lambda root: entered(root, told(DATA.mkdir(*DIRS) >> served)))
 

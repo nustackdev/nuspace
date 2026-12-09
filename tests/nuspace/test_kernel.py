@@ -200,6 +200,51 @@ async def test_a_failing_cell_records_why_and_fails_the_run(space):
     assert any("boom" in t for t in texts(x, "stderr"))
 
 
+#: Cell sources that do not build, as people write them: each fails its exec, never the run's siblings.
+_BROKEN = {
+    "syntax": "def out(:\n    pass\n",
+    "import": "import no_such_module_anywhere\n\ndef out():\n    return None\n",
+    "no_out": "x = 1\n",
+    "not_a_term": "def out():\n    return 42\n",
+    "exits": "import sys\n\ndef out():\n    sys.exit(3)\n",
+    "interrupts": "def out():\n    raise KeyboardInterrupt\n",
+}
+
+#: Cells that build, then take their way out while they run.
+_QUITS = {
+    "exits": "import sys\nimport nu\n\ndef out():\n    return nu.Delay(0.2) >> nu.host(lambda: sys.exit(3), name='Exit')()\n",
+    "interrupts": "import nu\n\ndef _stop():\n    raise KeyboardInterrupt\n\ndef out():\n    return nu.Delay(0.2) >> nu.host(_stop, name='Stop')()\n",
+}
+
+
+@pytest.mark.parametrize("kind", ["async", "mp"])
+@pytest.mark.parametrize("broken", sorted(_BROKEN))
+@module_loop
+async def test_a_cell_that_does_not_build_fails_alone_and_the_run_ends(space, kind, broken):
+    p, (bad, good) = await space.plane(_BROKEN[broken], SET_42, core=kind)
+    r = await space.start(p)
+    row = await space.run_row(r, ended, SLOW)
+    assert row["exit"] == EXIT_FAILED
+    assert cell_of(row, bad)["exit"] == EXIT_FAILED
+    assert cell_of(row, bad)["error"]
+    assert cell_of(row, good)["exit"] == EXIT_OK
+    assert await space.read(tick(good).n) == 42
+    await gone_from_live(space, r)
+
+
+@pytest.mark.parametrize("kind", ["async", "mp"])
+@pytest.mark.parametrize("quits", sorted(_QUITS))
+@module_loop
+async def test_a_cell_quitting_while_it_runs_ends_and_the_run_ends(space, kind, quits):
+    """sys.exit or a KeyboardInterrupt raised in a cell: its exec ends, the run ends, nothing is left live."""
+    p, (bad, _good) = await space.plane(_QUITS[quits], SET_42, core=kind)
+    r = await space.start(p)
+    row = await space.run_row(r, ended, SLOW)
+    assert row["exit"] != EXIT_OK
+    assert cell_of(row, bad)["exit"] != EXIT_OK
+    await gone_from_live(space, r)
+
+
 @module_loop
 async def test_a_failing_plane_prog_fails_the_run(space):
     p, _ = await space.plane(SET_42, prog=RAISES)
@@ -649,6 +694,25 @@ async def test_reap_ends_what_was_started_lost_and_keeps_the_asks(store, capfd):
     # Live is usable again: a new run lands in it.
     r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
     assert sorted(await store.read(nu.list(_live.keys()))) == sorted([asked, r])
+
+
+async def test_reap_names_a_few_leftovers_and_counts_the_rest(store, capfd):
+    """A crash of a busy space: the first few named, one line for the rest, every one ended."""
+    await _plane(store)
+    many = reap_module.SHOWN + 3
+    runs = []
+    for _ in range(many):
+        r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
+        await store.run(nuspace.atomic(nuspace.run.start(r, carrier={"kind": "mp", "pid": 1})))
+        runs.append(r)
+
+    await store.run(reap())
+
+    err = capfd.readouterr().err
+    assert err.count("was left live, ending it lost") == reap_module.SHOWN
+    assert "nuspace reap: and 3 more left live, ending them lost too" in err
+    for r in runs:
+        assert (await store.read(Space.runs[r].exit)) == EXIT_LOST
 
 
 async def test_reap_on_a_clean_store_writes_nothing_and_says_nothing(store, capfd):

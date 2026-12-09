@@ -11,6 +11,30 @@ separately here.
 
 ## Unreleased
 
+- Say in one line when a space's files or port cannot be used
+- Tests pass run's restart waits as arguments instead of patching them
+- A notification server alive but slow to answer no longer stops the space
+- The notification server log is named with the space's other files
+- A kernel that fails, its worker fine, stops run at once again
+- A terminal already gone when the hangup arrives no longer fails the close
+- Three Ctrl+C always leave, even while a run holds the loop busy
+- A web run whose pane is gone is stopped, even when its own stop was cut
+- Keep web running when a browser tab leaves before its session starts
+- Two web tests wait for the state they check and leave no temp dirs
+- Closing a tab after restarting its plane no longer leaves the run live
+- Failure reports reach a redirected log when they happen, not when the worker ends
+- A tab closed as its pane opens no longer prints viewer feed errors
+- nav says a pane's failed start once, and stays quiet for a pane just closed
+- A pane opened while the notification server restarts draws instead of failing
+- A second `nuspace run` on a running space says it is already running
+- A notification server gone for good stops the space with an error, not deaf
+- A tab's feeds come back after a failed watch, no reload needed
+- Test kernels remove the data dirs they make, so tests leave nothing in /tmp
+- Tests cover cells that do not build or quit while they run
+- Reap names the first few runs a crashed kernel left and counts the rest
+- `nuspace run` restarts a lost kernel; a driver stops run only when crash looping
+- Web sets its session address again when a restarted notification server lost it
+- Closing the terminal stops cleanly; a second Ctrl+C no longer cuts the close
 - Commands exit right after telemetry sends, not after its half second batching window
 - `nuspace run` readies web beside the kernel, not after it, so it serves sooner
 - Specs without an icon show a document; the empty plane's icon shuffles gricons

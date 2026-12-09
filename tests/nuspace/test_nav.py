@@ -12,6 +12,8 @@ the kernel have acted.
 from __future__ import annotations
 
 import asyncio
+import atexit
+import shutil
 import socket
 import tempfile
 import time
@@ -51,7 +53,8 @@ from nuspace.space.local import binding
 from nuspace.space.local.layout import DATA, REDIS_DIR
 from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, address
 from nuspace.web.ops.specs import scan
-from nuspace.web.server.nav import BY, nav
+from nuspace.web.server.nav import BY, _turn, nav
+from nuspace.web.server.nav import pane as pane_arm
 from nuspace.web.server.sessions import SessionPipe
 from nuspace.web.stores import CONN_STORE, WEB_STORE
 from nuspace.web.tab.selectors import OnTab
@@ -95,6 +98,8 @@ _DEAD = _dead_address()
 
 #: The module space's data dir, and its redis url as the kernel's mount derives it.
 _DATA = tempfile.mkdtemp(prefix="nuspace-nav-")
+# Every xdist worker imports this module; only the one whose ``space`` fixture runs removes it.
+atexit.register(shutil.rmtree, _DATA, ignore_errors=True)
 _URL = f"unix://{socket_path_at(Path(_DATA).resolve() / REDIS_DIR)}"
 
 #: Web's entry with no web: at an address nobody answers (class ``deadweb``),
@@ -126,7 +131,7 @@ async def space():
     finished, _ = await asyncio.wait({waiting, task}, timeout=30, return_when="FIRST_COMPLETED")
     if task in finished:
         task.result()
-    k = Kernel(await waiting, done, task, data)
+    k = Kernel(await waiting, done, task, data, owned=True)
     yield k
     await k.close()
 
@@ -158,6 +163,11 @@ async def ended(k: Kernel, run: str) -> dict:
         lambda row: row.get("ended_at") is not None,
         SLOW,
     )
+
+
+def _said(capsys, head: str) -> list[str]:
+    """The lines printed since the last read that start with ``head``."""
+    return [line for line in capsys.readouterr().out.splitlines() if line.startswith(head)]
 
 
 def is_live(run: str) -> nu.Nu:
@@ -378,6 +388,81 @@ async def test_a_failed_plane_waits_for_its_restart_and_never_loops(space):
     await k.do(web.restart_pane("e1", "a"))
     await pane_run(k, "e1", "a", not_=run)
     await k.do(web.close_tab("e1"))
+
+
+@module_loop
+async def test_a_start_that_raises_is_said_once_by_its_pane_and_waits_for_a_restart(space, capsys):
+    """The add refused (root never runs; ``set_panes`` refuses it, so its row is written by hand): said, never looped."""
+    k = space
+    await k.do(web.open_tab("sr"))
+    row = web.Conn.connections["sr"].panes["refused"]
+    capsys.readouterr()
+    await k.do(row.plane.set(ROOT) >> row.restart.set("") >> row.opened.set("o1"))
+    await asyncio.sleep(1.0)
+    said = "nuspace nav refused: root does not run: its prog is a noop"
+    assert _said(capsys, "nuspace nav refused") == [said]
+    assert await k.read(row.run.fallback("")) == ""
+    # A restart asks again, once.
+    await k.do(web.restart_pane("sr", "refused"))
+    await asyncio.sleep(1.0)
+    assert _said(capsys, "nuspace nav refused") == [said]
+    await k.do(web.close_tab("sr"))
+
+
+@module_loop
+async def test_a_restarted_panes_turn_is_ended_by_its_cancel_not_by_its_tab_closing(space):
+    """A closed tab's row reads no token, which is not a new one: the turn stays until it is cancelled.
+
+    A turn that ended on the close too would be in its stop when the
+    cancel lands, and a stop cut there leaves the run live with no pane.
+    The turn runs on a Conn of its own, so nav's fold holds no arm for it.
+    """
+    k = space
+    p, _ = await web_plane(k, FOREVER)
+    row = web.Conn.connections["tc"].panes["a"]
+    restarted = row.plane.set(p) >> row.restart.set("rs1") >> row.opened.set("o1")
+    recorded = nu.WaitUntil(
+        nustd.kv.atomic(row.run.on_change()), nustd.kv.atomic(row.run.fallback("") != "")
+    )
+    closed = recorded >> nustd.kv.atomic(web.close_tab("tc")) >> nu.Delay(0.5)
+    turn = _turn(nu.Str("tc"), nu.Str("a"), nu.Str("rs1"))
+    raced = nu.Race(turn >> MADE.set("ended"), closed >> MADE.set("held"))
+    opened = nustd.kv.atomic(CONN_STORE.init()) >> nustd.kv.atomic(web.open_tab("tc") >> restarted)
+    own = nustd.kv.memory_navigator(tags=(CONN_STORE.root,))
+    await k.run(nu.With(own, body=opened >> raced))
+    assert await k.run(MADE) == "held"
+    # The cancel that ended it stopped its run.
+    (run,) = await k.read(runs_of(p))
+    assert (await ended(k, run))["by"] == BY
+
+
+@module_loop
+async def test_a_live_run_of_a_pane_that_is_gone_is_stopped_on_the_next_tab_change(space):
+    """A run no arm holds (its arm's stop was cut): nav stops it from the store, and leaves an open pane's alone."""
+    k = space
+    p, _ = await web_plane(k, FOREVER)
+    await k.do(web.open_tab("sw"))
+    await open_panes(k, "sw", a=p)
+    held = await pane_run(k, "sw", "a")
+    env = {"web": {"sid": "no-such-tab", "pane": "a"}}
+    left = await k.made(nuspace.run.add(nuspace.Cell.from_id(p), by=BY, env=env, into=MADE))
+    # Any tab opening or closing is a pass.
+    await k.do(web.open_tab("sw2"))
+    # Interrupted, or revoked when the pass came before the kernel started it.
+    assert (await ended(k, left))["exit"] in ("interrupted", "revoked")
+    assert await k.read(is_live(held))
+    await k.do(web.close_tab("sw2"))
+    await k.do(web.close_tab("sw"))
+    await ended(k, held)
+
+
+@module_loop
+async def test_an_arm_whose_pane_has_no_row_starts_nothing_and_says_nothing(space, capsys):
+    """A tab closed as its pane's arm started: the arm reads no plane until it is cancelled."""
+    k = space
+    capsys.readouterr()
+    await k.run(nu.Race(pane_arm("no-such-tab", "ghost"), nu.Delay(1.0)))
+    assert _said(capsys, "nuspace nav ghost") == []
 
 
 @module_loop

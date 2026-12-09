@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import select
+import subprocess
+import sys
+
 import nu
 import nuspace
 import nustd.kv
 from nu.lang import UNSET
 from nuspace.shapes import ROOT, State
 from nuspace.shapes.stores import STATE_STORE
-from nuspace.utils.policies import isolated, report, restarting
+from nuspace.utils.policies import isolated, kept, report, restarting
 from nuspace.web.ui.utils import Arms, field_str
 
 
@@ -26,6 +30,21 @@ async def _run(term: nu.Nu) -> object:
 
 
 # --- report and the policies ---------------------------------------------------
+
+
+def test_a_report_reaches_a_piped_stdout_when_it_is_said():
+    """A worker's stdout is a pipe under anything but a terminal, block buffered: a report is not held in it."""
+    said = "import time, nu; from nuspace.utils.policies import report; "
+    said += "nu.run(report('t', 'x', 'boom')); time.sleep(60)"
+    # Our own interpreter, a fixed script.
+    proc = subprocess.Popen([sys.executable, "-c", said], stdout=subprocess.PIPE)  # noqa: S603
+    try:
+        ready, _, _ = select.select([proc.stdout], [], [], 30)
+        assert ready, "the report was held in the buffer"
+        assert proc.stdout.readline() == b"nuspace t x: boom\n"
+    finally:
+        proc.kill()
+        proc.wait()
 
 
 async def test_report_says_name_id_and_error_on_one_line(capsys):
@@ -60,6 +79,19 @@ async def test_restarting_waits_its_delay_between_attempts(capsys):
 
 async def test_restarting_ends_with_a_clean_arm(capsys):
     await _run(restarting(nu.print("ran"), "nav"))
+    assert _lines(capsys) == ["ran"]
+
+
+async def test_kept_runs_a_failing_arm_again_waiting_longer_each_time(capsys):
+    """0.1 s, then 0.2, then 0.4: four attempts fit in a second, where a fixed wait fits ten."""
+    await _run(nu.Race(kept(BOOM, "web t", "x", delay=0.1), nu.Delay(1.0)))
+    lines = _lines(capsys)
+    assert 3 <= len(lines) <= 5, lines
+    assert set(lines) == {"nuspace web t x: division by zero"}
+
+
+async def test_kept_ends_with_a_clean_arm(capsys):
+    await _run(kept(nu.print("ran"), "web t"))
     assert _lines(capsys) == ["ran"]
 
 
@@ -119,6 +151,20 @@ async def test_guard_ends_a_dead_arm_without_taking_its_siblings(capsys):
     alive = nu.Delay(0.1) >> nu.print("alive")
     await _run(nu.ParallelAsync(dead, alive))
     assert _lines(capsys) == ["nuspace web t dead: division by zero", "alive"]
+
+
+async def test_an_arm_whose_watch_fails_once_is_watched_again_and_ships(capsys):
+    """The first try raises before it ships (a subscription not confirmed): the arm is run again, not lost."""
+    first = nu.Int(nuspace.atomic(TICK.b.fallback(0))) == 0
+    failing_once = nu.IfDo(first, _bump(TICK.b) >> BOOM)
+    arm = Arms("t").kept(
+        failing_once >> nu.Reconcile(nuspace.atomic(TICK.a.on_change()), _ship()), "tick"
+    )
+    steps = nu.Delay(1.0) >> _bump(TICK.a) >> nu.Delay(0.2)
+    await _run(_stores(nu.Race(arm, steps)))
+    lines = _lines(capsys)
+    assert lines[0] == "nuspace web t tick: division by zero"
+    assert lines[1:3] == ["0 1", "1 1"], lines
 
 
 async def test_toasted_reports_and_passes_type_and_message_on(capsys):
