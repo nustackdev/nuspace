@@ -250,7 +250,9 @@ def hold(term: nu.Nu) -> int:
     workers, then the stores, the notification server and the locks close.
     A run
     refused (a kernel of the space runs elsewhere, an older store format)
-    is a short error. What is still queued for telemetry (see
+    is a short error, and so is a file, directory or port the space
+    cannot use (any :class:`OSError`, its path and reason kept); any other
+    error is ours and keeps its traceback. What is still queued for telemetry (see
     :mod:`nuspace._telemetry`) gets a short grace to go at the end.
 
     The term runs with :class:`Out` bound, so whatever it writes to
@@ -271,6 +273,8 @@ def hold(term: nu.Nu) -> int:
         return 0
     except (Refused, NotifierGone) as e:
         raise click.ClickException(str(e)) from None
+    except OSError as e:  # the host's: a path it cannot use, a port taken, a full disk
+        raise click.ClickException(str(e) or type(e).__name__) from None
     finally:
         _telemetry.flush()
     return int(out.get("code", 0))

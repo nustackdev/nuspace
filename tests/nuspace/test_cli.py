@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import signal
 import socket
 import subprocess
@@ -31,6 +32,7 @@ import nuspace
 import nustd.kv
 from nu.core.flows import Sequential
 from nuspace._cli import _installed, cli
+from nuspace._cli import _meta as cli_meta
 from nuspace._cli._meta import EXIT
 from nuspace._cli.commands import run as run_command
 from nuspace._telemetry import config
@@ -541,6 +543,52 @@ def test_run_refuses_a_space_of_an_older_format(tmp_path, old):
     assert not (tmp_path / DATA_DIR / SPACE_FILE).exists()
 
 
+def _short_error(result, *words: str) -> None:
+    """``result`` the CLI's short error, status 1, naming ``words``: no exception left raised."""
+    assert result.exit_code == 1, result.output
+    assert isinstance(result.exception, SystemExit), result.exception
+    said = _said(result)
+    flat = "".join(said.split())  # the error box wraps a long path anywhere
+    for word in words:
+        assert "".join(word.split()) in flat, said
+
+
+@pytest.mark.parametrize("command", [("run", "--headless"), ("init",)])
+def test_a_space_path_that_is_a_file_is_a_short_error(tmp_path, command):
+    path = tmp_path / "notes.txt"
+    path.write_text("x\n")
+    _short_error(_invoke(*command, str(path)), str(path), "not a directory")
+
+
+@pytest.mark.parametrize("command", [("run", "--headless"), ("init",)])
+def test_a_data_dir_path_that_is_a_file_is_a_short_error(tmp_path, command):
+    (tmp_path / DATA_DIR).write_text("x\n")
+    _short_error(_invoke(*command, str(tmp_path)), str(tmp_path / DATA_DIR), "not a directory")
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="root writes anywhere")
+@pytest.mark.parametrize("command", [("run", "--headless"), ("init",)])
+def test_a_space_dir_it_cannot_write_is_a_short_error(tmp_path, command):
+    root = tmp_path / "ro"
+    root.mkdir()
+    root.chmod(0o555)
+    try:
+        _short_error(_invoke(*command, str(root)), str(root / DATA_DIR), "Permission denied")
+    finally:
+        root.chmod(0o755)
+
+
+def test_a_bug_at_start_keeps_its_traceback(monkeypatch, tmp_path):
+    """Only the host's errors are worded short: anything else is ours, raised as is."""
+
+    async def broken(*_args: object) -> None:
+        raise RuntimeError("a bug")
+
+    monkeypatch.setattr(cli_meta, "_held", broken)
+    result = _invoke("init", str(tmp_path))
+    assert isinstance(result.exception, RuntimeError)
+
+
 # --- which assembly ---------------------------------------------------------------
 
 
@@ -1003,3 +1051,11 @@ def test_a_third_stop_signal_leaves_at_once_even_when_the_loop_is_blocked():
         child.kill()
         child.wait()
         child.stdout.close()
+
+
+def test_an_os_error_without_a_message_still_says_what(monkeypatch, tmp_path):
+    async def silent(*_args: object) -> None:
+        raise TimeoutError
+
+    monkeypatch.setattr(cli_meta, "_held", silent)
+    _short_error(_invoke("init", str(tmp_path)), "TimeoutError")
