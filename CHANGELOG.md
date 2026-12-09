@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Three Ctrl+C always leave, even while a run holds the loop busy
 - A web run whose pane is gone is stopped, even when its own stop was cut
 - Keep web running when a browser tab leaves before its session starts
 - Two web tests wait for the state they check and leave no temp dirs

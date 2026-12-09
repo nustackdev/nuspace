@@ -290,13 +290,16 @@ async def _held(program: nu.Program, ctx: nu.Context) -> None:
 
 
 class _Stops:
-    """The stop signals on the loop, while a held run evaluates: the first cancels it, the second says so, the third forces.
+    """The stop signals, while a held run evaluates: the first cancels it, the second says so, the third forces.
 
     Forcing is leaving at once, exit status 130, whatever the close was
     doing: the next kernel's reap ends what it had not, the workers end with
     their parent. One terminal closing can send its SIGHUP more than once
-    (the shell's relay, then the kernel's), so SIGHUP counts once. Where the
-    loop takes no signal handlers (Windows), asyncio's own Ctrl+C stays.
+    (the shell's relay, then the kernel's), so SIGHUP counts once.
+
+    Plain handlers, not the loop's: they count and force even while the loop
+    is blocked in a sync call, and hand the loop only its own work, the
+    cancel and the note. Blocked in a call that takes no signal, nothing runs.
     """
 
     def __init__(self, task: asyncio.Task | None, loop: asyncio.AbstractEventLoop | None) -> None:
@@ -312,19 +315,18 @@ class _Stops:
             if before is signal.SIG_IGN:
                 continue  # started in the background, or under nohup: not ours to take
             try:
-                self.loop.add_signal_handler(sig, self.stop, sig)  # type: ignore[union-attr]
-            except (NotImplementedError, RuntimeError, ValueError):
+                signal.signal(sig, self.stop)
+            except ValueError:  # not the main thread: no handler can be set
                 continue
             self.taken[sig] = before
         return self
 
     def __exit__(self, *exc: object) -> None:
         for sig, before in self.taken.items():
-            self.loop.remove_signal_handler(sig)  # type: ignore[union-attr]
-            with contextlib.suppress(TypeError, ValueError):
+            with contextlib.suppress(TypeError):  # one not set from Python cannot be put back
                 signal.signal(sig, before)  # type: ignore[arg-type]
 
-    def stop(self, sig: int) -> None:
+    def stop(self, sig: int, _frame: object = None) -> None:
         """One stop signal: cancel, then say the close is under way, then force."""
         if sig == getattr(signal, "SIGHUP", None):
             if self.hung_up:
@@ -333,11 +335,11 @@ class _Stops:
             _hung_up()
         self.count += 1
         if self.count == 1:
-            if self.task is not None:
-                self.task.cancel()
+            self.loop.call_soon_threadsafe(self.task.cancel)  # type: ignore[union-attr]
             return
         if self.count == 2:
-            console.print("[dim]Stopping, closing what runs. Ctrl+C again to force[/dim]")
+            note = "[dim]Stopping, closing what runs. Ctrl+C again to force[/dim]"
+            self.loop.call_soon_threadsafe(console.print, note)  # type: ignore[union-attr]
             return
         _forced()
 

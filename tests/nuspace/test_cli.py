@@ -17,6 +17,7 @@ import signal
 import socket
 import subprocess
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -874,13 +875,20 @@ class _Task:
         self.cancels += 1
 
 
+class _Loop:
+    """Runs at once what a stop hands the loop."""
+
+    def call_soon_threadsafe(self, fn, *args) -> None:
+        fn(*args)
+
+
 def test_the_first_stop_cancels_the_second_says_so_the_third_forces(capsys, monkeypatch):
     from nuspace._cli import _meta
 
     forced: list[bool] = []
     monkeypatch.setattr(_meta, "_forced", lambda: forced.append(True))
     task = _Task()
-    stops = _meta._Stops(task, None)
+    stops = _meta._Stops(task, _Loop())
     stops.stop(signal.SIGINT)
     assert task.cancels == 1
     assert capsys.readouterr().out == ""
@@ -898,7 +906,7 @@ def test_one_terminal_closing_counts_once_however_many_sighups(monkeypatch):
 
     monkeypatch.setattr(_meta, "_hung_up", lambda: None)
     task = _Task()
-    stops = _meta._Stops(task, None)
+    stops = _meta._Stops(task, _Loop())
     for _ in range(3):
         stops.stop(signal.SIGHUP)
     assert (task.cancels, stops.count) == (1, 1)
@@ -950,3 +958,39 @@ def test_every_stop_signal_is_taken_while_held_and_given_back_after():
 
     assert sorted(asyncio.run(taken())) == sorted(set(STOPS) - _ignored())
     assert {sig: signal.getsignal(sig) for sig in STOPS} == before
+
+
+#: A held term whose host call blocks the loop, as a close stuck in a sync call does.
+_BLOCKED = """
+import time
+import nu
+from nuspace._cli._meta import hold
+
+def block():
+    print("blocked", flush=True)
+    time.sleep(600)
+
+raise SystemExit(hold(nu.host(block, name="Block")()))
+"""
+
+
+def test_a_third_stop_signal_leaves_at_once_even_when_the_loop_is_blocked():
+    """The loop never gets to run a callback: the count and the force must not wait for it."""
+    child = subprocess.Popen(  # noqa: S603
+        [sys.executable, "-c", _BLOCKED], stdout=subprocess.PIPE, text=True
+    )
+    try:
+        assert child.stdout.readline() == "blocked\n"
+        for _ in range(2):
+            child.send_signal(signal.SIGINT)
+            time.sleep(1)
+        assert child.poll() is None  # two only start the close and say so
+        deadline = time.monotonic() + 60
+        while child.poll() is None and time.monotonic() < deadline:
+            child.send_signal(signal.SIGINT)  # again if a loaded machine merged two into one
+            time.sleep(1)
+        assert child.poll() == 130
+    finally:
+        child.kill()
+        child.wait()
+        child.stdout.close()
