@@ -105,6 +105,7 @@ __all__ = [
     "pane_arm",
     "server",
     "space_loaded",
+    "tab_arm",
     "undo_feed",
 ]
 
@@ -385,13 +386,23 @@ def server(
         # After the server: the area follows its connections.
         area,
         served_sessions(session_address),
-        body=sessions_fold(
-            lambda tab: session_for(
-                tab,
-                # Once per tab: the fold respawns ended arms on every connect
-                # or disconnect anywhere, and a tab rebooted because somebody
-                # else opened one is wiped for no reason.
-                run_once(connection(sid)),
-            )
-        ),
+        body=sessions_fold(lambda tab: tab_arm(tab, connection(sid))),
+    )
+
+
+def tab_arm(tab: nu.StrArg, program: nu.Nu) -> nu.Nu:
+    """One tab's arm in the server's fold: ``program`` once, under the tab's session.
+
+    Args:
+        tab: The tab id the fold hands its arm.
+        program: What the tab runs, reading the id as ``SessionId.sid``.
+    """
+    # Once per tab: the fold respawns ended arms on every connect or
+    # disconnect anywhere, and a tab rebooted because somebody else opened
+    # one is wiped for no reason. ``run_once`` catches what the program
+    # raises; the catch out here is for the session lookup alone: a tab that
+    # closed before its arm started has nothing to run, and an arm error
+    # would end the fold, and web with it.
+    return nu.TryCatch(
+        session_for(tab, run_once(program)), errors=LookupError, catch=lambda _e: nu.Noop()
     )
