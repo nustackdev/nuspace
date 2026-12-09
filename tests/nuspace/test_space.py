@@ -1454,6 +1454,37 @@ async def test_infra_stops_saying_so_when_its_notifier_is_gone_for_good(tmp_path
     assert not held(root, INFRA_LOCK)
 
 
+async def test_infra_goes_on_while_its_notifier_is_alive_and_not_answering(tmp_path, monkeypatch):
+    """The server paused well past the watch's three looks, then resumed: slow is not gone."""
+    from nuspace.space.blocks import notifier as notifier_block
+
+    monkeypatch.setattr(notifier_block, "WATCH_EVERY", 0.2)
+    root = tmp_path / "space"
+    await nu.arun(local.init(root))
+    redis = data_dir(root) / REDIS_DIR
+    task = asyncio.create_task(nu.arun(local.infra(root)))
+    try:
+        deadline = time.monotonic() + 30
+        while not (redis / "redis.pid").exists() or not _answers(redis):
+            assert time.monotonic() < deadline, "infra never served"
+            await asyncio.sleep(0.05)
+        await asyncio.sleep(1.0)  # past the server's start: infra's body runs
+        server = int((redis / "redis.pid").read_text())
+        os.kill(server, signal.SIGSTOP)
+        try:
+            assert not _answers(redis)
+            done, _ = await asyncio.wait({task}, timeout=6.0)
+        finally:
+            with contextlib.suppress(ProcessLookupError):  # stopped with infra, were it to end
+                os.kill(server, signal.SIGCONT)
+        assert not done, task.exception()
+        assert _answers(redis)
+    finally:
+        task.cancel()
+        await asyncio.wait({task})
+    assert not held(root, INFRA_LOCK)
+
+
 async def test_init_is_refused_while_web_runs(tmp_path):
     root = tmp_path / "space"
     _, done, task = await _opened(root)
