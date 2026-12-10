@@ -9,10 +9,10 @@
 // into `...`: the top plane, the parent, the plane.
 //
 // The plane's own crumb is where it is named: no title sits over its cells.
-// A click on its name or its icon opens the plane's menu
-// (../menu/PlaneMenuItems.tsx) under the crumb, the same one the `...` opens,
-// and a right-click anywhere on the header opens it too (./PaneMenu.tsx).
-// Renaming and a new icon are that menu's, in the plane dialog.
+// It is plain icon and text, not a control, so it drags with the rest of the
+// header. The plane's menu (../menu/PlaneMenuItems.tsx) is the `...`'s, and a
+// right-click anywhere on the header opens it too (./PaneMenu.tsx). Renaming
+// and a new icon are that menu's, in the plane dialog.
 //
 // Outside the body's scroll, so it stays put while the plane moves under it.
 // It is the pane's drag handle (`data-pane-header`) and drags as the pane's
@@ -27,12 +27,13 @@ import {
 	BreadcrumbItem,
 	BreadcrumbLink,
 	BreadcrumbList,
+	BreadcrumbPage,
 	BreadcrumbSeparator,
 	IconButton,
 	OverflowTooltip,
 } from "@nustackdev/ui-kit";
 import { Ellipsis, X } from "lucide-react";
-import { Fragment, useState } from "react";
+import { Fragment } from "react";
 import { hrefFor } from "../core/router";
 import {
 	chromeButton,
@@ -44,7 +45,6 @@ import {
 	paneCrumbs,
 	paneHeader,
 	paneHeaderActions,
-	paneHeaderIcon,
 	paneHeaderName,
 	paneHeaderTitle,
 } from "../design";
@@ -85,8 +85,6 @@ export function PaneHeader({
 	/** The plane's menu, as the pane built it (./Pane.tsx). */
 	menu: PlaneMenuProps;
 }) {
-	// The crumb's menu, opened by the name (its trigger) or the icon beside it.
-	const [crumbMenu, setCrumbMenu] = useState(false);
 	return (
 		<PlaneContextMenu menu={menu}>
 			<header className={paneHeader} data-pane-header={planeId} {...headerDragProps(at, planeId)}>
@@ -121,35 +119,15 @@ export function PaneHeader({
 						))}
 						<BreadcrumbItem
 							className={paneCrumbHere}
-							icon={
-								// The name is the menu's trigger, for the keyboard and a reader; the icon is a second way in for the pointer.
-								<IconButton
-									variant="ghost"
-									size="xs"
-									tabIndex={-1}
-									aria-label={`${title} menu`}
-									className={paneHeaderIcon}
-									draggable={false}
-									onClick={() => setCrumbMenu(true)}
-								>
-									<NodeIcon icon={icon} id={planeId} size="md" />
-								</IconButton>
-							}
+							icon={<NodeIcon icon={icon} id={planeId} size="md" />}
 						>
-							<PlaneDropdown menu={menu} align="start" open={crumbMenu} onOpenChange={setCrumbMenu}>
-								<button
-									type="button"
-									aria-current="page"
-									className={paneHeaderName}
-									draggable={false}
-								>
-									<OverflowTooltip label={title} side="right">
-										<span data-drag-title className={paneHeaderTitle(focused)}>
-											{title}
-										</span>
-									</OverflowTooltip>
-								</button>
-							</PlaneDropdown>
+							<BreadcrumbPage className={paneHeaderName}>
+								<OverflowTooltip label={title} side="right">
+									<span data-drag-title className={paneHeaderTitle(focused)}>
+										{title}
+									</span>
+								</OverflowTooltip>
+							</BreadcrumbPage>
 						</BreadcrumbItem>
 					</BreadcrumbList>
 				</Breadcrumb>

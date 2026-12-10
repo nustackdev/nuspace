@@ -73,7 +73,7 @@ afterEach(() => {
 });
 
 const header = () => host.querySelector<HTMLElement>("[data-pane-header]") as HTMLElement;
-const nameButton = () => host.querySelector<HTMLButtonElement>('button[aria-current="page"]');
+const here = () => host.querySelector<HTMLElement>('[aria-current="page"]');
 const press = (el: Element | null) =>
 	act(() => {
 		el?.dispatchEvent(
@@ -92,22 +92,16 @@ const closeMenus = () =>
 	});
 
 describe("the plane's own crumb", () => {
-	it("is a button with the plane's name, the menu's trigger", () => {
-		expect(nameButton()?.textContent).toBe("Notes");
-		expect(nameButton()?.getAttribute("aria-haspopup")).toBe("menu");
+	it("is plain text with the plane's name, not a control", () => {
+		expect(here()?.textContent).toBe("Notes");
+		expect(here()?.closest("button")).toBeNull();
+		expect(here()?.hasAttribute("aria-haspopup")).toBe(false);
 		expect(host.querySelector("input")).toBeNull();
 	});
 
-	it("opens the plane menu on a click on the name", () => {
-		press(nameButton());
-		expect(items()).toContain("Copy plane ID");
-		expect(items()).toContain("Rename…");
-		expect(items()).toContain("Close");
-	});
-
-	it("opens the same menu from its icon", () => {
-		act(() => host.querySelector<HTMLButtonElement>('button[aria-label="Notes menu"]')?.click());
-		expect(items()).toContain("Change icon…");
+	it("opens no menu on a press on the name", () => {
+		press(here());
+		expect(items()).toEqual([]);
 	});
 
 	it("keeps the parents as links, each with its icon", () => {
@@ -118,10 +112,7 @@ describe("the plane's own crumb", () => {
 });
 
 describe("every way into the header's menu", () => {
-	it("opens the same rows from the name, the `...` and a right-click", () => {
-		press(nameButton());
-		const fromName = items();
-		closeMenus();
+	it("opens the same rows from the `...` and a right-click", () => {
 		press(host.querySelector(`[aria-label="${PLANE_MENU}"]`));
 		const fromMore = items();
 		closeMenus();
@@ -133,9 +124,9 @@ describe("every way into the header's menu", () => {
 		expect(document.querySelector('[data-slot="context-menu-content"]')).not.toBeNull();
 		expect(document.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
 		const fromRightClick = items();
-		expect(fromName.length).toBeGreaterThan(5);
-		expect(fromMore).toEqual(fromName);
-		expect(fromRightClick).toEqual(fromName);
+		expect(fromMore.length).toBeGreaterThan(5);
+		expect(fromMore).toContain("Change icon…");
+		expect(fromRightClick).toEqual(fromMore);
 	});
 
 	it("closes through the pane's close, from the menu and the X", () => {
@@ -150,6 +141,6 @@ describe("every way into the header's menu", () => {
 
 	it("still drags from the header", () => {
 		expect(header().getAttribute("draggable")).toBe("true");
-		expect(nameButton()?.getAttribute("draggable")).toBe("false");
+		expect(here()?.closest("[draggable]")).toBe(header());
 	});
 });

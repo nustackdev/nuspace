@@ -29,23 +29,16 @@ export const PLANE_MENU = "Plane menu";
 /** The plane menu as a dropdown off `children`, its trigger. */
 export function PlaneDropdown({
 	menu,
-	align = "end",
-	open,
-	onOpenChange,
 	children,
 }: {
 	menu: PlaneMenuProps;
-	align?: "start" | "end";
-	/** Controlled open state; the menu keeps its own when left out. */
-	open?: boolean;
-	onOpenChange?: (open: boolean) => void;
 	/** The trigger, one element. */
 	children: React.ReactNode;
 }) {
 	return (
-		<DropdownMenu open={open} onOpenChange={onOpenChange}>
+		<DropdownMenu>
 			<DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-			<DropdownMenuContent align={align} className={planeMenu}>
+			<DropdownMenuContent align="end" className={planeMenu}>
 				<PlaneMenuItems parts={dropdownParts} {...menu} />
 			</DropdownMenuContent>
 		</DropdownMenu>

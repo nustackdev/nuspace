@@ -68,23 +68,11 @@ export function paneHeaderTitle(focused: boolean): string {
 }
 
 /**
- * The plane's own name, a button that opens its menu: around the title's
- * face (`paneHeaderTitle`), a hover fill pulled 4 out each side, so the text
- * stays on its edge and the fill says it can be clicked. The arrow, a
- * control's cursor.
+ * The plane's own name, on the kit's `BreadcrumbPage`: plain crumb text, not
+ * a control, so it is part of the header's drag surface. Its face is
+ * `paneHeaderTitle`'s; this only lets it truncate.
  */
-export const paneHeaderName = cn(
-	"-mx-1 flex min-w-0 cursor-default rounded-sm px-1 text-left",
-	"transition-colors duration-fast ease-out hover:bg-doc-hover",
-	"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
-);
-
-/**
- * The plane's own icon, a kit `IconButton ghost xs` that opens its menu:
- * a 16px glyph in a 20 square, pulled 2 out each side so the glyph sits
- * where a parent crumb's bare one does.
- */
-export const paneHeaderIcon = "-mx-0.5 text-text-muted [&_svg]:size-4";
+export const paneHeaderName = "flex min-w-0";
 
 /**
  * The header's actions: shown on hover, on the focused pane, and while one of
