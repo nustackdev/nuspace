@@ -55,8 +55,10 @@ export function docPlaneWidth(width: PlaneWidth): string {
 
 /**
  * One row of a plane: the three tracks every row shares, left gutter,
- * content, right gutter (`--doc-grid`, tokens.css). The title, each cell,
- * a ghost and the drop line are each one of these, so the same
+ * content, right gutter (`--doc-grid`, tokens.css). Across, a row is
+ * a + b + a + c + a + b + a: 4 of air, a 20px control slot, 4 of air, the
+ * content, and the same again on the right, nothing else. The title, each
+ * cell, a ghost and the drop line are each one of these, so the same
  * edges run through all of them without a row knowing about the others.
  */
 export const docRow = "grid w-full grid-cols-(--doc-grid)";
@@ -83,12 +85,12 @@ export function docColumn(width: PlaneWidth = "doc"): string {
 /**
  * The scroll surface as the flex child a pane mounts it as.
  *
- * The 8px side pad is air between the gutters and the pane border, so a
- * cell's controls never sit on the divider of a split. The grid keeps
- * everything else inside: its gutters are tracks, not overhangs, so nothing
- * hangs past the pane's edge at any width.
+ * No side pad: the gutters' outer 4 of air is what keeps a cell's controls
+ * off the divider of a split, the same as in a pane body (`paneBody`). The
+ * grid keeps everything else inside: its gutters are tracks, not overhangs,
+ * so nothing hangs past the pane's edge at any width.
  */
-export const docPlaneSurface = cn(docPlane, "flex min-w-0 flex-1 flex-col px-2");
+export const docPlaneSurface = cn(docPlane, "flex min-w-0 flex-1 flex-col");
 
 /**
  * A pane with no plane to draw: there is none by that id, or it runs without
@@ -109,13 +111,14 @@ export const docPlaneAbsent = cn(docRow, docPlaneWidth("doc"), "flex-1 content-c
  * merely not ink until you are in it.
  *
  * It sits in a `docRow`'s content track, where a cell's box sits, and its
- * line is a text cell's first line: same inset, same type.
+ * line is a text cell's first line: same inset, same type. No side pad, like
+ * a cell: the text starts on the content track's edge.
  */
 export const docGhost = (hinted: boolean) =>
 	cn(
 		docContentTrack,
 		"w-full rounded-sm border-0 bg-transparent outline-none",
-		"px-doc-cell py-doc-line",
+		"py-doc-line",
 		"text-lg text-text-primary",
 		// An empty plane shows its hint at rest; otherwise only with the caret in.
 		hinted
@@ -146,10 +149,9 @@ export function docTail(editable: boolean): string {
 // describing a document rather than the document, and it pushed the first
 // line of actual writing off the fold.
 //
-// One left edge runs through the title and the cells below. A cell's text
-// starts at the content track's edge plus the cell's own pad, so the title
-// pays the same pad -- `px-doc-cell` is alignment, not padding for its own
-// sake.
+// One left edge runs through the title and the cells below: the content
+// track's edge. A cell has no side pad (the gutter's inner 4 is the air), so
+// neither does the title.
 
 /**
  * The band the title sits in, with the plane's key and identity block under
@@ -205,7 +207,7 @@ export const docTitleLine = cn(docContentTrack, "flex items-start gap-1");
 // future custom type token meeting a text colour has the same problem.
 export function docTitle(): string {
 	return `${cn(
-		"block min-w-0 flex-1 px-doc-cell py-0.5",
+		"block min-w-0 flex-1 py-0.5",
 		"font-bold text-text-primary",
 		"cursor-text whitespace-pre-wrap break-words outline-none",
 		"empty:before:pointer-events-none empty:before:text-text-muted",
@@ -228,13 +230,14 @@ export interface CellStateFlags {
 }
 
 /**
- * A cell's row: its controls in the two gutters (`docGutterLane`), its box
- * (`docCell`) in the content track between them. Never shorter than a row of
- * controls (`--spacing-doc-row`), so a row's controls always fit inside it
- * and never reach into the next one. A dragged cell fades whole, controls and
- * all, while it travels.
+ * A cell's row: its grip in the left gutter (`docGutterLane`), its box
+ * (`docCell`) in the content track, and the add under it (`docAdd`), whose
+ * + sits in the right gutter. Never shorter than its control
+ * (`--spacing-doc-row`), so the grip always fits inside it and never reaches
+ * into the next row. A dragged cell fades whole, controls and all, while it
+ * travels.
  *
- * `data-selected` marks the one selected cell, which shows its controls.
+ * `data-selected` marks the one selected cell, which shows its grip.
  */
 export function docCellRow(state: CellStateFlags = {}): string {
 	return cn(docRow, "group/cell relative min-h-doc-row", state.dragging && "opacity-40");
@@ -245,10 +248,11 @@ export function docCellRow(state: CellStateFlags = {}): string {
  * full measure; the gutter is its own track beside it, so nothing the gutter
  * renders can shift the reading column.
  *
- * Near-plain: the same small pad on every side for every cell, whatever it
- * mounts. What it holds brings its own air (prose pads its own box, a widget
- * has its chrome), so the cell adds only enough that its content never
- * touches the wash edge or the next cell.
+ * Near-plain: the same small pad top and bottom for every cell, whatever it
+ * mounts, and none at the sides: there the gutters' inner 4 of air is the
+ * air, so the text runs the whole content track. What it holds brings its
+ * own air (prose pads its own box, a widget has its chrome), so the cell
+ * adds only enough that its content never touches the next cell.
  *
  * A cell has one fill, neutral (doc-hover), for every state it tints in:
  * the grip hovered, the cell selected, alone or with others. On a document
@@ -267,7 +271,7 @@ export function docCell(state: CellStateFlags = {}): string {
 	return cn(
 		docContentTrack,
 		"relative rounded-sm",
-		"p-doc-cell",
+		"py-doc-cell",
 		"transition-colors duration-fast ease-out",
 		// The grip is in the gutter, a sibling of this box, so its hover is
 		// read off the row.
@@ -278,40 +282,88 @@ export function docCell(state: CellStateFlags = {}): string {
 }
 
 /**
- * One gutter of a cell's row, left or right, holding one row of controls.
- * A document at rest shows text, not controls, so they show only when this
- * row is the one in question: hovered, one of its controls reached by
- * keyboard, it is the one selected cell, or its menu is open. All of it is
- * read off the row in CSS, so no row knows about any other and the plane
- * does not arbitrate.
+ * The left gutter of a cell's row: a + b + a, its one control, the grip,
+ * centred in the 20px slot. A document at rest shows text, not controls, so
+ * it shows only when this row is the one in question: hovered, its grip
+ * reached by keyboard, it is the one selected cell, or its menu is open. All
+ * of it is read off the row in CSS, so no row knows about any other and the
+ * plane does not arbitrate.
  *
- * The top pad (`--spacing-doc-gutter-top`) centres the 24px controls on a
- * text cell's first line. Each sits against the content edge, 4px off it.
+ * The top pad (`--spacing-doc-gutter-top`) puts the 20px grip on a text
+ * cell's first line. The slot stays whether the grip shows or not.
  */
-export function docGutterLane(side: "left" | "right"): string {
-	return cn(
-		side === "left" ? "col-[gutter-l] justify-end pr-1" : "col-[gutter-r] justify-start pl-1",
-		"row-start-1 flex items-start pt-doc-gutter-top select-none",
-		"opacity-0 transition-opacity duration-fast ease-out",
-		"group-hover/cell:opacity-100",
-		"group-has-[[data-cell-gutter]_:focus-visible]/cell:opacity-100",
-		"group-data-[selected]/cell:opacity-100",
-		"group-has-[[data-cell-grip][data-menu=open]]/cell:opacity-100",
-	);
-}
+export const docGutterLane = cn(
+	"col-[gutter-l] row-start-1 flex justify-center items-start px-doc-air pt-doc-gutter-top",
+	"select-none opacity-0 transition-opacity duration-fast ease-out",
+	"group-hover/cell:opacity-100",
+	"group-has-[[data-cell-gutter]_:focus-visible]/cell:opacity-100",
+	"group-data-[selected]/cell:opacity-100",
+	"group-has-[[data-cell-grip][data-menu=open]]/cell:opacity-100",
+);
 
 /**
- * The controls in a lane, side by side. Sticky: in a tall cell they ride the
- * top of the viewport while the cell is on screen, the lane as their track.
+ * The control in a lane. Sticky: in a tall cell it rides the top of the
+ * viewport while the cell is on screen, the lane as its track.
  */
-export const docGutterControls = "sticky top-2 flex items-center gap-0.5";
+export const docGutterControls = "sticky top-2 flex";
 
 /**
- * Extra classes for the drag handle on top of a kit `IconButton ghost sm`.
- * Only the grab cursor is ours; the box, the hover and the focus ring are the
- * kit's, which is what keeps the gutter aligned with every other control.
+ * A gutter control's hit area: the kit `IconButton xs` draws 20, the target
+ * is 24 (WCAG 2.2, 2.5.8), the extra 2 a side spilling into the a's of air
+ * around the slot, which hold nothing else. Touch mode grows it to 44 on
+ * its own (the kit's `nu-tap`).
  */
-export const docDragHandle = "cursor-grab active:cursor-grabbing";
+export const docGutterHit = "relative before:absolute before:-inset-0.5 before:content-['']";
+
+/**
+ * Extra classes for the grip on top of a kit `IconButton ghost xs`. Only the
+ * grab cursor and the 24 hit area are ours; the box, the hover and the focus
+ * ring are the kit's, the same as the add's + on the other side.
+ */
+export const docDragHandle = cn(docGutterHit, "cursor-grab active:cursor-grabbing");
+
+/**
+ * The add under a cell, in the 3px gap below its row. The row owns the gap
+ * under it: the band is the row's, so hovering it is hovering the row.
+ *
+ * The band is the click target, `--spacing-doc-band` (7) tall: 2 into this
+ * row, the gap, 2 into the next row. Absolute, across the whole row, over
+ * the next row's top edge, so it takes no space and nothing shifts when it
+ * shows. A press in it runs the add (a line below this cell).
+ *
+ * In it, on the gap's middle pixel, a 1px hairline across the content
+ * track (`docAddLine`), and the + on that line, centred in the right
+ * gutter's slot (`docAddButton`). Both show with the row's hover, or the +
+ * reached by keyboard; hovering the band or the + arms them: the line and
+ * the + turn accent. CSS only, read off the band (`group/add`).
+ */
+export const docAdd = cn(
+	"group/add absolute inset-x-0 z-10 h-doc-band cursor-default",
+	// Its top 2 above the row's bottom edge.
+	"top-[calc(100%-0.125rem)]",
+);
+
+/** The hairline in the gap: border-strong at rest, accent armed. */
+export const docAddLine = cn(
+	"pointer-events-none absolute inset-y-0 left-(--doc-gutter) right-(--doc-gutter) my-auto h-px",
+	"bg-border-strong opacity-0 transition-[opacity,background-color] duration-fast ease-out",
+	"group-hover/cell:opacity-100 group-has-[:focus-visible]/add:opacity-100",
+	"group-hover/add:bg-accent",
+);
+
+/**
+ * Extra classes for the + on top of a kit `IconButton ghost xs`, the grip's
+ * twin: in the right gutter's slot (4 off the pane's edge), its middle on the
+ * line, its hit area 24 like the grip's. Armed, it takes the accent fill.
+ */
+export const docAddButton = cn(
+	docGutterHit,
+	"absolute top-1/2 right-(--doc-air) -translate-y-1/2",
+	"opacity-0 transition-[opacity,background-color,color] duration-fast ease-out",
+	"group-hover/cell:opacity-100 focus-visible:opacity-100",
+	"group-hover/add:bg-accent group-hover/add:text-accent-fg",
+	"hover:bg-accent hover:text-accent-fg active:bg-accent-pressed",
+);
 
 /**
  * Drop indicator drawn between two cells during a drag. 2px accent line,
@@ -446,7 +498,7 @@ export const docSkeleton = "flex min-w-0 flex-1 flex-col";
 export const docSkeletonTitle = cn(docContentTrack, "h-10 w-1/2 self-center");
 
 /** One cell's worth: text lines in the content track, at the cell's pad. */
-export const docSkeletonCell = cn(docContentTrack, "flex flex-col gap-2 p-doc-cell");
+export const docSkeletonCell = cn(docContentTrack, "flex flex-col gap-2 py-doc-cell");
 
 /* ============================== Status ================================== */
 

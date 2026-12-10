@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Slimmer cell gutters, one grip per cell, add a cell from the gap
 - Say in one line when a space's files or port cannot be used
 - Tests pass run's restart waits as arguments instead of patching them
 - A notification server alive but slow to answer no longer stops the space

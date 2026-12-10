@@ -106,18 +106,21 @@ describe("the controls", () => {
 			b.getAttribute("aria-label"),
 		);
 
-	it("puts add and the grip left of the cell, nothing right", () => {
+	it("puts the grip alone left of the cell, and the add under it", () => {
 		render(true, "running");
-		expect(labels()).toEqual(["Add a line below", "Drag to reorder, click for options"]);
-		const [left, body] = host.querySelectorAll("[data-cell] > *");
+		expect(labels()).toEqual(["Drag to reorder, click for options"]);
+		const [left, body, add] = host.querySelectorAll("[data-cell] > *");
 		expect(left.hasAttribute("data-cell-gutter")).toBe(true);
 		expect(body.hasAttribute("data-cell-body")).toBe(true);
+		expect(add.hasAttribute("data-cell-add")).toBe(true);
+		expect(add.querySelector("button")?.getAttribute("aria-label")).toBe("Add a line below");
 	});
 
-	it("keeps only the menu on a read-only plane", () => {
+	it("keeps only the menu on a read-only plane, and no add", () => {
 		render(false, "running");
 		expect(labels()).toEqual(["Cell options"]);
 		expect(host.querySelector("[data-cell-grip]")?.classList.contains("cursor-grab")).toBe(false);
+		expect(host.querySelector("[data-cell-add]")).toBeNull();
 	});
 
 	it("marks the one selected cell, not a cell in a wider selection", () => {

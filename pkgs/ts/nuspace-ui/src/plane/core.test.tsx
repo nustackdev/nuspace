@@ -250,6 +250,13 @@ describe("the input line, with no sugar", () => {
 		expect(lines()).toHaveLength(1);
 	});
 
+	it("summons the same line with a click in the gap under a cell, the +'s band", () => {
+		render([cell("a"), cell("b")]);
+		act(() => row("a").querySelector<HTMLElement>("[data-cell-add]")?.click());
+		expect(lines()).toHaveLength(2);
+		expect(document.activeElement).toBe(lines()[0]);
+	});
+
 	it("goes down from a summoned line into the cell below (input_leave_down)", () => {
 		render([cell("a", []), cell("b", [])]);
 		act(() =>

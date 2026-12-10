@@ -94,22 +94,20 @@ export const paneBodyViewport =
 	"overscroll-y-contain [&>div]:flex! [&>div]:min-h-full [&>div]:flex-col";
 
 /**
- * What the body scrolls: the plane, inside the pane's frame around its
- * grid, gutters included: 12 at the sides (`--spacing-doc-pad-x`), 20 on top
- * and bottom (`--spacing-doc-pad-y`).
+ * What the body scrolls: the plane, inside the pane's frame: 20 on top and
+ * bottom (`--spacing-doc-pad-y`), none at the sides. There the grid's own
+ * gutters are the frame, their outer 4 of air the gap to the pane's edge
+ * ("Plane grid", tokens.css).
  */
 export const paneBody =
-	"relative flex min-w-0 flex-1 flex-col px-doc-pad-x py-doc-pad-y font-display text-text-primary";
+	"relative flex min-w-0 flex-1 flex-col py-doc-pad-y font-display text-text-primary";
 
 /**
  * The body of the stage's scroller (a solo plane, a plane item): its right
  * gutter grows by the tray's side panel while it is open over the stage
  * (`--tray-inset`, 0 otherwise), so the plane reads clear of the panel.
  */
-export const paneBodyInset = cn(
-	paneBody,
-	"pr-[calc(var(--spacing-doc-pad-x)+var(--tray-inset,0px))]",
-);
+export const paneBodyInset = cn(paneBody, "pr-[var(--tray-inset,0px)]");
 
 /** A setting's row, on a kit menu item: label on the left, its switch on the right. */
 export const paneMenuRow = "gap-3";

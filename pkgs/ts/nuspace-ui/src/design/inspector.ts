@@ -7,9 +7,9 @@
 import { cn } from "@nustackdev/ui-kit";
 import { docContentTrack, docPlaneWidth, docRow, type PlaneWidth } from "./document";
 
-/** The plane's icon beside its title: the web viewer's square, not a button. */
+/** The plane's icon beside its title: the web viewer's square, not a button, placed the same. */
 export const inspectorIcon =
-	"mt-px flex size-10 shrink-0 items-center justify-center self-start text-text-muted";
+	"-ml-1 mt-px flex size-10 shrink-0 items-center justify-center self-start text-text-muted";
 
 /**
  * The title, read-only: the web viewer's title face without its editor
@@ -17,7 +17,7 @@ export const inspectorIcon =
  * `docTitle` gives.
  */
 export const inspectorTitle = `${cn(
-	"block min-w-0 flex-1 px-doc-cell py-0.5",
+	"block min-w-0 flex-1 py-0.5",
 	"font-bold text-text-primary whitespace-pre-wrap break-words",
 )} text-display`;
 
@@ -31,7 +31,7 @@ export function inspectorColumn(width: PlaneWidth = "doc"): string {
 
 /** One section: a row of the plane's grid, its content on the cells' text edge. */
 export const inspectorSection = docRow;
-export const inspectorSectionBody = cn(docContentTrack, "flex flex-col gap-2 px-doc-cell");
+export const inspectorSectionBody = cn(docContentTrack, "flex flex-col gap-2");
 
 /** A section's heading line: what it is, and a count beside it. */
 export const inspectorHeading = "flex items-baseline gap-2";

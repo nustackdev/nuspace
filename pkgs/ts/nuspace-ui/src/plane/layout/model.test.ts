@@ -7,6 +7,7 @@ import { coerceLayout, type LayoutRow } from "../types";
 import {
 	dropOp,
 	inReadingOrder,
+	linesAbove,
 	placed,
 	readingOrder,
 	resized,
@@ -86,6 +87,20 @@ describe("reading order", () => {
 
 	it("names a row by its first cell", () => {
 		expect(L.map(rowKey)).toEqual(["a", "b", "e"]);
+	});
+});
+
+describe("a line above a cell", () => {
+	it("opens after the cell drawn above it, the top of the plane for the first", () => {
+		const above = linesAbove([one("x"), ...L]);
+		expect(above.get("x")).toBeNull();
+		expect(above.get("a")).toBe("x");
+		expect(above.get("c")).toBe("b");
+	});
+
+	it("has no place under a strip or atop a strip's column", () => {
+		const above = linesAbove(L);
+		expect(["b", "d", "e"].map((c) => above.has(c))).toEqual([false, false, false]);
 	});
 });
 

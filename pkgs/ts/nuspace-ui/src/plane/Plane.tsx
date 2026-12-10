@@ -72,7 +72,7 @@ import {
 	useDragged,
 	useDragMark,
 } from "./layout/drag";
-import { inReadingOrder, plainLayout, resized, rowKey } from "./layout/model";
+import { inReadingOrder, linesAbove, plainLayout, resized, rowKey } from "./layout/model";
 import { Strip } from "./layout/Strip";
 import type { Notify } from "./ops";
 import { useBoxSelect } from "./selection/useBoxSelect";
@@ -340,6 +340,7 @@ export function Plane({
 
 	// One cell's row, and the input line under it when one is open there.
 	const byId = new Map(cells.map((c) => [c.id, c]));
+	const above = linesAbove(layout);
 	const renderCell = (id: string, alone?: boolean) => {
 		const cell = byId.get(id);
 		if (!cell) return null;
@@ -404,6 +405,7 @@ export function Plane({
 					// Make room, do not make a cell. What goes here is
 					// whatever gets picked next.
 					onPlus={() => openInput(cell.id)}
+					onPlusAbove={above.has(cell.id) ? () => openInput(above.get(cell.id) ?? null) : undefined}
 					onSelect={() => select([cell.id])}
 					// Drawn, and its markdown editor (if it has one) mounted in the same
 					// commit, before this hears it: none, open for editing or
