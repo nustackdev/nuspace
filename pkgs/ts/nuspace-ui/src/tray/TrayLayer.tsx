@@ -14,19 +14,20 @@
 // mounted; this layer mounts the pane only in an open one.
 //
 // A tray pane has no pane header: in bottom the open bar item is its header,
-// in side and free the kit's slim one. Its more menu holds the two ways out,
-// "Open to the side" (into the current desk, or a new desk of two on a solo
-// plane) and "Open full" (the plane solo), both closing the tray pane first,
-// "Open again in tray" (a second tray on the same plane, this one kept), then
-// the pane menu's plane items.
+// in side and free the kit's slim one. Its `...` and a right-click on that
+// header open the plane menu (../menu/PlaneMenuItems.tsx), the one every
+// pane builds (../pane/Pane.tsx), placed in the tray: its ways out are moves,
+// "Move to stage" (the plane solo) and "Move to the side" (into the current
+// desk, or a new desk of two on a solo plane), both closing the tray pane
+// first; Close takes it out of the tray, as the header's X does.
 //
-// Each tray is keyed by its pane's id (./model.ts): a plane's first tray by
-// the plane's id, a plane opened again by a minted one, so one plane can sit
-// in several trays and on the stage at once, each pane with its own run.
+// The tray holds each plane once, keyed by the plane's id, which is its
+// pane's id too (./model.ts): a plane moving between the stage and the tray
+// keeps its pane and its run.
 //
-// A plane the stage shows locks its first tray pane (`useLockedTrays`): shut,
-// dimmed, "Open on stage" on its item, until the stage lets it go. A tray
-// opened again never locks. A plane the space no longer has leaves the tray.
+// A plane the stage shows locks its tray pane (`useLockedTrays`): shut,
+// dimmed, "Open on stage" on its item, until the stage lets it go. A plane
+// the space no longer has leaves the tray.
 //
 // In side, the panel's width goes up to the shell (`onInset`), which pads the
 // stage's scrollers by it: the panel sits over the stage, whose layout stays.
@@ -36,8 +37,6 @@
 
 import type { Path } from "@nustackdev/ui-core";
 import {
-	DropdownMenuItem,
-	DropdownMenuSeparator,
 	pathKey,
 	Tray,
 	TrayActions,
@@ -47,47 +46,24 @@ import {
 	TrayMenu,
 	TrayStack,
 } from "@nustackdev/ui-kit";
-import { Maximize2, PanelRight, PictureInPicture2 } from "lucide-react";
 import { useMemo } from "react";
 import { useCellSpecs } from "../core/stage";
 import { trayBody } from "../design";
 import { planeMenu } from "../design/menu";
 import type { PaneAt } from "../desk/drag";
-import { openToTheSide } from "../desk/open";
 import { NodeIcon } from "../icon/NodeIcon";
-import { dropdownParts } from "../menu/parts";
+import { PlaneMenuItems, type PlaneMenuProps } from "../menu/PlaneMenuItems";
+import { contextParts, dropdownParts } from "../menu/parts";
 import { Pane } from "../pane/Pane";
-import { PaneMenuItems, type PaneMenuProps } from "../pane/PaneMenu";
 import { panePath, usePaneHead } from "../pane/state";
 import { TITLE_FALLBACK } from "../pane/titles";
 import type { CellSpec } from "../plane/types";
 import { usePlaneTree } from "../sidebar/state";
 import type { TreeRow } from "../sidebar/types";
-import {
-	OPEN_AGAIN_IN_TRAY,
-	OPEN_ON_STAGE,
-	openTrayPlanes,
-	planeOfTray,
-	TRAY_LABEL,
-} from "./model";
-import {
-	closeTrayPane,
-	setTrayState,
-	trayAgain,
-	trayLink,
-	trayToFull,
-	useDropMissingTrays,
-	useLockedTrays,
-} from "./store";
+import { OPEN_ON_STAGE, openTrayPlanes, TRAY_LABEL } from "./model";
+import { setTrayState, useDropMissingTrays, useLockedTrays } from "./store";
 
 const TRAY: PaneAt = { kind: "tray" };
-
-/** Move the tray `id` onto the stage to the side of the focused pane. */
-export function trayToTheSide(id: string): void {
-	const link = trayLink(id);
-	closeTrayPane(id);
-	openToTheSide(link);
-}
 
 export function TrayLayer({
 	stagePath,
@@ -116,21 +92,17 @@ export function TrayLayer({
 			onSideInsetChange={onInset}
 			inert={inert}
 		>
-			{trays.order.map((id) => {
-				const plane = planeOfTray(trays, id);
-				return (
-					<TrayPane
-						key={id}
-						stagePath={stagePath}
-						id={id}
-						plane={plane}
-						row={tree[plane]}
-						open={open.has(id)}
-						locked={locked.has(id)}
-						cellSpecs={cellSpecs}
-					/>
-				);
-			})}
+			{trays.order.map((plane) => (
+				<TrayPane
+					key={plane}
+					stagePath={stagePath}
+					plane={plane}
+					row={tree[plane]}
+					open={open.has(plane)}
+					locked={locked.has(plane)}
+					cellSpecs={cellSpecs}
+				/>
+			))}
 		</TrayStack>
 	);
 }
@@ -138,7 +110,6 @@ export function TrayLayer({
 /** One tray: its item off the tree, and while open the pane under the tray pane's header. */
 function TrayPane({
 	stagePath,
-	id,
 	plane,
 	row,
 	open,
@@ -146,8 +117,7 @@ function TrayPane({
 	cellSpecs,
 }: {
 	stagePath: Path;
-	/** The tray's id, its pane's id. */
-	id: string;
+	/** The plane: the tray's id and its pane's (../tray/model.ts). */
 	plane: string;
 	row: TreeRow | undefined;
 	open: boolean;
@@ -156,24 +126,24 @@ function TrayPane({
 }) {
 	const stageKey = pathKey(stagePath);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
-	const path = useMemo(() => panePath(stagePath, id), [stageKey, id]);
+	const path = useMemo(() => panePath(stagePath, plane), [stageKey, plane]);
 	const head = usePaneHead(path);
 	const title = row?.title || head?.title || TITLE_FALLBACK;
 	const glyph = row?.icon || head?.meta.icon;
 	const icon = useMemo(() => <NodeIcon icon={glyph} id={plane} />, [glyph, plane]);
 
 	return (
-		<Tray id={id} title={title} icon={icon} locked={locked ? OPEN_ON_STAGE : undefined}>
+		<Tray id={plane} title={title} icon={icon} locked={locked ? OPEN_ON_STAGE : undefined}>
 			{open ? (
 				<TrayContent className={trayBody}>
 					<Pane
 						stagePath={stagePath}
 						at={TRAY}
-						paneId={id}
+						paneId={plane}
 						planeId={plane}
 						cellSpecs={cellSpecs}
 						focused
-						header={(menu) => <WindowHeader id={id} menu={menu} />}
+						header={(menu) => <WindowHeader menu={menu} />}
 					/>
 				</TrayContent>
 			) : null}
@@ -181,30 +151,13 @@ function TrayPane({
 	);
 }
 
-/** The tray pane's actions: its more menu (the ways out, then the plane's items) and close. */
-function WindowHeader({ id, menu }: { id: string; menu: PaneMenuProps }) {
+/** The tray pane's actions, its `...` and close, and the plane menu on a right-click on its header. */
+function WindowHeader({ menu }: { menu: PlaneMenuProps }) {
 	return (
-		<TrayHeader>
+		<TrayHeader menu={<PlaneMenuItems parts={contextParts} {...menu} />} menuClassName={planeMenu}>
 			<TrayActions>
 				<TrayMenu contentClassName={planeMenu}>
-					<DropdownMenuItem onSelect={() => trayToTheSide(id)}>
-						<PanelRight />
-						Open to the side
-					</DropdownMenuItem>
-					<DropdownMenuItem onSelect={() => trayToFull(id)}>
-						<Maximize2 />
-						Open full
-					</DropdownMenuItem>
-					<DropdownMenuItem onSelect={() => trayAgain(trayLink(id))}>
-						<PictureInPicture2 />
-						{OPEN_AGAIN_IN_TRAY}
-					</DropdownMenuItem>
-					{menu.meta ? (
-						<>
-							<DropdownMenuSeparator />
-							<PaneMenuItems parts={dropdownParts} {...menu} />
-						</>
-					) : null}
+					<PlaneMenuItems parts={dropdownParts} {...menu} />
 				</TrayMenu>
 				<TrayClose />
 			</TrayActions>

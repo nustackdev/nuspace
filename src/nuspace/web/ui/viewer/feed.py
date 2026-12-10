@@ -79,6 +79,8 @@ pane: the cell's own row, and its newest cell run in the pane's plane run,
 the same one its status reads. Nothing about it ships for a closed menu. A
 pane's ``plane.info`` (its ``...`` opening) is answered the same way with
 :func:`plane_info`: the plane's row and the plane run the pane follows.
+A Planes tree row's menu asks the sidebar for :func:`plane_facts`, the
+same row with no pane and no run.
 
 **A cell's classes are its node's.** Each shipped cell carries
 ``Node.classes``, what its install or its author gave it, and not its spec,
@@ -135,6 +137,7 @@ __all__ = [
     "WEB_FLAGS",
     "cell_info",
     "plane_cells",
+    "plane_facts",
     "plane_head",
     "plane_info",
     "statuses",
@@ -261,16 +264,37 @@ def _no_run() -> nu.Dict:
     )
 
 
+def plane_facts(plane: nu.StrArg) -> nu.Dict:
+    """What a plane is, with no pane and no run: the part of :func:`plane_info` a tree row shows. Bare read.
+
+    ``{plane_id, spec, label, cells, children, created_at, modified_at}``.
+    ``spec`` is the name of the PlaneSpec it was made from, ``label`` that
+    spec's as the listing holds it, ``""`` for none or one not installed.
+    ``cells`` and ``children`` count its live cells and the planes inside
+    it. Times are epoch seconds, ``0`` for never. Cost: O(the plane's
+    entries), a few reads each.
+    """
+    row = Space.nodes[plane]
+    made = nu.Str(row.spec.fallback(""))
+    kids = nu.List(nuspace.plane.children(plane))
+    cells = nu.List(_cell_ids(plane)).len()
+    return nu.Dict.of(
+        plane_id=plane,
+        spec=made,
+        label=_spec_says("plane_labels", made),
+        cells=cells,
+        children=kids.len() - cells,
+        created_at=row.created_at.fallback(0.0),
+        modified_at=row.modified_at.fallback(0.0),
+    )
+
+
 def plane_info(sid: nu.StrArg, pane: nu.StrArg, plane: nu.StrArg) -> nu.Dict:
     """What the pane's plane is and how it runs in this pane, as a ``plane.info`` is answered. Bare read.
 
-    ``{plane_id, spec, label, prog, classes, cells, children, created_at,
-    modified_at, run}``. ``spec`` is the name of the PlaneSpec it was made
-    from, ``label`` that spec's as the listing holds it, ``""`` for none or
-    one not installed. ``prog`` is its prog's source, ``classes`` its classes.
-    ``cells`` and ``children`` count its live cells and the planes inside
-    it. Times are epoch seconds, ``0`` for never. The inspector shows it
-    whole; the web viewer's ``...`` menu asks for it.
+    :func:`plane_facts`, with ``prog`` (its prog's source), ``classes`` (its
+    classes) and ``run``. The inspector shows it whole; the web viewer's
+    ``...`` menu asks for it.
 
     ``run`` is the run the tab's pane follows, the one its cells' statuses
     are read off: ``{id, version, by, created_at, started_at, ended_at,
@@ -279,35 +303,27 @@ def plane_info(sid: nu.StrArg, pane: nu.StrArg, plane: nu.StrArg) -> nu.Dict:
     plane's entries), a few reads each.
     """
     row = Space.nodes[plane]
-    made = nu.Str(row.spec.fallback(""))
     run = _pane_run(sid, pane)
     pr = Space.runs[run]
-    kids = nu.List(nuspace.plane.children(plane))
-    cells = nu.List(_cell_ids(plane)).len()
-    return nu.Dict.of(
-        plane_id=plane,
-        spec=made,
-        label=_spec_says("plane_labels", made),
-        prog=nu.str(row.prog.fallback("")),
-        classes=row.classes.fallback([]),
-        cells=cells,
-        children=kids.len() - cells,
-        created_at=row.created_at.fallback(0.0),
-        modified_at=row.modified_at.fallback(0.0),
-        run=nu.If(
-            nu.If(run == "", False, Space.runs.contains(run)),
-            nu.Dict.of(
-                id=run,
-                version=pr.version.fallback(0),
-                by=pr.by.fallback(""),
-                created_at=pr.created_at.fallback(0.0),
-                started_at=pr.started_at.fallback(0.0),
-                ended_at=pr.ended_at.fallback(0.0),
-                exit=pr.exit.fallback(""),
-                error=pr.error.fallback(""),
+    return plane_facts(plane).merge(
+        nu.Dict.of(
+            prog=nu.str(row.prog.fallback("")),
+            classes=row.classes.fallback([]),
+            run=nu.If(
+                nu.If(run == "", False, Space.runs.contains(run)),
+                nu.Dict.of(
+                    id=run,
+                    version=pr.version.fallback(0),
+                    by=pr.by.fallback(""),
+                    created_at=pr.created_at.fallback(0.0),
+                    started_at=pr.started_at.fallback(0.0),
+                    ended_at=pr.ended_at.fallback(0.0),
+                    exit=pr.exit.fallback(""),
+                    error=pr.error.fallback(""),
+                ),
+                _no_run(),
             ),
-            _no_run(),
-        ),
+        )
     )
 
 

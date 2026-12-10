@@ -40,6 +40,8 @@ export type Ops = {
 	"plane.move": { plane_id: string; parent_id: string } & Anchor;
 	/** `icon` is a stored spelling (../icon/parse.ts), "" for the gricon. */
 	"plane.icon": { plane_id: string; icon: string };
+	/** A row's menu opened: the server answers once with `set_plane_info`, the plane's facts. */
+	"plane.info": { plane_id: string };
 	/** The sidebar opened a branch: the server ships its children. The tree is lazy. */
 	"plane.expand": { plane_id: string };
 	/** The sidebar closed a branch. */

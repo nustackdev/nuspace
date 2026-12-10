@@ -2,8 +2,8 @@
 //
 // An icon lane, a label (after an optional `lead`), and one optional
 // trailing thing: a shortcut, a count or a hover action (`RowAction`). A
-// tree row is the same row with a `depth`. A rename is the kit's
-// `InlineEdit` in place of the label. One selected state for all (design/sidebar.ts).
+// tree row is the same row with a `depth`. One selected state for all
+// (design/sidebar.ts).
 //
 // A row with an `href` is a link: its label is a real anchor (the kit's
 // `NavLink`), so the sidebar's anchor catcher takes its click (./links.ts: a
@@ -20,7 +20,6 @@ import {
 	ContextMenuTrigger,
 	cn,
 	IconButton,
-	InlineEdit,
 	NavLink,
 	ROVING_KEY,
 	Shortcut,
@@ -31,7 +30,6 @@ import {
 	sidebarCount,
 	sidebarHoverAction,
 	sidebarIndent,
-	sidebarInput,
 	sidebarLabel,
 	sidebarLane,
 	sidebarLink,
@@ -50,14 +48,6 @@ export type Trailing =
 	| { count: number }
 	/** A control shown on hover, on keyboard focus and while its menu is open. */
 	| { action: React.ReactNode };
-
-/** An inline rename in place of the label. */
-export type RowRename = {
-	/** The input's accessible name. */
-	label: string;
-	onCommit: (value: string) => void;
-	onCancel: () => void;
-};
 
 export type SidebarRowProps = Omit<
 	React.HTMLAttributes<HTMLDivElement>,
@@ -78,14 +68,10 @@ export type SidebarRowProps = Omit<
 	/** Tree depth. A flat row leaves it off. */
 	depth?: number;
 	trailing?: Trailing;
-	/** Rename in place: the label becomes an input while set. */
-	rename?: RowRename | null;
 	/** The row's plane, for what acts on the plane you are on (./add.ts). */
 	planeId?: string;
 	/** Items for the right-click menu. */
 	menu?: React.ReactNode;
-	/** Where focus goes when the right-click menu closes. */
-	onMenuCloseAutoFocus?: (e: Event) => void;
 	/** Drag handlers (./drag.ts). */
 	drag?: React.HTMLAttributes<HTMLDivElement> & { draggable?: boolean };
 	/** A button row's press: a click, Enter or Space. A link row's click, after the link's own. */
@@ -113,10 +99,8 @@ export function SidebarRow({
 	selected = false,
 	depth,
 	trailing,
-	rename,
 	planeId,
 	menu,
-	onMenuCloseAutoFocus,
 	drag,
 	onClick,
 	onDoubleClick,
@@ -172,15 +156,7 @@ export function SidebarRow({
 				{icon}
 			</span>
 			{lead}
-			{rename ? (
-				<InlineEdit
-					initial={label}
-					label={rename.label}
-					onCommit={(value) => rename.onCommit(value)}
-					onCancel={rename.onCancel}
-					className={sidebarInput}
-				/>
-			) : href ? (
+			{href ? (
 				<NavLink
 					size="sm"
 					active={selected}
@@ -210,9 +186,7 @@ export function SidebarRow({
 	return (
 		<ContextMenu>
 			<ContextMenuTrigger asChild>{body}</ContextMenuTrigger>
-			<ContextMenuContent className={planeMenu} onCloseAutoFocus={onMenuCloseAutoFocus}>
-				{menu}
-			</ContextMenuContent>
+			<ContextMenuContent className={planeMenu}>{menu}</ContextMenuContent>
 		</ContextMenu>
 	);
 }

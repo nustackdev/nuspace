@@ -7,17 +7,32 @@
 // `data-selected="true"`, whoever sets it (cmdk, or the slash menu itself),
 // and carries `group` so what is inside it can follow.
 //
-// Plus the one width every plane's menu shares.
+// Plus a plane's menu: its width, its head and id row, and the plane dialog.
 
 import { cn, commandHeadingClasses, commandItemClasses } from "@nustackdev/ui-kit";
 
 /**
- * A plane's menu (../menu/PlaneMenuItems.tsx), off a Planes tree row or a
- * pane's header: one width for both, wide enough that a label and its
- * shortcut caps never crowd each other, and narrow enough that a pane
+ * A plane's menu (../menu/PlaneMenuItems.tsx), off a Planes tree row, a
+ * pane's header or a tray's: one width for all, wide enough that a label and
+ * its shortcut caps never crowd each other, and narrow enough that a view
  * setting's hint wraps under its label.
  */
 export const planeMenu = "w-64";
+
+/** The plane menu's head: the plane's icon and its name. */
+export const planeMenuHead = "flex items-center gap-2 text-text-primary";
+
+/** The plane menu's id row: the id in the code face, cut to the row. */
+export const planeMenuId = "min-w-0 flex-1 truncate font-mono text-xs";
+
+/**
+ * The plane dialog (../menu/PlaneDialog.tsx): a small one, the icon's button
+ * and the name's field on one line.
+ */
+export const planeDialogRow = "flex items-center gap-2";
+
+/** The name's field: the rest of the line. */
+export const planeDialogName = "min-w-0 flex-1";
 
 /**
  * A package's title: the chevron, its name, how many rows it holds. Not a

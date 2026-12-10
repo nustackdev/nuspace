@@ -9,9 +9,11 @@
 
 import {
 	ContextMenuItem,
+	ContextMenuLabel,
 	ContextMenuSeparator,
 	ContextMenuShortcut,
 	DropdownMenuItem,
+	DropdownMenuLabel,
 	DropdownMenuSeparator,
 	DropdownMenuShortcut,
 } from "@nustackdev/ui-kit";
@@ -30,18 +32,22 @@ type ItemProps = {
 export type MenuParts = {
 	Item: React.ComponentType<ItemProps>;
 	Separator: React.ComponentType;
-	/** An item's shortcut, on its right, by key name. */
-	Shortcut: React.ComponentType<{ keys: readonly string[] }>;
+	/** An item's shortcut, on its right: keys by name, or a word. */
+	Shortcut: React.ComponentType<{ keys?: readonly string[]; children?: React.ReactNode }>;
+	/** A line that names, not an item: a group's heading. */
+	Label: React.ComponentType<{ className?: string; children?: React.ReactNode }>;
 };
 
 export const dropdownParts: MenuParts = {
 	Item: DropdownMenuItem,
 	Separator: DropdownMenuSeparator,
 	Shortcut: DropdownMenuShortcut,
+	Label: DropdownMenuLabel,
 };
 
 export const contextParts: MenuParts = {
 	Item: ContextMenuItem,
 	Separator: ContextMenuSeparator,
 	Shortcut: ContextMenuShortcut,
+	Label: ContextMenuLabel,
 };

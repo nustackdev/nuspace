@@ -21,9 +21,12 @@
 //
 // A row's trailing hover actions are `+` (add a plane inside) and its `...`,
 // the plane's menu (every pane menu shares it, ../menu/PlaneMenuItems.tsx),
-// also on a right-click. Rename is in place (double click, or the menu).
-// "Change icon" opens the picker, anchored on the row's icon. The selected
-// row is the solo plane's; on a desk item no tree row is selected.
+// also on a right-click. With no pane, its head is what the row knows (icon,
+// name, path, id) under the plane's facts, asked of the sidebar as the menu
+// opens (`plane.info`), and it has no run or view group. A double click, the menu's Rename...
+// and Change icon... open the plane dialog (../menu/PlaneDialog.tsx), which
+// sends the sidebar's own ops and hands the keyboard back to the row. The
+// selected row is the solo plane's; on a desk item no tree row is selected.
 // Drag and drop is ./drag.ts; this draws its marks (./DropMarks.tsx): the
 // line on a gap between rows, the ring on a row. A row also drags onto a desk folder
 // or the stage, as a plane.
@@ -35,6 +38,7 @@
 // The rows are flat siblings, never nested in each other's DOM, so a row's
 // `group/row` hover is its own.
 
+import type { Path } from "@nustackdev/ui-core";
 import {
 	cn,
 	DropdownMenu,
@@ -42,9 +46,6 @@ import {
 	DropdownMenuTrigger,
 	EmptyState,
 	IconButton,
-	IconPickerContent,
-	Popover,
-	PopoverAnchor,
 	Shortcut,
 	Tooltip,
 	TooltipContent,
@@ -71,12 +72,13 @@ import {
 	sidebarTooltipHint,
 	sidebarTwisty,
 } from "../design";
+import { openToTheSide } from "../desk/open";
 import { NodeIcon } from "../icon/NodeIcon";
-import { RECENT_ICONS } from "../icon/parse";
-import { PlaneMenuItems } from "../menu/PlaneMenuItems";
+import { openPlaneDialog, type PlaneEdit } from "../menu/dialog";
+import { PlaneMenuItems, type PlaneMenuProps } from "../menu/PlaneMenuItems";
 import { contextParts, dropdownParts } from "../menu/parts";
 import { PLANE_ROW, useSidebarAim } from "../plane/layout/drag";
-import { trayAgain, trayPlane } from "../tray/store";
+import { trayPlane } from "../tray/store";
 import { NEW_INSIDE_KEYS, openAddPlane } from "./add";
 import { DropHint, DropLine } from "./DropMarks";
 import { DROP_ROW, DROP_TAIL, type Hint, refusedHint, useTreeDrag } from "./drag";
@@ -85,8 +87,7 @@ import type { Notify } from "./ops";
 import { canDelete, deletePlane } from "./remove";
 import { RowAction, SidebarRow } from "./SidebarRow";
 import { showsNoPlanes, type VisibleRow } from "./tree";
-import type { PlaneTree } from "./types";
-import { useDraft } from "./useDraft";
+import { ancestorsOf, KIND_SPACE, type PlaneTree } from "./types";
 
 /** What a cell dropped on a row says. */
 const MOVE_HERE: Hint = { label: "Move here", icon: "move" };
@@ -98,6 +99,7 @@ export function PlanesTree({
 	onToggle,
 	reveal,
 	notify,
+	path,
 }: {
 	tree: PlaneTree;
 	rows: VisibleRow[];
@@ -106,9 +108,9 @@ export function PlanesTree({
 	onToggle: (key: string) => void;
 	reveal: (key: string) => void;
 	notify: Notify;
+	/** The sidebar's node: where a row's `plane.info` lands. */
+	path: Path;
 }) {
-	const { focusKey } = useSidebarNav();
-	const { draft, startRename, commitDraft, cancelDraft } = useDraft({ notify, focusKey });
 	const { dragKey, aim, rowProps, zoneProps } = useTreeDrag({
 		tree,
 		rows,
@@ -149,7 +151,6 @@ export function PlanesTree({
 					row={row}
 					next={rows[index + 1]}
 					selected={row.key === selKey}
-					renaming={draft?.key === row.key}
 					drag={rowProps(row.key)}
 					dragging={dragKey !== null}
 					className={
@@ -163,11 +164,9 @@ export function PlanesTree({
 					}
 					onToggle={onToggle}
 					reveal={reveal}
-					onRename={startRename}
-					onCommit={commitDraft}
-					onCancel={cancelDraft}
 					notify={notify}
 					tree={tree}
+					path={path}
 				/>
 				{ring ? <DropHint hint={ring.hint} at /> : null}
 				{line && gap && aim ? <DropLine edge={line} depth={gap.depth} hint={aim.hint} /> : null}
@@ -202,34 +201,28 @@ function PlaneRow({
 	row,
 	next,
 	selected,
-	renaming,
 	drag,
 	dragging,
 	className,
 	onToggle,
 	reveal,
-	onRename,
-	onCommit,
-	onCancel,
 	notify,
 	tree,
+	path,
 }: {
 	row: VisibleRow;
 	/** The row under it, where ArrowRight steps into an open row. */
 	next: VisibleRow | undefined;
 	selected: boolean;
-	renaming: boolean;
 	drag: React.HTMLAttributes<HTMLDivElement> & { draggable?: boolean };
 	/** Some row is being dragged, so no row takes its hover look. */
 	dragging: boolean;
 	className?: string;
 	onToggle: (key: string) => void;
 	reveal: (key: string) => void;
-	onRename: (row: VisibleRow) => void;
-	onCommit: (title: string) => void;
-	onCancel: () => void;
 	notify: Notify;
 	tree: PlaneTree;
+	path: Path;
 }) {
 	const { focusKey, tabKey } = useSidebarNav();
 	const { key, id, depth, title, hasKids, open, pos, size } = row;
@@ -240,36 +233,29 @@ function PlaneRow({
 		openPlane(id);
 	}, [hasKids, id, key, reveal]);
 
-	// "Change icon" opens the picker once its menu has closed, in place of the
-	// menu handing focus back; opened any sooner, that focus would shut it.
-	const [picking, setPicking] = useState(false);
-	const pickNext = useRef(false);
-	const changeIcon = useCallback(() => {
-		pickNext.current = true;
-	}, []);
-	const afterMenu = useCallback((e: Event) => {
-		if (!pickNext.current) return;
-		pickNext.current = false;
-		e.preventDefault();
-		setPicking(true);
-	}, []);
-	const setIcon = useCallback(
-		(icon: string) => {
-			setPicking(false);
-			notify("plane.icon", { plane_id: id, icon });
-		},
-		[id, notify],
-	);
-
-	const menu = {
+	const add = () => openAddPlane({ parent: id });
+	const edit: PlaneEdit = {
+		name: title,
+		icon: row.icon,
+		rename: (next) => notify("plane.rename", { plane_id: id, title: next }),
+		setIcon: (icon) => notify("plane.icon", { plane_id: id, icon }),
+	};
+	// The keyboard back on the row once the dialog closes.
+	const backToRow = () => focusKey(key);
+	const menu: PlaneMenuProps = {
 		planeId: id,
+		place: "sidebar",
+		title,
+		icon: row.icon,
+		names: namesOf(tree, id),
+		info: { path, ask: () => notify("plane.info", { plane_id: id }) },
 		open: openRow,
+		side: () => openToTheSide({ plane: id, params: {} }),
 		tray: () => trayPlane({ plane: id, params: {} }),
-		trayAgain: () => trayAgain({ plane: id, params: {} }),
-		add: () => openAddPlane({ parent: id }),
-		rename: () => onRename(row),
-		changeIcon,
+		add,
+		edit,
 		remove: canDelete(tree, id) ? remove : null,
+		onDialogDone: backToRow,
 	};
 
 	return (
@@ -284,14 +270,15 @@ function PlaneRow({
 			posinset={pos}
 			setsize={size}
 			expanded={open}
-			drag={renaming ? undefined : drag}
+			drag={drag}
 			className={className}
-			rename={renaming ? { label: `Rename ${title}`, onCommit, onCancel: onCancel } : null}
 			// Opening a plane reveals what is inside it, never folds it.
 			onClick={() => {
 				if (hasKids) reveal(key);
 			}}
-			onDoubleClick={() => onRename(row)}
+			onDoubleClick={() =>
+				openPlaneDialog({ planeId: id, ...edit, focus: "name", onDone: backToRow })
+			}
 			onKeyDown={(e) => {
 				if (e.target !== e.currentTarget) return;
 				if (e.key === "ArrowRight") {
@@ -306,28 +293,10 @@ function PlaneRow({
 					else if (row.parent !== null) focusKey(row.parent);
 				}
 			}}
-			onMenuCloseAutoFocus={afterMenu}
 			menu={<PlaneMenuItems parts={contextParts} {...menu} />}
 			icon={
 				<>
-					<Popover open={picking} onOpenChange={setPicking}>
-						<PopoverAnchor asChild>
-							<NodeIcon icon={row.icon} id={row.id} className={sidebarIcon(!dragging)} />
-						</PopoverAnchor>
-						<IconPickerContent
-							value={row.icon}
-							onPick={setIcon}
-							onRemove={() => setIcon("")}
-							recentKey={RECENT_ICONS}
-							side="bottom"
-							align="start"
-							// Back to the row, so the keyboard carries on from where it was.
-							onCloseAutoFocus={(e) => {
-								e.preventDefault();
-								focusKey(key);
-							}}
-						/>
-					</Popover>
+					<NodeIcon icon={row.icon} id={row.id} className={sidebarIcon(!dragging)} />
 					<IconButton
 						variant="ghost"
 						size="xs"
@@ -364,16 +333,11 @@ function PlaneRow({
 									<Shortcut keys={NEW_INSIDE_KEYS} size="sm" className={sidebarTooltipHint} />
 								</>
 							}
-							onClick={menu.add}
+							onClick={add}
 						>
 							<Plus />
 						</RowAction>
-						<MoreMenu
-							title={title}
-							tabbable={tabKey === key}
-							dragging={dragging}
-							onCloseAutoFocus={afterMenu}
-						>
+						<MoreMenu title={title} tabbable={tabKey === key} dragging={dragging}>
 							<PlaneMenuItems parts={dropdownParts} {...menu} />
 						</MoreMenu>
 					</>
@@ -393,7 +357,6 @@ function MoreMenu({
 	title,
 	tabbable,
 	dragging,
-	onCloseAutoFocus,
 	children,
 }: {
 	title: string;
@@ -401,8 +364,6 @@ function MoreMenu({
 	tabbable: boolean;
 	/** Some row is being dragged, so no tooltip shows. */
 	dragging: boolean;
-	/** Where focus goes when the menu closes; the default is back to the `...`. */
-	onCloseAutoFocus?: (e: Event) => void;
 	children: React.ReactNode;
 }) {
 	const [menu, setMenu] = useState(false);
@@ -443,9 +404,19 @@ function MoreMenu({
 				</DropdownMenuTrigger>
 				<TooltipContent side="bottom">More</TooltipContent>
 			</Tooltip>
-			<DropdownMenuContent align="start" className={planeMenu} onCloseAutoFocus={onCloseAutoFocus}>
+			<DropdownMenuContent align="start" className={planeMenu}>
 				{children}
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);
+}
+
+/** A plane's path's names from the top, root left out, off the tree: null where the tree lacks a step. */
+export function namesOf(tree: PlaneTree, id: string): string[] | null {
+	const row = tree[id];
+	const chain = ancestorsOf(tree, id);
+	// The walk up reaches the space row, or a step is missing.
+	if (!row || chain[0]?.kind !== KIND_SPACE) return null;
+	const names = [...chain.slice(1).map((r) => r.name), row.name];
+	return names.every(Boolean) ? names : null;
 }

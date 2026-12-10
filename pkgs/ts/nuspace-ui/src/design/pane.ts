@@ -68,27 +68,19 @@ export function paneHeaderTitle(focused: boolean): string {
 }
 
 /**
- * The plane's own name where a click renames it: the read-only face, plus a
- * hover fill pulled 4 out each side, so the text stays on its edge and the
- * fill says it can be clicked. The arrow, a control's cursor.
+ * The plane's own name, a button that opens its menu: around the title's
+ * face (`paneHeaderTitle`), a hover fill pulled 4 out each side, so the text
+ * stays on its edge and the fill says it can be clicked. The arrow, a
+ * control's cursor.
  */
-export function paneHeaderName(focused: boolean): string {
-	return cn(
-		paneHeaderTitle(focused),
-		"-mx-1 cursor-default rounded-sm px-1 text-left",
-		"transition-colors duration-fast ease-out hover:bg-doc-hover",
-		"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
-	);
-}
+export const paneHeaderName = cn(
+	"-mx-1 flex min-w-0 cursor-default rounded-sm px-1 text-left",
+	"transition-colors duration-fast ease-out hover:bg-doc-hover",
+	"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+);
 
 /**
- * The rename field in its place, a kit `InlineEdit`: the name's type, the
- * field pulled 4 left so its text starts where the name's did.
- */
-export const paneHeaderInput = "-ml-1 h-6 min-w-0 flex-1 px-1 py-0 text-sm font-medium";
-
-/**
- * The plane's own icon, a kit `IconButton ghost xs` that opens the picker:
+ * The plane's own icon, a kit `IconButton ghost xs` that opens its menu:
  * a 16px glyph in a 20 square, pulled 2 out each side so the glyph sits
  * where a parent crumb's bare one does.
  */

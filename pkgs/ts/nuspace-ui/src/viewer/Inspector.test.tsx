@@ -10,8 +10,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDesks, setRoles } from "../core/router";
 import { notifyOp } from "../core/wire";
+import { VIEWER_ROWS } from "../menu/PlaneMenuItems";
 import { Pane } from "../pane/Pane";
 import { applyPaneWrite, clearPanePlaneInfo, panePath } from "../pane/state";
+import type { ViewerKind } from "../plane/types";
 import { viewerFor } from "./Viewer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,18 +23,19 @@ globalThis.ResizeObserver ??= class {
 	disconnect() {}
 } as unknown as typeof ResizeObserver;
 
-// What the header was handed: the menu's restart row follows `onRestart`,
-// the name and the icon take edits where `onRename` and `onIcon` are given.
+// What the header's plane menu was handed: its restart row follows
+// `restart`, Rename... and Change icon... follow `edit`, each only where
+// the plane's `viewer` takes it (../menu/PlaneMenuItems.tsx `VIEWER_ROWS`).
 const header = vi.hoisted(() => ({
 	onRestart: undefined as unknown,
-	onRename: undefined as unknown,
-	onIcon: undefined as unknown,
+	edit: undefined as unknown,
+	viewer: undefined as unknown,
 }));
 vi.mock("../pane/PaneHeader", () => ({
-	PaneHeader: (props: { onRestart?: () => void; onRename?: unknown; onIcon?: unknown }) => {
-		header.onRestart = props.onRestart;
-		header.onRename = props.onRename;
-		header.onIcon = props.onIcon;
+	PaneHeader: (props: { menu: { restart?: () => void; edit?: unknown; viewer?: unknown } }) => {
+		header.onRestart = props.menu.restart;
+		header.edit = props.menu.edit;
+		header.viewer = props.menu.viewer;
 		return null;
 	},
 }));
@@ -155,8 +158,7 @@ describe("the inspector", () => {
 		expect(text).toContain("nu.print(1)");
 		// Nothing to edit: no rename, no icon picker, no editable code.
 		expect(el?.querySelector('[contenteditable="true"]')).toBeNull();
-		expect(header.onRename).toBeUndefined();
-		expect(header.onIcon).toBeUndefined();
+		expect(VIEWER_ROWS[header.viewer as ViewerKind]).not.toContain("edit");
 		expect(el?.querySelectorAll("[data-cell]").length).toBe(2);
 	});
 
@@ -165,7 +167,7 @@ describe("the inspector", () => {
 		land({ op: "set_cells", cells: CELLS });
 		land({ op: "set_plane_info", info: INFO });
 		draw();
-		expect(header.onRestart).toBeUndefined();
+		expect(VIEWER_ROWS[header.viewer as ViewerKind]).not.toContain("run");
 		expect(vi.mocked(notifyOp)).not.toHaveBeenCalled();
 	});
 
@@ -187,8 +189,8 @@ describe("the inspector", () => {
 		draw();
 		expect(inspector()).toBeNull();
 		expect(typeof header.onRestart).toBe("function");
-		expect(typeof header.onRename).toBe("function");
-		expect(typeof header.onIcon).toBe("function");
+		expect(header.edit).toMatchObject({ name: "Workers", icon: "" });
+		expect(VIEWER_ROWS[header.viewer as ViewerKind]).toEqual(["edit", "run", "view"]);
 	});
 
 	it("flips to the web viewer when the head says so", () => {

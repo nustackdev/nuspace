@@ -74,6 +74,10 @@ class SidebarRef(SpaceRef):
         """``{plane_id, icon}``."""
         return interactions.on_set_icon(self)
 
+    def on_plane_info(self) -> Changed:
+        """``{plane_id}``."""
+        return interactions.on_plane_info(self)
+
     def on_expand(self) -> Changed:
         """``{plane_id}``."""
         return interactions.on_expand(self)

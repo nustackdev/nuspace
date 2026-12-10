@@ -3,8 +3,9 @@
 //
 // The wire half is every Plane, replaced wholesale by `set_tree`, and the
 // registered Planes the Add plane popup offers, seeded as the `registered`
-// prop at boot and replaced by `set_registered` after a rescan of the specs.
-// All land in props.
+// prop at boot and replaced by `set_registered` after a rescan of the specs,
+// and the answer to a row menu's `plane.info` (`set_plane_info`, the plane's
+// facts, ../plane/info.ts). All land in props.
 //
 // The browser half is which branches are open. The server never sees it, none
 // of it survives a reload, and none of it should. It lives in the node's
@@ -12,7 +13,7 @@
 //
 // ## Why this type keeps a write handler
 //
-// Two ops ride a payload told apart by an `op` key, and the store's default
+// Three ops ride a payload told apart by an `op` key, and the store's default
 // write has nothing to dispatch on. `set_tree` also sets `loaded`, which is
 // what tells an empty Space from a tree that has not landed.
 
@@ -21,6 +22,7 @@ import { useProps, useTree } from "@nustackdev/ui-kit";
 import { useMemo } from "react";
 import { useShowDotted } from "../core/dotted";
 import { patchLocal, useLocalSlot } from "../core/local";
+import { coercePlaneInfo } from "../plane/info";
 import {
 	coerceRegistered,
 	coerceTree,
@@ -45,6 +47,10 @@ export const EMPTY_LOCAL: SidebarState = { expanded: [] };
 export function applySidebarWrite(props: Props, payload: unknown): void {
 	const p = (payload ?? {}) as Record<string, unknown>;
 	const op = String(p.op ?? "");
+	if (op === "set_plane_info") {
+		props.planeInfo = coercePlaneInfo(p.info);
+		return;
+	}
 	if (op === "set_registered") {
 		props.registered = Array.isArray(p.registered) ? p.registered : [];
 		return;

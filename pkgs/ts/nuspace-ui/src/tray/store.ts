@@ -2,8 +2,7 @@
 // and the shown-planes report read.
 //
 // Per device, not per desk and not on the server: the whole stack state (the
-// mode included), the params per tray and the plane of each tray opened again
-// live in localStorage, read once at
+// mode included) and the params per tray live in localStorage, read once at
 // load and written on every change. A change in one browser tab reaches the
 // others through the storage event, so every tab of the device shows the
 // same tray. Storage that throws (private mode, disabled) leaves the tray
@@ -12,7 +11,7 @@
 // The decisions are ./model.ts, pure. This module only holds the current
 // state, writes it and tells subscribers, the way ../core/theme.ts does, and
 // runs the two rules that follow the stage and the space: a plane the stage
-// shows shuts its first tray, locked (`useLockedTrays`), and a plane the space
+// shows shuts its tray, locked (`useLockedTrays`), and a plane the space
 // no longer has leaves the tray (`useDropMissingTrays`). Both only ever shut
 // or drop, so two tabs applying them to one shared state settle at once.
 
@@ -32,11 +31,8 @@ import type { TrayPlane } from "../core/shown";
 import { usePlaneTree, usePlaneTreeLoaded } from "../sidebar/state";
 import {
 	addTray,
-	addTrayAgain,
-	mintTrayId,
 	openTrayPlanes,
 	parseTrays,
-	planeOfTray,
 	removeTray,
 	type StageMove,
 	serializeTrays,
@@ -101,39 +97,34 @@ export function moveOut(move: StageMove, link: Link): void {
 }
 
 /**
- * Tray `link`: add it to the stack and open its window. A plane the stage shows
- * leaves the stage first, so it opens unlocked; the solo home plane has nowhere
- * to leave to and stays.
+ * Tray `link`: add it to the stack and open its window. A plane the tray holds
+ * already opens its one tray in front, as it was, never a second. A plane the
+ * stage shows leaves the stage first, so it opens unlocked, with the params
+ * the stage showed; the solo home plane has nowhere to leave to and stays.
  */
 export function trayPlane(link: Link): void {
 	if (!link.plane) return;
 	const move = stageTrayMove(currentRoute(), link.plane, homePlane());
 	if (move.kind === "stay") return;
-	if (move.kind === "tray") set(addTray(current, link));
-	else moveOut(move, link);
+	if (move.kind !== "tray") {
+		moveOut(move, link);
+		return;
+	}
+	const held = current.params[link.plane];
+	set(addTray(current, held ? { plane: link.plane, params: held } : link));
 }
 
-/**
- * Tray `link` again, as a pane of its own: "Open again in tray". The plane
- * stays wherever it shows already (the stage, another tray), and this tray
- * runs it apart, under a minted tray id (./model.ts `addTrayAgain`).
- */
-export function trayAgain(link: Link): void {
-	if (!link.plane) return;
-	set(addTrayAgain(current, link, mintTrayId(current, link.plane)));
-}
-
-/** Close the tray `id` (its pane's id), quietly: a close, an expand, a plane gone. */
+/** Close the tray `id` (its plane's id, and its pane's), quietly: a close, an expand, a plane gone. */
 export function closeTrayPane(id: string): void {
 	set(removeTray(current, id));
 }
 
 /** The link the tray `id` shows: its plane with its params. */
 export function trayLink(id: string): Link {
-	return { plane: planeOfTray(current, id), params: current.params[id] ?? {} };
+	return { plane: id, params: current.params[id] ?? {} };
 }
 
-/** Move the tray `id` onto the stage, solo: "Open full", on desktop and phone. */
+/** Move the tray `id` onto the stage, solo: "Move to stage", on desktop and phone. */
 export function trayToFull(id: string): void {
 	const link = trayLink(id);
 	closeTrayPane(id);
@@ -185,21 +176,11 @@ export function useLockedTrays(): LockedTrays {
  */
 export function useOpenTrays(): TrayPlane[] {
 	const { trays, locked } = useLockedTrays();
-	return openTrayPlanes(trays, locked, touchDevice).map((pane) => ({
-		pane,
-		plane: planeOfTray(trays, pane),
-		params: trays.params[pane] ?? {},
+	return openTrayPlanes(trays, locked, touchDevice).map((plane) => ({
+		pane: plane,
+		plane,
+		params: trays.params[plane] ?? {},
 	}));
-}
-
-/**
- * Whether `plane` shows already: the stage shows it, or a tray holds it (open
- * or shut). What offers "Open again in tray" (../menu/PlaneMenuItems.tsx).
- */
-export function useShownAnywhere(plane: string): boolean {
-	const trays = useTrays();
-	const routes = useRoutes();
-	return routes.includes(plane) || trays.order.some((id) => planeOfTray(trays, id) === plane);
 }
 
 /**

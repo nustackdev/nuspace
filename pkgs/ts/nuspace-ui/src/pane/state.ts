@@ -190,7 +190,10 @@ export function clearPaneCellInfo(path: Path): void {
 	if (nodeAt(path)) tree.getState().setProps(path, { cellInfo: null });
 }
 
-/** Forget the last answer to `plane.info`, locally, as a new ask goes out: loading until it lands. */
+/**
+ * Forget the last answer to `plane.info`, locally, as a new ask goes out:
+ * loading until it lands. On a pane's node, or the sidebar's.
+ */
 export function clearPanePlaneInfo(path: Path): void {
 	if (nodeAt(path)) tree.getState().setProps(path, { planeInfo: null });
 }
@@ -253,7 +256,7 @@ export function useCellInfo(path: Path, cellId: string): CellInfo | null {
 	});
 }
 
-/** The answer to the last `plane.info` ask. Null while none has landed since. */
+/** The answer to the last `plane.info` ask, on a pane's node or the sidebar's. Null while none has landed since. */
 export function usePlaneInfo(path: Path): PlaneInfo | null {
 	return usePaneProp<PlaneInfo>(path, "planeInfo") ?? null;
 }

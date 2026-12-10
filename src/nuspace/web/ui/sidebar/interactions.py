@@ -32,9 +32,11 @@ __all__ = [
     "on_delete_plane",
     "on_expand",
     "on_move_plane",
+    "on_plane_info",
     "on_reload_specs",
     "on_rename_plane",
     "on_set_icon",
+    "set_plane_info",
     "set_registered",
     "set_tree",
 ]
@@ -78,6 +80,15 @@ def set_registered(sidebar: Ref, entries: ListArg[dict]) -> Nu:
     return write(sidebar, "set_registered", registered=entries)
 
 
+def set_plane_info(sidebar: Ref, info: Nu) -> Nu:
+    """The answer to a ``plane.info``: what the plane is, with no pane and no run.
+
+    ``{plane_id, spec, label, cells, children, created_at, modified_at}``
+    (:func:`nuspace.web.ui.viewer.feed.plane_facts`).
+    """
+    return write(sidebar, "set_plane_info", info=info)
+
+
 # --- Events: browser -> host --------------------------------------------------
 
 
@@ -116,6 +127,11 @@ def on_set_icon(sidebar: Ref) -> Changed:
 def on_expand(sidebar: Ref) -> Changed:
     """``{plane_id}``. The tab opened the branch: its children load."""
     return event(sidebar, "plane.expand")
+
+
+def on_plane_info(sidebar: Ref) -> Changed:
+    """``{plane_id}``. A tree row's menu opened: answered once with :func:`set_plane_info`."""
+    return event(sidebar, "plane.info")
 
 
 def on_reload_specs(sidebar: Ref) -> Changed:

@@ -30,21 +30,23 @@
 // In the tray (../tray/TrayLayer.tsx) the pane is always focused, and a
 // plane that goes leaves the tray quietly instead: no toast, no navigation,
 // the stage is not the tray's business. It has no header of its own: the
-// tray pane's is its header, and its menu holds the pane menu's plane items,
-// handed out through `header`.
+// tray's header is, and it draws the same plane menu, handed out through
+// `header`.
 //
 // Solo and as a plane item, the pane is the stage's scroller: while the
 // tray's side panel is open over the stage, its body pads its right by the
 // panel's width (`--tray-inset`, set by ../shell/Shell.tsx), so what is
 // under the panel can be read clear of it.
 //
-// The plane is named in the header, not over its cells: a click on the name
-// renames it, one on the icon opens the picker, both through `notify`,
-// optimistic on the pane's node; the next `set_head` confirms them. Only a
-// plane the web viewer draws takes them: an inspector pane's name and icon
-// are plain. A plane just made with no name opens with the caret in the
-// header's name field, so it is named first; Enter there goes on into the
-// plane, as the plane's handle decides (`title`).
+// The plane's menu (../menu/PlaneMenuItems.tsx) is built here, once, for
+// wherever the pane sits (./place.ts): the header's `...`, its right-click
+// and a click on its own name or icon all open it. Its Rename... and
+// Change icon... open the plane dialog (../menu/PlaneDialog.tsx), which
+// writes through `notify`, optimistic on the pane's node; the next
+// `set_head` confirms them. Its view flags are the plane's (`plane.web`),
+// switched at once on the pane's node. Which of these a plane takes is its
+// viewer's (../menu/PlaneMenuItems.tsx `VIEWER_ROWS`): an inspector pane has
+// no name or icon to edit, no restart and no view group.
 //
 // A pane whose Plane is absent (none by that id, or a removed one) says so
 // in place of the viewer, with a way to close it where there is one, and
@@ -59,25 +61,27 @@
 
 import type { Path } from "@nustackdev/ui-core";
 import { Button, pathKey, ScrollArea } from "@nustackdev/ui-kit";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { closeItem, closePane, focusPane, leavePlanes } from "../core/router";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
+import { usePaneNames } from "../core/paths";
+import { focusPane, leavePlanes } from "../core/router";
 import { notifyOp } from "../core/wire";
 import { paneBody, paneBodyInset, paneBodyScroll, paneBodyViewport, shellPane } from "../design";
 import type { PaneAt } from "../desk/drag";
+import type { PlaneEdit } from "../menu/dialog";
+import type { PlaneMenuProps } from "../menu/PlaneMenuItems";
 import type { PlaneHandle } from "../plane/api";
 import type { Notify, Ops } from "../plane/ops";
 import type { AbsentReason, ActivePlane, CellSpec, LayoutRow, PaneHead } from "../plane/types";
 import { deletedPlane } from "../refs/toast";
-import { takeFresh } from "../sidebar/add";
+import { openAddPlane } from "../sidebar/add";
 import { closeTrayPane } from "../tray/store";
 import { Viewer } from "../viewer/Viewer";
 import type { PaneId } from "./id";
 import { GoHome, NotFoundBody } from "./NotFound";
 import { PaneHeader } from "./PaneHeader";
-import type { PaneMenuProps } from "./PaneMenu";
+import { closeOf, paneParams, placeActions, placeOf } from "./place";
 import { useScroller } from "./scroll";
 import {
-	clearPanePlaneInfo,
 	markScrolled,
 	panePath,
 	patchPaneMeta,
@@ -115,18 +119,6 @@ export function deleteFromPane(notify: Notify, planeId: string, title: string): 
 	deletedPlane(planeId, title);
 }
 
-/** What closes the pane `paneId` showing `planeId` at `at`: undefined on a solo plane. */
-export function closeOf(
-	at: PaneAt,
-	planeId: string,
-	paneId: PaneId = planeId,
-): (() => void) | undefined {
-	if (at.kind === "strip") return () => closePane(at.desk, at.item, planeId);
-	if (at.kind === "plane") return () => closeItem(at.desk, at.item);
-	if (at.kind === "tray") return () => closeTrayPane(paneId);
-	return undefined;
-}
-
 const SOLO: PaneAt = { kind: "solo" };
 
 export function Pane({
@@ -148,8 +140,8 @@ export function Pane({
 	planeId: string;
 	cellSpecs: CellSpec[];
 	focused: boolean;
-	/** Drawn in place of the pane's header, with what its menu needs: a tray pane's. */
-	header?: (menu: PaneMenuProps) => ReactNode;
+	/** Drawn in place of the pane's header, with the plane's menu: a tray pane's. */
+	header?: (menu: PlaneMenuProps) => ReactNode;
 }) {
 	const stageKey = pathKey(stagePath);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
@@ -182,11 +174,8 @@ export function Pane({
 	);
 
 	// Optimistic: the switch moves now, the next `set_head` confirms it.
-	const onMeta = (patch: Record<string, unknown>) => {
-		patchPaneMeta(path, patch);
-		const flags = Object.fromEntries(
-			Object.entries(patch).filter(([, v]) => typeof v === "boolean" || typeof v === "string"),
-		) as Record<string, boolean | string>;
+	const onMeta = (flags: Record<string, boolean | string>) => {
+		patchPaneMeta(path, flags);
 		notify("plane.web", { flags });
 	};
 	// A pane that had its plane and turns missing leaves: the plane went. A
@@ -216,39 +205,45 @@ export function Pane({
 	// The viewer fills this in: a press anywhere in the pane can start a box
 	// selection over its cells.
 	const viewerHandle = useRef<PlaneHandle | null>(null);
-	// Nothing runs in an absent pane, nor in one the inspector draws.
-	const runs = !absent && head?.viewer !== "inspector";
-	const onRestart = runs ? () => notify("plane.restart", {}) : undefined;
 	// The stage's scroller: solo or a plane item, clear of the tray's side panel.
 	const inset = at.kind === "solo" || at.kind === "plane";
 
-	// The plane's name and icon, edited in the header: a web viewer plane's only.
-	const named = head != null && !absent && head.viewer !== "inspector";
-	const onRename = named
-		? (next: string) => {
-				patchPaneTitle(path, next);
-				notify("plane.rename", { title: next });
-			}
-		: undefined;
-	const onIcon = named
-		? (icon: string) => {
-				patchPaneMeta(path, { icon });
-				notify("plane.icon", { icon });
-			}
-		: undefined;
+	// The plane's name and icon, edited in the plane dialog.
 	// No name given, the server names a plane by its id.
 	const untitled = head != null && (head.title === "" || head.title === planeId);
-	// The plane whose name field is open, so a move to another plane closes it.
-	const [naming, setNaming] = useState<string | null>(null);
-	const onNaming = useCallback((on: boolean) => setNaming(on ? planeId : null), [planeId]);
-	// A plane just made with no name: its name first. Once it is drawn, so
-	// this lands after the plane's own effects (its end line); once at all, a
-	// reopen leaves it. A tray pane draws no header of its own to name it in.
-	const drawn = plane != null && named && !header;
-	useEffect(() => {
-		if (drawn && takeFresh(planeId) && untitled) setNaming(planeId);
-	}, [drawn, planeId, untitled]);
-
+	const edit: PlaneEdit | undefined = head
+		? {
+				name: untitled ? "" : head.title,
+				icon: typeof head.meta.icon === "string" ? head.meta.icon : "",
+				rename: (next) => {
+					patchPaneTitle(path, next);
+					notify("plane.rename", { title: next });
+				},
+				setIcon: (icon) => {
+					patchPaneMeta(path, { icon });
+					notify("plane.icon", { icon });
+				},
+			}
+		: undefined;
+	const landed = head != null && !absent;
+	const names = usePaneNames(landed ? path : null);
+	const menu: PlaneMenuProps = {
+		planeId,
+		place: placeOf(at),
+		title: head?.title ?? "",
+		icon: head?.meta.icon,
+		names,
+		params: () => paneParams(at, planeId, paneId),
+		info: { path, ask: () => notify("plane.info", {}) },
+		viewer: head?.viewer,
+		landed,
+		...placeActions(at, planeId, paneId),
+		add: () => openAddPlane({ parent: planeId, pane: planeId }),
+		edit,
+		restart: () => notify("plane.restart", {}),
+		view: head ? { values: head.meta, onChange: onMeta } : undefined,
+		remove: onDelete,
+	};
 	return (
 		<section
 			className={shellPane}
@@ -258,30 +253,17 @@ export function Pane({
 			onPointerDownCapture={claim}
 		>
 			{header ? (
-				header({ planeId, meta: head?.meta ?? null, onChange: onMeta, onDelete, onRestart })
+				header(menu)
 			) : (
 				<PaneHeader
 					at={at}
 					planeId={planeId}
 					title={title}
+					icon={head?.meta.icon}
 					trail={absent ? [] : trail.map((c) => ({ ...c, title: c.title || TITLE_FALLBACK }))}
-					meta={head?.meta ?? null}
-					onMeta={onMeta}
-					onDelete={onDelete}
-					onRestart={onRestart}
-					onClose={close}
 					focused={focused}
-					panePath={path}
-					onAskInfo={() => {
-						clearPanePlaneInfo(path);
-						notify("plane.info", {});
-					}}
-					name={untitled ? "" : (head?.title ?? "")}
-					onRename={onRename}
-					onIcon={onIcon}
-					naming={naming === planeId}
-					onNaming={onNaming}
-					onEnter={() => viewerHandle.current?.title({ kind: "enter", end: true })}
+					onClose={close}
+					menu={menu}
 				/>
 			)}
 			<ScrollArea

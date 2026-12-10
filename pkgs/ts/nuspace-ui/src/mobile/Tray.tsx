@@ -6,7 +6,8 @@
 // dock's top edge. It sits in the AppFrame's overlay (./Shell.tsx), so the
 // frame is its box. Each tray holds the plane screen (./plane/MobilePlane.tsx)
 // without its own header: the sheet's header names it. The more menu has one
-// way out, "Open full" (the plane on the screen, the tray closed first).
+// way out, "Move to stage" (the plane on the screen, the tray closed first),
+// worded as desktop's plane menu words it (../menu/PlaneMenuItems.tsx).
 //
 // While minimized the screen pads its bottom by the mini player's height
 // (`useTrayBar`, read by ./Stage.tsx), so nothing hides behind it.
@@ -42,7 +43,7 @@ import { TITLE_FALLBACK } from "../pane/titles";
 import type { CellSpec } from "../plane/types";
 import { usePlaneTree } from "../sidebar/state";
 import type { TreeRow } from "../sidebar/types";
-import { OPEN_ON_STAGE, openTrayPlanes, planeOfTray, TRAY_LABEL } from "../tray/model";
+import { OPEN_ON_STAGE, openTrayPlanes, TRAY_LABEL } from "../tray/model";
 import {
 	setTrayState,
 	trayToFull,
@@ -68,21 +69,17 @@ export function MobileTray({ stagePath }: { stagePath: Path }) {
 
 	return (
 		<TrayStack label={TRAY_LABEL} state={trays} onStateChange={setTrayState}>
-			{trays.order.map((id) => {
-				const plane = planeOfTray(trays, id);
-				return (
-					<TrayPlane
-						key={id}
-						stagePath={stagePath}
-						id={id}
-						plane={plane}
-						row={tree[plane]}
-						open={open.has(id)}
-						locked={locked.has(id)}
-						cellSpecs={cellSpecs}
-					/>
-				);
-			})}
+			{trays.order.map((plane) => (
+				<TrayPlane
+					key={plane}
+					stagePath={stagePath}
+					plane={plane}
+					row={tree[plane]}
+					open={open.has(plane)}
+					locked={locked.has(plane)}
+					cellSpecs={cellSpecs}
+				/>
+			))}
 		</TrayStack>
 	);
 }
@@ -90,7 +87,6 @@ export function MobileTray({ stagePath }: { stagePath: Path }) {
 /** One tray: its tab off the space's tree, and while open the plane. */
 function TrayPlane({
 	stagePath,
-	id,
 	plane,
 	row,
 	open,
@@ -98,8 +94,7 @@ function TrayPlane({
 	cellSpecs,
 }: {
 	stagePath: Path;
-	/** The tray's id, its pane's id (../tray/model.ts). */
-	id: string;
+	/** The plane: the tray's id and its pane's (../tray/model.ts). */
 	plane: string;
 	row: TreeRow | undefined;
 	open: boolean;
@@ -108,20 +103,20 @@ function TrayPlane({
 }) {
 	const stageKey = pathKey(stagePath);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
-	const path = useMemo(() => panePath(stagePath, id), [stageKey, id]);
+	const path = useMemo(() => panePath(stagePath, plane), [stageKey, plane]);
 	const head = usePaneHead(path);
 	const title = row?.title || head?.title || TITLE_FALLBACK;
 	const glyph = row?.icon || head?.meta.icon;
 	const icon = useMemo(() => <NodeIcon icon={glyph} id={plane} />, [glyph, plane]);
 
 	return (
-		<Tray id={id} title={title} icon={icon} locked={locked ? OPEN_ON_STAGE : undefined}>
+		<Tray id={plane} title={title} icon={icon} locked={locked ? OPEN_ON_STAGE : undefined}>
 			<TrayHeader>
 				<TrayActions>
 					<TrayMenu contentClassName={planeMenu}>
-						<DropdownMenuItem onSelect={() => trayToFull(id)}>
+						<DropdownMenuItem onSelect={() => trayToFull(plane)}>
 							<Maximize2 />
-							Open full
+							Move to stage
 						</DropdownMenuItem>
 					</TrayMenu>
 					<TrayMinimize />
@@ -132,7 +127,7 @@ function TrayPlane({
 				<TrayContent className={mobileTrayBody}>
 					<MobilePlane
 						stagePath={stagePath}
-						paneId={id}
+						paneId={plane}
 						planeId={plane}
 						cellSpecs={cellSpecs}
 						active={false}

@@ -1,10 +1,12 @@
 // What a cell or a plane is and how it runs, for its menu.
 //
 // Asked for when the menu opens, and only then: a cell's menu sends
-// `cell.info` with the cell's id, the pane's `...` sends `plane.info`, and
+// `cell.info` with the cell's id, a pane's plane menu sends `plane.info`, and
 // the server answers once with `set_cell_info` or `set_plane_info` on the
-// pane's node (../pane/state.ts). Nothing keeps either live, and each open
-// asks again.
+// pane's node (../pane/state.ts). A Planes tree row's menu sends the
+// sidebar's `plane.info` with the plane's id, answered on the sidebar's node
+// with the facts alone: no prog, no classes, no run (../sidebar/state.ts).
+// Nothing keeps either live, and each open asks again.
 //
 // A cell's run is its newest cell run in the plane run this pane follows,
 // the one its status is read off; a plane's is that plane run. A run's `id`
