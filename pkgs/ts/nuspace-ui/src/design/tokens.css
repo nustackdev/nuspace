@@ -56,8 +56,8 @@
 	--doc-focus-rail: var(--border-strong);
 
 	/* --- Plane grid -------------------------------------------------------
-	 * Every row of a plane (the title, each cell, a ghost, a draft, a drop
-	 * line) is a grid on the same three tracks, and a row reads across as
+	 * Every row of a plane (each cell, a ghost, a draft, a drop line) is a
+	 * grid on the same three tracks, and a row reads across as
 	 * a + b + a + c + a + b + a, with nothing else in it:
 	 *
 	 *   | a 4 | b 20 | a 4 | content, up to 592 | a 4 | b 20 | a 4 |
@@ -70,8 +70,7 @@
 	 * side pad and a cell no side pad of its own: the outer a is the frame,
 	 * the inner a is the air between a control and the text.
 	 *
-	 * The left gutter holds the plane's icon on the title row, and a cell's
-	 * grip on its row. The right one holds the add under a cell, on the
+	 * The left gutter holds a cell's grip on its row. The right one holds the add under a cell, on the
 	 * line in the gap below it. The gutters are fixed and the content track
 	 * takes the rest (`minmax(0, 1fr)`), so one template serves every width:
 	 * the plane caps its own width at `--doc-grid-width` and the content
@@ -280,8 +279,6 @@
                                 * bottom. None at the sides: there the
                                 * gutter's outer a is the frame, and the
                                 * text starts 28 in from the pane's edge.
-                                * 20 on top keeps the title clear of the
-                                * header line.                           */
-	--spacing-doc-lead: 1rem; /* 16   the air between the title and the
-	                                * first cell.                            */
+                                * 20 on top keeps the first cell clear of
+                                * the header, which names the plane.     */
 }

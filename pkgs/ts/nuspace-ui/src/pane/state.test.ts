@@ -70,9 +70,17 @@ describe("a pane node", () => {
 
 	it("keeps its trail apart from the head, either first", () => {
 		const props: Record<string, unknown> = {};
-		applyPaneWrite(props, { op: "set_trail", trail: [{ id: "a", title: "A" }, { title: "x" }] });
+		const trail = [
+			{ id: "a", title: "A", icon: "lucide:book" },
+			{ id: "b", title: "B" },
+			{ title: "x" },
+		];
+		applyPaneWrite(props, { op: "set_trail", trail });
 		applyPaneWrite(props, HEAD);
-		expect(props.trail).toEqual([{ id: "a", title: "A" }]);
+		expect(props.trail).toEqual([
+			{ id: "a", title: "A", icon: "lucide:book" },
+			{ id: "b", title: "B", icon: "" },
+		]);
 	});
 
 	it("goes absent in place of its head, and a head brings it back", () => {

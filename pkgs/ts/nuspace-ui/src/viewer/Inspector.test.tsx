@@ -1,7 +1,8 @@
 // The inspector in a pane, rendered in jsdom: a head saying `inspector`
 // picks it, it draws the plane's info, prog and cells read-only, holds its
-// info through the menu's clear, offers no restart, and sends nothing on
-// its own. A head saying `web` keeps the web viewer.
+// info through the menu's clear, offers no restart, no rename and no icon
+// change, and sends nothing on its own. A head saying `web` keeps the web
+// viewer, and its header takes the rename and the icon.
 
 import { TooltipProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
@@ -20,11 +21,18 @@ globalThis.ResizeObserver ??= class {
 	disconnect() {}
 } as unknown as typeof ResizeObserver;
 
-// What the header was handed: the menu's restart row follows `onRestart`.
-const header = vi.hoisted(() => ({ onRestart: undefined as unknown }));
+// What the header was handed: the menu's restart row follows `onRestart`,
+// the name and the icon take edits where `onRename` and `onIcon` are given.
+const header = vi.hoisted(() => ({
+	onRestart: undefined as unknown,
+	onRename: undefined as unknown,
+	onIcon: undefined as unknown,
+}));
 vi.mock("../pane/PaneHeader", () => ({
-	PaneHeader: (props: { onRestart?: () => void }) => {
+	PaneHeader: (props: { onRestart?: () => void; onRename?: unknown; onIcon?: unknown }) => {
 		header.onRestart = props.onRestart;
+		header.onRename = props.onRename;
+		header.onIcon = props.onIcon;
 		return null;
 	},
 }));
@@ -138,15 +146,17 @@ describe("the inspector", () => {
 		const el = inspector();
 		expect(el).not.toBeNull();
 		const text = el?.textContent ?? "";
-		expect(el?.querySelector("h1")?.textContent).toBe("Workers");
+		// No title over it: the header names the plane.
+		expect(el?.querySelector("h1")).toBeNull();
 		for (const s of ["nuverse.workers", "Workers", "batch", "poll-feed", "tidy-up", "job"]) {
 			expect(text).toContain(s);
 		}
 		expect(text).toContain("core.mp(cells)");
 		expect(text).toContain("nu.print(1)");
-		// Nothing to edit: no editable title, no icon picker, no editable code.
+		// Nothing to edit: no rename, no icon picker, no editable code.
 		expect(el?.querySelector('[contenteditable="true"]')).toBeNull();
-		expect(host.querySelector('[aria-label="Change icon"]')).toBeNull();
+		expect(header.onRename).toBeUndefined();
+		expect(header.onIcon).toBeUndefined();
 		expect(el?.querySelectorAll("[data-cell]").length).toBe(2);
 	});
 
@@ -177,6 +187,8 @@ describe("the inspector", () => {
 		draw();
 		expect(inspector()).toBeNull();
 		expect(typeof header.onRestart).toBe("function");
+		expect(typeof header.onRename).toBe("function");
+		expect(typeof header.onIcon).toBe("function");
 	});
 
 	it("flips to the web viewer when the head says so", () => {

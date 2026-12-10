@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Planes are renamed and given icons in the pane header, not a title block
 - Slimmer cell gutters, one grip per cell, add a cell from the gap
 - Say in one line when a space's files or port cannot be used
 - Tests pass run's restart waits as arguments instead of patching them

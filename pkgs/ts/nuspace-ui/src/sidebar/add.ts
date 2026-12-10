@@ -99,7 +99,7 @@ export function useAddRequest(): AddRequest | null {
 	);
 }
 
-/** Planes made here and not yet opened: the pane puts the caret in an empty title once. */
+/** Planes made here and not yet opened: the pane opens its header's name field once, for an unnamed one. */
 const fresh = new Set<string>();
 
 /** Whether `planeId` was just made here, and forget it: true once. */

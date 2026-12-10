@@ -45,9 +45,9 @@ const PLANE_MAX: Record<PlaneWidth, string> = {
 
 /**
  * The plane's width: its grid at its widest (`PlaneWidth`), centred in the
- * pane. The title head and the column of cells both take it, so their rows
- * line up track for track. The gutters keep their width at every one; the
- * content track takes the rest.
+ * pane. The column of cells takes it, and so does the inspector's column,
+ * so a plane reads the same edges whichever viewer draws it. The gutters
+ * keep their width at every one; the content track takes the rest.
  */
 export function docPlaneWidth(width: PlaneWidth): string {
 	return cn("mx-auto w-full", PLANE_MAX[width]);
@@ -57,8 +57,8 @@ export function docPlaneWidth(width: PlaneWidth): string {
  * One row of a plane: the three tracks every row shares, left gutter,
  * content, right gutter (`--doc-grid`, tokens.css). Across, a row is
  * a + b + a + c + a + b + a: 4 of air, a 20px control slot, 4 of air, the
- * content, and the same again on the right, nothing else. The title, each
- * cell, a ghost and the drop line are each one of these, so the same
+ * content, and the same again on the right, nothing else. Each cell, a
+ * ghost and the drop line are each one of these, so the same
  * edges run through all of them without a row knowing about the others.
  */
 export const docRow = "grid w-full grid-cols-(--doc-grid)";
@@ -74,12 +74,12 @@ export const docContentTrack = "col-[content] row-start-1 min-w-0";
  * The column of cells. Each child is a `docRow`, and the ones that are not
  * (the tail, the slash menu) span it or sit over it.
  *
- * The top pad is the air between the title and the first cell
- * (`--spacing-doc-lead`). Under the last cell the tail is the air, so there
- * is no bottom pad of its own.
+ * No pad of its own: above the first cell the pane's top frame is the air
+ * (`paneBody`), the plane's name being the header's. Under the last cell
+ * the tail is the air.
  */
 export function docColumn(width: PlaneWidth = "doc"): string {
-	return cn("relative", docPlaneWidth(width), "pt-doc-lead", "flex flex-col gap-doc-cell-gap");
+	return cn("relative", docPlaneWidth(width), "flex flex-col gap-doc-cell-gap");
 }
 
 /**
@@ -139,80 +139,6 @@ export const docGhost = (hinted: boolean) =>
  */
 export function docTail(editable: boolean): string {
 	return editable ? "h-doc-tail w-full shrink-0 cursor-text" : "h-doc-tail w-full shrink-0";
-}
-
-/* ============================== Plane head ================================ */
-//
-// A plane opens with what it is called, and nothing else. No cover: blank
-// air, then the plane's icon when it has one (see ./icon.ts), then the name
-// of the thing you are reading. What used to sit up here was chrome
-// describing a document rather than the document, and it pushed the first
-// line of actual writing off the fold.
-//
-// One left edge runs through the title and the cells below: the content
-// track's edge. A cell has no side pad (the gutter's inner 4 is the air), so
-// neither does the title.
-
-/**
- * The band the title sits in, with the plane's key and identity block under
- * it. The same width as `docColumn`, so its rows and the cells' rows share
- * their tracks.
- *
- * No pad of its own: the air above it is the pane body's frame
- * (`paneBody`), the same on every side. The air between the title and the
- * first cell is the column's top pad, not anything here.
- */
-export function docTitleHead(width: PlaneWidth = "doc"): string {
-	return cn(docPlaneWidth(width), "group/title");
-}
-
-/**
- * The title's row, on the plane's three tracks: the icon and the title in
- * the content track (`docTitleLine`), the identity toggle in the right
- * gutter. The left gutter stays empty, like a cell's at rest.
- */
-export const docTitleRow = docRow;
-
-/**
- * The icon and the title side by side in the content track: the icon's
- * glyph on the cells' text edge, the title after it, a long title wrapping
- * under itself.
- */
-export const docTitleLine = cn(docContentTrack, "flex items-start gap-1");
-
-/**
- * The editable title. It is an `h1` with `contenteditable`, not an input and
- * not a button: the heading you read and the heading you type are the same
- * node, so there is no mode swap and no layout shift on click.
- *
- * The blank run-up above it is the band's top pad (`docTitleHead`). It takes
- * what the icon leaves of `docTitleLine`.
- *
- * Its size is the kit's `display`, 32: the top of the kit's scale, a clear
- * step over the document's own h1 (`text-3xl`, 24), so the first heading you
- * write never reads as a second title.
- *
- * No focus ring. A ring around a 32px heading is a box drawn around the plane's
- * name, and the caret already says where you are. The placeholder is a `::before` on the empty element
- * rather than a second absolutely positioned node, so it can never fall out of
- * alignment with that caret.
- */
-// `text-display` is concatenated rather than merged, and it has to be.
-// `cn` is tailwind-merge, which resolves conflicts from a table of the classes
-// it ships knowing about. The kit's size is not in that table, so it is read as a
-// `text-*` COLOUR, `text-text-primary` in the same call is taken to conflict
-// with it, and last-one-wins drops the size on the floor. The rule compiles,
-// the class reaches the bundle, and the title still renders at body size.
-// Nothing else in here conflicts, so appending it afterwards is safe. Any
-// future custom type token meeting a text colour has the same problem.
-export function docTitle(): string {
-	return `${cn(
-		"block min-w-0 flex-1 py-0.5",
-		"font-bold text-text-primary",
-		"cursor-text whitespace-pre-wrap break-words outline-none",
-		"empty:before:pointer-events-none empty:before:text-text-muted",
-		"empty:before:content-[attr(data-placeholder)]",
-	)} text-display`;
 }
 
 /** Code inside a cell. Editor tier is 14px mono, per typography.md §1. */
@@ -488,14 +414,11 @@ export const docProgramLoadingLineShort = "w-1/3";
 /* ============================== Viewer skeleton =========================== */
 
 // What a pane shows while its plane is on the way, at boot and on a switch
-// alike: the title row and a few cells, as kit `Skeleton` bars on the same
-// grid the real plane uses, so nothing moves sideways when it lands.
+// alike: a few cells, as kit `Skeleton` bars on the same grid the real plane
+// uses, so nothing moves sideways when it lands.
 
 /** The whole placeholder, filling the pane's scroll surface. */
 export const docSkeleton = "flex min-w-0 flex-1 flex-col";
-
-/** The bar where the title goes, in the title row's content track. */
-export const docSkeletonTitle = cn(docContentTrack, "h-10 w-1/2 self-center");
 
 /** One cell's worth: text lines in the content track, at the cell's pad. */
 export const docSkeletonCell = cn(docContentTrack, "flex flex-col gap-2 py-doc-cell");

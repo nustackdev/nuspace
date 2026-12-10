@@ -1,32 +1,19 @@
 // The inspector's class recipes: the read-only viewer for a plane without
-// UI (../viewer/Inspector.tsx). Its title sits where the web viewer's does,
-// on the same tracks, and its sections run down the content track under it,
-// so a plane reads the same edge whichever viewer draws it. Nothing in it
-// takes a caret or a click: no hover ink, no text cursor.
+// UI (../viewer/Inspector.tsx). Its sections run down the content track on
+// the cells' tracks, so a plane reads the same edge whichever viewer draws
+// it. The plane's name is the pane header's. Nothing in it takes a caret or
+// a click: no hover ink, no text cursor.
 
 import { cn } from "@nustackdev/ui-kit";
 import { docContentTrack, docPlaneWidth, docRow, type PlaneWidth } from "./document";
 
-/** The plane's icon beside its title: the web viewer's square, not a button, placed the same. */
-export const inspectorIcon =
-	"-ml-1 mt-px flex size-10 shrink-0 items-center justify-center self-start text-text-muted";
-
 /**
- * The title, read-only: the web viewer's title face without its editor
- * affordances. `text-display` is appended, not merged, for the reason
- * `docTitle` gives.
- */
-export const inspectorTitle = `${cn(
-	"block min-w-0 flex-1 py-0.5",
-	"font-bold text-text-primary whitespace-pre-wrap break-words",
-)} text-display`;
-
-/**
- * The column of sections under the title, at the plane's width: the cells'
- * column's lead above, a section's air between them.
+ * The column of sections at the plane's width, a section's air between
+ * them. No pad of its own: the pane's frame is the air around it, as it is
+ * around the cells.
  */
 export function inspectorColumn(width: PlaneWidth = "doc"): string {
-	return cn(docPlaneWidth(width), "flex flex-col gap-6 pt-doc-lead pb-doc-lead");
+	return cn(docPlaneWidth(width), "flex flex-col gap-6");
 }
 
 /** One section: a row of the plane's grid, its content on the cells' text edge. */

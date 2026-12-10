@@ -1,5 +1,6 @@
 // One pane: one slot on the stage showing one plane. Its header on top
-// (icon, title, actions), the plane under it in its body, a native scroller.
+// (the trail down to the plane's icon and name, the actions), the plane
+// under it in its body, a native scroller.
 // What draws the plane is the pane's viewer (../viewer/Viewer.tsx): the pane
 // is the slot, the viewer fills it.
 //
@@ -14,7 +15,7 @@
 //
 // Where it sits (`at`) is solo, a plane item, a pane in a strip, or the
 // tray. In a strip a click focuses it (per tab, never stored), and the
-// focused pane's title is the bright one (`data-focused` on the pane), the
+// focused pane's name is the bright one (`data-focused` on the pane), the
 // others dimmed. Solo, a plane item and a tray pane are always focused:
 // there is nothing else to focus.
 //
@@ -37,9 +38,17 @@
 // panel's width (`--tray-inset`, set by ../shell/Shell.tsx), so what is
 // under the panel can be read clear of it.
 //
+// The plane is named in the header, not over its cells: a click on the name
+// renames it, one on the icon opens the picker, both through `notify`,
+// optimistic on the pane's node; the next `set_head` confirms them. Only a
+// plane the web viewer draws takes them: an inspector pane's name and icon
+// are plain. A plane just made with no name opens with the caret in the
+// header's name field, so it is named first; Enter there goes on into the
+// plane, as the plane's handle decides (`title`).
+//
 // A pane whose Plane is absent (none by that id, or a removed one) says so
 // in place of the viewer, with a way to close it where there is one, and
-// offers no title or icon to edit. Its header carries the plane id.
+// offers no name or icon to edit. Its header carries the plane id.
 //
 // A pane whose head or cells have not landed yet draws the viewer skeleton,
 // the same one the boot draws, so a switch and a first load look alike.
@@ -50,7 +59,7 @@
 
 import type { Path } from "@nustackdev/ui-core";
 import { Button, pathKey, ScrollArea } from "@nustackdev/ui-kit";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { closeItem, closePane, focusPane, leavePlanes } from "../core/router";
 import { notifyOp } from "../core/wire";
 import { paneBody, paneBodyInset, paneBodyScroll, paneBodyViewport, shellPane } from "../design";
@@ -59,6 +68,7 @@ import type { PlaneHandle } from "../plane/api";
 import type { Notify, Ops } from "../plane/ops";
 import type { AbsentReason, ActivePlane, CellSpec, LayoutRow, PaneHead } from "../plane/types";
 import { deletedPlane } from "../refs/toast";
+import { takeFresh } from "../sidebar/add";
 import { closeTrayPane } from "../tray/store";
 import { Viewer } from "../viewer/Viewer";
 import type { PaneId } from "./id";
@@ -71,6 +81,7 @@ import {
 	markScrolled,
 	panePath,
 	patchPaneMeta,
+	patchPaneTitle,
 	usePaneAbsent,
 	usePaneCells,
 	usePaneFollow,
@@ -211,6 +222,33 @@ export function Pane({
 	// The stage's scroller: solo or a plane item, clear of the tray's side panel.
 	const inset = at.kind === "solo" || at.kind === "plane";
 
+	// The plane's name and icon, edited in the header: a web viewer plane's only.
+	const named = head != null && !absent && head.viewer !== "inspector";
+	const onRename = named
+		? (next: string) => {
+				patchPaneTitle(path, next);
+				notify("plane.rename", { title: next });
+			}
+		: undefined;
+	const onIcon = named
+		? (icon: string) => {
+				patchPaneMeta(path, { icon });
+				notify("plane.icon", { icon });
+			}
+		: undefined;
+	// No name given, the server names a plane by its id.
+	const untitled = head != null && (head.title === "" || head.title === planeId);
+	// The plane whose name field is open, so a move to another plane closes it.
+	const [naming, setNaming] = useState<string | null>(null);
+	const onNaming = useCallback((on: boolean) => setNaming(on ? planeId : null), [planeId]);
+	// A plane just made with no name: its name first. Once it is drawn, so
+	// this lands after the plane's own effects (its end line); once at all, a
+	// reopen leaves it. A tray pane draws no header of its own to name it in.
+	const drawn = plane != null && named && !header;
+	useEffect(() => {
+		if (drawn && takeFresh(planeId) && untitled) setNaming(planeId);
+	}, [drawn, planeId, untitled]);
+
 	return (
 		<section
 			className={shellPane}
@@ -238,6 +276,12 @@ export function Pane({
 						clearPanePlaneInfo(path);
 						notify("plane.info", {});
 					}}
+					name={untitled ? "" : (head?.title ?? "")}
+					onRename={onRename}
+					onIcon={onIcon}
+					naming={naming === planeId}
+					onNaming={onNaming}
+					onEnter={() => viewerHandle.current?.title({ kind: "enter", end: true })}
 				/>
 			)}
 			<ScrollArea

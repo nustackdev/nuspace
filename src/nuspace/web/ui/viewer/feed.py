@@ -370,7 +370,7 @@ class _Climb(nu.Shape):
 
 
 def trail(plane: nu.StrArg, *, into: nu.Ref) -> nu.Nu:
-    """The planes above ``plane``, top first, as ``{id, title}``, set into ``into``. Bare term.
+    """The planes above ``plane``, top first, as ``{id, title, icon}``, set into ``into``. Bare term.
 
     Climbs each plane's one parent up to root, root left out: ``[]`` for a
     top level plane and for no plane. Never the sidebar's tree, which holds
@@ -378,7 +378,11 @@ def trail(plane: nu.StrArg, *, into: nu.Ref) -> nu.Nu:
     """
     at, crumbs = _Climb.at, _Climb.crumbs
     above = parent_of(at)
-    crumb = nu.Dict.of(id=nu.Str(at), title=entry(above, at).name.fallback(""))
+    crumb = nu.Dict.of(
+        id=nu.Str(at),
+        title=entry(above, at).name.fallback(""),
+        icon=Space.nodes[at].icon.fallback(""),
+    )
     step = crumbs.set(nu.List.of(crumb) + nu.List(crumbs)) >> at.set(above)
     climb = nu.WhileDo((at != "").and_(at != ROOT), step)
     start = parent_of(plane)
@@ -498,7 +502,7 @@ def _cells(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
 
 
 def _trail(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
-    """The pane's trail, shipped again when a plane above it is renamed or moved.
+    """The pane's trail, shipped again when a plane above it is renamed, moved or given an icon.
 
     Heard broadly: which planes sit above this one is itself what a move
     changes, so there is no fixed set of rows to watch, and any entry's
@@ -509,6 +513,8 @@ def _trail(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
         # A rename or a move writes an entry; a move also the planes' parent index.
         atomic(Space.entries.on_descendants_change("*", "children", "*", "name")),
         atomic(Space.indexes.by_node.on_descendants_change("*", "ids")),
+        # An icon is the node's own row, the header's crumbs show it.
+        atomic(Space.nodes.on_descendants_change("*", "icon")),
     ]
     return arms.distinct(
         "trail",

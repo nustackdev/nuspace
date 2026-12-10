@@ -14,9 +14,9 @@
 //   shell.ts           the frame: sidebar beside the desk area, the desk row, columns, panes
 //   mobile.ts          the mobile shell's frame: one screen, the banner
 //   pane.ts            one pane: its header, body and settings menu
-//   document.ts        class recipes for the document surface, title included
+//   document.ts        class recipes for the document surface
 //   sidebar.ts         the sidebar: header, footer, section, row, action row
-//   icon.ts            plane icons: the button beside the title, a tab's icon
+//   icon.ts            plane icons: a tab's icon
 //   inspector.ts       the inspector: a read-only plane, its info, prog and cells
 //   menu.ts            a plane's menu, and the registry menus' rows: the / menu, Add plane
 //   cell-status.ts  the six-state vocabulary

@@ -1,11 +1,11 @@
-// The plane's icon next to its title, rendered in jsdom: always there (its
-// own, else its gricon), and a click opens the picker.
+// The plane's icon on its crumb in the pane header, rendered in jsdom: always
+// there (its own, else its gricon), and a click opens the picker.
 
 import { TooltipProvider } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TitleIcon } from "./TitleIcon";
+import { HeaderIcon } from "./HeaderIcon";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -17,7 +17,7 @@ function render(value: unknown) {
 	act(() => {
 		root.render(
 			<TooltipProvider>
-				<TitleIcon value={value} id="p_7f2a" onChange={onChange} />
+				<HeaderIcon value={value} id="p_7f2a" onChange={onChange} />
 			</TooltipProvider>,
 		);
 	});
@@ -64,7 +64,7 @@ afterEach(() => {
 	host.remove();
 });
 
-describe("title icon", () => {
+describe("header icon", () => {
 	it("always shows a button, falling back to the gricon of the plane's id", () => {
 		render(undefined);
 		expect(button().type).toBe("button");

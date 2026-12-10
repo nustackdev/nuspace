@@ -294,8 +294,8 @@ export const deskEmptyAim = cn(deskDropRegion, "inset-0");
 
 /**
  * One pane on the desk: flat, no border and no radius, the `ground-raised`
- * fill. The handles around it draw its edges. Focus is in the header's
- * title, never on an edge.
+ * fill. The handles around it draw its edges. Focus shows in the header's
+ * name, never on an edge.
  *
  * A size container, both ways: the air under a plane's last cell is a third
  * of the pane's height (tokens.css `--spacing-doc-tail`).
@@ -308,7 +308,7 @@ export const shellPane = cn(
 /**
  * The plane's scroll host for the viewer skeleton the shell draws while it
  * boots. It takes a pane body's top and bottom frame (`paneBody`), so the
- * skeleton title sits where a landed plane's will.
+ * skeleton's first cell sits where a landed plane's will.
  */
 export const shellPanePlane = cn(docPlaneSurface, "bg-transparent py-doc-pad-y");
 

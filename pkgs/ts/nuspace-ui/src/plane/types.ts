@@ -110,8 +110,8 @@ export type ActivePlane = {
 	viewer?: ViewerKind;
 };
 
-/** One step of a pane's trail: a plane above it, by id and title. */
-export type Crumb = { id: string; title: string };
+/** One step of a pane's trail: a plane above it, by id, title and icon (its `meta.icon`, "" for none). */
+export type Crumb = { id: string; title: string; icon?: string };
 
 /** A wire trail, top first. Entries with no id are dropped. */
 export function coerceTrail(raw: unknown): Crumb[] {
@@ -121,7 +121,7 @@ export function coerceTrail(raw: unknown): Crumb[] {
 		if (!e || typeof e !== "object") continue;
 		const r = e as Record<string, unknown>;
 		const id = String(r.id ?? "");
-		if (id) out.push({ id, title: String(r.title ?? "") });
+		if (id) out.push({ id, title: String(r.title ?? ""), icon: String(r.icon ?? "") });
 	}
 	return out;
 }

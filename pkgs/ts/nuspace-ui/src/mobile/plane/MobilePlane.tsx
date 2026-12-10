@@ -213,7 +213,6 @@ export function MobilePlane({
 						<Inspector
 							panePath={path}
 							plane={{ plane_id: planeId, title: head.title, meta: head.meta, cells }}
-							titled={false}
 						/>
 					) : (
 						<>

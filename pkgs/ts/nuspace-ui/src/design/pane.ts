@@ -2,8 +2,8 @@
 // settings menu off its `...`, a kit dropdown.
 //
 // The header is shell chrome, not document: it stays put while the plane
-// under it scrolls in the body. About 34px, the plane's icon and title on the
-// left, the actions on the right. No line under it: the header and the
+// under it scrolls in the body. About 34px, the plane's trail on the left,
+// each crumb a plane's icon and name, the actions on the right. No line under it: the header and the
 // plane share one surface, the frame's top air keeps them apart.
 //
 // Source docs (do not paraphrase without re-reading):
@@ -33,8 +33,9 @@ export const dragChip = cn(
 );
 
 /**
- * The header's trail: the planes above this one, then its own title, on the
- * kit's breadcrumb. One line, filling the header up to its actions.
+ * The header's trail: the planes above this one, then its own name, on the
+ * kit's breadcrumb, each crumb led by its plane's icon (the kit's icon slot,
+ * 16px, never shrinking). One line, filling the header up to its actions.
  */
 export const paneCrumbs = "min-w-0 flex-1";
 
@@ -52,12 +53,12 @@ export const paneCrumbLink = "block truncate text-sm text-text-muted hover:text-
 
 export const paneCrumbSep = "shrink-0";
 
-/** The plane's own crumb, the last one. */
+/** The plane's own crumb, the last one: its icon, then its name. */
 export const paneCrumbHere = "min-w-0";
 
 /**
- * The header's title, the plane's own crumb: `ink-1` and a step heavier on
- * the focused pane, dimmed on the others.
+ * The plane's own name, read-only (an inspector or absent pane): `ink-1`
+ * and a step heavier on the focused pane, dimmed on the others.
  */
 export function paneHeaderTitle(focused: boolean): string {
 	return cn(
@@ -65,6 +66,33 @@ export function paneHeaderTitle(focused: boolean): string {
 		focused ? "font-medium text-text-primary" : "font-normal text-text-muted",
 	);
 }
+
+/**
+ * The plane's own name where a click renames it: the read-only face, plus a
+ * hover fill pulled 4 out each side, so the text stays on its edge and the
+ * fill says it can be clicked. The arrow, a control's cursor.
+ */
+export function paneHeaderName(focused: boolean): string {
+	return cn(
+		paneHeaderTitle(focused),
+		"-mx-1 cursor-default rounded-sm px-1 text-left",
+		"transition-colors duration-fast ease-out hover:bg-doc-hover",
+		"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring",
+	);
+}
+
+/**
+ * The rename field in its place, a kit `InlineEdit`: the name's type, the
+ * field pulled 4 left so its text starts where the name's did.
+ */
+export const paneHeaderInput = "-ml-1 h-6 min-w-0 flex-1 px-1 py-0 text-sm font-medium";
+
+/**
+ * The plane's own icon, a kit `IconButton ghost xs` that opens the picker:
+ * a 16px glyph in a 20 square, pulled 2 out each side so the glyph sits
+ * where a parent crumb's bare one does.
+ */
+export const paneHeaderIcon = "-mx-0.5 text-text-muted [&_svg]:size-4";
 
 /**
  * The header's actions: shown on hover, on the focused pane, and while one of

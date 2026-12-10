@@ -3,16 +3,16 @@
 // run or stop, and it runs nothing: the server starts no run for its pane
 // (only web-viewer panes own one), so there is nothing here to follow.
 //
-// Its data rides the pane's node like any pane's: the head (title, icon),
-// `set_cells` (each cell's name, classes and source) and `set_plane_info`,
-// which the server pushes to an inspector pane on open and on every write
-// to the plane (../plane/info.ts). The pane's `...` menu clears that info
+// Its data rides the pane's node like any pane's: the head (title and icon,
+// which the pane's header shows, not this), `set_cells` (each cell's name,
+// classes and source) and `set_plane_info`, which the server pushes to an
+// inspector pane on open and on every write to the plane (../plane/info.ts). The pane's `...` menu clears that info
 // as it asks again; the last one is held meanwhile, so the body does not
 // blink back to its skeleton.
 //
-// Every write it would need is somewhere else: the title and icon are the
-// web viewer's to edit, the cells too. A plane flips to the web viewer as
-// soon as one of its cells draws (`viewer` in the head).
+// It edits nothing, nor does its pane's header: a plane's name, icon and
+// cells are edited where the web viewer draws it. A plane flips to the web
+// viewer as soon as one of its cells draws (`viewer` in the head).
 
 import type { Path } from "@nustackdev/ui-core";
 import {
@@ -31,22 +31,15 @@ import {
 } from "@nustackdev/ui-kit";
 import { type ReactNode, useRef } from "react";
 import {
-	docTitleHead,
-	docTitleLine,
-	docTitleRow,
 	inspectorCellHead,
 	inspectorCells,
 	inspectorClasses,
 	inspectorColumn,
 	inspectorHeading,
-	inspectorIcon,
 	inspectorSection,
 	inspectorSectionBody,
-	inspectorTitle,
 } from "../design";
-import { NodeIcon } from "../icon/NodeIcon";
 import { usePlaneInfo } from "../pane/state";
-import { TITLE_FALLBACK } from "../pane/titles";
 import { At } from "../plane/InfoParts";
 import type { PlaneInfo } from "../plane/info";
 import type { ActivePlane, Cell } from "../plane/types";
@@ -60,31 +53,15 @@ const NO_SPEC = "None";
 export function Inspector({
 	panePath,
 	plane,
-	titled = true,
 }: {
 	/** The pane's node: its info lands there. */
 	panePath: Path;
 	plane: ActivePlane;
-	/** Whether it draws the plane's title block: the phone's app bar names the plane instead. */
-	titled?: boolean;
 }) {
 	const info = useHeldInfo(panePath, plane.plane_id);
-	const width = plane.meta.width;
 	return (
 		<div data-viewer="inspector">
-			{titled ? (
-				<header className={docTitleHead(width)}>
-					<div className={docTitleRow}>
-						<div className={docTitleLine}>
-							<span className={inspectorIcon} aria-hidden="true">
-								<NodeIcon icon={plane.meta.icon} id={plane.plane_id} size="2xl" />
-							</span>
-							<h1 className={inspectorTitle}>{plane.title || TITLE_FALLBACK}</h1>
-						</div>
-					</div>
-				</header>
-			) : null}
-			<div className={inspectorColumn(width)}>
+			<div className={inspectorColumn(plane.meta.width)}>
 				<Section title="About">{info ? <Facts info={info} /> : <FactsLoading />}</Section>
 				<Section title="Prog">
 					{info === null ? (
