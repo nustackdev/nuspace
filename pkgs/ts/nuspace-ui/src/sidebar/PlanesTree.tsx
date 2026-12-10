@@ -87,7 +87,7 @@ import type { Notify } from "./ops";
 import { canDelete, deletePlane } from "./remove";
 import { RowAction, SidebarRow } from "./SidebarRow";
 import { showsNoPlanes, type VisibleRow } from "./tree";
-import { ancestorsOf, KIND_SPACE, type PlaneTree } from "./types";
+import { ancestorsOf, childrenOf, KIND_SPACE, type PlaneTree } from "./types";
 
 /** What a cell dropped on a row says. */
 const MOVE_HERE: Hint = { label: "Move here", icon: "move" };
@@ -239,6 +239,7 @@ function PlaneRow({
 		icon: row.icon,
 		rename: (next) => notify("plane.rename", { plane_id: id, title: next }),
 		setIcon: (icon) => notify("plane.icon", { plane_id: id, icon }),
+		taken: siblingNames(tree, id),
 	};
 	// The keyboard back on the row once the dialog closes.
 	const backToRow = () => focusKey(key);
@@ -409,6 +410,15 @@ function MoreMenu({
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);
+}
+
+/** The names a plane's siblings hold in their parent, off the tree. */
+export function siblingNames(tree: PlaneTree, id: string): string[] {
+	const parent = tree[id]?.parent;
+	if (parent === undefined) return [];
+	return childrenOf(tree, parent)
+		.filter((r) => r.id !== id && r.name)
+		.map((r) => r.name);
 }
 
 /** A plane's path's names from the top, root left out, off the tree: null where the tree lacks a step. */

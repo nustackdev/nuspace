@@ -1,7 +1,7 @@
 // Who asked for the plane dialog (./PlaneDialog.tsx), and with what.
 //
 // A plane's name and icon are edited in one place: a small dialog, the icon
-// on the left, the name on the right. Every plane menu's "Rename..." and
+// on top, the name under it. Every plane menu's "Rename..." and
 // "Change icon..." open it (./PlaneMenuItems.tsx), and so does a Planes tree
 // row's double click. A plane just made opens as it is, unnamed, with no
 // dialog. The menus live in the sidebar, the panes and
@@ -26,6 +26,11 @@ export type PlaneEdit = {
 	rename: (title: string) => void;
 	/** A changed icon, "" for the gricon. */
 	setIcon: (icon: string) => void;
+	/**
+	 * The names its siblings hold, where the asker knows them, so a clash
+	 * shows before the server refuses it. Unset, no clash is caught here.
+	 */
+	taken?: readonly string[];
 };
 
 export type PlaneDialogRequest = PlaneEdit & {
@@ -73,6 +78,24 @@ export function usePlaneDialog(): OpenPlaneDialog | null {
 		() => request,
 		() => request,
 	);
+}
+
+/**
+ * What is wrong with a typed name, as the name field says it, or null. A
+ * plane without a name may stay without one; one with a name may not lose it.
+ */
+export function nameError(
+	typed: string,
+	current: string,
+	taken: readonly string[] = [],
+): string | null {
+	const next = slugName(typed);
+	if (typed.trim() === "") return current === "" ? null : "A plane needs a name";
+	if (!next) return "Use letters, digits, -, _ or .";
+	if (next !== slugName(current) && taken.includes(next)) {
+		return `Another plane here is named ${next}`;
+	}
+	return null;
 }
 
 /** What a typed name saves as: its slug, or null for no rename (empty, or the name it has). */

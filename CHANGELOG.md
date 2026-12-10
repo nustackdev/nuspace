@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Plane dialog is a small form with icon and name fields; name errors show inline
 - Every place a plane shows opens one menu; rename and icon share a dialog
 - The tray holds each plane once; opening it again brings that tray forward
 - Planes are renamed and given icons in the pane header, not a title block
