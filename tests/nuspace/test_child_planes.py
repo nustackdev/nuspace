@@ -51,6 +51,18 @@ async def planes_by_walk(store, p="p") -> list:
     )
 
 
+async def cells_by_walk(store, p="p") -> list:
+    """The live cell-kind entries of ``p``, in order: what ``children(exclude_planes=True)`` must give."""
+    kids = Space.entries[p].children
+
+    def live_cell(n):
+        return (Space.nodes[nu.Str(n)].kind != PLANE).and_(
+            kids[nu.Str(n)].removed_at.exists().not_()
+        )
+
+    return await store.read(nu.list(kids.keys()).iter().filter(live_cell).to_list())
+
+
 async def made(store):
     await do(store, fixed.plane(ROOT, SRC, id="p", name="p"))
     await do(
@@ -133,6 +145,15 @@ async def test_child_planes_walks_a_space_with_no_index(store):
     assert await store.read(nuspace.plane.child_planes("p")) == ["a", "b", "late"]
 
 
+async def test_children_without_planes_reads_the_index_or_walks_with_none(store):
+    await made(store)
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c2")))
+    cells = nuspace.plane.children("p", exclude_planes=True)
+    assert await store.read(cells) == ["c1", "c3", "c4"]
+    await do(store, idx.erase())
+    assert await store.read(cells) == ["c1", "c3", "c4"]
+
+
 async def test_a_random_run_of_ops_keeps_every_index_equal_to_the_entries(store):
     rnd = random.Random(202)  # noqa: S311 - a seeded op sequence, not a secret
     await do(store, fixed.plane(ROOT, SRC, id="p", name="p"))
@@ -181,3 +202,5 @@ async def test_a_random_run_of_ops_keeps_every_index_equal_to_the_entries(store)
             pass  # a cycle, a removed target, a taken name: refused, nothing written
         for c in containers:
             assert await indexed(store, c) == await planes_by_walk(store, c), (step, op, c)
+            cells = nuspace.plane.children(c, exclude_planes=True)
+            assert await store.read(cells) == await cells_by_walk(store, c), (step, op, c)

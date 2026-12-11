@@ -984,12 +984,19 @@ def children(plane: nu.StrArg, *, exclude_planes: nu.BoolArg = False) -> nu.List
     ``exclude_planes=True`` keeps only its cells: a plane's prog composes
     those, its child planes run when something opens or boots them.
 
-    Cost: O(the plane's entries), live and stamped; ``exclude_planes`` adds
-    one point read per live child, for its kind.
+    Cost: O(the plane's entries), live and stamped. ``exclude_planes``
+    reads the child planes index once and keeps what is not in it; in a
+    space with no index yet, one kind read per live child.
     """
-    return _live_children(
-        plane, keep=lambda n: nu.If(exclude_planes, Space.nodes[n].kind != PLANE, True)
-    )
+    index = Space.indexes.child_planes
+
+    def cells(p: nu.ObjectRef, planes: nu.ObjectRef) -> nu.Nu:
+        return _live_children(p, keep=lambda n: nu.List(planes).contains(n).not_())
+
+    indexed = nu.let(cells, p=plane, planes=keys_of(index[plane].ids))
+    walked = _live_children(plane, keep=lambda n: Space.nodes[n].kind != PLANE)
+    only_cells = nu.If(index.exists(), indexed, walked)
+    return nu.List(nu.If(exclude_planes, only_cells, _live_children(plane, keep=lambda n: True)))
 
 
 def child_planes(plane: nu.StrArg) -> nu.List:
