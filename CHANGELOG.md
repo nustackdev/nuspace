@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Remove plane.on_change; watch a node's own slot or its plane's Children.modified_at
 - Count supervise's per-child wakes in the scopes bench, and run it over redis
 - Read a plane's cells off its child planes index instead of each child's kind
 - Follow a run's chain with one watch for both its moves and removals

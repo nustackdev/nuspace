@@ -491,7 +491,7 @@ async def test_exists_and_title_read_the_entry(store):
         await store.read(nuspace.cell.title(nuspace.Cell.from_id("nope")))
 
 
-async def test_on_change_fires_on_a_cell_write_and_on_children_change_on_a_child(store):
+async def test_on_children_change_fires_on_a_child(store):
     await do(store, plane("a") >> fixed.cell("a", SRC, id="c1", name="c1"))
 
     async def fired(watch, write):
@@ -499,7 +499,6 @@ async def test_on_change_fires_on_a_cell_write_and_on_children_change_on_a_child
         writer = nu.Delay(0.05) >> nuspace.atomic(write) >> nu.Park()
         await store.run(nu.Timeout(5, nu.Race(nu.ReactOnce(nuspace.atomic(watch)), writer)))
 
-    await fired(nuspace.plane.on_change("a"), nuspace.cell.set_meta("c1", {"x": 1}))
     await fired(nuspace.plane.on_children_change("a"), plane("k", parent="a"))
     assert is_null(await store.read(Space.entries["a"].children["k"].removed_at))
 

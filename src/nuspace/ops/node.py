@@ -70,7 +70,6 @@ __all__ = [
     "free_name",
     "link",
     "move",
-    "on_change",
     "on_children_change",
     "remove",
     "rename",
@@ -1034,15 +1033,6 @@ def _live_children(plane: nu.StrArg, keep: Callable[[nu.Str], nu.Nu]) -> nu.List
         )
 
     return nu.List(nu.let(live, node=plane))
-
-
-def on_change(plane: nu.StrArg) -> nu.Nu:
-    """A watch over a node's row: every slot, ``version`` included. One kv subscription.
-
-    For a plane, ``version`` moves on every write to one of its entries and
-    every write to one of its cells, so this fires on those too. Never raises.
-    """
-    return Space.nodes[plane].on_change()
 
 
 def on_children_change(plane: nu.StrArg) -> nu.Nu:
