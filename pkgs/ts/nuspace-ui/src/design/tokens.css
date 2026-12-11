@@ -90,6 +90,12 @@
 	--doc-measure: 37rem; /* 592 the content track at its widest            */
 	--doc-grid-width: calc(var(--doc-measure) + 2 * var(--doc-gutter)); /* 656 */
 	--doc-grid: [gutter-l] var(--doc-gutter) [content] minmax(0, 1fr) [gutter-r] var(--doc-gutter);
+	/* A board plane's grid at its widest (max-w-doc-board), and the
+	 * narrowest the tray's side panel squeezes a plane to before it covers
+	 * it instead (./document.ts docPlaneWidth): the form width. In :root,
+	 * as the plane's width reads them in raw values. */
+	--plane-board: 64rem; /* 1024 */
+	--plane-floor: 30rem; /* 480 */
 
 	/* --- Cell status ----------------------------------------------------
 	 * A nuspace cell is a live program. Six states, all pointing at existing
@@ -217,7 +223,7 @@
 	/* max-w-doc-board: a board plane's grid at its widest, gutters included.
 	 * A dashboard's width: 1024, the common breakpoint a grid of charts and
 	 * tables is laid out for. */
-	--container-doc-board: 64rem; /* 1024 */
+	--container-doc-board: var(--plane-board); /* 1024 */
 
 	/* p-doc-*, w-doc-*, gap-doc-* */
 	--spacing-doc-gutter: var(--doc-gutter); /* 32  a gutter track's WIDTH:

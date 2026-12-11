@@ -1,5 +1,5 @@
-// The tray on the stage: small panes at its edge, over whatever solo or the
-// desk shows. Solo and desk are exclusive; the tray overlays either.
+// The tray: small panes over whatever solo or the desk shows. Solo and desk
+// are exclusive; the tray overlays either.
 //
 // The kit's `TrayStack` draws it: one bar in the bottom right corner with an
 // item per plane in the tray, and the open panes laid out bottom, side or
@@ -29,11 +29,16 @@
 // dimmed, "Open on stage" on its item, until the stage lets it go. A plane
 // the space no longer has leaves the tray.
 //
-// In side, the panel's width goes up to the shell (`onInset`), which pads the
-// stage's scrollers by it: the panel sits over the stage, whose layout stays.
+// Where the panes go is the kit's; this layer only names the boxes. Bottom
+// and side keep to the stage (`stage`, the shell's `<main>`); free panes
+// keep to the window, the sidebar included, and snap to the stage's left
+// edge (the sidebar's) as well as the window's edges. What the docked panes
+// cover goes up to the shell (`onInset`, `onBottomInset`), which hands it to
+// the stage (../shell/Shell.tsx).
 //
-// Mounted by the shell (../shell/Shell.tsx) beside the stage and outside the
-// route, so it stays put across solo, desks and every navigation.
+// Mounted by the shell at its root, over the sidebar and the stage and
+// outside the route, so it stays put across solo, desks and every
+// navigation.
 
 import type { Path } from "@nustackdev/ui-core";
 import {
@@ -68,28 +73,45 @@ const TRAY: PaneAt = { kind: "tray" };
 export function TrayLayer({
 	stagePath,
 	sidebarPath,
+	stage,
+	className,
 	inert,
 	onInset,
+	onBottomInset,
 }: {
 	stagePath: Path;
 	/** The SidebarRef node: the space's tree, for the items' looks and planes gone. */
 	sidebarPath: Path | null;
+	/** The stage's box: the docked panes keep to it, free ones snap to its edges. */
+	stage?: HTMLElement | null;
+	className?: string;
 	inert?: boolean;
-	/** The side panel's width while it is open over the stage, else 0. */
+	/** How far the side panel reaches in from the stage's right while open, else 0. */
 	onInset?: (inset: number) => void;
+	/** How far the bottom panes reach up from the stage's bottom while open, else 0. */
+	onBottomInset?: (inset: number) => void;
 }) {
 	const { trays, locked } = useLockedTrays();
 	useDropMissingTrays(sidebarPath);
 	const tree = usePlaneTree(sidebarPath);
 	const cellSpecs = useCellSpecs(stagePath);
 	const open = new Set(openTrayPlanes(trays, locked, false));
+	const bounds = useMemo(
+		(): { docked: HTMLElement | "parent" } => ({ docked: stage ?? "parent" }),
+		[stage],
+	);
+	const snapTo = useMemo(() => (stage ? [stage] : []), [stage]);
 
 	return (
 		<TrayStack
 			label={TRAY_LABEL}
 			state={trays}
 			onStateChange={setTrayState}
+			bounds={bounds}
+			snapTo={snapTo}
 			onSideInsetChange={onInset}
+			onBottomInsetChange={onBottomInset}
+			className={className}
 			inert={inert}
 		>
 			{trays.order.map((plane) => (

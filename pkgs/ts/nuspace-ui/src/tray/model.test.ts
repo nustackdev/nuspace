@@ -302,8 +302,9 @@ describe("parseTrays", () => {
 			mode: "free",
 			open: ["b"],
 			sizes: { a: { width: 500, height: 400 } },
-			positions: { b: { x: 40, y: 60 } },
+			positions: { b: { corner: "bottom-right", x: 40, y: 60 } },
 			sideWidth: 480,
+			bottomHeight: 320,
 			minimized: true,
 		});
 		expect(parseTrays(serializeTrays(s))).toEqual(s);
@@ -364,6 +365,25 @@ describe("parseTrays", () => {
 		expect(s.front).toBe("d");
 	});
 
+	it("loads a place stored before pinning as a top left on the stage, a pinned one as is", () => {
+		const raw = JSON.stringify({
+			mode: "free",
+			order: ["a", "b"],
+			open: ["a", "b"],
+			positions: { a: { x: 100, y: 50 }, b: { corner: "top-right", x: 20, y: 30 } },
+			offsets: { a: 40, b: "far" },
+		});
+		const s = parseTrays(raw);
+		expect(s.positions).toEqual({ a: { x: 100, y: 50 }, b: { corner: "top-right", x: 20, y: 30 } });
+		// Stored offsets (an earlier build's) are ignored; the strip takes the default height.
+		expect("offsets" in s).toBe(false);
+		expect(s.bottomHeight).toBeNull();
+		const bad = parseTrays(
+			JSON.stringify({ order: ["a"], positions: { a: { corner: "middle", x: 1, y: 2 } } }),
+		);
+		expect(bad.positions).toEqual({ a: { x: 1, y: 2 } });
+	});
+
 	it("repairs a bad mode, front, open, sizes, places and params", () => {
 		const raw = JSON.stringify({
 			mode: "middle",
@@ -373,6 +393,7 @@ describe("parseTrays", () => {
 			sizes: { a: { width: -1, height: 300 }, b: { width: 400, height: 300 }, x: {} },
 			positions: { a: { x: "1", y: 2 }, b: { x: 5, y: 6 } },
 			sideWidth: "wide",
+			bottomHeight: -5,
 			minimized: "yes",
 			params: { a: { q: "1", n: 2 }, b: "nope", x: { q: "9" } },
 		});
@@ -383,6 +404,7 @@ describe("parseTrays", () => {
 		expect(s.sizes).toEqual({ b: { width: 400, height: 300 } });
 		expect(s.positions).toEqual({ b: { x: 5, y: 6 } });
 		expect(s.sideWidth).toBeNull();
+		expect(s.bottomHeight).toBeNull();
 		expect(s.minimized).toBe(false);
 		expect(s.params).toEqual({ a: { q: "1" }, b: {} });
 	});

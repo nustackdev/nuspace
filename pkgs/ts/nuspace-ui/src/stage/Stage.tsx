@@ -14,8 +14,8 @@
 //            them, drawn as a pane (../pane/NotFound.tsx)
 //
 // Solo and desk are exclusive; the third orchestrator, the tray
-// (../tray/TrayLayer.tsx), overlays either and is mounted by the shell
-// beside the stage, outside the route.
+// (../tray/TrayLayer.tsx), overlays either and is mounted by the shell over
+// the whole window, outside the route.
 //
 // A pane draws the plane it shows: its recent, else its original. A link
 // inside a desk item navigates that plane item or pane in place, through the
