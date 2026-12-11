@@ -10,6 +10,10 @@
 // where the table writes something (`canDrop`, `canDropOnSolo`). Where the
 // table refuses it for a reason (dnd `whyNot`: a plane a strip shows already,
 // a whole strip), the region says why and the drop is not offered.
+// The stage's middle, on what shows a plane (solo, a plane item, a strip),
+// opens the dragged plane full, as the plane menu's "Open in full" does (dnd
+// `openDropped`): from a desk the desk stays saved, from the tray its window
+// closes, a plane full already flashes. A whole strip opens nowhere.
 // Leaving the stage, dropping or ending the drag anywhere clears the region.
 
 import type * as React from "react";
@@ -18,24 +22,26 @@ import { paramsOf } from "../core/router";
 import {
 	canDrop,
 	canDropOnSolo,
+	canOpen,
 	dragging,
 	dragKind,
 	dropOn,
 	dropOnSolo,
+	openDropped,
 	readDrag,
-	type Target,
 	whyNot,
 } from "../desk/dnd";
-import { type StageView, sameTarget, targetAt } from "../desk/drag";
+import { type StageAim, type StageView, sameTarget, targetAt } from "../desk/drag";
 
 /** Where a drag event over `view` points: the target, and why it is refused, if it is. */
-type Aim = { target: Target; refused: string | null };
+type Aim = { target: StageAim; refused: string | null };
 
 /** The aim of a drag event over `view`, or null where it offers nothing. */
 function aimOf(view: StageView, e: React.DragEvent): Aim | null {
 	if (!dragKind(e.dataTransfer)) return null;
 	const target = targetAt(view, e.target as Element, e.clientX, e.clientY, e.currentTarget);
 	if (!target) return null;
+	if (target.kind === "full") return canOpen(dragging(), "full") ? { target, refused: null } : null;
 	if (view.kind === "solo") {
 		return canDropOnSolo(dragging(), view.plane) ? { target, refused: null } : null;
 	}
@@ -46,7 +52,7 @@ function aimOf(view: StageView, e: React.DragEvent): Aim | null {
 
 /** The stage's drop handlers and where they aim, handed to the orchestrators. */
 export type StageDrop = {
-	aim: Target | null;
+	aim: StageAim | null;
 	/** Why the aim takes no drop, said on its region. Null for one that does. */
 	refused: string | null;
 	props: Pick<React.HTMLAttributes<HTMLElement>, "onDragOver" | "onDragLeave" | "onDrop">;
@@ -104,7 +110,8 @@ export function useStageDrop(view: StageView | null): StageDrop {
 				e.preventDefault();
 				const payload = readDrag(e.dataTransfer);
 				if (!payload) return;
-				if (view.kind === "solo") {
+				if (target.kind === "full") openDropped(payload, "full");
+				else if (view.kind === "solo") {
 					if (target.kind === "onto") {
 						dropOnSolo(payload, { plane: view.plane, params: paramsOf(view.plane) }, target.edge);
 					}

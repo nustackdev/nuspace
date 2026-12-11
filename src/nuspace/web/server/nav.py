@@ -12,7 +12,7 @@ viewer, nav adds a run of its plane for the pane (``run.add`` with
                           on every way out, a dropped connection included)
     run reaped          (ended by a kernel's close or reap, or no row) a
                           fresh one added
-    restart asked       (a new ``Pane.restart`` token: "Restart plane", or a
+    restart asked       (a new ``Pane.restart`` token: the menu's "Restart", or a
                           cell restart with no live run) the run stopped, a
                           fresh one added
     run over            nothing: a run that failed or was stopped stays so,

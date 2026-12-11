@@ -177,6 +177,7 @@ describe("what a pane header's drag carries", () => {
 		expect(Object.keys(data)).toEqual([PLANE_MIME]);
 		const link = { plane: "p_solo", params: { run: "42" } };
 		expect(JSON.parse(data[PLANE_MIME])).toEqual(link);
-		expect(dragging()).toEqual({ kind: "plane", link });
+		// Full, it moves from there as it lands (dnd `onScreen`).
+		expect(dragging()).toEqual({ kind: "plane", link, from: "full" });
 	});
 });

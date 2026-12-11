@@ -140,19 +140,23 @@ describe("the plane's facts", () => {
 		expect(details(sheet)).toContain(`ID: ${PLANE}`);
 		expect(document.querySelector(sheet)?.textContent).toContain("Not running in this pane");
 		expect(actions(sheet)).toEqual([
-			"Add plane inside",
+			"Restart",
+			"Delete plane",
 			"Rename",
 			"Change icon",
-			"Restart plane",
-			"Delete plane",
+			"Add plane inside",
 		]);
+		// Actions, then edits, a separator between.
+		expect(
+			document.querySelectorAll(`${sheet} [role=menu] hr, ${sheet} [role=menu] [role=separator]`),
+		).toHaveLength(1);
 		expect(document.querySelector(`${sheet} input`)).toBeNull();
 	});
 
 	it("offers no delete on a system plane", () => {
 		land({ ...HEAD, system: true });
 		open();
-		expect(actions(sheet)).toEqual(["Add plane inside", "Rename", "Change icon", "Restart plane"]);
+		expect(actions(sheet)).toEqual(["Restart", "Rename", "Change icon", "Add plane inside"]);
 		expect(details(sheet).map((d) => d.split(":")[0])).toEqual(["ID"]);
 	});
 

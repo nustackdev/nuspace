@@ -1,9 +1,9 @@
-// Making a desk from the sidebar: the header's `+` menu and the New desk drop
-// zone shown while dragging. The desk lands named "Untitled", empty or with
-// what was dropped as its first item; its folder opens and the tab goes to
-// it. Renaming it is up to the user, from its folder's chip. A plane menu's
-// "Open in a new desk" makes its own the same way, with no drag
-// (../core/open.ts `openInNewDesk`).
+// Making a desk from the sidebar: the header's `+` menu and the New desk
+// row's click. The desk lands named "Untitled", empty or with `first` as its
+// first item; its folder opens and the tab goes to it. Renaming it is up to
+// the user, from its folder's chip. A plane menu's "Open in a new desk"
+// makes its own the same way (../core/open.ts `openInNewDesk`), and so does
+// a drop on the New desk row (../desk/dnd.ts `openDropped`).
 
 import { createDesk, knownDesks, openDesk, writeDesks } from "../core/router";
 import { type Payload, planNew } from "../desk/dnd";

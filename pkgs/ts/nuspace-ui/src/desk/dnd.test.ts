@@ -12,10 +12,12 @@ import {
 	setDesks,
 	setRoles,
 } from "../core/router";
+import { closeTrayPane, getTrays, inTray, trayLink, trayPlane } from "../tray/store";
 import {
 	ALREADY_IN_DESK,
 	canDrop,
 	canDropOnSolo,
+	canOpen,
 	dragging,
 	dragKind,
 	dropDoes,
@@ -23,13 +25,17 @@ import {
 	dropOnSolo,
 	endDrag,
 	ITEM_MIME,
+	linkOfDrag,
 	NO_NESTING,
+	onScreen,
+	openDropped,
 	PANE_MIME,
 	PLANE_MIME,
 	planDrop,
 	readDrag,
 	refusal,
 	type Target,
+	whyNot,
 	writeItem,
 	writePane,
 	writePlane,
@@ -416,10 +422,20 @@ describe("dropOnSolo", () => {
 		expect(sketch(desk)).toEqual([{ [desk.items[0].id]: [["n"], ["solo"]] }]);
 	});
 
-	it("moves a pane out of its strip into the new desk", () => {
+	it("opens a saved desk's pane in the new desk, that desk left as it is", () => {
 		dropOnSolo({ kind: "pane", desk: DESK, item: "ssssss", plane: "b" }, L("solo"), "right");
 		const [[, desk]] = made();
 		expect(sketch(desk)).toEqual([{ [desk.items[0].id]: [["solo"], ["b"]] }]);
+		expect(sketch(knownDesks()?.[DESK])).toEqual(sketch(world()[DESK]));
+	});
+
+	it("takes a plane out of the tray into the new desk", () => {
+		trayPlane(L("t", { k: "v" }));
+		dropOnSolo({ kind: "plane", link: L("t") }, L("solo"), "right");
+		const [[, desk]] = made();
+		const strip = desk.items[0] as Strip;
+		expect(strip.columns[1].panes[0].original).toEqual(L("t", { k: "v" }));
+		expect(inTray("t")).toBe(false);
 	});
 
 	it("takes nothing that cannot sit beside it: itself, or a whole strip", () => {
@@ -438,20 +454,22 @@ describe("what a drop says", () => {
 	const plane = { kind: "plane" as const, link: L("x") };
 	const between: Target = { kind: "between", desk: DESK, index: 0 };
 
-	it("pins a link or a pane, moves an item already on a desk", () => {
+	it("pins a plane not on screen, moves an item, a pane or a plane on screen", () => {
 		expect(dropDoes(plane, between).label).toBe("Pin");
 		expect(dropDoes({ kind: "pane", desk: DESK, item: "s", plane: "x" }, between).label).toBe(
-			"Pin",
+			"Move here",
 		);
 		expect(
 			dropDoes({ kind: "item", desk: DESK, item: "a" }, { kind: "end", desk: DESK }).label,
 		).toBe("Move here");
+		expect(dropDoes({ ...plane, from: "tray" }, between).label).toBe("Move here");
+		expect(dropDoes({ ...plane, from: "full" }, between).label).toBe("Move here");
 	});
 
 	it("names a strip made or added to by where it lands", () => {
 		const onto = (edge: "left" | "top") => ({ kind: "onto" as const, desk: DESK, item: "a", edge });
 		const strip = (drop: Drop): Target => ({ kind: "strip", desk: DESK, item: "s", drop });
-		expect(dropDoes(plane, onto("left")).label).toBe("Side by side");
+		expect(dropDoes(plane, onto("left")).label).toBe("Open to the side");
 		expect(dropDoes(plane, onto("top")).label).toBe("Place above");
 		expect(dropDoes(plane, strip({ plane: "y", edge: "right" })).label).toBe("New column");
 		expect(dropDoes(plane, strip({ plane: "y", edge: "bottom" })).label).toBe("Place below");
@@ -511,5 +529,144 @@ describe("why a drop is refused", () => {
 			drop: { plane: "x", edge: "left" },
 		};
 		expect(refusal(desks, pane, own)).toBeNull();
+	});
+});
+
+/** Empty the tray: it is the device's, shared by every test. */
+function clearTrays(): void {
+	for (const id of getTrays().order) closeTrayPane(id);
+}
+
+describe("a drag as it lands: one meaning for every source", () => {
+	beforeEach(() => {
+		resetRouter();
+		setRoles({ home: "p_home" });
+		setDesks(world());
+		clearTrays();
+		window.history.replaceState(null, "", `/d/${DESK}/ssssss`);
+	});
+
+	const deskOf = (id: string) => sketch(knownDesks()?.[id]);
+
+	it("a plane the desk on screen shows is its item or pane, whatever dragged it", () => {
+		expect(onScreen({ kind: "plane", link: L("b") })).toEqual({
+			kind: "pane",
+			desk: DESK,
+			item: "ssssss",
+			plane: "b",
+		});
+		expect(onScreen({ kind: "plane", link: L("x") })).toEqual({
+			kind: "item",
+			desk: DESK,
+			item: "aaaaaa",
+		});
+		expect(onScreen({ kind: "plane", link: L("z") })).toEqual({ kind: "plane", link: L("z") });
+	});
+
+	it("a tree row of a plane on screen moves it, as its pane would", () => {
+		dropOn({ kind: "plane", link: L("b") }, { kind: "end", desk: OTHER });
+		expect(deskOf(DESK)).toEqual(["aaaaaa:x", "ssssss:e", "dddddd:d"]);
+		expect(deskOf(OTHER).at(-1)).toMatch(/:b$/);
+	});
+
+	it("a plane in the tray moves out of it, with its params", () => {
+		trayPlane(L("t", { k: "v" }));
+		writePlane(transfer(), trayLink("t"));
+		expect(dragging()).toEqual({ kind: "plane", link: L("t", { k: "v" }), from: "tray" });
+		endDrag();
+		dropOn({ kind: "plane", link: L("t") }, { kind: "between", desk: DESK, index: 0 });
+		expect(inTray("t")).toBe(false);
+		expect(knownDesks()?.[DESK].items[0]).toMatchObject({ original: L("t", { k: "v" }) });
+	});
+
+	it("a full plane moved into a desk goes there with it", () => {
+		window.history.replaceState(null, "", "/c/@n");
+		dropOn({ kind: "plane", link: L("n") }, { kind: "end", desk: OTHER });
+		expect(deskOf(OTHER).at(-1)).toMatch(/:n$/);
+		expect(currentRoute()).toMatchObject({ kind: "item", desk: OTHER });
+	});
+
+	it("a saved desk's row on the desk on screen opens there, the saved desk kept", () => {
+		dropOn({ kind: "item", desk: OTHER, item: "oooooo" }, { kind: "end", desk: DESK });
+		expect(deskOf(DESK).at(-1)).toMatch(/:o$/);
+		expect(deskOf(OTHER)).toEqual(sketch(world()[OTHER]));
+	});
+
+	it("a saved desk's row onto another saved desk moves there", () => {
+		window.history.replaceState(null, "", "/c/@n");
+		dropOn({ kind: "item", desk: OTHER, item: "oooooo" }, { kind: "end", desk: DESK });
+		expect(deskOf(DESK).at(-1)).toMatch(/:o$/);
+		expect(deskOf(OTHER)).not.toContain("oooooo:o");
+	});
+
+	it("a saved desk's row of a plane the desk on screen shows: already in this desk", () => {
+		setDesks({ ...world(), [OTHER]: dk(pi("bbbbbb", "b")) });
+		const row = { kind: "item", desk: OTHER, item: "bbbbbb" } as const;
+		expect(canDrop(row, { kind: "end", desk: DESK })).toBe(false);
+		expect(whyNot(row, { kind: "end", desk: DESK })).toBe(ALREADY_IN_DESK);
+	});
+});
+
+describe("drops that open, as the plane menu's rows", () => {
+	beforeEach(() => {
+		resetRouter();
+		setRoles({ home: "p_home" });
+		setDesks(world());
+		clearTrays();
+		window.history.replaceState(null, "", `/d/${DESK}/ssssss`);
+	});
+
+	const pane = (plane: string) => ({ kind: "pane", desk: DESK, item: "ssssss", plane }) as const;
+	const made = () =>
+		Object.entries(knownDesks() ?? {}).filter(([id]) => id !== DESK && id !== OTHER);
+
+	it("the link a drag shows: none for a whole strip", () => {
+		expect(linkOfDrag(pane("e"))).toEqual(L("e"));
+		expect(linkOfDrag({ kind: "item", desk: DESK, item: "aaaaaa" })).toEqual(L("x"));
+		expect(linkOfDrag({ kind: "item", desk: DESK, item: "ssssss" })).toBeNull();
+		expect(canOpen({ kind: "item", desk: DESK, item: "ssssss" }, "full")).toBe(false);
+		expect(canOpen({ kind: "item", desk: DESK, item: "ssssss" }, "desk")).toBe(true);
+		expect(canOpen(null, "tray")).toBe(true);
+	});
+
+	it("full: from a desk, the desk stays saved", () => {
+		openDropped(pane("b"), "full");
+		expect(currentRoute()).toMatchObject({ kind: "solo", plane: "b" });
+		expect(sketch(knownDesks()?.[DESK])).toEqual(sketch(world()[DESK]));
+	});
+
+	it("full: from the tray, its window closes; full already, it stays", () => {
+		trayPlane(L("t"));
+		openDropped({ kind: "plane", link: L("t") }, "full");
+		expect(currentRoute()).toMatchObject({ kind: "solo", plane: "t" });
+		expect(inTray("t")).toBe(false);
+		openDropped({ kind: "plane", link: L("t") }, "full");
+		expect(currentRoute()).toMatchObject({ kind: "solo", plane: "t" });
+	});
+
+	it("tray: off the stage, or a saved desk's row as a copy", () => {
+		openDropped({ kind: "plane", link: L("b") }, "tray");
+		expect(inTray("b")).toBe(true);
+		expect(sketch(knownDesks()?.[DESK])).toEqual(["aaaaaa:x", "ssssss:e", "dddddd:d"]);
+		openDropped({ kind: "item", desk: OTHER, item: "oooooo" }, "tray");
+		expect(inTray("o")).toBe(true);
+		expect(sketch(knownDesks()?.[OTHER])).toEqual(sketch(world()[OTHER]));
+	});
+
+	it("tray: never home's own plane shown full", () => {
+		window.history.replaceState(null, "", "/c/@p_home");
+		expect(canOpen({ kind: "plane", link: L("p_home") }, "tray")).toBe(false);
+		openDropped({ kind: "plane", link: L("p_home") }, "tray");
+		expect(inTray("p_home")).toBe(false);
+	});
+
+	it("a new desk: a copy of the plane, gone to; a whole strip moves there", () => {
+		openDropped(pane("b"), "desk");
+		const [[id, desk]] = made();
+		expect(sketch(desk)).toEqual([`${desk.items[0].id}:b`]);
+		expect(currentRoute()).toMatchObject({ desk: id });
+		expect(sketch(knownDesks()?.[DESK])).toEqual(sketch(world()[DESK]));
+		openDropped({ kind: "item", desk: DESK, item: "ssssss" }, "desk");
+		expect(sketch(knownDesks()?.[DESK])).toEqual(["aaaaaa:x", "dddddd:d"]);
 	});
 });

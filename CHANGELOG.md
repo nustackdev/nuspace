@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Drag planes into the tray or the stage center; menus share one order
 - Opening a plane focuses it if already shown; menus offer the same open spots
 - Tray panes resize from more edges, float over the sidebar, and keep planes readable
 - Plane dialog is a small form with icon and name fields; name errors show inline

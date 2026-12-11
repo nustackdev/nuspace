@@ -19,14 +19,14 @@ describe("cellActions", () => {
 describe("planeInfoActions", () => {
 	it("drops restart and Edit cells on a plane the inspector draws", () => {
 		expect(planeInfoActions(false, true)).toEqual([
-			"inside",
-			"edit",
-			"rename",
-			"icon",
 			"restart",
 			"delete",
+			"rename",
+			"icon",
+			"inside",
+			"edit",
 		]);
-		expect(planeInfoActions(false, true, true)).toEqual(["inside", "rename", "icon", "delete"]);
+		expect(planeInfoActions(false, true, true)).toEqual(["delete", "rename", "icon", "inside"]);
 	});
 });
 

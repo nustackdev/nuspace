@@ -20,12 +20,13 @@ export function cellActions(editable: boolean): CellAction[] {
 }
 
 /** What a plane's ⋯ sheet offers, in sheet order. */
-export type PlaneInfoAction = "inside" | "edit" | "rename" | "icon" | "restart" | "delete";
+export type PlaneInfoAction = "restart" | "delete" | "rename" | "icon" | "inside" | "edit";
 
 /**
- * The actions on the plane on screen, in desktop's pane menu order, Edit
- * cells after Add plane inside: every plane can take a child, a new title
- * and icon, a restart; one with cells can have them edited (a plane that
+ * The actions on the plane on screen, in desktop's pane menu order: the
+ * actions (Restart, Delete), then the edits (Rename, Change icon, Add plane
+ * inside), Edit cells last among them. Every plane can take a restart, a new
+ * title and icon, a child; one with cells can have them edited (a plane that
  * cannot be written still has options per cell: restart, copy, source); a
  * system plane cannot be deleted. One the inspector draws (`inspected`)
  * runs nothing and its cells are read-only: no restart, no Edit cells.
@@ -35,12 +36,17 @@ export function planeInfoActions(
 	hasCells = false,
 	inspected = false,
 ): PlaneInfoAction[] {
-	const out: PlaneInfoAction[] = ["inside"];
-	if (hasCells && !inspected) out.push("edit");
-	out.push("rename", "icon");
+	const out: PlaneInfoAction[] = [];
 	if (!inspected) out.push("restart");
 	if (!system) out.push("delete");
+	out.push("rename", "icon", "inside");
+	if (hasCells && !inspected) out.push("edit");
 	return out;
+}
+
+/** The group of a ⋯ sheet action, as desktop's menu groups it: a separator between two. */
+export function planeInfoGroup(action: PlaneInfoAction): "actions" | "edits" {
+	return action === "restart" || action === "delete" ? "actions" : "edits";
 }
 
 /**

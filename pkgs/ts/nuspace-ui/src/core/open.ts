@@ -1,6 +1,6 @@
 // Where a plane is on screen, and every way to open one: the plane menu's
-// destination rows (../menu/PlaneMenuItems.tsx), a link's click, the
-// sidebar's rows and Option Cmd.
+// destination rows (../menu/PlaneMenuItems.tsx), a link's click and the
+// sidebar's rows.
 //
 // A plane can be full (solo, outside any desk), in the current desk (a plane
 // item, or a pane of a strip) or in the tray. On screen is full or the
@@ -8,7 +8,7 @@
 // plane may sit in many of those. A plane is on screen at most once: what
 // puts it somewhere on screen takes it out of wherever else it is.
 //
-//   Open              focus it where it is, else open it full
+//   Open              a sidebar row's: full, as its click
 //   Open in full      full; from a desk the desk keeps its pane (Back
 //                     returns to it), from the tray its window closes
 //   Open to the side  beside the focused pane of the current desk; on a
@@ -22,8 +22,8 @@
 //                     closes
 //
 // A menu leaves out the row of the spot the plane is in already
-// (../menu/openRows.ts); Open and Option Cmd focus a plane on screen
-// instead. A sidebar row's click and its menu's Open go full, always. A focus brings the pane on screen (its desk item, scrolled to) or
+// (../menu/openRows.ts), and Open but on a sidebar row. A sidebar row's
+// click and its menu's Open go full, always. A focus brings the pane on screen (its desk item, scrolled to) or
 // opens and raises its tray window, then flashes it (../pane/flash.ts).
 // Params travel with every move: the ones it shows where it is.
 //
@@ -34,8 +34,8 @@
 // tray leaves the stage alone for whatever the stage comes to show: the tray
 // layer drops it (../tray/store.ts `useStageTrays`).
 //
-// Shared with the phone, so no drag and drop here: Open to the side, and
-// Option Cmd on a link, are desktop's (../desk/open.ts), on top of this.
+// Shared with the phone, so no drag and drop here: Open to the side is
+// desktop's (../desk/open.ts), on top of this.
 
 import type { AnchorRule } from "@nustackdev/ui-kit";
 import * as M from "../desk/model";
@@ -128,13 +128,6 @@ function homePlane(): string {
 	return planeLinkOf("/")?.plane ?? "";
 }
 
-/** "Open": focus `plane` where it is on screen, else open it full. Also a row's click and Enter. */
-export function openFocus(plane: string): void {
-	const where = whereIs(plane);
-	if (where.kind === "none") openPlane(plane);
-	else focusAt(plane, where);
-}
-
 /**
  * Open `to` full: "Open in full", and a sidebar row's click (a plane url
  * followed outside any pane). From the tray its window closes first; a desk
@@ -221,8 +214,8 @@ export function trayPaneOf(el: Element | null | undefined): string {
 /**
  * The anchor rule: a plane url (or "/", home's) follows `follow` from the
  * pane the anchor sits in. The rest (a desk or item url, a path url not
- * resolved yet) is the router's (./router.ts `paneRule`). The phone's
- * shell's as it is; desktop's adds Option Cmd (../desk/open.ts `linkRule`).
+ * resolved yet) is the router's (./router.ts `paneRule`). The desktop
+ * shell's and the phone's alike.
  */
 export const openRule: AnchorRule = (href, gesture, anchor, event) => {
 	const link = planeLinkOf(href);

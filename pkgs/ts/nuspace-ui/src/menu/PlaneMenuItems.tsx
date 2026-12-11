@@ -7,29 +7,30 @@
 // keeps the same groups, in the same order, with the same icons and labels,
 // so every one reads as one menu that shows more or less of itself.
 //
-//   plane info  icon and name, path, the id (a click copies it), and the
+//   info        icon and name, path, the id (a click copies it), and the
 //               plane's facts where the place asks for them
-//               (../pane/PlaneInfoBlock.tsx)
-//   run info    the run's state and rows, where a pane runs it
+//               (../pane/PlaneInfoBlock.tsx); then the run's state and
+//               rows, where a pane runs it
 //   links       Copy link (the path url), Copy permalink (the `/c/@<id>`
 //               url, which survives renames and moves), each with the
 //               pane's params, a toast saying so
-//   open        Open, Open in full, Open to the side, Open in tray, Open in
-//               a new desk (`OPEN_ROWS`), but the spot the plane is in
-//   place       Close
-//   plane       Add plane inside, Rename..., Change icon...
-//   run         Restart plane
-//   view        the plane's view flags (./ViewRows.tsx), on a pane only
-//   delete      Delete plane
+//   open        Open (a tree row's alone) or Open in full, Open to the
+//               side, Open in a new desk, Open in tray (`OPEN_ROWS`), but
+//               the spot the plane is in
+//   actions     Restart, Close, Delete plane
+//   edits       Rename..., Change icon..., Add plane inside, then the
+//               plane's view flags (./ViewRows.tsx), on a pane only
 //
-// A group with nothing in it takes no separator.
+// A group with nothing in it takes no separator. The phone's sheets keep
+// the same groups in the same order (../mobile/).
 //
 // The open rows are every place's alike: which show goes by where the plane
 // is on screen, not by the menu it is asked from (./openRows.ts). The row of
 // the spot it is in already is left out (full: Open in full; the current
 // desk: Open to the side and Open in a new desk; the tray: Open in tray), as
-// is Open in tray on home's own plane shown full. Open is always there; a
-// tree row's Open is full, so a tree row has no Open in full beside it.
+// is Open in tray on home's own plane shown full. Open is a tree row's alone,
+// as elsewhere the plane is open already; it is full, so a tree row has no
+// Open in full beside it.
 //
 // Where the other rows show is the place's (`PLACE_ROWS`) and the plane's
 // viewer's (`VIEWER_ROWS`), and then only when the caller hands its action:
@@ -51,10 +52,9 @@
 
 import type { Path } from "@nustackdev/ui-core";
 import { DropdownMenuDetail, DropdownMenuDetails } from "@nustackdev/ui-kit";
-import { Check, Hash, Link, Link2, Pen, Plus, RotateCcw, SmilePlus, Trash2, X } from "lucide-react";
+import { Check, Hash, Link, Link2, Pen, Plus, SmilePlus, Trash2, X } from "lucide-react";
 import { Fragment, useEffect } from "react";
 import { copyWithToast, useCopyRow } from "../core/clipboard";
-import { openInFull } from "../core/open";
 import { hrefFor, type Params, pathHref, useRoute } from "../core/router";
 import { planeMenuHead, planeMenuId } from "../design";
 import { openToTheSide } from "../desk/open";
@@ -64,9 +64,17 @@ import { clearPanePlaneInfo } from "../pane/state";
 import { TITLE_FALLBACK } from "../pane/titles";
 import type { ViewerKind } from "../plane/types";
 import { NEW_INSIDE_KEYS, openAddPlane } from "../sidebar/add";
-import { OPEN_KEYS, SIDE_KEYS } from "../sidebar/keys";
+import { OPEN_KEYS } from "../sidebar/keys";
 import { openPlaneDialog, type PlaneEdit } from "./dialog";
-import { OPEN_ACTS, OPEN_ICONS, OPEN_ROWS, type OpenRow, openRows } from "./openRows";
+import {
+	OPEN_ACTS,
+	OPEN_ICONS,
+	OPEN_ROWS,
+	type OpenRow,
+	openRows,
+	RESTART,
+	RestartIcon,
+} from "./openRows";
 import type { MenuParts } from "./parts";
 import { type PlaneView, viewRows } from "./ViewRows";
 
@@ -79,10 +87,10 @@ export type PlaceRow = "close" | "run" | "view";
 /** Each place's own rows, each with its label where it has one (`view` names its group). */
 export const PLACE_ROWS: Record<Place, Partial<Record<PlaceRow, string>>> = {
 	sidebar: {},
-	strip: { close: "Close", run: "Restart plane", view: "View" },
-	item: { close: "Close", run: "Restart plane", view: "View" },
-	solo: { run: "Restart plane", view: "View" },
-	tray: { close: "Close", run: "Restart plane", view: "View" },
+	strip: { close: "Close", run: RESTART, view: "View" },
+	item: { close: "Close", run: RESTART, view: "View" },
+	solo: { run: RESTART, view: "View" },
+	tray: { close: "Close", run: RESTART, view: "View" },
 };
 
 /** A row only some viewers' planes take. */
@@ -188,28 +196,23 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 		</Item>,
 	];
 
-	// A tree row's Open is its click: full, always.
-	const actOf = (row: Exclude<OpenRow, "side">) =>
-		sidebar && row === "open" ? openInFull : OPEN_ACTS[row];
-	// The keys a tree row's Open and Open to the side take.
-	const keys: Partial<Record<OpenRow, readonly string[]>> = sidebar
-		? { open: OPEN_KEYS, side: SIDE_KEYS }
-		: {};
+	// The key a tree row's Open takes.
+	const keys: Partial<Record<OpenRow, readonly string[]>> = sidebar ? { open: OPEN_KEYS } : {};
 	const open = landed
-		? // A tree row's Open is full: no Open in full beside it.
-			openRows(id)
-				.filter((row) => !(sidebar && row === "full"))
-				.map((row) => {
-					const Icon = OPEN_ICONS[row];
-					const shortcut = keys[row];
-					return (
-						<Item key={row} onSelect={() => (row === "side" ? openToTheSide(id) : actOf(row)(id))}>
-							<Icon />
-							{OPEN_ROWS[row]}
-							{shortcut ? <Shortcut keys={shortcut} /> : null}
-						</Item>
-					);
-				})
+		? openRows(id, sidebar).map((row) => {
+				const Icon = OPEN_ICONS[row];
+				const shortcut = keys[row];
+				return (
+					<Item
+						key={row}
+						onSelect={() => (row === "side" ? openToTheSide(id) : OPEN_ACTS[row](id))}
+					>
+						<Icon />
+						{OPEN_ROWS[row]}
+						{shortcut ? <Shortcut keys={shortcut} /> : null}
+					</Item>
+				);
+			})
 		: [];
 
 	// Close is there for a plane that has not landed too: an absent pane leaves by it.
@@ -225,11 +228,6 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 
 	const plane = landed
 		? [
-				<Item key="add" onSelect={a.add ?? (() => openAddPlane({ parent: id }))}>
-					<Plus />
-					Add plane inside
-					<Shortcut keys={NEW_INSIDE_KEYS} />
-				</Item>,
 				edit ? (
 					<Item key="rename" onSelect={() => dialog("name")}>
 						<Pen />
@@ -242,6 +240,11 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 						Change icon…
 					</Item>
 				) : null,
+				<Item key="add" onSelect={a.add ?? (() => openAddPlane({ parent: id }))}>
+					<Plus />
+					Add plane inside
+					<Shortcut keys={NEW_INSIDE_KEYS} />
+				</Item>,
 			]
 		: [];
 
@@ -249,7 +252,7 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 		can("run", a.restart) && takes("run")
 			? [
 					<Item key="restart" onSelect={a.restart}>
-						<RotateCcw />
+						<RestartIcon />
 						{rows.run}
 					</Item>,
 				]
@@ -268,7 +271,14 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 				]
 			: [];
 
-	const groups = [info, run, links, open, place, plane, restart, view, remove]
+	// Info, links, opens, actions, then the edits to the plane's name, icon, children and view.
+	const groups = [
+		[...info, ...run],
+		links,
+		open,
+		[...restart, ...place, ...remove],
+		[...plane, ...view],
+	]
 		.map((g) => g.filter(Boolean))
 		.filter((g) => g.length > 0);
 

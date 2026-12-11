@@ -5,8 +5,10 @@
 // onto the desk or a desk folder (./drag.ts `planeDragProps`): its link alone
 // would carry only a url, which no drop target takes.
 //
-// Under settings, New desk: a click makes an empty desk, a plane, item or
-// pane dropped on it makes a desk of it (./newDesk.ts). Ringed while a drag
+// Under settings, New desk: a click makes an empty desk (./newDesk.ts); a
+// plane, item or pane dropped on it is the plane menu's "Open in a new desk"
+// (../desk/dnd.ts `openDropped`): a copy of the plane, gone to, its tray
+// window closed; a whole strip moves there. Ringed while a drag
 // aims at it, with no hint: its own label says what the drop does. It is
 // always there, so nothing moves when a drag starts.
 //
@@ -19,7 +21,7 @@ import { useEffect, useState } from "react";
 import { useRoles } from "../core/desks";
 import { hrefFor } from "../core/router";
 import { sidebarDropInto, sidebarIcon } from "../design";
-import { dragKind, endDrag, readDrag } from "../desk/dnd";
+import { dragKind, endDrag, openDropped, readDrag } from "../desk/dnd";
 import { ActionRow } from "./ActionRow";
 import { NEW_PLANE_KEYS, openAddPlane } from "./add";
 import { planeDragProps } from "./drag";
@@ -109,7 +111,7 @@ function NewDeskRow() {
 			e.preventDefault();
 			e.stopPropagation();
 			endDrag();
-			newDesk(payload);
+			openDropped(payload, "desk");
 		},
 	};
 

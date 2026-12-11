@@ -2,7 +2,8 @@
 //
 // Three kinds of drag, each under its own type on the `DataTransfer`:
 //
-//   PLANE_MIME   a bare link, from the Planes tree or the nav section:
+//   PLANE_MIME   a link, from the Planes tree, the nav section, a solo
+//                pane's header or a tray (its params):
 //                `{ plane, params }` as JSON (a bare plane id reads too)
 //   ITEM_MIME    a desk item (a plane item or a strip): `{ desk, item }`
 //   PANE_MIME    a pane of a strip, from its row or its header on the stage:
@@ -33,12 +34,46 @@
 // table on a desk not made yet (`planSolo`, `planNew`): written once, the new
 // desk as a create.
 //
+// ## One set of semantics for every source
+//
+// What a drag means rests on where its plane is on screen (../core/open.ts
+// `whereIs`), not on what it was dragged by: a Planes tree row, a pane
+// header, a desk row and a tray item say the same of one plane. A plane on
+// screen moves; one that is not opens (`onScreen`):
+//
+//   in the current desk   it moves as its item or pane would
+//   full or in the tray   it moves out of there once it lands (`from`): a
+//                         tray window closes, a full plane goes to the desk
+//                         it landed in
+//   nowhere on screen     a link to open. A row of a saved desk dropped on
+//                         the desk on screen opens its plane there, the
+//                         saved desk left as it is; dropped on another saved
+//                         desk it moves there, as ever (`landing`). A whole
+//                         strip always moves
+//
+// Drops that open a plane in a spot of its own, not in a desk (the stage's
+// middle, "Open in full"; the tray bar, "Open in tray"; the New desk row,
+// "Open in a new desk") are the plane menu's rows (`openDropped`), a row of
+// a saved desk opened as a copy: the desk is not on screen.
+//
 // No DOM handlers here: the stage and the sidebar own their pointer side.
 // While dragging, a browser shows only the types on the drag, not the data,
 // so the writers also note the drag here (`dragging`) for a drop site that
 // needs to know what is coming. `endDrag` forgets it.
 
-import { focusPane, knownDesks, openDesk, writeDesks } from "../core/router";
+import { focusAt, linkAt, openInFull, openInTray, trayless, whereIs } from "../core/open";
+import {
+	currentRoute,
+	focusPane,
+	knownDesks,
+	openDesk,
+	openItem,
+	openPane,
+	writeDesks,
+} from "../core/router";
+import { flashPane } from "../pane/flash";
+import { folderKey, setFolded } from "../sidebar/folders";
+import { closeTrayPane, trayPlane } from "../tray/store";
 import type { Desk, Drop, Edge, Item, Link, Links } from "./model";
 import * as M from "./model";
 
@@ -57,9 +92,13 @@ export const PANE_MIME = "application/x-nuspace-pane";
  */
 export const DESK_MIME = "application/x-nuspace-desk";
 
+/** Where on screen, outside the current desk, a dragged plane leaves once it lands (`onScreen`). */
+export type From = "full" | "tray";
+
 /** What a drag carries. */
 export type Payload =
-	| { kind: "plane"; link: Link }
+	/** `from`: where on screen it leaves; never on the transfer, `onScreen` reads it. */
+	| { kind: "plane"; link: Link; from?: From }
 	| { kind: "item"; desk: string; item: string }
 	| { kind: "pane"; desk: string; item: string; plane: string };
 
@@ -141,9 +180,67 @@ export function readDrag(data: DataTransfer | null): Payload | null {
 	return { kind: "plane", link: { plane: r.plane, params } };
 }
 
-/** The drag this page started and has not ended, or null. */
+/**
+ * The drag this page started and has not ended, or null: as it lands, by
+ * where its plane is on screen now (`onScreen`).
+ */
 export function dragging(): Payload | null {
-	return current;
+	return current && onScreen(current);
+}
+
+const bareLink = (link: Link) => Object.keys(link.params).length === 0;
+
+/**
+ * A drag as it lands, by where its plane is on screen (see the top): a plane
+ * the current desk shows becomes its item or pane, a plane full or in the
+ * tray says so (`from`) with the params it shows there. The rest as it is.
+ */
+export function onScreen(payload: Payload): Payload {
+	if (payload.kind !== "plane") return payload;
+	const { plane } = payload.link;
+	const where = whereIs(plane);
+	if (where.kind === "desk") {
+		const { desk, item } = where;
+		return item.kind === "strip"
+			? { kind: "pane", desk, item: item.id, plane }
+			: { kind: "item", desk, item: item.id };
+	}
+	if (where.kind === "full" || where.kind === "tray") {
+		const link = bareLink(payload.link) ? linkAt(plane, where) : payload.link;
+		return { kind: "plane", link, from: where.kind };
+	}
+	return payload.from ? { kind: "plane", link: payload.link } : payload;
+}
+
+/** The desk on screen: the current one, "" on anything else. */
+function deskOnScreen(): string {
+	const route = currentRoute();
+	return route.kind === "desk" || route.kind === "item" ? route.desk : "";
+}
+
+/**
+ * A drag as it lands in a desk (`onStage`: one on screen, the current desk
+ * or a new one gone to): `onScreen`, and an item or pane of another desk
+ * opened as its plane, that desk left as it is (see the top). Not a whole
+ * strip, nor a plane the desk on screen shows already: that one stays, so
+ * the table refuses it.
+ */
+export function landing(payload: Payload, onStage: boolean): Payload {
+	const p = onScreen(payload);
+	if (p.kind === "plane" || !onStage || p.desk === deskOnScreen()) return p;
+	const link = linkOfDrag(p);
+	if (!link || whereIs(link.plane).kind === "desk") return p;
+	return onScreen({ kind: "plane", link });
+}
+
+/** `landing` on `target`: on stage when its desk is the one on screen. */
+function landsOn(payload: Payload, target: Target): Payload {
+	return landing(payload, target.desk !== "" && target.desk === deskOnScreen());
+}
+
+/** What a drop of `payload` on `target` says (`dropDoes`), the drag as it lands there. */
+export function dropSays(payload: Payload | null, target: Target): { does: Does; label: string } {
+	return dropDoes(payload && landsOn(payload, target), target);
 }
 
 /** Forget the drag: on drag end. */
@@ -269,9 +366,11 @@ export type Does = "pin" | "move" | "side" | "column" | "place";
  * What a drop of `payload` on `target` does, and its label: the same words
  * on the stage and in the sidebar.
  *
- *   between items, the end    "Pin" a link or pane as an item of its own,
- *                             "Move here" for an item already on a desk
- *   onto a plane item         "Side by side" on a side, "Place above" /
+ *   between items, the end    "Pin" a plane not on screen as an item of
+ *                             its own, "Move here" for an item or pane
+ *                             already on a desk, or a plane on screen
+ *   onto a plane item         "Open to the side" on a side, as the menu
+ *                             says it, "Place above" /
  *                             "Place below" on a half: a strip of the two
  *   in a strip                "New column", "Place above" / "Place below",
  *                             "Add to column" at a column's bottom
@@ -282,13 +381,13 @@ export function dropDoes(payload: Payload | null, target: Target): { does: Does;
 			? { does: "place" as const, label: "Place above" }
 			: { does: "place" as const, label: "Place below" };
 	if (target.kind === "end" || target.kind === "between") {
-		return payload?.kind === "item"
+		return payload && (payload.kind !== "plane" || payload.from)
 			? { does: "move", label: "Move here" }
 			: { does: "pin", label: "Pin" };
 	}
 	if (target.kind === "onto") {
 		return target.edge === "left" || target.edge === "right"
-			? { does: "side", label: "Side by side" }
+			? { does: "side", label: OPEN_TO_THE_SIDE }
 			: place(target.edge);
 	}
 	const drop = target.drop;
@@ -296,6 +395,9 @@ export function dropDoes(payload: Payload | null, target: Target): { does: Does;
 	if ("plane" in drop && (drop.edge === "top" || drop.edge === "bottom")) return place(drop.edge);
 	return { does: "column", label: "New column" };
 }
+
+/** A drop on a side of a plane item or a solo plane: the plane menu's words for it. */
+export const OPEN_TO_THE_SIDE = "Open to the side";
 
 /** A whole strip lands only between items. */
 export const NO_NESTING = "Strips don't nest";
@@ -334,7 +436,7 @@ export function refusal(
 /** Why `payload` may not land on `target` (`refusal`), off the desks this page knows. */
 export function whyNot(payload: Payload | null, target: Target): string | null {
 	const desks = knownDesks();
-	return payload && desks ? refusal(desks, payload, target) : null;
+	return payload && desks ? refusal(desks, landsOn(payload, target), target) : null;
 }
 
 /**
@@ -344,7 +446,7 @@ export function whyNot(payload: Payload | null, target: Target): string | null {
  */
 export function canDrop(payload: Payload | null, target: Target): boolean {
 	const desks = knownDesks();
-	return !payload || !desks || planDrop(desks, payload, target) !== null;
+	return !payload || !desks || planDrop(desks, landsOn(payload, target), target) !== null;
 }
 
 /**
@@ -393,22 +495,24 @@ export function planNew(
 export function canDropOnSolo(payload: Payload | null, plane: string): boolean {
 	const desks = knownDesks();
 	if (!payload || !desks) return true;
-	return planSolo(desks, payload, { plane, params: {} }, "right", "") !== null;
+	return planSolo(desks, landing(payload, true), { plane, params: {} }, "right", "") !== null;
 }
 
 /**
  * A drag dropped on a solo plane's `edge`: the new desk of the two
  * (`planSolo`) written, opened with the dropped one focused.
  */
-export function dropOnSolo(payload: Payload, solo: Link, edge: Edge): void {
+export function dropOnSolo(dragged: Payload, solo: Link, edge: Edge): void {
 	const desks = knownDesks();
 	if (!desks) return;
+	const payload = landing(dragged, true);
 	const id = M.mintDeskId((x) => !!desks[x]);
 	const plan = planSolo(desks, payload, solo, edge, id);
 	if (!plan) return;
 	writeDesks(plan);
 	focusDropped(desks, payload, id, (plan[id].items[0] as M.Item).id);
 	openDesk(id);
+	if (payload.kind === "plane" && payload.from === "tray") closeTrayPane(payload.link.plane);
 }
 
 /** Focus the pane a drop of `payload` made in strip `item` of desk `desk`. */
@@ -423,15 +527,99 @@ function focusDropped(
 }
 
 /**
- * A drag dropped on `target`: the drag table, written. A pane landing in a
- * strip, or a strip made from a plane item, is focused there.
+ * A drag dropped on `target`: the drag table, written, the drag as it
+ * lands (`landing`). A pane landing in a strip, or a strip made from a
+ * plane item, is focused there. A plane from the tray leaves it; one full
+ * goes to the desk it landed in, shown there.
  */
-export function dropOn(payload: Payload, target: Target): void {
+export function dropOn(dragged: Payload, target: Target): void {
 	const desks = knownDesks();
+	const payload = landsOn(dragged, target);
 	const plan = desks && planDrop(desks, payload, target);
 	if (!plan) return;
 	writeDesks(plan);
 	if (target.kind === "strip" || target.kind === "onto") {
 		focusDropped(desks, payload, target.desk, target.item);
+	}
+	if (payload.kind !== "plane" || !payload.from) return;
+	const { plane } = payload.link;
+	if (payload.from === "tray") closeTrayPane(plane);
+	else showIn(target.desk, plan[target.desk], plane);
+}
+
+/** Go to desk `id` (`desk` as written) with the pane showing `plane` on screen, flashed. */
+function showIn(id: string, desk: Desk, plane: string): void {
+	const item = desk.items.find((i) => M.shownLinks(i).some((l) => l.plane === plane));
+	if (!item) openDesk(id);
+	else if (item.kind === "strip") openPane(id, item.id, plane);
+	else openItem(id, item.id);
+	flashPane(plane);
+}
+
+// -- Drops that open ----------------------------------------------------------
+
+/** Where a drop opens a plane on a spot of its own: the plane menu's rows. */
+export type OpenSpot = "full" | "tray" | "desk";
+
+/**
+ * The link a drag shows: a plane's, a plane item's, a pane's. Null for a
+ * whole strip, or an item or pane this page does not know.
+ */
+export function linkOfDrag(payload: Payload): Link | null {
+	if (payload.kind === "plane") return payload.link;
+	const desks = knownDesks();
+	const lifted = desks && lift(desks, payload);
+	if (!lifted || lifted.item?.kind === "strip") return null;
+	return M.shown(lifted.links);
+}
+
+/**
+ * Whether a drop of `payload` opens on `spot`: a new desk takes any, full
+ * and the tray a drag that shows a plane, the tray one that may go there (../core/open.ts `trayless`). A
+ * drag this page cannot read yet (another window's) may: the drop decides.
+ */
+export function canOpen(payload: Payload | null, spot: OpenSpot): boolean {
+	if (!payload || spot === "desk") return true;
+	const link = linkOfDrag(payload);
+	if (!link) return false;
+	return spot !== "tray" || !trayless(link.plane);
+}
+
+/**
+ * A drop that opens `payload`'s plane on `spot`, as the plane menu's row
+ * does (../core/open.ts): "Open in full", "Open in tray", "Open in a new
+ * desk". A plane in that spot already (full, the tray) is focused there,
+ * flashed. One not on screen opens with the params it was dragged with: a
+ * saved desk's row leaves that desk as it is. A new desk takes a copy of
+ * the plane, as the menu's does, or a whole strip moved there (`planNew`).
+ */
+export function openDropped(payload: Payload, spot: OpenSpot): void {
+	const link = linkOfDrag(payload);
+	const plane = link?.plane ?? "";
+	const where = whereIs(plane);
+	if (spot !== "desk" && where.kind === spot) {
+		focusAt(plane, where);
+		return;
+	}
+	const off = where.kind === "none";
+	if (spot === "full") {
+		if (link) openInFull(off ? link : plane);
+	} else if (spot === "tray") {
+		if (!link || trayless(plane)) return;
+		if (off) trayPlane(link);
+		else openInTray(plane);
+	} else {
+		const desks = knownDesks();
+		if (!desks) return;
+		const what: Payload = link
+			? { kind: "plane", link: off ? link : linkAt(plane, where) }
+			: payload;
+		const id = M.mintDeskId((x) => !!desks[x]);
+		const plan = planNew(desks, what, id);
+		if (!plan) return;
+		if (where.kind === "tray") closeTrayPane(plane);
+		writeDesks(plan);
+		setFolded(folderKey(id), false);
+		openDesk(id);
 	}
 }

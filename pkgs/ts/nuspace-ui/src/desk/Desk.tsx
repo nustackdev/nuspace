@@ -33,7 +33,7 @@ import { DropRegion } from "../stage/DropRegion";
 import type { StageDrop } from "../stage/drop";
 import { Column } from "./Column";
 import { DeskHeader } from "./DeskHeader";
-import { dragging, dropDoes } from "./dnd";
+import { dragging, dropSays } from "./dnd";
 import { shown } from "./model";
 
 /** What an empty desk says, and the hint under it. */
@@ -74,7 +74,7 @@ export function Desk({
 				</EmptyState>
 				{drop.aim?.kind === "end" ? (
 					<span aria-hidden data-drop-region="" className={deskEmptyAim}>
-						<Badge>{dropDoes(dragging(), drop.aim).label}</Badge>
+						<Badge>{dropSays(dragging(), drop.aim).label}</Badge>
 					</span>
 				) : null}
 			</div>,

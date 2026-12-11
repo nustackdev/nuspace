@@ -23,10 +23,10 @@
 // Every link is an ordinary anchor whose href is where it goes: a cell's (the
 // kit's LinkRef, PageLinkRef, a markdown link) and the sidebar's rows alike.
 // The kit's AnchorCatcher on the shell's root hands an in-app click or Enter
-// to the shell's rule (../desk/open.ts `linkRule`): a click on a plane url
+// to the shell's rule (../core/open.ts `openRule`): a click on a plane url
 // focuses the plane where it is on screen already, else navigates the pane
-// it sits in, in place (a tray's too); outside any pane it opens full. Option Cmd opens it to the side, and anything that is not the app's
-// url is left to the browser, as are Cmd, Shift and middle clicks. The
+// it sits in, in place (a tray's too); outside any pane it opens full.
+// Anything that is not the app's url is left to the browser, as are Cmd, Shift and middle clicks. The
 // sidebar routes its pane rows first (../sidebar/links.ts): the strip opens
 // with that pane focused.
 //
@@ -85,6 +85,7 @@ import {
 } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { openRule } from "../core/open";
 import { BOOTING_DELAY_MS, useBooted, useTypePath } from "../core/regions";
 import { useRoute } from "../core/router";
 import {
@@ -107,7 +108,6 @@ import {
 	shellTrayLayer,
 } from "../design";
 import { useDragScroll } from "../desk/autoscroll";
-import { linkRule } from "../desk/open";
 import { ViewerSkeleton } from "../pane/ViewerSkeleton";
 import {
 	bindSidebar,
@@ -171,7 +171,7 @@ export function Shell() {
 		return () => bindSidebar(null);
 	}, []);
 
-	useAnchorCatcher(rootRef, linkRule);
+	useAnchorCatcher(rootRef, openRule);
 
 	return (
 		<div ref={rootRef} className={shellRoot}>

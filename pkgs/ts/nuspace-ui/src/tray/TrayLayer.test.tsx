@@ -9,11 +9,12 @@ import { TooltipProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { openPlane, resetRouter, setDesks, setRoles } from "../core/router";
+import { currentRoute, openPlane, resetRouter, setDesks, setRoles } from "../core/router";
+import { dragging, endDrag, PLANE_MIME, writePlane } from "../desk/dnd";
 import type { Desk } from "../desk/model";
 import { panePath } from "../pane/state";
 import type { PlaneTree } from "../sidebar/types";
-import { closeTrayPane, getTrays, trayPlane } from "./store";
+import { closeTrayPane, getTrays, inTray, trayLink, trayPlane } from "./store";
 import { TrayLayer } from "./TrayLayer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -83,11 +84,11 @@ describe("a tray pane's header", () => {
 		});
 		const rows = items();
 		expect(rows).toContain("Copy plane ID");
-		// In the tray already: no Open in tray.
-		const open = ["Open", "Open in full", "Open to the side", "Open in a new desk"];
+		// In the tray already: no Open in tray, and no bare Open.
+		const open = ["Open in full", "Open to the side", "Open in a new desk"];
 		expect(rows.filter((r) => r?.startsWith("Open"))).toEqual(open);
 		expect(rows).toContain("Close");
-		expect(rows).toContain("Restart plane");
+		expect(rows).toContain("Restart");
 		expect(rows.some((r) => r?.startsWith("Move"))).toBe(false);
 	});
 
@@ -240,5 +241,93 @@ describe("a child's tray while the stage shows its parent", () => {
 		});
 		expect(window.location.pathname).toBe("/c/@p1");
 		expect(getTrays().order).toEqual([]);
+	});
+});
+
+// -- Drag and drop ---------------------------------------------------------------
+
+describe("the tray as a drop target and a drag source", () => {
+	/** A drag event carrying `data`, by type, as the browser hands it to a drop site. */
+	function fire(el: Element, type: string, data: Record<string, string> = {}): Event {
+		const event = new Event(type, { bubbles: true, cancelable: true });
+		Object.assign(event, {
+			dataTransfer: {
+				types: Object.keys(data),
+				getData: (t: string) => (type === "drop" ? (data[t] ?? "") : ""),
+				setData: (t: string, v: string) => {
+					data[t] = v;
+				},
+				dropEffect: "none",
+				effectAllowed: "none",
+			},
+		});
+		act(() => {
+			el.dispatchEvent(event);
+		});
+		return event;
+	}
+
+	const bar = () => document.querySelector<HTMLElement>('[data-slot="tray-bar"]') as HTMLElement;
+	const carry = (plane: string, params: Record<string, string> = {}) => ({
+		[PLANE_MIME]: JSON.stringify({ plane, params }),
+	});
+
+	afterEach(() => endDrag());
+
+	it("opens a plane dropped on the bar in the tray, off the stage", () => {
+		setRoles({ home: "p_home" });
+		act(() => openPlane({ plane: "z", params: { k: "v" } }));
+		writePlane({ setData() {} } as unknown as DataTransfer, "z");
+		const over = fire(bar(), "dragover", carry("z"));
+		expect(over.defaultPrevented).toBe(true);
+		expect(bar().hasAttribute("data-drop-over")).toBe(true);
+		expect(document.querySelector('[data-slot="tray-drop-slot"]')?.textContent).toBe(
+			"Open in tray",
+		);
+		fire(bar(), "drop", carry("z"));
+		expect(inTray("z")).toBe(true);
+		expect(trayLink("z").params).toEqual({ k: "v" });
+		expect(currentRoute()).not.toMatchObject({ kind: "solo", plane: "z" });
+	});
+
+	it("marks the item of a plane in the tray already, and raises its window", () => {
+		act(() => trayPlane({ plane: "p2", params: {} }));
+		writePlane({ setData() {} } as unknown as DataTransfer, "p1");
+		fire(bar(), "dragover", carry("p1"));
+		const item = document.querySelector('[data-tray-item="p1"]');
+		expect(item?.hasAttribute("data-drop-over")).toBe(true);
+		expect(document.querySelector('[data-slot="tray-drop-slot"]')).toBeNull();
+		fire(bar(), "drop", carry("p1"));
+		expect(getTrays().front).toBe("p1");
+	});
+
+	it("shows an empty bar while a plane is dragged, to drop it on", () => {
+		act(() => closeTrayPane("p1"));
+		expect(bar().dataset.state).toBe("closed");
+		writePlane({ setData() {} } as unknown as DataTransfer, "z");
+		fire(document.body, "dragenter", carry("z"));
+		expect(bar().dataset.state).toBe("open");
+		fire(document.body, "dragend", carry("z"));
+		expect(bar().dataset.state).toBe("closed");
+	});
+
+	it("takes nothing but a plane, an item or a pane", () => {
+		expect(fire(bar(), "dragover", { "text/plain": "hi" }).defaultPrevented).toBe(false);
+	});
+
+	it("drags a tray out by its item: the plane with its tray's params, moving from the tray", () => {
+		act(() => trayPlane({ plane: "p3", params: { k: "v" } }));
+		const button = document.querySelector(
+			'[data-tray-item="p3"] [data-slot="tray-item-button"]',
+		) as HTMLElement;
+		expect(button.getAttribute("draggable")).toBe("true");
+		const data: Record<string, string> = {};
+		fire(button, "dragstart", data);
+		expect(JSON.parse(data[PLANE_MIME])).toEqual({ plane: "p3", params: { k: "v" } });
+		expect(dragging()).toEqual({
+			kind: "plane",
+			link: { plane: "p3", params: { k: "v" } },
+			from: "tray",
+		});
 	});
 });

@@ -5,11 +5,13 @@
 //                                             column, the column's full height
 //   a pane's top / bottom half, in a strip    "Place above" / "Place below":
 //                                             the half of the pane
-//   a plane item's or solo plane's edge       "Side by side": the half of it
+//   a plane item's or solo plane's edge       "Open to the side": the half of it
 //   a plane item's or solo plane's half       "Place above" / "Place below"
+//   the stage's middle                        "Open in full": the whole stage
+//                                             as seen, scrolled or not
 //
-// The labels are the drag table's (../desk/dnd.ts `dropDoes`), shared with
-// the sidebar. A refused target (`refused`, dnd `whyNot`) is drawn over the
+// The labels are the drag table's (../desk/dnd.ts `dropSays`), shared with
+// the sidebar, and the middle's the plane menu's own (../menu/openRows.ts). A refused target (`refused`, dnd `whyNot`) is drawn over the
 // whole pane it points at, neutral and dashed, saying why.
 //
 // One region per host, measured against it: the strip's columns (so it
@@ -20,7 +22,9 @@
 import { Badge, cn } from "@nustackdev/ui-kit";
 import { type RefObject, useLayoutEffect, useRef, useState } from "react";
 import { deskDropGlide, deskDropRefused, deskDropRegion } from "../design";
-import { dragging, dropDoes, type Target } from "../desk/dnd";
+import { dragging, dropSays } from "../desk/dnd";
+import type { StageAim } from "../desk/drag";
+import { OPEN_ROWS } from "../menu/openRows";
 import { paneIdOf } from "../pane/id";
 
 type Box = { left: number; top: number; width: number; height: number };
@@ -32,10 +36,13 @@ const INSET = 0;
  * The region a drop on `aim` makes, in `host`'s box, or null when it draws
  * none. `whole`: the whole pane it points at, for a refused one.
  */
-function regionOf(host: HTMLElement, aim: Target, whole: boolean): Box | null {
+function regionOf(host: HTMLElement, aim: StageAim, whole: boolean): Box | null {
 	let el: Element | null = null;
-	let edge: "left" | "right" | "top" | "bottom";
-	if (aim.kind === "onto") {
+	let edge: "left" | "right" | "top" | "bottom" | null = null;
+	if (aim.kind === "full") {
+		// The stage as seen: a strip's columns scroll inside it.
+		el = host.closest("[data-desk]") ?? host;
+	} else if (aim.kind === "onto") {
 		el = host.querySelector("[data-pane]");
 		edge = aim.edge;
 	} else if (aim.kind === "strip" && "plane" in aim.drop) {
@@ -58,8 +65,8 @@ function regionOf(host: HTMLElement, aim: Target, whole: boolean): Box | null {
 		width: r.width,
 		height: r.height,
 	};
-	if (whole) {
-		// The pane as it is.
+	if (whole || edge === null) {
+		// The pane, or the stage, as it is.
 	} else if (edge === "left" || edge === "right") {
 		width /= 2;
 		if (edge === "right") left += width;
@@ -81,7 +88,7 @@ export function DropRegion({
 	refused = null,
 	host,
 }: {
-	aim: Target | null;
+	aim: StageAim | null;
 	/** Why `aim` takes no drop, null for one that does. */
 	refused?: string | null;
 	host: RefObject<HTMLElement | null>;
@@ -108,7 +115,7 @@ export function DropRegion({
 			{refused ? (
 				<Badge variant="outline">{refused}</Badge>
 			) : (
-				<Badge>{dropDoes(dragging(), aim).label}</Badge>
+				<Badge>{aim.kind === "full" ? OPEN_ROWS.full : dropSays(dragging(), aim).label}</Badge>
 			)}
 		</div>
 	);
