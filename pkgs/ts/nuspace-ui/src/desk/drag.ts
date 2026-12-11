@@ -170,12 +170,22 @@ export function sameTarget(a: StageAim | null, b: StageAim | null): boolean {
 export function setDragChip(e: React.DragEvent, marks: ChipMarks = DRAG_MARKS): void {
 	const from = e.currentTarget;
 	if (!(from instanceof HTMLElement) || !e.dataTransfer.setDragImage) return;
-	const icon = from.querySelector(marks.icon);
-	const text = from.querySelector(marks.title)?.textContent ?? "";
-	if (!icon && !text) return;
+	setChipImage(
+		e.dataTransfer,
+		from.querySelector(marks.icon),
+		from.querySelector(marks.title)?.textContent ?? "",
+	);
+}
+
+/**
+ * The chip of `icon` and `text` as the drag's image: drawn off screen, taken,
+ * removed once the drag has it. Neither: the browser's image stays.
+ */
+export function setChipImage(data: DataTransfer, icon: Element | null, text: string): void {
+	if ((!icon && !text) || !data.setDragImage) return;
 	const chip = dragChipOf(icon, text);
 	document.body.append(chip);
-	e.dataTransfer.setDragImage(chip, CHIP_GRAB, CHIP_GRAB);
+	data.setDragImage(chip, CHIP_GRAB, CHIP_GRAB);
 	setTimeout(() => chip.remove());
 }
 

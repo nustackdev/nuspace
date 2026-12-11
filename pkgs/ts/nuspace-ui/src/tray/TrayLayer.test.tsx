@@ -11,10 +11,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentRoute, openPlane, resetRouter, setDesks, setRoles } from "../core/router";
 import { dragging, endDrag, PLANE_MIME, writePlane } from "../desk/dnd";
+import { catchLinkDrags } from "../desk/linkDrag";
+import { dragLink, fireDragStart } from "../desk/linkDrag.testing";
 import type { Desk } from "../desk/model";
 import { panePath } from "../pane/state";
 import type { PlaneTree } from "../sidebar/types";
-import { closeTrayPane, getTrays, inTray, trayLink, trayPlane } from "./store";
+import { closeTrayPane, getTrays, inTray, setTrayState, trayLink, trayPlane } from "./store";
 import { REPLACE, TrayLayer } from "./TrayLayer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -286,6 +288,44 @@ describe("the tray as a drop target and a drag source", () => {
 		expect(inTray("z")).toBe(true);
 		expect(trayLink("z").params).toEqual({ k: "v" });
 		expect(currentRoute()).not.toMatchObject({ kind: "solo", plane: "z" });
+	});
+
+	it("opens a plane link dragged from content, dropped on the bar, with its params", () => {
+		setRoles({ home: "p_home" });
+		const data = { [PLANE_MIME]: dragLink("/c/@z?k=v") };
+		expect(fire(bar(), "dragover", data).defaultPrevented).toBe(true);
+		expect(bar().querySelector('[data-slot="tray-drop-label"]')?.textContent).toBe("Open in tray");
+		fire(bar(), "drop", data);
+		expect(inTray("z")).toBe(true);
+		expect(trayLink("z").params).toEqual({ k: "v" });
+	});
+
+	it("adds a plane link dragged out of a full tray's window, that window's plane kept, every mode", () => {
+		setRoles({ home: "p_home" });
+		const off = catchLinkDrags(host);
+		const was = getTrays().mode;
+		try {
+			for (const mode of ["side", "bottom", "free"] as const) {
+				for (const id of getTrays().order) act(() => closeTrayPane(id));
+				for (const id of ["p1", "p2", "p3", "p4", "p5"])
+					act(() => trayPlane({ plane: id, params: {} }));
+				act(() => setTrayState({ ...getTrays(), mode }));
+				act(() => trayPlane({ plane: "p1", params: {} }));
+				const a = document.createElement("a");
+				a.href = "/c/@z";
+				win("p1").append(a);
+				const data = fireDragStart(a, a.href).data;
+				fire(bar(), "dragover", data);
+				fire(bar(), "drop", data);
+				a.remove();
+				// The full tray lets a shut one go, never the window the link came from.
+				expect(getTrays().order, mode).toEqual(["p1", "p3", "p4", "p5", "z"]);
+				expect(getTrays().front, mode).toBe("z");
+			}
+		} finally {
+			off();
+			act(() => setTrayState({ ...getTrays(), mode: was }));
+		}
 	});
 
 	it("raises the window of a plane in the tray already, no item marked", () => {

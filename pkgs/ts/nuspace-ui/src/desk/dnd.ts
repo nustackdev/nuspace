@@ -3,8 +3,11 @@
 // Three kinds of drag, each under its own type on the `DataTransfer`:
 //
 //   PLANE_MIME   a link, from the Planes tree, the nav section, a solo
-//                pane's header or a tray (its params):
-//                `{ plane, params }` as JSON (a bare plane id reads too)
+//                pane's header, a tray (its params) or any plane link in
+//                the shell (./linkDrag.ts, the href's params):
+//                `{ plane, params }` as JSON (a bare plane id reads too).
+//                A path url not resolved yet goes as `{ href }`, read as
+//                its plane once the router knows it (`writeHref`)
 //   ITEM_MIME    a desk item (a plane item or a strip): `{ desk, item }`
 //   PANE_MIME    a pane of a strip, from its row or its header on the stage:
 //                `{ desk, item, plane }`
@@ -71,12 +74,15 @@ import {
 	whereIs,
 } from "../core/open";
 import {
+	askResolve,
 	currentRoute,
 	focusPane,
 	knownDesks,
 	openDesk,
 	openItem,
 	openPane,
+	planeLinkOf,
+	shapeOfHref,
 	writeDesks,
 } from "../core/router";
 import { flashPane } from "../pane/flash";
@@ -119,12 +125,41 @@ export type Target =
 
 let current: Payload | null = null;
 
+/** The href of a dragged path url not resolved yet, read as its plane once it is (`writeHref`). */
+let pendingHref = "";
+
 /** Put a bare link (or a plane id) on a drag. */
 export function writePlane(data: DataTransfer, to: string | Link): void {
 	const link = typeof to === "string" ? { plane: to, params: {} } : to;
 	data.effectAllowed = "move";
 	data.setData(PLANE_MIME, JSON.stringify(link));
 	current = { kind: "plane", link };
+	pendingHref = "";
+}
+
+/**
+ * Put a plane url `href` (the app's form, path and query) on a drag: a
+ * permalink or a path url the router has resolved as its link, the href's
+ * params with it (`writePlane`). A path url not resolved yet goes as
+ * `{ href }`, the server asked at once (../core/router.ts `askResolve`):
+ * until the answer lands the drag is one this page cannot read (`dragging`
+ * null, the drop decides), and the drop reads it as its plane then
+ * (`readDrag`). False for an href that is no plane url.
+ */
+export function writeHref(data: DataTransfer, href: string): boolean {
+	const shape = shapeOfHref(href)?.shape;
+	if (shape?.kind !== "plane" && shape?.kind !== "path") return false;
+	const link = planeLinkOf(href);
+	if (link) {
+		writePlane(data, link);
+		return true;
+	}
+	if (shape.kind === "path") askResolve(shape.url);
+	data.effectAllowed = "move";
+	data.setData(PLANE_MIME, JSON.stringify({ href }));
+	current = null;
+	pendingHref = href;
+	return true;
 }
 
 /** Put item `item` of desk `desk` on a drag. */
@@ -132,6 +167,7 @@ export function writeItem(data: DataTransfer, desk: string, item: string): void 
 	data.effectAllowed = "move";
 	data.setData(ITEM_MIME, JSON.stringify({ desk, item }));
 	current = { kind: "item", desk, item };
+	pendingHref = "";
 }
 
 /** Put the pane showing `plane` in strip `item` of desk `desk` on a drag. */
@@ -139,6 +175,7 @@ export function writePane(data: DataTransfer, desk: string, item: string, plane:
 	data.effectAllowed = "move";
 	data.setData(PANE_MIME, JSON.stringify({ desk, item, plane }));
 	current = { kind: "pane", desk, item, plane };
+	pendingHref = "";
 }
 
 /** The kind of drag, off its types: readable while dragging. Null for anything else. */
@@ -180,6 +217,10 @@ export function readDrag(data: DataTransfer | null): Payload | null {
 	if (!plane) return null;
 	if (!plane.startsWith("{")) return { kind: "plane", link: { plane, params: {} } };
 	const r = parse(plane);
+	if (r && !text(r.plane) && text(r.href)) {
+		const link = planeLinkOf(r.href);
+		return link ? { kind: "plane", link } : null;
+	}
 	if (!r || !text(r.plane)) return null;
 	const params: Record<string, string> = {};
 	if (r.params && typeof r.params === "object") {
@@ -193,6 +234,10 @@ export function readDrag(data: DataTransfer | null): Payload | null {
  * where its plane is on screen now (`onScreen`).
  */
 export function dragging(): Payload | null {
+	if (!current && pendingHref) {
+		const link = planeLinkOf(pendingHref);
+		if (link) current = { kind: "plane", link };
+	}
 	return current && onScreen(current);
 }
 
@@ -254,6 +299,7 @@ export function dropSays(payload: Payload | null, target: Target): { does: Does;
 /** Forget the drag: on drag end. */
 export function endDrag(): void {
 	current = null;
+	pendingHref = "";
 }
 
 // -- The drag table (pure) ----------------------------------------------------
