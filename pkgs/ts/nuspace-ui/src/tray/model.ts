@@ -25,8 +25,9 @@
 // The stored state is read back through `parseTrays`, which keeps what is
 // sound and drops the rest: a bad id, a plane listed twice (the first
 // stays), a bad mode, size or place, params that are not strings, anything
-// past the cap. Planes the space no longer has drop once its tree is known
-// (`withoutMissing`).
+// past the cap. Planes the space no longer has drop once its tree shows them
+// gone (`withoutMissing`, `goneFromTree`): never for a plane only out of the
+// lazy tree, under a folded branch.
 //
 // Every function returns the same object when nothing changes, so the store
 // (./store.ts) skips the write and the render on identity.
@@ -48,6 +49,7 @@ import {
 import { hrefFor, type Link, type Params, type Route, shapeOf } from "../core/router";
 import type { TrayPlane } from "../core/shown";
 import * as M from "../desk/model";
+import type { PlaneTree } from "../sidebar/types";
 
 /** The kit stack's state, keyed by plane, plus the params each tray is shown with. */
 export type TrayState = TrayStackState & {
@@ -158,6 +160,23 @@ export function withoutMissing(state: TrayState, known: (plane: string) => boole
 	let next = state;
 	for (const id of state.order) if (!known(id)) next = removeTray(next, id);
 	return next;
+}
+
+/**
+ * Whether the space's tree shows `plane` gone, given the branch it was last
+ * seen in (`parent`, undefined for never seen). The tree is lazy: a row ships
+ * only under a branch the tab has open, so a plane under a folded branch (a
+ * parent folded, a fresh tab, a reload) is out of it too. Gone only when the
+ * branch it sat in still ships open, listing planes and not it; root's
+ * branch is always open. Anything else is not known gone: an open tray's pane
+ * says so itself (../pane/Pane.tsx).
+ */
+export function goneFromTree(tree: PlaneTree, plane: string, parent: string | undefined): boolean {
+	if (plane in tree || parent === undefined) return false;
+	const row = tree[parent];
+	if (!row) return false;
+	const open = row.parent === row.id || row.children.length > 0;
+	return open && !row.children.includes(plane);
 }
 
 /**

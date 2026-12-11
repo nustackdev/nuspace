@@ -11,8 +11,8 @@
 // The decisions are ./model.ts, pure. This module only holds the current
 // state, writes it and tells subscribers, the way ../core/theme.ts does, and
 // runs the two rules that follow the stage and the space: a plane the stage
-// shows shuts its tray, locked (`useLockedTrays`), and a plane the space
-// no longer has leaves the tray (`useDropMissingTrays`). Both only ever shut
+// shows shuts its tray, locked (`useLockedTrays`), and a plane the space's
+// tree shows gone leaves the tray (`useDropMissingTrays`). Both only ever shut
 // or drop, so two tabs applying them to one shared state settle at once.
 
 import type { Path } from "@nustackdev/ui-core";
@@ -31,6 +31,7 @@ import type { TrayPlane } from "../core/shown";
 import { usePlaneTree, usePlaneTreeLoaded } from "../sidebar/state";
 import {
 	addTray,
+	goneFromTree,
 	openTrayPlanes,
 	parseTrays,
 	removeTray,
@@ -183,16 +184,24 @@ export function useOpenTrays(): TrayPlane[] {
 	}));
 }
 
+/** The branch each plane was last seen in, off every tree this tab has heard. */
+const seenIn = new Map<string, string>();
+
 /**
  * Drop the trays of planes the space no longer has, each time its tree
- * lands: one restored on load may name a plane deleted since, and a shut
- * tray shows no pane to notice a delete. Only on a tree change, never on a
- * tray's: a plane made a moment ago may tray before its row lands.
+ * lands: a shut tray shows no pane to notice a delete. Only a plane the tree
+ * shows gone (`goneFromTree`), never one only out of it: the tree holds the
+ * open branches alone, so a parent folded, or opened in a tab where its
+ * branch is folded, leaves its children out, trays and all. Only on a tree
+ * change, never on a tray's: a plane made a moment ago may tray before its
+ * row lands.
  */
 export function useDropMissingTrays(sidebar: Path | null): void {
 	const tree = usePlaneTree(sidebar);
 	const loaded = usePlaneTreeLoaded(sidebar);
 	useEffect(() => {
-		if (loaded) set(withoutMissing(current, (id) => id in tree));
+		if (!loaded) return;
+		for (const id in tree) seenIn.set(id, tree[id].parent);
+		set(withoutMissing(current, (id) => !goneFromTree(tree, id, seenIn.get(id))));
 	}, [loaded, tree]);
 }

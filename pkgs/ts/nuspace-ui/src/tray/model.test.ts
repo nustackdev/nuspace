@@ -5,8 +5,10 @@
 import { describe, expect, it } from "vitest";
 import type { Route } from "../core/router";
 import type { Item } from "../desk/model";
+import type { PlaneTree, TreeRow } from "../sidebar/types";
 import {
 	addTray,
+	goneFromTree,
 	NO_TRAYS,
 	openTrayPlanes,
 	parseTrays,
@@ -242,6 +244,51 @@ describe("withoutMissing", () => {
 	it("is the same state when every plane is there", () => {
 		const s = trays("a");
 		expect(withoutMissing(s, () => true)).toBe(s);
+	});
+});
+
+/** A tree of `rows`, each `[id, parent, children]`; the root parents itself. */
+function treeOf(...rows: [string, string, string[]][]): PlaneTree {
+	const out: PlaneTree = {};
+	for (const [id, parent, children] of rows) {
+		const row: TreeRow = {
+			id,
+			kind: id === parent ? "space" : "plane",
+			title: id,
+			name: id,
+			hidden: false,
+			parent,
+			children,
+			spec: "",
+			icon: "",
+			system: false,
+		};
+		out[id] = row;
+	}
+	return out;
+}
+
+describe("goneFromTree", () => {
+	it("is not gone for a plane the tree holds, nor one never seen", () => {
+		const tree = treeOf(["space", "space", ["a"]], ["a", "space", []]);
+		expect(goneFromTree(tree, "a", "space")).toBe(false);
+		expect(goneFromTree(tree, "b", undefined)).toBe(false);
+	});
+
+	it("is not gone for a child under a folded parent, or a parent out of the tree", () => {
+		const folded = treeOf(["space", "space", ["a"]], ["a", "space", []]);
+		expect(goneFromTree(folded, "b", "a")).toBe(false);
+		const fresh = treeOf(["space", "space", []]);
+		expect(goneFromTree(fresh, "c", "a")).toBe(false);
+	});
+
+	it("is gone when the branch it sat in still ships open without it", () => {
+		const tree = treeOf(["space", "space", ["a"]], ["a", "space", ["c"]], ["c", "a", []]);
+		expect(goneFromTree(tree, "b", "a")).toBe(true);
+	});
+
+	it("is gone for a top level plane root no longer lists, root being always open", () => {
+		expect(goneFromTree(treeOf(["space", "space", []]), "a", "space")).toBe(true);
 	});
 });
 

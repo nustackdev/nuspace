@@ -1,13 +1,18 @@
 // The tray layer, rendered in jsdom: a tray pane's header holds the one plane
 // menu (../menu/PlaneMenuItems.tsx), placed in the tray, from its `...` and
-// from a right-click on the header. No rows of its own.
+// from a right-click on the header. No rows of its own. A tray stays as it
+// was while the stage shows its plane's parent, solo or on a desk, and while
+// the sidebar's lazy tree leaves its plane out; the stage showing the plane
+// itself locks it.
 
 import { TooltipProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { resetRouter } from "../core/router";
+import { openPlane, resetRouter, setDesks, setRoles } from "../core/router";
+import type { Desk } from "../desk/model";
 import { panePath } from "../pane/state";
+import type { PlaneTree } from "../sidebar/types";
 import { closeTrayPane, getTrays, trayPlane } from "./store";
 import { TrayLayer } from "./TrayLayer";
 
@@ -108,5 +113,119 @@ describe("a tray pane's header", () => {
 		expect(document.querySelector('[data-slot="context-menu-content"]')).not.toBeNull();
 		expect(document.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
 		expect(items()).toEqual(fromMore);
+	});
+});
+
+// -- A child's tray and its parent ---------------------------------------------
+
+const SIDEBAR = ["sidebar"];
+const DESK = "deskdesk";
+
+function row(id: string, parent: string, children: string[]): PlaneTree[string] {
+	return {
+		id,
+		kind: id === parent ? "space" : "plane",
+		title: id,
+		name: id,
+		hidden: false,
+		parent,
+		children,
+		spec: "",
+		icon: "",
+		system: false,
+	};
+}
+
+/** The sidebar's tree as it lands: root, the parent `pa` with `kids` (none shipped while folded), and their rows. */
+function landTree(kids: string[]): void {
+	const planes: PlaneTree = { space: row("space", "space", ["pa"]), pa: row("pa", "space", kids) };
+	for (const kid of kids) planes[kid] = row(kid, "pa", []);
+	act(() => {
+		tree.getState().write(
+			SIDEBAR.map((s) => [s, null] as [string, null]),
+			{ tree: planes, loaded: true },
+		);
+	});
+}
+
+/** The stage on desk item `item`: a plane item on `pa`, or a strip of `pa` and `x`. */
+function onDesk(item: "planei" | "stripi"): void {
+	const desk: Desk = {
+		name: "Work",
+		items: [
+			{ id: "planei", kind: "plane", original: { plane: "pa", params: {} } },
+			{
+				id: "stripi",
+				kind: "strip",
+				columns: [
+					{ panes: [{ share: 1, original: { plane: "pa", params: {} } }] },
+					{ panes: [{ share: 1, original: { plane: "x", params: {} } }] },
+				],
+			},
+		],
+	};
+	act(() => {
+		window.history.pushState(null, "", `/d/${DESK}/${item}`);
+		setRoles({ home: "p_home" });
+		setDesks({ [DESK]: desk });
+	});
+}
+
+const trayItem = () => document.querySelector<HTMLElement>('[data-slot="tray-item"]');
+const trayWindow = () =>
+	document.querySelector<HTMLElement>('[data-slot="tray"][data-tray-id="p1"]');
+
+/** The tray of `p1` is in the bar, open and not locked. */
+function asItWas(): void {
+	expect(getTrays().order).toEqual(["p1"]);
+	expect(getTrays().open).toEqual(["p1"]);
+	expect(trayItem()?.hasAttribute("data-locked")).toBe(false);
+	expect(trayWindow()?.getAttribute("data-state")).toBe("open");
+}
+
+describe("a child's tray while the stage shows its parent", () => {
+	beforeEach(() => {
+		landTree(["p1"]);
+		act(() =>
+			root.render(
+				<TooltipProvider>
+					<TrayLayer stagePath={STAGE} sidebarPath={SIDEBAR} />
+				</TooltipProvider>,
+			),
+		);
+	});
+
+	afterEach(() => {
+		act(() => tree.getState().remove(SIDEBAR));
+		act(() => setDesks(null));
+	});
+
+	it("stays as it was with the parent solo", () => {
+		act(() => openPlane("pa"));
+		asItWas();
+	});
+
+	it("stays as it was with the parent as a desk item, and in a strip", () => {
+		onDesk("planei");
+		asItWas();
+		onDesk("stripi");
+		asItWas();
+	});
+
+	it("stays as it was while the parent's branch is folded", () => {
+		act(() => openPlane("pa"));
+		landTree([]);
+		asItWas();
+	});
+
+	it("leaves once the parent's open branch no longer lists it", () => {
+		landTree(["p2"]);
+		expect(getTrays().order).toEqual([]);
+	});
+
+	it("locks, shut, when the stage shows its plane itself", () => {
+		act(() => openPlane("p1"));
+		expect(getTrays().open).toEqual([]);
+		expect(trayItem()?.hasAttribute("data-locked")).toBe(true);
 	});
 });
