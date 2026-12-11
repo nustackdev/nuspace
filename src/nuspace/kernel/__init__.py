@@ -18,7 +18,7 @@ binds, after its :func:`seed` once per space::
       live indexes, /.init
     stores, the kernel's mp pool, bound()
       driver()
-        reap, stamp opened_at, /.init, loop, finally close
+        backfill, reap, stamp opened_at, /.init, loop, finally close
 
 The kernel names no file, path or process: the stores and the pool come
 from the assembly. Reap and close end only what a kernel started; a run

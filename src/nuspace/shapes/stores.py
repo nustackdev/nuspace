@@ -40,6 +40,7 @@ __all__ = [
     "CORE",
     "SPACE_STORE",
     "STATE_STORE",
+    "backfill",
     "init",
     "init_space",
     "init_state",
@@ -124,6 +125,41 @@ def init_space(throwaway: nu.BoolArg = False) -> nu.Nu:
         >> Space.run_indexes.history.init(nu.Dict.create())
         >> _root()
     )
+
+
+def _keys(ref: nu.Nu) -> nu.List:
+    """A mapping's keys, ``[]`` when it was never written."""
+    return nu.List(nu.If(ref.exists(), nu.list(ref.keys()), nu.Literal([])))
+
+
+def backfill() -> nu.Nu:
+    """What a Space made before ``Children.modified_at`` and the child planes index lacks, written. Once.
+
+    Gated on ``Space.indexes.child_planes``: a space made since has it from
+    its init, and the backfill writes it last, in the same term, so one
+    filled is never filled again. For root and every plane: its
+    ``Children.modified_at`` where missing (its node's ``modified_at``, which
+    moved on entry writes too), and its child planes index from its entries,
+    in their order, stamped ones included. A bare term, one commit under
+    ``atomic``. Cost: O(planes + their entries), the first time; one read after.
+    """
+    index = Space.indexes.child_planes
+
+    def plane(p: nu.ObjectRef) -> nu.Nu:
+        pid = nu.Str(p)
+        node = Space.nodes[pid]
+        entries = Space.entries[pid]
+        ids = index[pid].ids
+        stamp = entries.modified_at.init(node.modified_at.fallback(node.created_at.fallback(0.0)))
+
+        def one(n: nu.ObjectRef) -> nu.Nu:
+            return nu.IfDo(Space.nodes[nu.Str(n)].kind == PLANE, ids.set_item(n, True))
+
+        return stamp >> ids.set(nu.Dict.create()) >> nu.ForEachDo(_keys(entries.children), one)
+
+    planes = nu.List.of(ROOT) + _keys(Space.indexes.planes)
+    fill = nu.ForEachDo(planes, plane) >> index.init(nu.Dict.create())
+    return nu.IfDo(index.exists().not_(), fill)
 
 
 def init_state() -> nu.Nu:
