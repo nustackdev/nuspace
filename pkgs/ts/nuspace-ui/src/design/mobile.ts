@@ -211,11 +211,9 @@ export const mobilePlaneScroll =
  * The plane: no gutters, its cells one under another at the full width, the
  * last one off the dock's edge. Its sides are the keyline less a cell's own
  * pad, so a cell's content starts on the keyline, in line with the AppBar.
- * The cells sit 4 apart, on the grid: the desktop's 3px gap is there for the
- * add's line in it, and a phone draws no add between cells.
  */
 export const mobilePlaneBody = cn(
-	"flex min-w-0 flex-col gap-1 px-[calc(var(--frame-gutter)-var(--spacing-doc-cell))] pt-4",
+	"flex min-w-0 flex-col gap-doc-cell-gap px-[calc(var(--frame-gutter)-var(--spacing-doc-cell))] pt-4",
 	mobileScrollEnd,
 );
 

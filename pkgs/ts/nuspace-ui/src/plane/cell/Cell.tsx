@@ -1,7 +1,7 @@
 // One cell on a plane: its row, its controls, and the program inside. The row
 // is a plane grid row (see ../../design/document.ts): the cell's box in the
-// content track, its grip in the left gutter, and the add in the gap under
-// it, its + in the right gutter (./Gutter.tsx).
+// content track, its grip in the left gutter, and its + in the right gutter
+// (./Gutter.tsx).
 //
 // There is no cell kind to branch on. Each cell renders the subtree at its
 // own address -- the ui refs its program mounted, which arrive as ordinary
@@ -15,7 +15,7 @@
 // read-only editor that never saves.
 //
 // The controls are always mounted. Whether they show is the row's own CSS
-// (`docGutterLane`, `docAdd`): `data-selected` marks it as the one selected
+// (`docGutterLane`): `data-selected` marks it as the one selected
 // cell.
 //
 // Nothing here knows what the cell draws. A press inside it is reported
@@ -40,7 +40,7 @@ import {
 import { LAYOUT_ROW, type Mark } from "../layout/drag";
 import type { FocusReq } from "../state";
 import type { Cell as CellValue, ExitDir } from "../types";
-import { AddBelow, LeftGutter } from "./Gutter";
+import { LeftGutter, RightGutter } from "./Gutter";
 import { ProgramCell } from "./Program";
 
 export function Cell({
@@ -189,7 +189,7 @@ export function Cell({
 					readOnly={!editable}
 				/>
 			</div>
-			{editable ? <AddBelow onPlus={onPlus} /> : null}
+			{editable ? <RightGutter onPlus={onPlus} /> : null}
 		</div>
 	);
 }

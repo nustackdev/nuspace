@@ -60,8 +60,8 @@
 	 * grid on the same three tracks, and a row reads across as
 	 * a + b + a + c + a + b + a, with nothing else in it:
 	 *
-	 *   | a 4 | b 20 | a 4 | content, up to 592 | a 4 | b 20 | a 4 |
-	 *   |    gutter-l 28   |                    |    gutter-r 28   |
+	 *   | a 4 | b 24 | a 4 | content, up to 592 | a 4 | b 24 | a 4 |
+	 *   |    gutter-l 32   |                    |    gutter-r 32   |
 	 *
 	 * a is air (`--doc-air`), b is one control's slot (`--doc-slot`), c is
 	 * the content. A gutter is a + b + a: one control, centred, held 4 off
@@ -70,8 +70,8 @@
 	 * side pad and a cell no side pad of its own: the outer a is the frame,
 	 * the inner a is the air between a control and the text.
 	 *
-	 * The left gutter holds a cell's grip on its row. The right one holds the add under a cell, on the
-	 * line in the gap below it. The gutters are fixed and the content track
+	 * The left gutter holds a cell's grip on its row, the right one its +,
+	 * which opens a line below it. Both are kit `IconButton`s at sm. The gutters are fixed and the content track
 	 * takes the rest (`minmax(0, 1fr)`), so one template serves every width:
 	 * the plane caps its own width at `--doc-grid-width` and the content
 	 * stops at the measure, full width drops the cap and it grows, a narrow
@@ -85,10 +85,10 @@
 	 * was set at.
 	 * --------------------------------------------------------------------- */
 	--doc-air: 0.25rem; /* 4   a: the air either side of a control's slot */
-	--doc-slot: 1.25rem; /* 20  b: one control, a kit xs IconButton         */
-	--doc-gutter: calc(2 * var(--doc-air) + var(--doc-slot)); /* 28 a + b + a */
+	--doc-slot: 1.5rem; /* 24  b: one control, a kit sm IconButton          */
+	--doc-gutter: calc(2 * var(--doc-air) + var(--doc-slot)); /* 32 a + b + a */
 	--doc-measure: 37rem; /* 592 the content track at its widest            */
-	--doc-grid-width: calc(var(--doc-measure) + 2 * var(--doc-gutter)); /* 648 */
+	--doc-grid-width: calc(var(--doc-measure) + 2 * var(--doc-gutter)); /* 656 */
 	--doc-grid: [gutter-l] var(--doc-gutter) [content] minmax(0, 1fr) [gutter-r] var(--doc-gutter);
 
 	/* --- Cell status ----------------------------------------------------
@@ -184,10 +184,8 @@
 	--color-cell-failed-line: var(--cell-failed-line);
 
 	/* --- Document geometry -------------------------------------------------
-	 * On the 4px grid, but for two values that say why they are not: the
-	 * 3px gap between cells and the 7px add band in it. These are step
-	 * PICKS, not a new scale - same move space-radius.md §1 makes with its
-	 * density-override table.
+	 * On the 4px grid. These are step PICKS, not a new scale - same move
+	 * space-radius.md §1 makes with its density-override table.
 	 *
 	 * Density rule for a document surface, stated once: horizontally it is
 	 * the kit's density (a cell's inner chrome is panel chrome and uses the
@@ -222,46 +220,34 @@
 	--container-doc-board: 64rem; /* 1024 */
 
 	/* p-doc-*, w-doc-*, gap-doc-* */
-	--spacing-doc-gutter: var(--doc-gutter); /* 28  a gutter track's WIDTH:
-	                               * a + b + a, one 20px control (`--doc-slot`)
+	--spacing-doc-gutter: var(--doc-gutter); /* 32  a gutter track's WIDTH:
+	                               * a + b + a, one 24px control (`--doc-slot`)
 	                               * with 4 of air either side (`--doc-air`).
 	                               * See "Plane grid" in :root.              */
 	--spacing-doc-air: var(--doc-air); /* 4   a, the air around a slot      */
-	--spacing-doc-slot: var(--doc-slot); /* 20  b, one control's slot       */
+	--spacing-doc-slot: var(--doc-slot); /* 24  b, one control's slot       */
 	--spacing-doc-cell: 0.25rem; /* 4    a cell's pad, top and bottom, every
 	                               * kind. Vertical only: the gutter's inner
 	                               * a is the air at the sides. Content
 	                               * brings its own air, so the box only
 	                               * keeps it off the wash edge and off the
 	                               * next cell.                             */
-	--spacing-doc-cell-gap: 0.1875rem; /* 3  air between cells. Off the 4px
-	                               * grid on purpose: the add under a cell
-	                               * draws a 1px line in this gap, and an odd
-	                               * gap has a middle pixel for it, 1 of air
-	                               * either side, so the line never touches
-	                               * either cell's box. 4 has no middle
-	                               * pixel, so the line would sit nearer one
-	                               * cell than the other; 5 is more air than
-	                               * a document wants between its lines.     */
-	--spacing-doc-band: 0.4375rem; /* 7 = the gap's 3 + 2 + 2,
-	                               * the add's click band under a cell: 2
-	                               * into the cell, the 3px gap, 2 into the
-	                               * next one. Absolute, it takes no space.
-	                               * Odd for the same reason as the gap: the
-	                               * line sits on its middle pixel.          */
+	--spacing-doc-cell-gap: 0.25rem; /* 4  air between cells: one grid
+	                               * step, enough that two cells never
+	                               * touch, no more than a document wants
+	                               * between its lines.                     */
 	--spacing-doc-line: 0.5rem; /* 8       where a text cell's first line
 	                               * starts: the cell's 4 plus the prose
 	                               * box's own 4. A ghost and a draft pad to it so
 	                               * their line is the cell's line.         */
-	--spacing-doc-row: 1.75rem; /* 28  the shortest a cell's row gets: the
-	                               * gutter's top pad and one 20px control,
+	--spacing-doc-row: 1.875rem; /* 30  the shortest a cell's row gets: the
+	                               * gutter's top pad and one 24px control,
 	                               * so a row's control always fits inside
 	                               * it.                                     */
-	--spacing-doc-gutter-top: 0.5rem; /* 8  the gutter's top pad: the 20px
+	--spacing-doc-gutter-top: 0.375rem; /* 6  the gutter's top pad: the 24px
 	                               * control centred on the ~20px (14px/1.45)
 	                               * first line, which starts at 8
-	                               * (`--spacing-doc-line`), so the two
-	                               * share a top.                            */
+	                               * (`--spacing-doc-line`): 8 + 10 - 12.   */
 	--spacing-doc-tail: 30cqh; /* The air under the last cell, a third of
 	                           * the pane's height, whatever the plane. A
 	                           * plane that ends at the pane's bottom has its

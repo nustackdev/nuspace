@@ -15,7 +15,7 @@ separately here.
 - Every place a plane shows opens one menu; rename and icon share a dialog
 - The tray holds each plane once; opening it again brings that tray forward
 - Planes are renamed and given icons in the pane header, not a title block
-- Slimmer cell gutters, one grip per cell, add a cell from the gap
+- Slimmer cell gutters, a grip on the left and a + on the right to add below
 - Say in one line when a space's files or port cannot be used
 - Tests pass run's restart waits as arguments instead of patching them
 - A notification server alive but slow to answer no longer stops the space

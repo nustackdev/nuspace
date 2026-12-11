@@ -234,7 +234,7 @@ describe("the input line, with no sugar", () => {
 		expect(document.activeElement).toBe(planeRoot());
 	});
 
-	it("summons a line with the gutter `+`, which Escape and blur take away (plus_esc_selects_cell)", () => {
+	it("summons a line with the right gutter `+`, which Escape and blur take away (plus_esc_selects_cell)", () => {
 		render([cell("a"), cell("b")]);
 		const plus = row("a").querySelector<HTMLButtonElement>("button[aria-label='Add a line below']");
 		act(() => plus?.click());
@@ -248,13 +248,6 @@ describe("the input line, with no sugar", () => {
 		expect(lines()).toHaveLength(2);
 		act(() => lines()[0].blur());
 		expect(lines()).toHaveLength(1);
-	});
-
-	it("summons the same line with a click in the gap under a cell, the +'s band", () => {
-		render([cell("a"), cell("b")]);
-		act(() => row("a").querySelector<HTMLElement>("[data-cell-add]")?.click());
-		expect(lines()).toHaveLength(2);
-		expect(document.activeElement).toBe(lines()[0]);
 	});
 
 	it("goes down from a summoned line into the cell below (input_leave_down)", () => {

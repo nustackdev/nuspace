@@ -8,15 +8,14 @@
 // (../transfer.ts), delete. A broken cell says so in its body. A read-only
 // plane has no place to change, so its gutter keeps only the menu.
 //
-// Right, the add (`AddBelow`): a + on a hairline in the 3px gap under the
-// cell, the whole band around that line a click target. A read-only plane
-// has none.
+// Right, the add (`RightGutter`): a + that opens a line below the cell, the
+// grip's twin, on the same first line. A read-only plane has none.
 //
-// The grip is one control tall, never taller than the shortest cell
+// Each is one control tall, never taller than the shortest cell
 // (`docCellRow` holds every row to it), so it never reaches into its
-// neighbour's row, and each row shows its own on its own: hovered, its
-// grip reached by keyboard, it is the one selected cell, or its menu is
-// open (`docGutterLane`). The add shows with its row's hover (`docAdd`).
+// neighbour's row, and each row shows its own on its own: hovered, a
+// control reached by keyboard, it is the one selected cell, or its menu is
+// open (`docGutterLane`).
 //
 // Every glyph carries a tooltip and a label. A bare glyph in a margin is not
 // self-explanatory, and `title` is not an affordance, it is a delay.
@@ -50,15 +49,7 @@ import {
 import type * as React from "react";
 import { useRef, useState } from "react";
 import { useCopyRow } from "../../core/clipboard";
-import {
-	docAdd,
-	docAddButton,
-	docAddLine,
-	docDragHandle,
-	docGutterControls,
-	docGutterHit,
-	docGutterLane,
-} from "../../design";
+import { docDragHandle, docGutterControls, docGutterLane } from "../../design";
 import type { CellState } from "../types";
 import { CellInfoBlock } from "./InfoBlock";
 
@@ -130,7 +121,7 @@ export function LeftGutter({
 
 	const label = editable ? "Drag to reorder, click for options" : "Cell options";
 	return (
-		<div className={docGutterLane} data-cell-gutter="">
+		<div className={docGutterLane("left")} data-cell-gutter="">
 			<div className={docGutterControls}>
 				<DropdownMenu open={menu} onOpenChange={openMenu}>
 					<Tooltip>
@@ -138,14 +129,14 @@ export function LeftGutter({
 							<DropdownMenuTrigger asChild>
 								<IconButton
 									variant="ghost"
-									size="xs"
+									size="sm"
 									aria-label={label}
 									data-cell-grip=""
 									// Its own mark: the tooltip's `data-state` wins the merge on this button.
 									data-menu={menu ? "open" : undefined}
 									// Prevented here, so the menu's own press never opens it.
 									onPointerDown={editable ? (e) => onDrag(e, () => openMenu(true)) : undefined}
-									className={editable ? docDragHandle : docGutterHit}
+									className={editable ? docDragHandle : undefined}
 								>
 									{editable ? <GripVertical /> : <Ellipsis />}
 								</IconButton>
@@ -239,29 +230,23 @@ export function LeftGutter({
 	);
 }
 
-/**
- * The add under a cell: a band over the gap below its row, a hairline in it
- * and a + on the line in the right gutter (`docAdd`). A press anywhere in the
- * band, or on the +, opens a line below the cell. The band is the pointer's
- * way in; the + is the keyboard's, so only it is a button.
- */
-export function AddBelow({ onPlus }: { onPlus: () => void }) {
+/** The right gutter: the +, which opens a line below the cell. */
+export function RightGutter({ onPlus }: { onPlus: () => void }) {
 	return (
-		// biome-ignore lint/a11y/noStaticElementInteractions: the band is a wider pointer target for the + inside it, which is the keyboard's way in
-		// biome-ignore lint/a11y/useKeyWithClickEvents: the + inside it takes the keys
-		<div className={docAdd} data-cell-add="" onClick={onPlus}>
-			<span className={docAddLine} />
-			<IconButton
-				variant="ghost"
-				size="xs"
-				aria-label="Add a line below"
-				tip="Add a line below"
-				tipSide="right"
-				// No handler of its own: its click, by pointer or key, bubbles to the band's.
-				className={docAddButton}
-			>
-				<Plus />
-			</IconButton>
+		<div className={docGutterLane("right")} data-cell-gutter="">
+			<div className={docGutterControls}>
+				<IconButton
+					variant="ghost"
+					size="sm"
+					aria-label="Add a line below"
+					tip="Add a line below"
+					tipSide="top"
+					data-cell-add=""
+					onClick={onPlus}
+				>
+					<Plus />
+				</IconButton>
+			</div>
 		</div>
 	);
 }

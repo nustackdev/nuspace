@@ -106,14 +106,18 @@ describe("the controls", () => {
 			b.getAttribute("aria-label"),
 		);
 
-	it("puts the grip alone left of the cell, and the add under it", () => {
+	it("puts the grip left of the cell and the add right of it", () => {
 		render(true, "running");
-		expect(labels()).toEqual(["Drag to reorder, click for options"]);
-		const [left, body, add] = host.querySelectorAll("[data-cell] > *");
+		expect(labels()).toEqual(["Drag to reorder, click for options", "Add a line below"]);
+		const [left, body, right] = host.querySelectorAll("[data-cell] > *");
 		expect(left.hasAttribute("data-cell-gutter")).toBe(true);
+		expect(left.className).toContain("col-[gutter-l]");
 		expect(body.hasAttribute("data-cell-body")).toBe(true);
-		expect(add.hasAttribute("data-cell-add")).toBe(true);
-		expect(add.querySelector("button")?.getAttribute("aria-label")).toBe("Add a line below");
+		expect(right.hasAttribute("data-cell-gutter")).toBe(true);
+		expect(right.className).toContain("col-[gutter-r]");
+		expect(right.querySelector("[data-cell-add]")?.getAttribute("aria-label")).toBe(
+			"Add a line below",
+		);
 	});
 
 	it("keeps only the menu on a read-only plane, and no add", () => {
