@@ -367,6 +367,34 @@ async def test_a_run_under_a_removed_plane_gets_stopped(space):
     assert (row["exit"], "kill_at" in row) == (EXIT_INTERRUPTED, True)
 
 
+@module_loop
+async def test_a_removal_off_the_runs_chain_leaves_it_alone(space):
+    p, (a,) = await space.plane(FOREVER)
+    other, _ = await space.plane(FOREVER)
+    r = await space.start(p)
+    await live_cell(space, r, a)
+    await space.do(nuspace.cell.remove(nuspace.Cell.from_id(other)))
+    await asyncio.sleep(0.5)
+    row = await space.row(r)
+    assert (ended(row), "kill_at" in row) == (False, False)
+    await space.do(nuspace.run.kill(r))
+    await space.run_row(r, ended, SLOW)
+
+
+@module_loop
+async def test_a_run_moved_under_a_plane_then_removed_with_it_gets_stopped(space):
+    """The removal watch follows the chain the run moved to."""
+    p, (a,) = await space.plane(FOREVER)
+    target, _ = await space.plane()
+    r = await space.start(p)
+    await live_cell(space, r, a)
+    await space.do(nuspace.cell.transfer(nuspace.Cell.from_id(p), target))
+    await space.run_row(r, lambda x: x["cell"] == [ROOT, target, p], SLOW)
+    await space.do(nuspace.cell.remove(nuspace.Cell.from_id(target)))
+    row = await space.run_row(r, ended, SLOW)
+    assert (row["exit"], "kill_at" in row) == (EXIT_INTERRUPTED, True)
+
+
 # --- Selectors and env -----------------------------------------------------------------
 
 

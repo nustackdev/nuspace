@@ -16,8 +16,8 @@ folds over ``run_indexes.live``. An arm, for run ``r``::
       due       once kill_at has passed: the run and its live execs ended
                 killed, then the carrier killed (its process group, and
                 every carrier below it with it)
-      removals  a removal anywhere: r stopped once when its chain passes a
-                stamped entry (interrupt now, kill after the stop grace)
+      removals  an entry along r's chain stamped: r stopped once (interrupt
+                now, kill after the stop grace)
       moves     a node along r's chain transferred: Run.cell re-resolved
                 (the node's chain as it stands, everything below kept), so
                 the host restarts the body there
@@ -46,6 +46,7 @@ from nuspace.shapes import EXIT_FAILED, EXIT_KILLED, Space
 from nuspace.utils import keys_of
 from nuspace.utils.policies import report
 from nuspace.utils.tree import chain_of, parents, stamped
+from nuspace.utils.watch import follow_chain
 from nustd.functools import reduce
 from nustd.pool import CarrierGone
 from nustd.pool.pools import mp
@@ -201,13 +202,15 @@ def _passes_stamp(run: nu.Str) -> nu.Bool:
 def _removals(run: nu.Str) -> nu.Nu:
     """Stop the run once its chain passes a stamped entry: interrupt now, kill after the stop grace.
 
-    Woken by the removal log, one subscription; settles: once asked, a
-    later pass writes nothing. Never returns.
+    Woken by the run's own chain (each hop's entry, each node's parents,
+    :func:`~nuspace.utils.watch.follow_chain`), never by a removal
+    elsewhere; followed as ``Run.cell`` moves. Settles: once asked, a later
+    pass writes nothing. Never returns. O(depth) subscriptions.
     """
     row = Space.runs[run]
     asked = row.kill_at.exists()
     stop = nu.IfDo(_passes_stamp(run).and_(asked.not_()), ops.run.stop(run))
-    return nu.Reconcile(atomic(Space.removed.on_change()), atomic(stop), **_RECHECK)
+    return follow_chain(row.cell, atomic(stop), also=row.cell.on_change(), **_RECHECK)
 
 
 def _rechained(chain: nu.Nu) -> nu.List:
