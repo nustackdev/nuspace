@@ -237,8 +237,8 @@ def stop(run: nu.StrArg, *, grace: nu.FloatArg = STOP_GRACE) -> nu.Nu:
 def wait(run: nu.StrArg) -> nu.Nu:
     """Return once the store says the run ended. At once when it already has.
 
-    A level watch on the run's own row with the standard re-checks.
-    Bracket it with ``nuspace.bracketed``, never ``nuspace.atomic``: a
+    A level watch on the run's ``ended_at``, written in the commit that
+    ends it. Bracket it with ``nuspace.bracketed``, never ``nuspace.atomic``: a
     snapshot held over the wait would never see the end. Cost: O(1), one
     subscription and one read per wake.
 
@@ -248,10 +248,7 @@ def wait(run: nu.StrArg) -> nu.Nu:
     rows = Space.runs
     row = rows[run]
     return row_known(rows, run, "run") >> nu.WaitUntil(
-        row.on_change(),
-        row.ended_at.exists(),
-        after=nu.RECHECK_AFTER,
-        every=nu.RECHECK_EVERY,
+        row.ended_at.on_change(), row.ended_at.exists()
     )
 
 

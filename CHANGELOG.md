@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Wake exec bodies and run waits only on the slots that can end them
 - Add follow_chain, a pass whenever a node's chain to root changes
 - Backfill an older space's plane stamps and index at kernel start
 - Index each plane's child planes in sibling order
