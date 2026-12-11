@@ -23,13 +23,13 @@ import asyncio
 import pytest
 from _support import fixed
 from _support.roles import install_roles
+from _support.session import PANE_OPS, FakeSession
 
 import nu
 import nuspace
 from nuspace.shapes import ROOT
 from nuspace.web.ops.specs import scan
 from nuspace.web.server.driver import ensure_favorites
-from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 
 
@@ -41,41 +41,6 @@ BOOT_TIMEOUT = 30.0
 
 #: How long a feed gets to (wrongly) reship after the write it must not hear.
 QUIET = 0.3
-
-#: What one pane ships, each from its own watch.
-PANE_OPS = ("set_head", "set_trail", "set_cells", "set_status", "set_plane_info")
-
-
-class FakeSession(WsSession):
-    """A session with no socket: frames sent are kept, notifies are fired by hand."""
-
-    def __init__(self) -> None:
-        super().__init__(ws=None)
-        self.frames: list[Frame] = []
-
-    async def send(self, frame: Frame) -> None:
-        self.frames.append(frame)
-
-    def notify(self, path: tuple[str, ...], payload: dict) -> None:
-        self._dispatch(Frame(OP_NOTIFY, ref=path, payload=payload))
-
-    def writes(self, op: str, at: tuple[str, ...] | None = None) -> list[dict]:
-        return [
-            f.payload
-            for f in self.frames
-            if isinstance(f.payload, dict)
-            and f.payload.get("op") == op
-            and (at is None or tuple(f.ref) == at)
-        ]
-
-    def pane(self, pane: str, op: str) -> list[dict]:
-        return self.writes(op, ("viewer", "panes", pane))
-
-    def counts(self, pane: str) -> dict[str, int]:
-        """How many times each of the pane's feeds shipped, and the desk titles."""
-        got = {op: len(self.pane(pane, op)) for op in PANE_OPS}
-        got["set_titles"] = len(self.writes("set_titles"))
-        return got
 
 
 async def _until(check, timeout: float = 3.0) -> None:
