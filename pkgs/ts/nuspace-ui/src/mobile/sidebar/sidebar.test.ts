@@ -164,20 +164,29 @@ const row = (id: string, system = false): TreeRow => ({
 describe("planeActions", () => {
 	const tree: PlaneTree = { mine: row("mine"), sys: row("sys", true) };
 
-	it("offers a tray pane, rename, add inside and delete", () => {
-		expect(planeActions(tree, "mine")).toEqual(["tray", "rename", "inside", "delete"]);
+	const OPENS = ["open", "full", "tray", "desk"] as const;
+
+	it("offers the open rows, rename, add inside and delete", () => {
+		expect(planeActions(tree, "mine", OPENS)).toEqual([...OPENS, "rename", "inside", "delete"]);
 	});
 
 	it("offers no delete on a system plane", () => {
-		expect(planeActions(tree, "sys")).toEqual(["tray", "rename", "inside"]);
+		expect(planeActions(tree, "sys", OPENS)).toEqual([...OPENS, "rename", "inside"]);
 	});
 
-	it("offers no tray pane for the plane on the screen", () => {
-		expect(planeActions(tree, "mine", true)).toEqual(["rename", "inside", "delete"]);
+	it("offers the open rows it is handed, in their order", () => {
+		expect(planeActions(tree, "mine", ["open", "full", "desk"])).toEqual([
+			"open",
+			"full",
+			"desk",
+			"rename",
+			"inside",
+			"delete",
+		]);
 	});
 
 	it("offers nothing for a plane the tree does not hold", () => {
-		expect(planeActions(tree, "gone")).toEqual([]);
+		expect(planeActions(tree, "gone", OPENS)).toEqual([]);
 	});
 });
 

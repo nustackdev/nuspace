@@ -24,8 +24,8 @@
 // kit's LinkRef, PageLinkRef, a markdown link) and the sidebar's rows alike.
 // The kit's AnchorCatcher on the shell's root hands an in-app click or Enter
 // to the shell's rule (../desk/open.ts `linkRule`): a click on a plane url
-// navigates the pane it sits in, in place, and opens solo from anywhere
-// else, Option Cmd opens it to the side, and anything that is not the app's
+// focuses the plane where it is on screen already, else navigates the pane
+// it sits in, in place (a tray's too); outside any pane it opens full. Option Cmd opens it to the side, and anything that is not the app's
 // url is left to the browser, as are Cmd, Shift and middle clicks. The
 // sidebar routes its pane rows first (../sidebar/links.ts): the strip opens
 // with that pane focused.

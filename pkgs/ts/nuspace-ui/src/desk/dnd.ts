@@ -23,7 +23,8 @@
 // item or pane between items is a plane item there (an item just moves);
 // onto a plane item the two become a strip in its place; inside a strip it
 // is a pane there. A dragged item or pane keeps its original and recent. A
-// strip lands only between items. It answers the desks a drop writes, or
+// strip lands only between items. A desk holds a plane once: a drop that
+// would show a plane twice in one desk does nothing. It answers the desks a drop writes, or
 // null for a drop that does nothing, and that null is the one answer to
 // "may this land here" (`canDrop`), for the sidebar and the stage alike.
 // `dropOn` writes the plan: one desk write per desk the gesture touches.
@@ -187,10 +188,27 @@ function lift(desks: Record<string, Desk>, payload: Payload): Lifted | null {
 	};
 }
 
+/** The planes a lifted drag shows. */
+function planesOf(lifted: Lifted): string[] {
+	return lifted.item
+		? M.shownLinks(lifted.item).map((l) => l.plane)
+		: [M.shown(lifted.links).plane];
+}
+
+/** Whether `desk` shows any of `planes`, in any item. */
+function holds(desk: Desk, planes: readonly string[]): boolean {
+	return desk.items.some((item) => M.shownLinks(item).some((l) => planes.includes(l.plane)));
+}
+
+/** The desk a drop on `target` lands in, the dragged thing taken out of it when it comes from there. */
+function landingDesk(desks: Record<string, Desk>, lifted: Lifted, target: Target): Desk {
+	return lifted.from?.id === target.desk ? lifted.from.desk : desks[target.desk];
+}
+
 /**
  * The desks a drop writes, by id, or null when it does nothing (an unknown
  * desk, item or pane, a strip dragged anywhere but between items, a drop
- * onto itself, a plane the target strip shows already).
+ * onto itself, a plane the target desk shows already).
  */
 export function planDrop(
 	desks: Record<string, Desk>,
@@ -221,7 +239,8 @@ export function planDrop(
 	const strip = lifted.item?.kind === "strip";
 	if (strip && target.kind !== "end" && target.kind !== "between") return null;
 	const same = lifted.from?.id === target.desk;
-	const base = same && lifted.from ? lifted.from.desk : into;
+	const base = landingDesk(desks, lifted, target);
+	if (holds(base, planesOf(lifted))) return null;
 	let next: Desk;
 	if (target.kind === "end" || target.kind === "between") {
 		// A pane leaves its strip in place, so the index as drawn still holds.
@@ -281,18 +300,14 @@ export function dropDoes(payload: Payload | null, target: Target): { does: Does;
 /** A whole strip lands only between items. */
 export const NO_NESTING = "Strips don't nest";
 
-/** A plane item onto one that shows the same plane. */
-export const ALREADY_HERE = "Already here";
-
-/** A strip shows a plane once: it is one window. */
-export const ALREADY_IN_STRIP = "Already in strip";
+/** A desk shows a plane once: a drop of one it shows already. */
+export const ALREADY_IN_DESK = "Already in this desk";
 
 /**
  * Why the drag table refuses `payload` on `target`, said to the user: a
- * strip anywhere but between items, a plane onto a plane item showing it,
- * a plane into a strip showing it. Null for a drop that lands, and for one
- * that only changes nothing (onto itself, back where it is), which shows
- * nothing at all.
+ * strip anywhere but between items, a plane the desk shows already. Null for
+ * a drop that lands, and for one that only changes nothing (onto itself,
+ * back where it is), which shows nothing at all.
  */
 export function refusal(
 	desks: Record<string, Desk>,
@@ -304,21 +319,16 @@ export function refusal(
 	const lifted = lift(desks, payload);
 	if (!lifted) return null;
 	const between = target.kind === "end" || target.kind === "between";
-	if (lifted.item?.kind === "strip") return between ? null : NO_NESTING;
-	const plane = M.shown(lifted.links).plane;
-	if (target.kind === "onto") {
-		const item = M.itemOf(into, target.item);
+	if (lifted.item?.kind === "strip" && !between) return NO_NESTING;
+	// A move inside its own item, or of an item along its own desk, changes nothing.
+	if (payload.kind !== "plane" && payload.desk === target.desk) {
 		const self =
-			payload.kind === "item" && payload.desk === target.desk && payload.item === target.item;
-		return item?.kind === "plane" && !self && M.shown(item).plane === plane ? ALREADY_HERE : null;
+			payload.kind === "item"
+				? between || ("item" in target && target.item === payload.item)
+				: target.kind === "strip" && target.item === payload.item;
+		if (self) return null;
 	}
-	if (target.kind === "strip") {
-		const strip = M.stripOf(into, target.item);
-		const own =
-			payload.kind === "pane" && payload.desk === target.desk && payload.item === target.item;
-		return strip && !own && M.locate(strip, plane) ? ALREADY_IN_STRIP : null;
-	}
-	return null;
+	return holds(landingDesk(desks, lifted, target), planesOf(lifted)) ? ALREADY_IN_DESK : null;
 }
 
 /** Why `payload` may not land on `target` (`refusal`), off the desks this page knows. */

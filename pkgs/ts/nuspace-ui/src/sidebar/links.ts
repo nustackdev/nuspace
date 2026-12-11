@@ -3,8 +3,8 @@
 // (`data-sidebar-pane`): a plain click or Enter opens the strip with that
 // pane focused and on screen. Every other link, Planes tree and nav rows and
 // desk item rows included, is the shell's rule (../desk/open.ts `linkRule`),
-// which opens a plane url solo outside a pane, to the side with Option Cmd,
-// and an item url as that item.
+// which opens a plane url full (its tray window closed), to the side with
+// Option Cmd, and an item url as that item.
 //
 // A navigated desk row's icon is a link of its own too: its href is the
 // original plane's url and it carries `data-sidebar-reset`. A plain click or

@@ -176,37 +176,40 @@ describe("tree row icon and chevron slot", () => {
 		expect(labels("a")).not.toContain("Close");
 	});
 
-	it("opens a plane in a new browser tab from both menus", () => {
-		const open = vi.spyOn(window, "open").mockReturnValue(null);
+	it("draws the open rows where the plane is, the same in both menus, no new tab", () => {
+		const OPEN = ["Open", "Open in full", "Open to the side", "Open in tray", "Open in a new desk"];
+		const opens = (key: string, how: "more" | "context") => {
+			act(() => {
+				if (how === "more")
+					moreOf(key)?.dispatchEvent(
+						new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }),
+					);
+				else
+					rowOf(key)?.dispatchEvent(
+						new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }),
+					);
+			});
+			const got = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(itemLabel);
+			act(() => {
+				document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+			});
+			return got.filter((l) => l.startsWith("Open"));
+		};
+		setRoles({ home: "h", settings: "", search: "" });
+		setDesks({});
+		// Full (a), and not on screen (b).
+		window.history.replaceState(null, "", "/c/@a");
 		render([]);
-		act(() => {
-			moreOf("b")?.dispatchEvent(
-				new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }),
-			);
-		});
-		const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-		const labels = items.map(itemLabel);
-		const open0 = labels.indexOf("Open");
-		expect(labels.slice(open0, open0 + 5)).toEqual([
-			"Open",
-			"Open to the side",
-			"Open in tray",
-			"Open in a new desk",
-			"Open in new tab",
-		]);
-		expect(labels).not.toContain("Open on desk");
-		act(() => items.find((i) => itemLabel(i) === "Open in new tab")?.click());
-		expect(open).toHaveBeenLastCalledWith("/c/@b", "_blank", "noopener");
-
-		act(() => {
-			rowOf("a")?.dispatchEvent(
-				new MouseEvent("contextmenu", { bubbles: true, cancelable: true, button: 2 }),
-			);
-		});
-		const ctx = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
-		act(() => ctx.find((i) => itemLabel(i) === "Open in new tab")?.click());
-		expect(open).toHaveBeenLastCalledWith("/c/@a", "_blank", "noopener");
-		open.mockRestore();
+		// Open is full here, so never an Open in full beside it.
+		const rows = OPEN.filter((r) => r !== "Open in full");
+		expect(opens("a", "more")).toEqual(rows);
+		expect(opens("a", "context")).toEqual(rows);
+		expect(opens("b", "more")).toEqual(rows);
+		expect(opens("b", "context")).toEqual(rows);
+		// A pane of the strip the stage shows.
+		onDesk("b");
+		render([]);
+		expect(opens("b", "more")).toEqual(["Open", "Open in tray"]);
 	});
 
 	it("leaves a cmd/ctrl-click on a row to the browser", () => {

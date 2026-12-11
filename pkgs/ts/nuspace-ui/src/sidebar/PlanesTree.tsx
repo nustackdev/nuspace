@@ -7,7 +7,8 @@
 // Two affordances, two jobs, no overlap:
 //
 //   * **the row navigates and reveals.** It is a link (./links.ts: plain
-//     opens the plane solo, Cmd to a browser tab). A click never edits a
+//     opens the plane full, its tray window closed if it had one; Cmd to a
+//     browser tab). Its menu's Open does the same. A click never edits a
 //     desk. Opening a plane that has children shows them. It never hides
 //     them: a click that sometimes opens and sometimes closes is a click you
 //     cannot predict.
@@ -54,7 +55,7 @@ import {
 import { ChevronRight, Ellipsis, Plus } from "lucide-react";
 import type * as React from "react";
 import { useCallback, useRef, useState } from "react";
-import { hrefFor, openPlane } from "../core/router";
+import { hrefFor } from "../core/router";
 import {
 	planeMenu,
 	sidebarChevron,
@@ -72,13 +73,11 @@ import {
 	sidebarTooltipHint,
 	sidebarTwisty,
 } from "../design";
-import { openToTheSide } from "../desk/open";
 import { NodeIcon } from "../icon/NodeIcon";
 import { openPlaneDialog, type PlaneEdit } from "../menu/dialog";
 import { PlaneMenuItems, type PlaneMenuProps } from "../menu/PlaneMenuItems";
 import { contextParts, dropdownParts } from "../menu/parts";
 import { PLANE_ROW, useSidebarAim } from "../plane/layout/drag";
-import { trayPlane } from "../tray/store";
 import { NEW_INSIDE_KEYS, openAddPlane } from "./add";
 import { DropHint, DropLine } from "./DropMarks";
 import { DROP_ROW, DROP_TAIL, type Hint, refusedHint, useTreeDrag } from "./drag";
@@ -228,11 +227,6 @@ function PlaneRow({
 	const { key, id, depth, title, hasKids, open, pos, size } = row;
 
 	const remove = useCallback(() => deletePlane(notify, id, title), [id, notify, title]);
-	const openRow = useCallback(() => {
-		if (hasKids) reveal(key);
-		openPlane(id);
-	}, [hasKids, id, key, reveal]);
-
 	const add = () => openAddPlane({ parent: id });
 	const edit: PlaneEdit = {
 		name: title,
@@ -250,9 +244,6 @@ function PlaneRow({
 		icon: row.icon,
 		names: namesOf(tree, id),
 		info: { path, ask: () => notify("plane.info", { plane_id: id }) },
-		open: openRow,
-		side: () => openToTheSide({ plane: id, params: {} }),
-		tray: () => trayPlane({ plane: id, params: {} }),
 		add,
 		edit,
 		remove: canDelete(tree, id) ? remove : null,

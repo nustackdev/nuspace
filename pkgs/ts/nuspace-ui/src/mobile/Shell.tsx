@@ -7,8 +7,8 @@
 //
 // Like desktop, it draws before the tree lands: the viewer skeleton until the
 // ViewerRef node arrives, a note once a boot runs long, a note for a real
-// absence. Links go through the router's anchor rule, as on desktop, minus the
-// desktop-only gestures (open to the side).
+// absence. Links go through the shell's anchor rule, as on desktop
+// (../core/open.ts `openRule`).
 
 import {
 	AppFrame,
@@ -21,8 +21,8 @@ import {
 	useAnchorCatcher,
 } from "@nustackdev/ui-kit";
 import { useEffect, useRef } from "react";
+import { openRule } from "../core/open";
 import { BOOTING_DELAY_MS, useBooted, useTypePath } from "../core/regions";
-import { paneRule } from "../core/router";
 import { mobileMissing, mobileRoot, mobileScreen, mobileToaster } from "../design";
 import { ViewerSkeleton } from "../pane/ViewerSkeleton";
 import { DisconnectBanner } from "./Banner";
@@ -35,7 +35,7 @@ export function MobileShell() {
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const booted = useBooted();
 	const slow = useAfter(!booted, BOOTING_DELAY_MS);
-	useAnchorCatcher(rootRef, paneRule);
+	useAnchorCatcher(rootRef, openRule);
 	// A reload while the sidebar was open, or cells edited, lands on that
 	// entry with nothing under it: the marks dropped in place.
 	useEffect(() => {

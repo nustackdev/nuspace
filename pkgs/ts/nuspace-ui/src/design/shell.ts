@@ -307,14 +307,17 @@ export const deskEmptyAim = cn(deskDropRegion, "inset-0");
 /**
  * One pane on the desk: flat, no border and no radius, the `ground-raised`
  * fill. The handles around it draw its edges. Focus shows in the header's
- * name, never on an edge.
+ * name, never on an edge. An open that finds the pane on screen already
+ * flashes it (`data-flash`, ../pane/flash.ts): the focus ring's outline,
+ * inside its edge, fading in and out.
  *
  * A size container, both ways: the air under a plane's last cell is a third
  * of the pane's height (tokens.css `--spacing-doc-tail`).
  */
 export const shellPane = cn(
 	"group/pane [container-type:size] relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
-	"bg-nuspace-pane outline-none",
+	"bg-nuspace-pane outline-2 -outline-offset-2 outline-transparent outline-solid",
+	"transition-[outline-color] duration-300 motion-reduce:transition-none data-[flash]:outline-ring",
 );
 
 /**

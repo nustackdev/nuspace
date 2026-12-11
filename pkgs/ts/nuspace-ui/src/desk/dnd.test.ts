@@ -13,8 +13,7 @@ import {
 	setRoles,
 } from "../core/router";
 import {
-	ALREADY_HERE,
-	ALREADY_IN_STRIP,
+	ALREADY_IN_DESK,
 	canDrop,
 	canDropOnSolo,
 	dragging,
@@ -466,19 +465,31 @@ describe("why a drop is refused", () => {
 	const desks = { [DESK]: dk(pi("a", "x"), st("s", pn("x"), pn("y")), pi("b", "y")) };
 	const link = (plane: string) => ({ kind: "plane" as const, link: L(plane) });
 
-	it("a plane a strip shows already: the strip is one window", () => {
+	it("a plane a strip shows already: the desk holds it once", () => {
 		const into: Target = { kind: "strip", desk: DESK, item: "s", drop: { at: 0 } };
-		expect(refusal(desks, link("x"), into)).toBe(ALREADY_IN_STRIP);
-		expect(refusal(desks, { kind: "item", desk: DESK, item: "b" }, into)).toBe(ALREADY_IN_STRIP);
+		expect(refusal(desks, link("x"), into)).toBe(ALREADY_IN_DESK);
+		expect(refusal(desks, { kind: "item", desk: DESK, item: "b" }, into)).toBe(ALREADY_IN_DESK);
 		expect(refusal(desks, link("z"), into)).toBeNull();
 	});
 
 	it("a plane onto a plane item showing it", () => {
 		const onto: Target = { kind: "onto", desk: DESK, item: "a", edge: "right" };
-		expect(refusal(desks, link("x"), onto)).toBe(ALREADY_HERE);
+		expect(refusal(desks, link("x"), onto)).toBe(ALREADY_IN_DESK);
 		expect(refusal(desks, { kind: "pane", desk: DESK, item: "s", plane: "x" }, onto)).toBe(
-			ALREADY_HERE,
+			ALREADY_IN_DESK,
 		);
+	});
+
+	it("a plane another item of the desk shows, anywhere in it", () => {
+		const one = { [DESK]: dk(pi("a", "x"), pi("b", "y")) };
+		expect(refusal(one, link("x"), { kind: "between", desk: DESK, index: 2 })).toBe(
+			ALREADY_IN_DESK,
+		);
+		expect(refusal(one, link("x"), { kind: "onto", desk: DESK, item: "b", edge: "left" })).toBe(
+			ALREADY_IN_DESK,
+		);
+		expect(planDrop(one, link("x"), { kind: "end", desk: DESK })).toBeNull();
+		expect(planDrop(one, link("z"), { kind: "end", desk: DESK })).not.toBeNull();
 	});
 
 	it("a whole strip anywhere but between items", () => {
@@ -487,12 +498,6 @@ describe("why a drop is refused", () => {
 			NO_NESTING,
 		);
 		expect(refusal(desks, strip, { kind: "between", desk: DESK, index: 3 })).toBeNull();
-	});
-
-	it("the same plane anywhere at the top level is no refusal: a desk holds it twice", () => {
-		const between: Target = { kind: "between", desk: DESK, index: 3 };
-		expect(planDrop(desks, link("x"), between)).not.toBeNull();
-		expect(refusal(desks, link("x"), between)).toBeNull();
 	});
 
 	it("a drop that changes nothing says nothing", () => {

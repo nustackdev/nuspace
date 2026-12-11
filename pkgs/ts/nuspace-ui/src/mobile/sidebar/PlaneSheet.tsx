@@ -1,13 +1,16 @@
 // What a long-press on a plane row opens: one bottom sheet, three steps.
 //
-//   actions   Open in tray (not for the plane on the screen),
-//             Rename, Add plane inside, Delete (no delete on a system plane)
+//   actions   desktop's tree row open rows (Open is full, so no Open in
+//             full) but Open to the side, with its labels
+//             and icons (../../menu/openRows.ts `phoneRows`), then
+//             Rename..., Add plane inside, Delete plane (none on a system
+//             plane)
 //   rename    one input, Save; the title as it is now, selected (../RenameForm.tsx)
 //   delete    the confirm: what goes with it, Delete or Cancel
 //
 // One sheet whose body changes, so a step never closes one sheet to open the
-// next. A tray pane closes the sidebar first, as a row's open does
-// (./open.ts), then puts the plane in the tray (../../tray/store.ts). The ops are
+// next. An open row closes the sidebar first, as a row's tap does
+// (./open.ts), then goes where desktop's goes (../../core/open.ts). The ops are
 // desktop's (../../sidebar/ops.ts); delete toasts an Undo like desktop's row
 // delete does. Deleting what the screen shows closes the
 // sidebar first: the screen then leaves for home from a plain entry, and
@@ -21,14 +24,15 @@ import {
 	BottomSheetItem,
 	Button,
 } from "@nustackdev/ui-kit";
-import { FilePlus, Pencil, PictureInPicture2, Trash2 } from "lucide-react";
+import { Pen, Plus, Trash2 } from "lucide-react";
+import { openInFull } from "../../core/open";
 import { focusedRoute } from "../../core/router";
+import { OPEN_ACTS, OPEN_ICONS, OPEN_ROWS, type PhoneRow, phoneRows } from "../../menu/openRows";
 import { openAddPlane } from "../../sidebar/add";
 import type { Notify } from "../../sidebar/ops";
 import { deletePlane } from "../../sidebar/remove";
 import { subtreeOf } from "../../sidebar/tree";
 import type { PlaneTree } from "../../sidebar/types";
-import { trayPlane } from "../../tray/store";
 import { RenameForm } from "../RenameForm";
 import { planeActions } from "./model";
 import { leaveThen } from "./open";
@@ -67,11 +71,17 @@ export function PlaneSheet({
 			>
 				{!pressed || !row ? null : pressed.step === "actions" ? (
 					<Actions
-						actions={planeActions(tree, pressed.id, focusedRoute() === pressed.id)}
-						onTray={() => {
+						actions={planeActions(
+							tree,
+							pressed.id,
+							// Open is full here: no Open in full beside it.
+							phoneRows(pressed.id).filter((row) => row !== "full"),
+						)}
+						onOpen={(row) => {
 							const id = pressed.id;
 							close();
-							leaveThen(() => trayPlane({ plane: id, params: {} }));
+							// Open is the row's tap: full, always.
+							leaveThen(() => (row === "open" ? openInFull(id) : OPEN_ACTS[row](id)));
 						}}
 						onRename={() => onPressed({ id: pressed.id, step: "rename" })}
 						onInside={() => {
@@ -122,42 +132,49 @@ export function PlaneSheet({
 
 function Actions({
 	actions,
-	onTray,
+	onOpen,
 	onRename,
 	onInside,
 	onDelete,
 }: {
 	actions: ReturnType<typeof planeActions>;
-	onTray: () => void;
+	onOpen: (row: PhoneRow) => void;
 	onRename: () => void;
 	onInside: () => void;
 	onDelete: () => void;
 }) {
 	return (
 		<div role="menu">
-			{actions.map((action) =>
-				action === "tray" ? (
-					<BottomSheetItem key={action} role="menuitem" onClick={onTray}>
-						<PictureInPicture2 aria-hidden="true" />
-						Open in tray
+			{actions.map((action) => {
+				if (action === "rename")
+					return (
+						<BottomSheetItem key={action} role="menuitem" onClick={onRename}>
+							<Pen aria-hidden="true" />
+							Rename…
+						</BottomSheetItem>
+					);
+				if (action === "inside")
+					return (
+						<BottomSheetItem key={action} role="menuitem" onClick={onInside}>
+							<Plus aria-hidden="true" />
+							Add plane inside
+						</BottomSheetItem>
+					);
+				if (action === "delete")
+					return (
+						<BottomSheetItem key={action} role="menuitem" variant="danger" onClick={onDelete}>
+							<Trash2 aria-hidden="true" />
+							Delete plane
+						</BottomSheetItem>
+					);
+				const Icon = OPEN_ICONS[action];
+				return (
+					<BottomSheetItem key={action} role="menuitem" onClick={() => onOpen(action)}>
+						<Icon aria-hidden="true" />
+						{OPEN_ROWS[action]}
 					</BottomSheetItem>
-				) : action === "rename" ? (
-					<BottomSheetItem key={action} role="menuitem" onClick={onRename}>
-						<Pencil aria-hidden="true" />
-						Rename
-					</BottomSheetItem>
-				) : action === "inside" ? (
-					<BottomSheetItem key={action} role="menuitem" onClick={onInside}>
-						<FilePlus aria-hidden="true" />
-						Add plane inside
-					</BottomSheetItem>
-				) : (
-					<BottomSheetItem key={action} role="menuitem" variant="danger" onClick={onDelete}>
-						<Trash2 aria-hidden="true" />
-						Delete
-					</BottomSheetItem>
-				),
-			)}
+				);
+			})}
 		</div>
 	);
 }

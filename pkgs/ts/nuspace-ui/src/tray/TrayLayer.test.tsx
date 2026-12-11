@@ -3,7 +3,7 @@
 // from a right-click on the header. No rows of its own. A tray stays as it
 // was while the stage shows its plane's parent, solo or on a desk, and while
 // the sidebar's lazy tree leaves its plane out; the stage showing the plane
-// itself locks it.
+// itself takes it out of the tray, Back included.
 
 import { TooltipProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
@@ -83,12 +83,12 @@ describe("a tray pane's header", () => {
 		});
 		const rows = items();
 		expect(rows).toContain("Copy plane ID");
-		expect(rows).toContain("Move to stage");
-		expect(rows).toContain("Move to the side");
+		// In the tray already: no Open in tray.
+		const open = ["Open", "Open in full", "Open to the side", "Open in a new desk"];
+		expect(rows.filter((r) => r?.startsWith("Open"))).toEqual(open);
 		expect(rows).toContain("Close");
 		expect(rows).toContain("Restart plane");
-		expect(rows).not.toContain("Open full");
-		expect(rows).not.toContain("Move to tray");
+		expect(rows.some((r) => r?.startsWith("Move"))).toBe(false);
 	});
 
 	it("opens the same menu on a right-click anywhere on the header", () => {
@@ -175,7 +175,7 @@ const trayItem = () => document.querySelector<HTMLElement>('[data-slot="tray-ite
 const trayWindow = () =>
 	document.querySelector<HTMLElement>('[data-slot="tray"][data-tray-id="p1"]');
 
-/** The tray of `p1` is in the bar, open and not locked. */
+/** The tray of `p1` is in the bar and open. */
 function asItWas(): void {
 	expect(getTrays().order).toEqual(["p1"]);
 	expect(getTrays().open).toEqual(["p1"]);
@@ -223,9 +223,22 @@ describe("a child's tray while the stage shows its parent", () => {
 		expect(getTrays().order).toEqual([]);
 	});
 
-	it("locks, shut, when the stage shows its plane itself", () => {
+	it("leaves the tray when the stage shows its plane itself, no locked chip", () => {
 		act(() => openPlane("p1"));
-		expect(getTrays().open).toEqual([]);
-		expect(trayItem()?.hasAttribute("data-locked")).toBe(true);
+		expect(getTrays().order).toEqual([]);
+		expect(trayItem()).toBeNull();
+	});
+
+	it("leaves the tray when Back brings its plane onto the stage", async () => {
+		act(() => openPlane("p1"));
+		act(() => openPlane("pa"));
+		act(() => trayPlane({ plane: "p1", params: {} }));
+		expect(getTrays().order).toEqual(["p1"]);
+		await act(async () => {
+			window.history.back();
+			await new Promise((r) => setTimeout(r, 20));
+		});
+		expect(window.location.pathname).toBe("/c/@p1");
+		expect(getTrays().order).toEqual([]);
 	});
 });

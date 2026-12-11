@@ -28,7 +28,6 @@ import {
 	onDeskWrite,
 	onResolveAsk,
 	onReveal,
-	openInNewTab,
 	openItem,
 	openPane,
 	openPlane,
@@ -445,15 +444,6 @@ describe("navigation inside a desk item", () => {
 		at(itemHref(DESK, P));
 		leavePlanes(["a"]);
 		expect(url()).toBe(itemHref(DESK, P));
-	});
-
-	it("opens a plane in a new tab with the params it is shown with", () => {
-		const open = vi.spyOn(window, "open").mockReturnValue(null);
-		desk().items[0] = pi(P, "a", L("a", { k: "v" }));
-		at(itemHref(DESK, P));
-		openInNewTab("a");
-		expect(open).toHaveBeenCalledWith("/c/@a?k=v", "_blank", "noopener");
-		open.mockRestore();
 	});
 });
 

@@ -28,7 +28,8 @@ import {
 	CommandPalette,
 } from "@nustackdev/ui-kit";
 import { useEffect, useRef, useState } from "react";
-import { knownDesks, navigate, openItem, openPlane } from "../core/router";
+import { follow } from "../core/open";
+import { knownDesks, openItem, openPlane } from "../core/router";
 import { menuItem, menuPackage } from "../design";
 import { dropOn } from "../desk/dnd";
 import { NodeIcon } from "../icon/NodeIcon";
@@ -94,7 +95,7 @@ export function AddPlane({
 		// Once made. From a pane: a link followed there (in place on a desk
 		// item). From a desk: pinned at its end and opened. Else solo.
 		createPlane(notify, entry, req.parent, (planeId) => {
-			if (req.pane) navigate({ plane: planeId, params: {} }, req.pane);
+			if (req.pane) follow({ plane: planeId, params: {} }, req.pane, req.tray);
 			else if (req.desk) pinToDesk(req.desk, planeId);
 			else openPlane(planeId);
 		});

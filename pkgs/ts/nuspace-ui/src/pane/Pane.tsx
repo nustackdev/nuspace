@@ -19,10 +19,10 @@
 // others dimmed. Solo, a plane item and a tray pane are always focused:
 // there is nothing else to focus.
 //
-// `data-pane` is the pane's own id (./id.ts): the router finds the pane a
-// link was clicked in by it, and navigates that pane in place. Not in the
-// tray: a link there opens as if clicked outside any pane
-// (../core/router.ts `paneOf`).
+// `data-pane` is the pane's own id (./id.ts): the shell's link rule finds the
+// pane a link was clicked in by it, and navigates that pane in place, a tray
+// pane's tray included (../core/open.ts `follow`). An open that finds the
+// pane on screen flashes it by it too (./flash.ts).
 //
 // Close takes the pane out of its strip, the plane item out of its desk, or
 // the plane out of the tray. A solo plane has nothing to close.
@@ -31,7 +31,8 @@
 // plane that goes leaves the tray quietly instead: no toast, no navigation,
 // the stage is not the tray's business. It has no header of its own: the
 // tray's header is, and it draws the same plane menu, handed out through
-// `header`.
+// `header`. Its Add plane inside opens the new plane in the tray, as a link
+// there does.
 //
 // Solo and as a plane item, the pane is the stage's scroller: while the
 // tray's side panel is open over the stage, the plane in its body moves only
@@ -80,7 +81,7 @@ import { Viewer } from "../viewer/Viewer";
 import type { PaneId } from "./id";
 import { GoHome, NotFoundBody } from "./NotFound";
 import { PaneHeader } from "./PaneHeader";
-import { closeOf, paneParams, placeActions, placeOf } from "./place";
+import { closeOf, paneParams, placeOf } from "./place";
 import { useScroller } from "./scroll";
 import {
 	markScrolled,
@@ -238,8 +239,8 @@ export function Pane({
 		info: { path, ask: () => notify("plane.info", {}) },
 		viewer: head?.viewer,
 		landed,
-		...placeActions(at, planeId, paneId),
-		add: () => openAddPlane({ parent: planeId, pane: planeId }),
+		close,
+		add: () => openAddPlane({ parent: planeId, pane: planeId, tray: inTray }),
 		edit,
 		restart: () => notify("plane.restart", {}),
 		view: head ? { values: head.meta, onChange: onMeta } : undefined,

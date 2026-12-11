@@ -5,10 +5,12 @@
 // The request is desktop's (../../sidebar/add.ts): the sidebar's +, the
 // Planes title's + and a row's "Add plane inside" all open it. The new plane
 // is made where the request says, its parent opened so its row shows, and the
-// sidebar closes onto it.
+// sidebar closes onto it: in the pane it was asked from, as a link there
+// goes (../../core/open.ts `follow`), else full.
 
 import { BottomSheet, BottomSheetContent, BottomSheetItem } from "@nustackdev/ui-kit";
 import { Fragment } from "react";
+import { follow } from "../../core/open";
 import { openPlane } from "../../core/router";
 import { mobileSheetGroup, mobileSheetLabel, mobileSheetNote } from "../../design";
 import { NodeIcon } from "../../icon/NodeIcon";
@@ -51,7 +53,12 @@ export function AddPlaneSheet({
 		closeAddPlane();
 		if (!req) return;
 		if (inside) expand(inside);
-		createPlane(notify, entry, req.parent, (planeId) => leaveThen(() => openPlane(planeId)));
+		createPlane(notify, entry, req.parent, (planeId) =>
+			leaveThen(() => {
+				if (req.pane) follow({ plane: planeId, params: {} }, req.pane, req.tray);
+				else openPlane(planeId);
+			}),
+		);
 	};
 
 	const row = (entry: Registered) => (

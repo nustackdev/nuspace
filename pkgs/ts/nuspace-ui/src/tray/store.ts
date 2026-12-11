@@ -11,22 +11,17 @@
 // The decisions are ./model.ts, pure. This module only holds the current
 // state, writes it and tells subscribers, the way ../core/theme.ts does, and
 // runs the two rules that follow the stage and the space: a plane the stage
-// shows shuts its tray, locked (`useLockedTrays`), and a plane the space's
-// tree shows gone leaves the tray (`useDropMissingTrays`). Both only ever shut
-// or drop, so two tabs applying them to one shared state settle at once.
+// shows leaves the tray (`useStageTrays`), and a plane the space's tree shows
+// gone leaves the tray (`useDropMissingTrays`). Both only ever drop, so two
+// tabs applying them to one shared state settle at once.
+//
+// Where a plane goes when it leaves the stage for the tray, or the tray for
+// the stage, is ../core/open.ts: this store only holds the trays.
 
 import type { Path } from "@nustackdev/ui-core";
 import { type TrayStackState, touchDevice } from "@nustackdev/ui-kit";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import {
-	closeItem,
-	closePane,
-	currentRoute,
-	type Link,
-	openPlane,
-	planeLinkOf,
-	useRoutes,
-} from "../core/router";
+import { type Link, useRoutes } from "../core/router";
 import type { TrayPlane } from "../core/shown";
 import { usePlaneTree, usePlaneTreeLoaded } from "../sidebar/state";
 import {
@@ -35,12 +30,11 @@ import {
 	openTrayPlanes,
 	parseTrays,
 	removeTray,
-	type StageMove,
+	retarget,
 	serializeTrays,
-	shutShown,
-	stageTrayMove,
 	type TrayState,
 	withoutMissing,
+	withoutShown,
 	withStack,
 } from "./model";
 
@@ -84,35 +78,21 @@ export function getTrays(): TrayState {
 	return current;
 }
 
-/** The home plane, "" while the roles are unknown. */
-function homePlane(): string {
-	return planeLinkOf("/")?.plane ?? "";
-}
-
-/** Tray `link` after taking its plane off the stage by `move`: it opens unlocked. */
-export function moveOut(move: StageMove, link: Link): void {
-	if (move.kind === "solo") openPlane(move.home);
-	else if (move.kind === "plane") closeItem(move.desk, move.item);
-	else closePane(move.desk, move.item, link.plane);
-	set(addTray(current, link));
-}
-
 /**
- * Tray `link`: add it to the stack and open its window. A plane the tray holds
- * already opens its one tray in front, as it was, never a second. A plane the
- * stage shows leaves the stage first, so it opens unlocked, with the params
- * the stage showed; the solo home plane has nowhere to leave to and stays.
+ * Tray `link`: add it to the stack and open its window in front. A plane the
+ * tray holds already opens its one tray in front, as it was, never a second.
+ * Nothing leaves the stage here: ../core/open.ts takes the plane off it
+ * first.
  */
 export function trayPlane(link: Link): void {
 	if (!link.plane) return;
-	const move = stageTrayMove(currentRoute(), link.plane, homePlane());
-	if (move.kind === "stay") return;
-	if (move.kind !== "tray") {
-		moveOut(move, link);
-		return;
-	}
 	const held = current.params[link.plane];
 	set(addTray(current, held ? { plane: link.plane, params: held } : link));
+}
+
+/** Whether the tray holds `id`, its window open or not. */
+export function inTray(id: string): boolean {
+	return current.order.includes(id);
 }
 
 /** Close the tray `id` (its plane's id, and its pane's), quietly: a close, an expand, a plane gone. */
@@ -125,11 +105,9 @@ export function trayLink(id: string): Link {
 	return { plane: id, params: current.params[id] ?? {} };
 }
 
-/** Move the tray `id` onto the stage, solo: "Move to stage", on desktop and phone. */
-export function trayToFull(id: string): void {
-	const link = trayLink(id);
-	closeTrayPane(id);
-	openPlane(link);
+/** Point the tray `from` at `link` in place: a link followed in its pane. */
+export function retargetTray(from: string, link: Link): void {
+	set(retarget(current, from, link));
 }
 
 /** Take the kit stack's change (its `onStateChange`). */
@@ -147,28 +125,22 @@ export function useTrays(): TrayState {
 	return useSyncExternalStore(subscribe, getTrays, getTrays);
 }
 
-/** The trays as a layer draws them, and the planes the stage shows, which lock theirs. */
-export type LockedTrays = { trays: TrayState; locked: ReadonlySet<string> };
-
 /**
- * Keep the open-on-stage rule while mounted: a plane the stage shows (a
- * navigation, an open, a drop, back) shuts its tray, which stays in the bar
- * locked. Returns the trays already shut, so the render before the store
- * catches up never mounts a plane's pane twice. Each shell's tray layer
- * runs it.
+ * Keep the one-place rule while mounted: a plane the stage starts showing (a
+ * navigation, an open, a drop, back) leaves the tray. Returns the trays
+ * without the planes the stage shows, so the render before the store catches
+ * up never mounts a plane's pane twice. Only a change of this tab's stage
+ * drops a tray: one another tab trays stays, and this tab draws it once its
+ * stage moves on. Each shell's tray layer runs it.
  */
-export function useLockedTrays(): LockedTrays {
+export function useStageTrays(): TrayState {
 	const trays = useTrays();
 	const routes = useRoutes();
 	const routesKey = routes.join("\n");
-	// On the trays too: one opened while the stage still showed it shuts as well.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the routes are compared by their key.
-	useEffect(() => set(shutShown(current, routes)), [routesKey, trays]);
+	useEffect(() => set(withoutShown(current, routes)), [routesKey]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the routes are compared by their key.
-	return useMemo(
-		() => ({ trays: shutShown(trays, routes), locked: new Set(routes) }),
-		[trays, routesKey],
-	);
+	return useMemo(() => withoutShown(trays, routes), [trays, routesKey]);
 }
 
 /**
@@ -176,8 +148,8 @@ export function useLockedTrays(): LockedTrays {
  * that show a pane, for the shown-planes report (../core/shown.ts).
  */
 export function useOpenTrays(): TrayPlane[] {
-	const { trays, locked } = useLockedTrays();
-	return openTrayPlanes(trays, locked, touchDevice).map((plane) => ({
+	const trays = useStageTrays();
+	return openTrayPlanes(trays, touchDevice).map((plane) => ({
 		pane: plane,
 		plane,
 		params: trays.params[plane] ?? {},

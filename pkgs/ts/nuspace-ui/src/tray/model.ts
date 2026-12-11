@@ -17,11 +17,10 @@
 // side, the panel's); on the phone, the sheet's front tray, minimized or
 // not: the mini player keeps it running.
 //
-// One pane is never on the stage and in a tray at once. A plane the stage starts
-// showing shuts its tray, which stays in the bar, locked (`shutShown`):
-// nothing closes it, and once the stage stops showing the plane it unlocks, still
-// shut. Opening a tray the other way round moves the plane off the stage
-// first (`stageTrayMove`), so it opens unlocked.
+// One plane is never on the stage and in a tray at once. A plane the stage
+// starts showing leaves the tray (`withoutShown`); putting one in the tray
+// takes it off the stage first (../core/open.ts). A link in a tray pane
+// points that tray at another plane in place (`retarget`).
 //
 // The stored state is read back through `parseTrays`, which keeps what is
 // sound and drops the rest: a bad id, a plane listed twice (the first
@@ -36,7 +35,6 @@
 import {
 	closeTray,
 	openTray,
-	setTrayOpen,
 	shownFront,
 	shownWindows,
 	TRAY_MAX,
@@ -48,7 +46,7 @@ import {
 	trayStackState,
 	trimTrays,
 } from "@nustackdev/ui-kit";
-import { hrefFor, type Link, type Params, type Route, shapeOf } from "../core/router";
+import { hrefFor, type Link, type Params, shapeOf } from "../core/router";
 import type { TrayPlane } from "../core/shown";
 import * as M from "../desk/model";
 import type { PlaneTree } from "../sidebar/types";
@@ -61,9 +59,6 @@ export type TrayState = TrayStackState & {
 
 /** The tray bar's accessible name (the kit's own default says "Floating windows"). */
 export const TRAY_LABEL = "Tray";
-
-/** What a locked tray's item says: the stage shows its plane. */
-export const OPEN_ON_STAGE = "Open on stage";
 
 /** Nothing trays. */
 export const NO_TRAYS: TrayState = { ...trayStackState(), params: {} };
@@ -147,15 +142,41 @@ export function withStack(state: TrayState, stack: TrayStackState): TrayState {
 	return withParams(state, repaired);
 }
 
+/** The trays without the planes the stage shows (`routes`): those are on the stage now. */
+export function withoutShown(state: TrayState, routes: readonly string[]): TrayState {
+	let next = state;
+	for (const id of routes) next = removeTray(next, id);
+	return next;
+}
+
 /**
- * The trays with the planes the stage shows (`routes`) shut: those are open on
- * the stage, in the same pane. They stay in the bar, locked while the stage
- * shows them.
+ * The tray `from` pointed at `link` in place: a link followed in its pane.
+ * Its place in the bar, its window and its size stay; the plane and the
+ * params are the link's. The same plane: only the params change. Not in the
+ * tray, or the link's plane in the tray already: the same state.
  */
-export function shutShown(state: TrayState, routes: readonly string[]): TrayState {
-	let stack: TrayStackState = state;
-	for (const id of routes) stack = setTrayOpen(stack, id, false);
-	return stack === state ? state : withParams(state, stack);
+export function retarget(state: TrayState, from: string, link: Link): TrayState {
+	const to = link.plane;
+	if (!state.order.includes(from)) return state;
+	if (to === from) {
+		if (M.sameLink({ plane: to, params: state.params[to] ?? {} }, link)) return state;
+		return { ...state, params: { ...state.params, [to]: { ...link.params } } };
+	}
+	if (!to || state.order.includes(to)) return state;
+	const swap = (id: string) => (id === from ? to : id);
+	const rekey = <T>(rec: Readonly<Record<string, T>>): Record<string, T> =>
+		Object.fromEntries(Object.entries(rec).map(([id, v]) => [swap(id), v]));
+	const stack = trayStackState({
+		...state,
+		order: state.order.map(swap),
+		open: state.open.map(swap),
+		side: state.side === null ? null : swap(state.side),
+		front: state.front === null ? null : swap(state.front),
+		sizes: rekey(state.sizes),
+		positions: rekey(state.positions),
+	});
+	const { [from]: _, ...rest } = state.params;
+	return { ...stack, params: { ...rest, [to]: { ...link.params } } };
 }
 
 /** The trays without the planes `known` says the space no longer has. */
@@ -185,56 +206,13 @@ export function goneFromTree(tree: PlaneTree, plane: string, parent: string | un
 /**
  * The trays whose tray pane is open, the ones that show a pane: on a desktop
  * the tray panes the kit draws open (in side, the panel's), on the phone
- * (`touch`) the sheet's front tray. A tray the stage shows (`locked`) is never
- * one of them.
+ * (`touch`) the sheet's front tray.
  */
-export function openTrayPlanes(
-	state: TrayStackState,
-	locked: ReadonlySet<string>,
-	touch: boolean,
-): string[] {
-	const live = new Set(state.order.filter((id) => !locked.has(id)));
+export function openTrayPlanes(state: TrayStackState, touch: boolean): string[] {
+	const live = new Set(state.order);
 	if (!touch) return shownWindows(state, live);
 	const front = shownFront(state, live);
 	return front === null ? [] : [front];
-}
-
-// -- Moving off the stage -------------------------------------------------------
-
-/** How a plane the stage shows leaves it for a tray. */
-export type StageMove =
-	/** A solo plane: the stage goes home. */
-	| { kind: "solo"; home: string }
-	/** A plane item: out of its desk. */
-	| { kind: "plane"; desk: string; item: string }
-	/** A pane in a strip: out of the strip. */
-	| { kind: "strip"; desk: string; item: string };
-
-/** What putting `plane` in the tray does first, given what the stage shows. */
-export type TrayMove =
-	/** The stage shows nothing of it: it goes in the tray as it is. */
-	| { kind: "tray" }
-	/** The stage shows it and it cannot leave (the solo home plane): nothing moves. */
-	| { kind: "stay" }
-	| StageMove;
-
-/**
- * What putting `plane` in the tray does first, given the route the stage shows and the home
- * plane (`home`, "" while the roles are unknown).
- */
-export function stageTrayMove(route: Route, plane: string, home: string): TrayMove {
-	if (route.kind === "solo") {
-		if (route.plane !== plane) return { kind: "tray" };
-		return home && home !== plane ? { kind: "solo", home } : { kind: "stay" };
-	}
-	if (route.kind !== "item") return { kind: "tray" };
-	const { desk, item } = route;
-	if (item.kind === "plane") {
-		return M.shown(item).plane === plane
-			? { kind: "plane", desk, item: item.id }
-			: { kind: "tray" };
-	}
-	return M.locate(item, plane) ? { kind: "strip", desk, item: item.id } : { kind: "tray" };
 }
 
 // -- Reading the stored state ------------------------------------------------

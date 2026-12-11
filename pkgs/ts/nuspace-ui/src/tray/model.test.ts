@@ -1,10 +1,9 @@
-// The trays' decisions: opening past the cap, the open-on-stage lock, moving
-// off the stage, which trays show a pane, the kit's changes, and reading a
-// stored state back, sound or not.
+// The trays' decisions: opening past the cap, a plane the stage shows
+// leaving the tray, a tray pointed at another plane in place, which trays
+// show a pane, the kit's changes, and reading a stored state back, sound or
+// not.
 
 import { describe, expect, it } from "vitest";
-import type { Route } from "../core/router";
-import type { Item } from "../desk/model";
 import type { PlaneTree, TreeRow } from "../sidebar/types";
 import {
 	addTray,
@@ -13,12 +12,12 @@ import {
 	openTrayPlanes,
 	parseTrays,
 	removeTray,
+	retarget,
 	serializeTrays,
-	shutShown,
-	stageTrayMove,
 	type TrayState,
 	trayPlanes,
 	withoutMissing,
+	withoutShown,
 	withStack,
 } from "./model";
 
@@ -38,7 +37,7 @@ describe("addTray", () => {
 	});
 
 	it("opens a shut tray again, in place in the bar", () => {
-		const shut = shutShown(trays("a", "b"), ["a"]);
+		const shut = { ...trays("a", "b"), open: ["b"] };
 		const s = addTray(shut, link("a"));
 		expect(s.order).toEqual(["a", "b"]);
 		expect(s.open).toEqual(["b", "a"]);
@@ -140,97 +139,78 @@ describe("trayPlanes", () => {
 	});
 });
 
-// -- The duplicate rule -------------------------------------------------------
+// -- One place for a plane ------------------------------------------------------
 
-const pane = (plane: string) => ({ share: 1, original: link(plane) });
-const strip: Item = { id: "i1", kind: "strip", columns: [{ panes: [pane("a"), pane("b")] }] };
-const planeItem: Item = { id: "i2", kind: "plane", original: link("a"), recent: link("c") };
-const onItem = (item: Item): Route => ({ kind: "item", desk: "d1", name: "", item, focus: "a" });
-
-describe("stageTrayMove", () => {
-	it("puts a plane the stage does not show in the tray as it is", () => {
-		expect(stageTrayMove({ kind: "pending" }, "a", "home")).toEqual({ kind: "tray" });
-		expect(stageTrayMove({ kind: "solo", plane: "x", params: {} }, "a", "home")).toEqual({
-			kind: "tray",
-		});
-		expect(stageTrayMove(onItem(strip), "z", "home")).toEqual({ kind: "tray" });
-		expect(stageTrayMove({ kind: "desk", desk: "d1", name: "" }, "a", "home")).toEqual({
-			kind: "tray",
-		});
+describe("withoutShown", () => {
+	it("drops the trays the stage shows, params and all", () => {
+		const s = withoutShown(trays("a", "b", "c"), ["b", "x"]);
+		expect(s.order).toEqual(["a", "c"]);
+		expect(s.params).not.toHaveProperty("b");
 	});
 
-	it("sends a solo plane home first", () => {
-		expect(stageTrayMove({ kind: "solo", plane: "a", params: {} }, "a", "home")).toEqual({
-			kind: "solo",
-			home: "home",
-		});
+	it("frees the side panel when the stage shows its plane", () => {
+		const side = { ...trays("a"), mode: "side" as const, open: [], side: "a" };
+		expect(withoutShown(side, ["a"]).side).toBeNull();
 	});
 
-	it("leaves the solo home plane where it is, and any solo plane before the roles land", () => {
-		const solo = (plane: string): Route => ({ kind: "solo", plane, params: {} });
-		expect(stageTrayMove(solo("home"), "home", "home")).toEqual({ kind: "stay" });
-		expect(stageTrayMove(solo("a"), "a", "")).toEqual({ kind: "stay" });
-	});
-
-	it("takes a plane item's shown plane out of its desk, and trays its original as it is", () => {
-		expect(stageTrayMove(onItem(planeItem), "c", "home")).toEqual({
-			kind: "plane",
-			desk: "d1",
-			item: "i2",
-		});
-		expect(stageTrayMove(onItem(planeItem), "a", "home")).toEqual({ kind: "tray" });
-	});
-
-	it("takes a strip's pane out of the strip", () => {
-		expect(stageTrayMove(onItem(strip), "b", "home")).toEqual({
-			kind: "strip",
-			desk: "d1",
-			item: "i1",
-		});
+	it("is the same state when the stage shows none of them", () => {
+		const s = trays("a");
+		expect(withoutShown(s, ["x"])).toBe(s);
 	});
 });
 
-describe("shutShown", () => {
-	it("shuts the trays the stage shows and keeps them in the bar", () => {
-		const s = shutShown(trays("a", "b", "c"), ["b", "x"]);
-		expect(s.order).toEqual(["a", "b", "c"]);
-		expect(s.open).toEqual(["a", "c"]);
-		expect(s.params).toHaveProperty("b");
+describe("retarget", () => {
+	it("points a tray at another plane in its place, its window and size kept", () => {
+		const base = trays("a", "b");
+		const s = retarget(
+			{ ...base, sizes: { a: { width: 300, height: 200 } } },
+			"a",
+			link("z", { q: "1" }),
+		);
+		expect(s.order).toEqual(["z", "b"]);
+		expect(s.open).toEqual(["z", "b"]);
+		expect(s.sizes).toEqual({ z: { width: 300, height: 200 } });
+		expect(s.params).toEqual({ z: { q: "1" }, b: {} });
 	});
 
-	it("shuts the side panel when the stage shows its plane", () => {
-		const side = { ...trays("a"), mode: "side" as const, open: [], side: "a" };
-		expect(shutShown(side, ["a"]).side).toBeNull();
+	it("takes the side panel and the front with it", () => {
+		const side = { ...trays("a"), mode: "side" as const, open: [], side: "a", front: "a" };
+		const s = retarget(side, "a", link("z"));
+		expect(s.side).toBe("z");
+		expect(s.front).toBe("z");
 	});
 
-	it("is the same state when the stage shows none of them open", () => {
-		const s = trays("a");
-		expect(shutShown(s, ["x"])).toBe(s);
-		const shut = shutShown(s, ["a"]);
-		expect(shutShown(shut, ["a"])).toBe(shut);
+	it("only changes the params for its own plane", () => {
+		const s = retarget(trays("a"), "a", link("a", { q: "2" }));
+		expect(s.order).toEqual(["a"]);
+		expect(s.params.a).toEqual({ q: "2" });
+	});
+
+	it("is the same state for a tray it does not hold, or a plane the tray holds", () => {
+		const s = trays("a", "b");
+		expect(retarget(s, "x", link("z"))).toBe(s);
+		expect(retarget(s, "a", link("b"))).toBe(s);
+		expect(retarget(s, "a", link("a"))).toBe(s);
 	});
 });
 
 describe("openTrayPlanes", () => {
-	it("is the open tray panes on a desktop, never a locked one", () => {
+	it("is the open tray panes on a desktop", () => {
 		const s = trays("a", "b", "c");
-		expect(openTrayPlanes(s, new Set(), false)).toEqual(["a", "b", "c"]);
-		expect(openTrayPlanes(s, new Set(["b"]), false)).toEqual(["a", "c"]);
-		expect(openTrayPlanes(shutShown(s, ["a"]), new Set(), false)).toEqual(["b", "c"]);
+		expect(openTrayPlanes(s, false)).toEqual(["a", "b", "c"]);
+		expect(openTrayPlanes({ ...s, open: ["b", "c"] }, false)).toEqual(["b", "c"]);
 	});
 
 	it("is the panel's tray in side", () => {
 		const side = { ...trays("a", "b"), mode: "side" as const, open: [], side: "a" };
-		expect(openTrayPlanes(side, new Set(), false)).toEqual(["a"]);
-		expect(openTrayPlanes({ ...side, side: null }, new Set(), false)).toEqual([]);
+		expect(openTrayPlanes(side, false)).toEqual(["a"]);
+		expect(openTrayPlanes({ ...side, side: null }, false)).toEqual([]);
 	});
 
-	it("is the sheet's front on the phone, minimized or not, past a locked one", () => {
+	it("is the sheet's front on the phone, minimized or not", () => {
 		const s = trays("a", "b");
-		expect(openTrayPlanes(s, new Set(), true)).toEqual(["b"]);
-		expect(openTrayPlanes({ ...s, minimized: true }, new Set(), true)).toEqual(["b"]);
-		expect(openTrayPlanes(s, new Set(["b"]), true)).toEqual(["a"]);
-		expect(openTrayPlanes(s, new Set(["a", "b"]), true)).toEqual([]);
+		expect(openTrayPlanes(s, true)).toEqual(["b"]);
+		expect(openTrayPlanes({ ...s, minimized: true }, true)).toEqual(["b"]);
 	});
 });
 

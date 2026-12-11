@@ -21,7 +21,7 @@
 // The wash already shows where.
 //
 // A drop the drag table refuses for a reason is a ring too, neutral and
-// dashed, saying why ("Already in strip"), and is not offered. A drop that
+// dashed, saying why ("Already in this desk"), and is not offered. A drop that
 // changes nothing shows nothing.
 //
 // ## Where a drop lands

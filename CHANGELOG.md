@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Opening a plane focuses it if already shown; menus offer the same open spots
 - Tray panes resize from more edges, float over the sidebar, and keep planes readable
 - Plane dialog is a small form with icon and name fields; name errors show inline
 - Every place a plane shows opens one menu; rename and icon share a dialog

@@ -8,10 +8,8 @@
 //   in a strip      the pane (`writePane`: desk, item, plane)
 //   a plane item    the item (`writeItem`: desk, item)
 //   solo            the plane with the params it shows (`writePlane`)
-//   a tray         the plane with its tray's params (`writePlane`); a
-//                   tray's pane draws no header today, so nothing drags
-//                   it, but a drop on the stage would lock its tray as the stage
-//                   shows it (../tray/store.ts `useLockedTrays`)
+//
+// A tray's pane draws no pane header (../tray/TrayLayer.tsx): nothing drags it.
 //
 // Where a drop lands is read off the pointer against what the stage shows
 // (`StageView`) and what is under the pointer:
@@ -30,7 +28,6 @@ import type * as React from "react";
 import { paramsOf } from "../core/router";
 import { dragChip } from "../design";
 import { planeOfPane } from "../pane/id";
-import { getTrays } from "../tray/store";
 import { endDrag, type Target, writeItem, writePane, writePlane } from "./dnd";
 import type { Drop, Edge } from "./model";
 
@@ -177,10 +174,7 @@ export function headerDragProps(at: PaneAt, plane: string) {
 			setDragChip(e);
 			if (at.kind === "strip") writePane(e.dataTransfer, at.desk, at.item, plane);
 			else if (at.kind === "plane") writeItem(e.dataTransfer, at.desk, at.item);
-			else {
-				const params = at.kind === "tray" ? (getTrays().params[plane] ?? {}) : paramsOf(plane);
-				writePlane(e.dataTransfer, { plane, params });
-			}
+			else writePlane(e.dataTransfer, { plane, params: paramsOf(plane) });
 		},
 		onDragEnd: endDrag,
 	};

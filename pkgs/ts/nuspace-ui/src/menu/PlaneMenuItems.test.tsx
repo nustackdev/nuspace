@@ -1,5 +1,6 @@
 // The plane menu, rendered in jsdom with plain parts: the same groups in the
-// same order in every place, each place showing only its own rows, each kind
+// same order in every place, the same open rows in every place and every
+// state, each place showing only its own other rows, each kind
 // of plane (web, inspector, system) only its viewer's, the id row that
 // copies, the links with the pane's params, a plane that has not landed, the
 // info asked for as it opens, and Rename... opening the plane dialog.
@@ -9,11 +10,15 @@ import type * as React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { currentRoute, resetRouter, setDesks, setRoles } from "../core/router";
 import { applySidebarWrite } from "../sidebar/state";
+import { closeTrayPane, getTrays, trayPlane } from "../tray/store";
+import { phoneRows } from "./openRows";
 import { PlaneDialog } from "./PlaneDialog";
 import {
 	COPY_LINK,
 	COPY_PERMALINK,
+	OPEN_ROWS,
 	PLACE_ROWS,
 	type Place,
 	PlaneMenuItems,
@@ -33,6 +38,7 @@ const writeText = vi.fn(() => Promise.resolve());
 
 beforeEach(() => {
 	window.history.replaceState({}, "", "/");
+	resetRouter();
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
@@ -46,6 +52,7 @@ beforeEach(() => {
 afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
+	for (const id of getTrays().order) closeTrayPane(id);
 });
 
 /** Plain parts, so the rows render without a menu open: an item is a button, a label a div. */
@@ -90,9 +97,6 @@ function all(place: Place): PlaneMenuProps {
 		params: () => ({ run: "42" }),
 		info: { path: place === "sidebar" ? SIDEBAR : PANE, ask },
 		viewer: place === "sidebar" ? undefined : "web",
-		open: act,
-		side: act,
-		tray: act,
 		close: act,
 		add: act,
 		edit: { name: "Notes", icon: "", rename: act, setIcon: act },
@@ -134,54 +138,15 @@ const LINKS = [COPY_LINK, COPY_PERMALINK];
 const PLANE = ["Add plane inside", "Rename…", "Change icon…"];
 const VIEW = ["Editable", "Doc", "Board", "Full"];
 const DELETE = ["Delete plane"];
-const ELSEWHERE = ["Open in a new desk", "Open in new tab"];
+const OPEN = ["Open", "Open in full", "Open to the side", "Open in tray", "Open in a new desk"];
 
 // The target: what each place shows with every action handed, in order.
 const TABLE: Record<Place, string[][]> = {
-	sidebar: [INFO, LINKS, ["Open", "Open to the side", "Open in tray", ...ELSEWHERE], PLANE, DELETE],
-	strip: [
-		INFO,
-		["(run)"],
-		LINKS,
-		["Move to tray", ...ELSEWHERE],
-		["Close"],
-		PLANE,
-		["Restart plane"],
-		VIEW,
-		DELETE,
-	],
-	item: [
-		INFO,
-		["(run)"],
-		LINKS,
-		["Move to tray", ...ELSEWHERE],
-		["Close"],
-		PLANE,
-		["Restart plane"],
-		VIEW,
-		DELETE,
-	],
-	solo: [
-		INFO,
-		["(run)"],
-		LINKS,
-		["Open to the side", "Move to tray", ...ELSEWHERE],
-		PLANE,
-		["Restart plane"],
-		VIEW,
-		DELETE,
-	],
-	tray: [
-		INFO,
-		["(run)"],
-		LINKS,
-		["Move to stage", "Move to the side", ...ELSEWHERE],
-		["Close"],
-		PLANE,
-		["Restart plane"],
-		VIEW,
-		DELETE,
-	],
+	sidebar: [INFO, LINKS, OPEN.filter((r) => r !== "Open in full"), PLANE, DELETE],
+	strip: [INFO, ["(run)"], LINKS, OPEN, ["Close"], PLANE, ["Restart plane"], VIEW, DELETE],
+	item: [INFO, ["(run)"], LINKS, OPEN, ["Close"], PLANE, ["Restart plane"], VIEW, DELETE],
+	solo: [INFO, ["(run)"], LINKS, OPEN, PLANE, ["Restart plane"], VIEW, DELETE],
+	tray: [INFO, ["(run)"], LINKS, OPEN, ["Close"], PLANE, ["Restart plane"], VIEW, DELETE],
 };
 
 describe("the plane menu, place by place", () => {
@@ -190,19 +155,17 @@ describe("the plane menu, place by place", () => {
 		expect(groups()).toEqual(TABLE[place]);
 	});
 
-	it("labels each place's own rows from one table", () => {
-		expect(PLACE_ROWS.sidebar.tray).toBe("Open in tray");
-		expect(PLACE_ROWS.strip.tray).toBe("Move to tray");
-		expect(PLACE_ROWS.tray.open).toBe("Move to stage");
+	it("labels the open rows from one table, every one an Open, never a Move", () => {
+		expect(Object.values(OPEN_ROWS)).toEqual(OPEN);
+		for (const label of Object.values(OPEN_ROWS)) expect(label.startsWith("Open")).toBe(true);
 		expect(PLACE_ROWS.sidebar.close).toBeUndefined();
 		expect(PLACE_ROWS.solo.close).toBeUndefined();
 		expect(PLACE_ROWS.sidebar.view).toBeUndefined();
 		expect(PLACE_ROWS.tray.view).toBe("View");
 	});
 
-	it("shows a row only where the place hands its action", () => {
-		draw({ ...all("solo"), tray: undefined, restart: undefined, remove: null, view: undefined });
-		expect(row("Move to tray")).toBeUndefined();
+	it("shows a place's own row only where the place hands its action", () => {
+		draw({ ...all("solo"), restart: undefined, remove: null, view: undefined });
 		expect(row("Restart plane")).toBeUndefined();
 		expect(row("Delete plane")).toBeUndefined();
 		expect(row("Editable")).toBeUndefined();
@@ -222,24 +185,15 @@ const KINDS: Record<string, [Partial<PlaneMenuProps>, string[][]]> = {
 	web: [{}, TABLE.strip],
 	inspector: [
 		{ viewer: "inspector" },
-		[INFO, LINKS, ["Move to tray", ...ELSEWHERE], ["Close"], ["Add plane inside"], DELETE],
+		[INFO, LINKS, OPEN, ["Close"], ["Add plane inside"], DELETE],
 	],
 	system: [
 		{ remove: null },
-		[
-			INFO,
-			["(run)"],
-			LINKS,
-			["Move to tray", ...ELSEWHERE],
-			["Close"],
-			PLANE,
-			["Restart plane"],
-			VIEW,
-		],
+		[INFO, ["(run)"], LINKS, OPEN, ["Close"], PLANE, ["Restart plane"], VIEW],
 	],
 	"system inspector": [
 		{ viewer: "inspector", remove: null },
-		[INFO, LINKS, ["Move to tray", ...ELSEWHERE], ["Close"], ["Add plane inside"]],
+		[INFO, LINKS, OPEN, ["Close"], ["Add plane inside"]],
 	],
 };
 
@@ -321,5 +275,90 @@ describe("the plane menu's Rename and Change icon", () => {
 		draw({ ...all("strip"), edit: undefined });
 		expect(row("Rename…")).toBeUndefined();
 		expect(row("Change icon…")).toBeUndefined();
+	});
+});
+
+/** The open group's rows as drawn. */
+function openGroup(): string[] {
+	return groups().find((g) => g.includes("Open")) ?? [];
+}
+
+describe("the plane menu's open rows, state by state", () => {
+	// Plane p1: not on screen, full, in the current desk's item, in the tray.
+	const STATES: Record<string, () => void> = {
+		none: () => window.history.replaceState({}, "", "/c/@other"),
+		full: () => window.history.replaceState({}, "", "/c/@p1"),
+		desk: () => {
+			const original = { plane: "p1", params: {} };
+			setDesks({ desk0001: { name: "W", items: [{ id: "pitem1", kind: "plane", original }] } });
+			window.history.replaceState({}, "", "/d/desk0001/pitem1");
+		},
+		tray: () => {
+			window.history.replaceState({}, "", "/c/@other");
+			trayPlane({ plane: "p1", params: {} });
+		},
+	};
+
+	// The obvious diagonal: the row of the spot the plane is in already goes. Open stays.
+	const ROWS: Record<string, string[]> = {
+		none: OPEN,
+		full: ["Open", "Open to the side", "Open in tray", "Open in a new desk"],
+		desk: ["Open", "Open in full", "Open in tray"],
+		tray: ["Open", "Open in full", "Open to the side", "Open in a new desk"],
+	};
+	const PHONE: Record<string, string[]> = {
+		none: ["open", "full", "tray", "desk"],
+		full: ["open", "tray", "desk"],
+		desk: ["open", "full", "tray"],
+		tray: ["open", "full", "desk"],
+	};
+
+	it.each(Object.keys(STATES))("%s: its rows, the same in every place", (state) => {
+		setRoles({ home: "home", settings: "", search: "" });
+		STATES[state]();
+		for (const place of Object.keys(TABLE) as Place[]) {
+			draw(all(place));
+			// A tree row's Open is full: no Open in full beside it.
+			const want =
+				place === "sidebar" ? ROWS[state].filter((r) => r !== "Open in full") : ROWS[state];
+			expect(openGroup(), `${state} ${place}`).toEqual(want);
+		}
+		expect(phoneRows("p1")).toEqual(PHONE[state]);
+	});
+
+	it("leaves out Open in tray for home's own plane shown full, and only then", () => {
+		setRoles({ home: "p1", settings: "", search: "" });
+		window.history.replaceState({}, "", "/c/@p1");
+		draw(all("solo"));
+		expect(openGroup()).toEqual(["Open", "Open to the side", "Open in a new desk"]);
+		expect(phoneRows("p1")).toEqual(["open", "desk"]);
+		window.history.replaceState({}, "", "/c/@other");
+		draw(all("solo"));
+		expect(openGroup()).toEqual(OPEN);
+	});
+
+	it("goes where the plane is: Open in tray trays it, Open on a tray plane raises it", () => {
+		setRoles({ home: "home", settings: "", search: "" });
+		STATES.none();
+		draw(all("sidebar"));
+		act(() => row("Open in tray")?.click());
+		expect(getTrays().order).toEqual(["p1"]);
+		act(() => trayPlane({ plane: "p2", params: {} }));
+		draw(all("tray"));
+		act(() => row("Open")?.click());
+		expect(getTrays().front).toBe("p1");
+		act(() => row("Open in full")?.click());
+		expect(getTrays().order).toEqual(["p2"]);
+		expect(currentRoute()).toMatchObject({ kind: "solo", plane: "p1" });
+	});
+
+	it("opens full from a tree row's Open, as its click does, its tray window closed", () => {
+		setRoles({ home: "home", settings: "", search: "" });
+		STATES.tray();
+		act(() => trayPlane({ plane: "p2", params: {} }));
+		draw(all("sidebar"));
+		act(() => row("Open")?.click());
+		expect(getTrays().order).toEqual(["p2"]);
+		expect(currentRoute()).toMatchObject({ kind: "solo", plane: "p1" });
 	});
 });

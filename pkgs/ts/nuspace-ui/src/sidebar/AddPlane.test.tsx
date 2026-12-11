@@ -5,15 +5,16 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { navigate, openItem, openPlane } from "../core/router";
+import { follow } from "../core/open";
+import { openItem, openPlane } from "../core/router";
 import { dropOn } from "../desk/dnd";
 import { created } from "../plane/create";
 import { AddPlane } from "./AddPlane";
 import { closeAddPlane, openAddPlane } from "./add";
 import { ROOT_ID } from "./types";
 
+vi.mock("../core/open", () => ({ follow: vi.fn() }));
 vi.mock("../core/router", () => ({
-	navigate: vi.fn(),
 	openPlane: vi.fn(),
 	openItem: vi.fn(),
 	knownDesks: () => ({ d1: { name: "Work", items: [{ id: "i1" }] } }),
@@ -55,7 +56,7 @@ const notify = vi.fn();
 beforeEach(() => {
 	notify.mockClear();
 	vi.mocked(openPlane).mockClear();
-	vi.mocked(navigate).mockClear();
+	vi.mocked(follow).mockClear();
 	vi.mocked(openItem).mockClear();
 	vi.mocked(dropOn).mockClear();
 	host = document.createElement("div");
@@ -92,7 +93,7 @@ describe("AddPlane", () => {
 		expect(openPlane).not.toHaveBeenCalled();
 		created(args.token, "calm-heron-x7y8z9", "calm-heron-x7y8z9");
 		expect(openPlane).toHaveBeenCalledWith("calm-heron-x7y8z9");
-		expect(navigate).not.toHaveBeenCalled();
+		expect(follow).not.toHaveBeenCalled();
 		expect(document.querySelector('[cmdk-item=""]')).toBeNull();
 	});
 
@@ -101,8 +102,16 @@ describe("AddPlane", () => {
 		act(() => item("Jobs")?.click());
 		const [, args] = notify.mock.calls[0];
 		act(() => created(args.token, "made", "made"));
-		expect(navigate).toHaveBeenCalledWith({ plane: "made", params: {} }, "p1");
+		expect(follow).toHaveBeenCalledWith({ plane: "made", params: {} }, "p1", undefined);
 		expect(openPlane).not.toHaveBeenCalled();
+	});
+
+	it("opens it from a tray pane in that tray", () => {
+		act(() => openAddPlane({ parent: "p1", pane: "p1", tray: true }));
+		act(() => item("Jobs")?.click());
+		const [, args] = notify.mock.calls[0];
+		act(() => created(args.token, "made", "made"));
+		expect(follow).toHaveBeenCalledWith({ plane: "made", params: {} }, "p1", true);
 	});
 
 	it("pins it at the end of the desk it was asked from, and opens that item", () => {

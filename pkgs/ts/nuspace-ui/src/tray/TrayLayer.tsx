@@ -16,18 +16,17 @@
 // A tray pane has no pane header: in bottom the open bar item is its header,
 // in side and free the kit's slim one. Its `...` and a right-click on that
 // header open the plane menu (../menu/PlaneMenuItems.tsx), the one every
-// pane builds (../pane/Pane.tsx), placed in the tray: its ways out are moves,
-// "Move to stage" (the plane solo) and "Move to the side" (into the current
-// desk, or a new desk of two on a solo plane), both closing the tray pane
-// first; Close takes it out of the tray, as the header's X does.
+// pane builds (../pane/Pane.tsx), placed in the tray: its open rows take the
+// plane out of the tray to where they go (../core/open.ts); Close takes it
+// out of the tray, as the header's X does. A link in the pane points the
+// tray at its plane in place.
 //
 // The tray holds each plane once, keyed by the plane's id, which is its
 // pane's id too (./model.ts): a plane moving between the stage and the tray
 // keeps its pane and its run.
 //
-// A plane the stage shows locks its tray pane (`useLockedTrays`): shut,
-// dimmed, "Open on stage" on its item, until the stage lets it go. A plane
-// the space no longer has leaves the tray.
+// A plane the stage comes to show leaves the tray (`useStageTrays`), and so
+// does a plane the space no longer has.
 //
 // Where the panes go is the kit's; this layer only names the boxes. Bottom
 // and side keep to the stage (`stage`, the shell's `<main>`); free panes
@@ -65,8 +64,8 @@ import { TITLE_FALLBACK } from "../pane/titles";
 import type { CellSpec } from "../plane/types";
 import { usePlaneTree } from "../sidebar/state";
 import type { TreeRow } from "../sidebar/types";
-import { OPEN_ON_STAGE, openTrayPlanes, TRAY_LABEL } from "./model";
-import { setTrayState, useDropMissingTrays, useLockedTrays } from "./store";
+import { openTrayPlanes, TRAY_LABEL } from "./model";
+import { setTrayState, useDropMissingTrays, useStageTrays } from "./store";
 
 const TRAY: PaneAt = { kind: "tray" };
 
@@ -91,11 +90,11 @@ export function TrayLayer({
 	/** How far the bottom panes reach up from the stage's bottom while open, else 0. */
 	onBottomInset?: (inset: number) => void;
 }) {
-	const { trays, locked } = useLockedTrays();
+	const trays = useStageTrays();
 	useDropMissingTrays(sidebarPath);
 	const tree = usePlaneTree(sidebarPath);
 	const cellSpecs = useCellSpecs(stagePath);
-	const open = new Set(openTrayPlanes(trays, locked, false));
+	const open = new Set(openTrayPlanes(trays, false));
 	const bounds = useMemo(
 		(): { docked: HTMLElement | "parent" } => ({ docked: stage ?? "parent" }),
 		[stage],
@@ -121,7 +120,6 @@ export function TrayLayer({
 					plane={plane}
 					row={tree[plane]}
 					open={open.has(plane)}
-					locked={locked.has(plane)}
 					cellSpecs={cellSpecs}
 				/>
 			))}
@@ -135,7 +133,6 @@ function TrayPane({
 	plane,
 	row,
 	open,
-	locked,
 	cellSpecs,
 }: {
 	stagePath: Path;
@@ -143,7 +140,6 @@ function TrayPane({
 	plane: string;
 	row: TreeRow | undefined;
 	open: boolean;
-	locked: boolean;
 	cellSpecs: CellSpec[];
 }) {
 	const stageKey = pathKey(stagePath);
@@ -155,7 +151,7 @@ function TrayPane({
 	const icon = useMemo(() => <NodeIcon icon={glyph} id={plane} />, [glyph, plane]);
 
 	return (
-		<Tray id={plane} title={title} icon={icon} locked={locked ? OPEN_ON_STAGE : undefined}>
+		<Tray id={plane} title={title} icon={icon}>
 			{open ? (
 				<TrayContent className={trayBody}>
 					<Pane

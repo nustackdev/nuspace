@@ -799,7 +799,7 @@ describe("dropping", () => {
 		expect(over.defaultPrevented).toBe(false);
 		const region = one("[data-drop-region]");
 		expect(region.hasAttribute("data-refused")).toBe(true);
-		expect(region.textContent).toBe("Already in strip");
+		expect(region.textContent).toBe("Already in this desk");
 		drag(c, "drop", PLANE_MIME, plane("a"), 380, 100);
 		expect(dropOn).not.toHaveBeenCalled();
 	});

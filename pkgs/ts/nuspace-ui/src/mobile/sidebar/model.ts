@@ -10,6 +10,7 @@
 
 import type { Desk, Item } from "../../desk/model";
 import { shownLinks } from "../../desk/model";
+import type { PhoneRow } from "../../menu/openRows";
 import { canDelete } from "../../sidebar/remove";
 import type { PlaneTree } from "../../sidebar/types";
 import { panesOf } from "../desk/model";
@@ -112,18 +113,21 @@ export function deskPlanes(desks: Desk[]): string[] {
 	return [...out];
 }
 
-/** What a long-press on a plane row offers. */
-export type PlaneAction = "tray" | "rename" | "inside" | "delete";
+/** What a long-press on a plane row offers: the open rows, then the plane's own. */
+export type PlaneAction = PhoneRow | "rename" | "inside" | "delete";
 
 /**
- * The actions plane `id` offers, in sheet order: a tray pane unless it
- * is the plane on the screen (`onScreen`, it is shown already), delete only
- * where the server takes one.
+ * The actions plane `id` offers, in sheet order: desktop's open rows but Open
+ * to the side (`opens`, ../../menu/openRows.ts `phoneRows`), then
+ * Rename, Add plane inside, and Delete where the server takes one.
  */
-export function planeActions(tree: PlaneTree, id: string, onScreen = false): PlaneAction[] {
+export function planeActions(
+	tree: PlaneTree,
+	id: string,
+	opens: readonly PhoneRow[],
+): PlaneAction[] {
 	if (!tree[id]) return [];
-	const out: PlaneAction[] = onScreen ? [] : ["tray"];
-	out.push("rename", "inside");
+	const out: PlaneAction[] = [...opens, "rename", "inside"];
 	if (canDelete(tree, id)) out.push("delete");
 	return out;
 }

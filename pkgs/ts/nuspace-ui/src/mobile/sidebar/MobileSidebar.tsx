@@ -47,13 +47,13 @@ import { Package, Plus, RotateCw } from "lucide-react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useDeskOrder, useDesks, useRoles } from "../../core/desks";
 import { lookOf, type PlaneLook, usePlaneLooks } from "../../core/looks";
+import { openRule } from "../../core/open";
 import { useTypePath } from "../../core/regions";
 import {
 	hrefFor,
 	itemHref,
 	openPane,
 	openPlane,
-	paneRule,
 	type Route,
 	shapeOfHref,
 	useRoute,
@@ -87,7 +87,7 @@ export const PANE_ATTR = "data-pane";
 
 /**
  * A link tapped in the sidebar: closed first, then followed the way the shell
- * follows it (../../core/router.ts `paneRule`), a desk's strip rows
+ * follows it (../../core/open.ts `openRule`), a desk's strip rows
  * through `openPane`. Anything not the app's stays the browser's.
  */
 export const mobileSidebarRule: AnchorRule = (href, gesture, anchor, event) => {
@@ -100,7 +100,7 @@ export const mobileSidebarRule: AnchorRule = (href, gesture, anchor, event) => {
 		leaveThen(() => openPane(desk, item, pane));
 		return true;
 	}
-	leaveThen(() => paneRule(href, gesture, anchor, event));
+	leaveThen(() => openRule(href, gesture, anchor, event));
 	return true;
 };
 

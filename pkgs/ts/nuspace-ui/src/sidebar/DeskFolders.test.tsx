@@ -30,7 +30,7 @@ import {
 } from "./folders";
 import { SidebarBody } from "./harness";
 import { sidebarRule } from "./links";
-import { newDesk, newDeskWith } from "./newDesk";
+import { newDesk } from "./newDesk";
 import { Sidebar } from "./Sidebar";
 import { coerceTree, ROOT_ID } from "./types";
 
@@ -198,15 +198,15 @@ describe("desk folders", () => {
 		expect(headOf("Work")?.className).not.toMatch(/(^|\s)bg-bg-press/);
 	});
 
-	it("makes a desk holding a plane from newDeskWith, named Untitled, no rename open", () => {
+	it("makes a desk holding a link, params and all, named Untitled, no rename open", () => {
 		feed({ [W]: WORK });
 		draw();
 		act(() => {
-			newDeskWith("q");
+			newDesk({ kind: "plane", link: L("q", { k: "v" }) });
 		});
 		const made = Object.entries(knownDesks() ?? {}).find(([id]) => id !== W);
 		expect(made?.[1].items).toHaveLength(1);
-		expect(made?.[1].items[0]).toMatchObject({ kind: "plane", original: L("q") });
+		expect(made?.[1].items[0]).toMatchObject({ kind: "plane", original: L("q", { k: "v" }) });
 		expect(made?.[1].name).toBe("Untitled");
 		expect(host.querySelector("input")).toBeNull();
 		expect(window.location.pathname).toBe(`/d/${made?.[0]}/${made?.[1].items[0].id}`);
@@ -490,14 +490,25 @@ describe("selection", () => {
 		expect(selected()).toEqual(["y"]);
 	});
 
-	it("a tree row opens solo, even on a desk item", () => {
+	it("a tree row opens solo a plane not on screen, even on a desk item", () => {
 		feed({ [W]: WORK });
 		window.history.replaceState(null, "", `/d/${W}/strip1`);
 		drawSidebar();
 		const planes = host.querySelector('section[aria-label="Planes"]');
-		act(() => planes?.querySelector<HTMLAnchorElement>('[data-key="t"] a')?.click());
-		expect(window.location.pathname).toBe("/c/@t");
+		// p is item02's original, not what it shows.
+		act(() => planes?.querySelector<HTMLAnchorElement>('[data-key="p"] a')?.click());
+		expect(window.location.pathname).toBe("/c/@p");
 		// The strip was not navigated.
+		expect(knownDesks()?.[W]).toEqual(WORK);
+	});
+
+	it("a tree row opens full a plane the current desk shows too, the desk left as it is", () => {
+		feed({ [W]: WORK });
+		window.history.replaceState(null, "", `/d/${W}/strip1`);
+		drawSidebar();
+		const planes = host.querySelector('section[aria-label="Planes"]');
+		act(() => planes?.querySelector<HTMLAnchorElement>('[data-key="z"] a')?.click());
+		expect(window.location.pathname).toBe("/c/@z");
 		expect(knownDesks()?.[W]).toEqual(WORK);
 	});
 
@@ -767,7 +778,7 @@ describe("drop targets", () => {
 		expect(line()?.textContent).toBe("Place above");
 	});
 
-	it("says why a plane the strip shows already takes no drop there, and offers none", () => {
+	it("says why a plane the desk shows already takes no drop in it, and offers none", () => {
 		const y = box(rowOf(paneKey(W, "strip1", "y")));
 		const shown: Record<string, string> = {};
 		// The drag as a tree row starts it, so the page knows what is coming.
@@ -776,11 +787,11 @@ describe("drop targets", () => {
 		expect(e.defaultPrevented).toBe(false);
 		expect(y?.className).toContain("outline-dashed");
 		expect(y?.parentElement?.querySelector("[data-drop-hint]")?.textContent).toBe(
-			"Already in strip",
+			"Already in this desk",
 		);
-		// The same plane pins between items: a desk holds it twice at the top.
+		// Nor between items: a desk holds a plane once.
 		const item = box(rowOf(itemKey(W, "item01")));
-		expect(settle(item, carrying(shown), 2).defaultPrevented).toBe(true);
+		expect(settle(item, carrying(shown), 2).defaultPrevented).toBe(false);
 		endDrag();
 	});
 });

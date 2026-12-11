@@ -54,17 +54,18 @@
 // the desk or the url. A click sets it. A plane item has no focus to keep:
 // its one pane is it.
 //
-// Links are the kit's AnchorCatcher on the shell with `paneRule` below. A
-// plane url (a permalink, or a path url already resolved) decides by where
-// the link sits: inside a pane of a desk item it navigates that pane in
-// place, anywhere else (a Planes tree or nav row, a solo plane, the rest of
-// the shell) it opens the plane solo. A path url not resolved yet is pushed
-// as it is, and resolves on landing. A desk or item url opens it. A
-// program's push to a plane url while on a desk item reads the same way: the
-// recent is written and the url goes back to the item's. A program's query
-// rewrite on an item url is the focused pane's params. A Cmd
-// click stays the browser's. Option Cmd opens a plane to the side
-// (../desk/open.ts).
+// Links are the kit's AnchorCatcher on the shell with `paneRule` below,
+// under ./open.ts `openRule`, which focuses a plane on screen already and
+// takes a tray pane's links and the sidebar's (and on desktop ../desk/open.ts `linkRule`, Option Cmd,
+// over that). A plane url (a
+// permalink, or a path url already resolved) decides by where the link sits:
+// inside a pane of a desk item it navigates that pane in place, anywhere
+// else (a Planes tree or nav row, a solo plane, the rest of the shell) it
+// opens the plane solo. A path url not resolved yet is pushed as it is, and
+// resolves on landing. A desk or item url opens it. A program's push to a
+// plane url while on a desk item reads the same way: the recent is written
+// and the url goes back to the item's. A program's query rewrite on an item
+// url is the focused pane's params. A Cmd click stays the browser's.
 //
 // Not part of the nustd.ui bridge: purely browser side.
 
@@ -512,8 +513,7 @@ function go(url: string, kind: "push" | "replace" = "push"): void {
 	History[kind](url, null, { origin: ROUTER });
 }
 
-/** Home's plane url once the roles are known, else "/" (which lands there). */
-/** The home role's plane url, "/" while the roles are unknown. */
+/** The home role's plane url, "/" while the roles are unknown (which lands there). */
 export function homeHref(): string {
 	return roles?.home ? hrefFor(roles.home) : "/";
 }
@@ -610,11 +610,11 @@ export function openPane(desk: string, item: string, plane: string): void {
 }
 
 /**
- * A link followed inside what the tab shows: on a desk item it navigates the
- * plane item, or the pane showing `pane` (the focused one when not given), in
- * place and writes its recent; anywhere else it opens the plane solo. A
- * `pane` the stage does not show (a tray pane's) counts as outside any
- * pane: the plane opens solo.
+ * A link followed inside what the stage shows: on a desk item it navigates
+ * the plane item, or the pane showing `pane` (the focused one when not
+ * given), in place and writes its recent; anywhere else it opens the plane
+ * solo. A `pane` the stage does not show counts as outside any pane: the
+ * plane opens solo. A tray pane's links are ./open.ts `follow`'s.
  */
 export function navigate(link: Link, pane = ""): void {
 	if (!link.plane) return;
@@ -634,9 +634,9 @@ export function focusPane(desk: string, item: string, plane: string): void {
 	if (strip && M.locate(strip, plane)) setFocus(desk, item, plane);
 }
 
-/** Open a plane in a new browser tab, solo, with the params it is shown with. */
-export function openInNewTab(planeId: string): void {
-	window.open(hrefFor(planeId, paramsOf(planeId)), "_blank", "noopener");
+/** Go home: the home role's plane, solo, or "/" while the roles are unknown (which lands there). Pushed. */
+export function openHome(): void {
+	go(homeHref());
 }
 
 /**
@@ -742,9 +742,7 @@ export function planeLinkOf(href: string): Link | null {
 
 /**
  * The plane of the stage pane `el` sits in (`[data-pane]`), "" outside any.
- * A pane in a tray pane counts as outside: a link there never
- * navigates the tray in place, it opens the way a link outside any pane
- * does.
+ * A pane in a tray counts as outside: ./open.ts `trayPaneOf` finds that one.
  */
 export function paneOf(el: Element | null | undefined): string {
 	const pane = el?.closest?.("[data-pane]");
@@ -753,13 +751,14 @@ export function paneOf(el: Element | null | undefined): string {
 }
 
 /**
- * The rule for a plain click on an in app link, the AnchorCatcher's on the
- * shell (through ../desk/open.ts `linkRule`, which takes the Option
- * gestures). A plane url (or "/", home's) decides by where the anchor sits:
- * inside a stage pane (`paneOf`) of the desk item the tab shows, it navigates
- * that pane in place; anywhere else, a tray pane included, it opens
- * the plane solo. A path url not resolved yet is pushed, to resolve on
- * landing. A desk or item url opens it. False, so native, for anything else.
+ * The rule for a plain click on an in app link, under ./open.ts `openRule`
+ * (which focuses a plane on screen, takes a tray pane's links and the
+ * sidebar's) and on
+ * desktop ../desk/open.ts `linkRule` (Option Cmd). A plane url (or "/", home's) decides by where the
+ * anchor sits: inside a stage pane (`paneOf`) of the desk item the tab shows,
+ * it navigates that pane in place; anywhere else it opens the plane solo. A
+ * path url not resolved yet is pushed, to resolve on landing. A desk or item
+ * url opens it. False, so native, for anything else.
  */
 export const paneRule: AnchorRule = (href, _gesture, anchor) => {
 	const hit = shapeOfHref(href);

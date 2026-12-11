@@ -14,9 +14,8 @@
 //   links       Copy link (the path url), Copy permalink (the `/c/@<id>`
 //               url, which survives renames and moves), each with the
 //               pane's params, a toast saying so
-//   open        Open (or Move to stage), Open to the side (or Move to the
-//               side), Open in tray (or Move to tray), Open in a new desk,
-//               Open in new tab
+//   open        Open, Open in full, Open to the side, Open in tray, Open in
+//               a new desk (`OPEN_ROWS`), but the spot the plane is in
 //   place       Close
 //   plane       Add plane inside, Rename..., Change icon...
 //   run         Restart plane
@@ -25,20 +24,22 @@
 //
 // A group with nothing in it takes no separator.
 //
-// Where a row shows is the place's (`PLACE_ROWS`) and the plane's viewer's
-// (`VIEWER_ROWS`), and then only when the caller hands its action: a solo
-// home plane has no move to the tray, a system plane no delete. The view
-// group is a pane's: a Planes tree row has none. A plane the inspector draws
-// has no Rename..., Change icon..., restart or view group; a place that
-// does not know the viewer (a tree row) goes by its own rows alone. A system
-// plane keeps Rename... and Change icon...: system only protects it from a
-// delete and a transfer, server side too. An open says "Open";
-// one that takes the pane itself away from where it is says "Move": a tray
-// pane moves to the stage or to the side, a stage pane moves to the tray.
-// The tray holds a plane once: a plane already there opens in its tray
-// (../tray/store.ts `trayPlane`). A plane that
-// has not landed (`landed` false: loading, or absent) gets its head, its
-// links and Close only.
+// The open rows are every place's alike: which show goes by where the plane
+// is on screen, not by the menu it is asked from (./openRows.ts). The row of
+// the spot it is in already is left out (full: Open in full; the current
+// desk: Open to the side and Open in a new desk; the tray: Open in tray), as
+// is Open in tray on home's own plane shown full. Open is always there; a
+// tree row's Open is full, so a tree row has no Open in full beside it.
+//
+// Where the other rows show is the place's (`PLACE_ROWS`) and the plane's
+// viewer's (`VIEWER_ROWS`), and then only when the caller hands its action:
+// a system plane has no delete. The view group is a pane's: a Planes tree
+// row has none. A plane the inspector draws has no Rename..., Change
+// icon..., restart or view group; a place that does not know the viewer (a
+// tree row) goes by its own rows alone. A system plane keeps Rename... and
+// Change icon...: system only protects it from a delete and a transfer,
+// server side too. A plane that has not landed (`landed` false: loading, or
+// absent) gets its head, its links and Close only.
 //
 // Rename... and Change icon... open the plane dialog (./PlaneDialog.tsx),
 // on the name or on the picker, with the place's way to write them.
@@ -50,28 +51,13 @@
 
 import type { Path } from "@nustackdev/ui-core";
 import { DropdownMenuDetail, DropdownMenuDetails } from "@nustackdev/ui-kit";
-import {
-	Check,
-	Columns3,
-	ExternalLink,
-	FileText,
-	Hash,
-	Link,
-	Link2,
-	Maximize2,
-	PanelRight,
-	Pen,
-	PictureInPicture2,
-	Plus,
-	RotateCcw,
-	SmilePlus,
-	Trash2,
-	X,
-} from "lucide-react";
+import { Check, Hash, Link, Link2, Pen, Plus, RotateCcw, SmilePlus, Trash2, X } from "lucide-react";
 import { Fragment, useEffect } from "react";
 import { copyWithToast, useCopyRow } from "../core/clipboard";
-import { hrefFor, openInNewTab, type Params, pathHref } from "../core/router";
+import { openInFull } from "../core/open";
+import { hrefFor, type Params, pathHref, useRoute } from "../core/router";
 import { planeMenuHead, planeMenuId } from "../design";
+import { openToTheSide } from "../desk/open";
 import { NodeIcon } from "../icon/NodeIcon";
 import { PlaneFacts, RunFacts } from "../pane/PlaneInfoBlock";
 import { clearPanePlaneInfo } from "../pane/state";
@@ -79,8 +65,8 @@ import { TITLE_FALLBACK } from "../pane/titles";
 import type { ViewerKind } from "../plane/types";
 import { NEW_INSIDE_KEYS, openAddPlane } from "../sidebar/add";
 import { OPEN_KEYS, SIDE_KEYS } from "../sidebar/keys";
-import { newDeskWith } from "../sidebar/newDesk";
 import { openPlaneDialog, type PlaneEdit } from "./dialog";
+import { OPEN_ACTS, OPEN_ICONS, OPEN_ROWS, type OpenRow, openRows } from "./openRows";
 import type { MenuParts } from "./parts";
 import { type PlaneView, viewRows } from "./ViewRows";
 
@@ -88,21 +74,15 @@ import { type PlaneView, viewRows } from "./ViewRows";
 export type Place = "sidebar" | "strip" | "item" | "solo" | "tray";
 
 /** A row a place may show. The rest every place shows. */
-export type PlaceRow = "open" | "side" | "tray" | "close" | "run" | "view";
+export type PlaceRow = "close" | "run" | "view";
 
 /** Each place's own rows, each with its label where it has one (`view` names its group). */
 export const PLACE_ROWS: Record<Place, Partial<Record<PlaceRow, string>>> = {
-	sidebar: { open: "Open", side: "Open to the side", tray: "Open in tray" },
-	strip: { tray: "Move to tray", close: "Close", run: "Restart plane", view: "View" },
-	item: { tray: "Move to tray", close: "Close", run: "Restart plane", view: "View" },
-	solo: { side: "Open to the side", tray: "Move to tray", run: "Restart plane", view: "View" },
-	tray: {
-		open: "Move to stage",
-		side: "Move to the side",
-		close: "Close",
-		run: "Restart plane",
-		view: "View",
-	},
+	sidebar: {},
+	strip: { close: "Close", run: "Restart plane", view: "View" },
+	item: { close: "Close", run: "Restart plane", view: "View" },
+	solo: { run: "Restart plane", view: "View" },
+	tray: { close: "Close", run: "Restart plane", view: "View" },
 };
 
 /** A row only some viewers' planes take. */
@@ -141,12 +121,6 @@ export type PlaneMenuProps = {
 	viewer?: ViewerKind;
 	/** False while the plane has not landed, or is absent: the head, links and Close only. */
 	landed?: boolean;
-	/** Open, or Move to stage. */
-	open?: () => void;
-	/** Open to the side, or Move to the side. */
-	side?: () => void;
-	/** Open in tray, or Move to tray. */
-	tray?: () => void;
 	close?: () => void;
 	/** Add plane inside. A child of the plane, opened as usual, when left out. */
 	add?: () => void;
@@ -182,6 +156,8 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 	const params = () => a.params?.() ?? {};
 	const can = (row: PlaceRow, act: (() => void) | undefined) =>
 		landed && rows[row] !== undefined && act !== undefined;
+	// Read as the menu draws: home shown full has no Open in tray.
+	useRoute();
 	// The viewer's rows: every one where the place does not know the viewer.
 	const takes = (row: ViewerRow) => a.viewer === undefined || VIEWER_ROWS[a.viewer].includes(row);
 	const sidebar = a.place === "sidebar";
@@ -212,37 +188,28 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 		</Item>,
 	];
 
+	// A tree row's Open is its click: full, always.
+	const actOf = (row: Exclude<OpenRow, "side">) =>
+		sidebar && row === "open" ? openInFull : OPEN_ACTS[row];
+	// The keys a tree row's Open and Open to the side take.
+	const keys: Partial<Record<OpenRow, readonly string[]>> = sidebar
+		? { open: OPEN_KEYS, side: SIDE_KEYS }
+		: {};
 	const open = landed
-		? [
-				can("open", a.open) ? (
-					<Item key="open" onSelect={a.open}>
-						{sidebar ? <FileText /> : <Maximize2 />}
-						{rows.open}
-						{sidebar ? <Shortcut keys={OPEN_KEYS} /> : null}
-					</Item>
-				) : null,
-				can("side", a.side) ? (
-					<Item key="side" onSelect={a.side}>
-						<PanelRight />
-						{rows.side}
-						{sidebar ? <Shortcut keys={SIDE_KEYS} /> : null}
-					</Item>
-				) : null,
-				can("tray", a.tray) ? (
-					<Item key="tray" onSelect={a.tray}>
-						<PictureInPicture2 />
-						{rows.tray}
-					</Item>
-				) : null,
-				<Item key="new-desk" onSelect={() => newDeskWith(id)}>
-					<Columns3 />
-					Open in a new desk
-				</Item>,
-				<Item key="tab" onSelect={() => openInNewTab(id)}>
-					<ExternalLink />
-					Open in new tab
-				</Item>,
-			]
+		? // A tree row's Open is full: no Open in full beside it.
+			openRows(id)
+				.filter((row) => !(sidebar && row === "full"))
+				.map((row) => {
+					const Icon = OPEN_ICONS[row];
+					const shortcut = keys[row];
+					return (
+						<Item key={row} onSelect={() => (row === "side" ? openToTheSide(id) : actOf(row)(id))}>
+							<Icon />
+							{OPEN_ROWS[row]}
+							{shortcut ? <Shortcut keys={shortcut} /> : null}
+						</Item>
+					);
+				})
 		: [];
 
 	// Close is there for a plane that has not landed too: an absent pane leaves by it.
@@ -357,3 +324,4 @@ function PlaneHead({ parts, ...a }: PlaneMenuProps & { parts: MenuParts }) {
 
 /** What callers build the props from. */
 export type { PlaneEdit, PlaneView };
+export { OPEN_ROWS, type OpenRow };
