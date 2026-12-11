@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Follow a run's chain with one watch for both its moves and removals
 - Stop a removed run from its own chain, not on every removal in the space
 - Wake exec bodies and run waits only on the slots that can end them
 - Add follow_chain, a pass whenever a node's chain to root changes
