@@ -290,10 +290,18 @@ export function onResolveAsk(fn: (url: string) => void): () => void {
 /** Ask once for the path url the tab is on, when nothing is known of it. */
 function askPending(): void {
 	const shape = shapeOf(History.current().path);
-	if (shape.kind !== "path" || resolved.has(shape.url) || asked.has(shape.url)) return;
-	if (askers.size === 0) return;
-	asked.add(shape.url);
-	for (const fn of [...askers]) fn(shape.url);
+	if (shape.kind === "path") askResolve(shape.url);
+}
+
+/**
+ * Ask once for path url `url` (a `Shape` "path" url), when nothing is known
+ * of it: the tab's own, or a link dragged before it is followed
+ * (../desk/dnd.ts `writeHref`). The answer lands through `setResolved`.
+ */
+export function askResolve(url: string): void {
+	if (resolved.has(url) || asked.has(url) || askers.size === 0) return;
+	asked.add(url);
+	for (const fn of [...askers]) fn(url);
 }
 
 /** The server's answer to a `url.resolve`: the id `url` names, "" for nothing there. */

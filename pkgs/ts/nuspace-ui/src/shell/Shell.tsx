@@ -28,7 +28,9 @@
 // it sits in, in place (a tray's too); outside any pane it opens full.
 // Anything that is not the app's url is left to the browser, as are Cmd, Shift and middle clicks. The
 // sidebar routes its pane rows first (../sidebar/links.ts): the strip opens
-// with that pane focused.
+// with that pane focused. Beside it, one `dragstart` on the root drags any
+// plane link as its plane, onto the stage, a desk or the tray
+// (../desk/linkDrag.ts).
 //
 // Over the whole window, outside the split and the route, the tray
 // (../tray/TrayLayer.tsx): planes opened over whatever the stage shows. It
@@ -108,6 +110,7 @@ import {
 	shellTrayLayer,
 } from "../design";
 import { useDragScroll } from "../desk/autoscroll";
+import { useLinkDrags } from "../desk/linkDrag";
 import { ViewerSkeleton } from "../pane/ViewerSkeleton";
 import {
 	bindSidebar,
@@ -172,6 +175,7 @@ export function Shell() {
 	}, []);
 
 	useAnchorCatcher(rootRef, openRule);
+	useLinkDrags(rootRef);
 
 	return (
 		<div ref={rootRef} className={shellRoot}>

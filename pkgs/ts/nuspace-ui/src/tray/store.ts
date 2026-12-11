@@ -32,6 +32,7 @@ import {
 	removeTray,
 	retarget,
 	serializeTrays,
+	TRAY_CAP,
 	type TrayState,
 	withoutMissing,
 	withoutShown,
@@ -50,7 +51,7 @@ function stored(): string | null {
 	}
 }
 
-let current: TrayState = parseTrays(stored());
+let current: TrayState = parseTrays(stored(), TRAY_CAP);
 
 function set(next: TrayState): void {
 	if (next === current) return;
@@ -66,7 +67,7 @@ function set(next: TrayState): void {
 /** Take another tab's write: the state it stored, already persisted there. */
 function heard(e: StorageEvent): void {
 	if (e.key !== KEY && e.key !== null) return;
-	const next = parseTrays(e.key === null ? null : e.newValue);
+	const next = parseTrays(e.key === null ? null : e.newValue, TRAY_CAP);
 	current = next;
 	for (const cb of subscribers) cb();
 }
@@ -87,7 +88,7 @@ export function getTrays(): TrayState {
 export function trayPlane(link: Link): void {
 	if (!link.plane) return;
 	const held = current.params[link.plane];
-	set(addTray(current, held ? { plane: link.plane, params: held } : link));
+	set(addTray(current, held ? { plane: link.plane, params: held } : link, TRAY_CAP));
 }
 
 /** Whether the tray holds `id`, its window open or not. */

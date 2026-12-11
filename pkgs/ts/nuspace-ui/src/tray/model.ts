@@ -37,7 +37,6 @@ import {
 	openTray,
 	shownFront,
 	shownWindows,
-	TRAY_MAX,
 	type TrayCorner,
 	type TrayMode,
 	type TrayPlace,
@@ -56,6 +55,9 @@ export type TrayState = TrayStackState & {
 	/** Params per tray; every tray in `order` has an entry. */
 	params: Readonly<Record<string, Params>>;
 };
+
+// The most trays the stack holds, desktop and mobile; past it the kit evicts.
+export const TRAY_CAP = 5;
 
 /** The tray bar's accessible name (the kit's own default says "Floating windows"). */
 export const TRAY_LABEL = "Tray";
@@ -91,7 +93,7 @@ function withParams(state: TrayState, stack: TrayStackState): TrayState {
  * again: its one tray opens, in front, with the link's params. Past `max` the
  * kit's cap evicts a tray, and its params go with it.
  */
-export function addTray(state: TrayState, link: Link, max: number = TRAY_MAX): TrayState {
+export function addTray(state: TrayState, link: Link, max: number = TRAY_CAP): TrayState {
 	const id = link.plane;
 	const { state: stack } = openTray(state, id, max);
 	const was = state.params[id];
@@ -282,7 +284,7 @@ function idsOf(x: unknown): string[] {
  * The trays a stored string holds, repaired: what is sound stays, the rest
  * drops, never a throw. Nothing stored, or nothing readable, is no trays.
  */
-export function parseTrays(raw: string | null, max: number = TRAY_MAX): TrayState {
+export function parseTrays(raw: string | null, max: number = TRAY_CAP): TrayState {
 	if (raw === null) return NO_TRAYS;
 	let data: unknown;
 	try {

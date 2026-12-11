@@ -14,6 +14,7 @@ import {
 	removeTray,
 	retarget,
 	serializeTrays,
+	TRAY_CAP,
 	type TrayState,
 	trayPlanes,
 	withoutMissing,
@@ -50,11 +51,18 @@ describe("addTray", () => {
 		expect(s.open).toEqual([]);
 	});
 
+	it("holds TRAY_CAP trays, five, without evicting", () => {
+		expect(TRAY_CAP).toBe(5);
+		const s = trays("a", "b", "c", "d", "e");
+		expect(s.order).toEqual(["a", "b", "c", "d", "e"]);
+		expect(s.front).toBe("e");
+	});
+
 	it("evicts the leftmost tray past the cap, params and all", () => {
-		const s = addTray(trays("a", "b", "c"), link("d"));
-		expect(s.order).toEqual(["b", "c", "d"]);
-		expect(s.front).toBe("d");
-		expect(Object.keys(s.params).sort()).toEqual(["b", "c", "d"]);
+		const s = addTray(trays("a", "b", "c", "d", "e"), link("f"));
+		expect(s.order).toEqual(["b", "c", "d", "e", "f"]);
+		expect(s.front).toBe("f");
+		expect(Object.keys(s.params).sort()).toEqual(["b", "c", "d", "e", "f"]);
 	});
 
 	it("brings a plane in the tray forward without a new tab, and takes the new params", () => {
@@ -339,10 +347,13 @@ describe("parseTrays", () => {
 	});
 
 	it("drops bad ids and duplicates, and holds the cap", () => {
-		const raw = JSON.stringify({ order: ["a", 3, "", "a b", "a", "b", "c", "d"], front: "d" });
+		const raw = JSON.stringify({
+			order: ["a", 3, "", "a b", "a", "b", "c", "d", "e", "f"],
+			front: "f",
+		});
 		const s = parseTrays(raw);
-		expect(s.order).toEqual(["b", "c", "d"]);
-		expect(s.front).toBe("d");
+		expect(s.order).toEqual(["b", "c", "d", "e", "f"]);
+		expect(s.front).toBe("f");
 	});
 
 	it("loads a place stored before pinning as a top left on the stage, a pinned one as is", () => {

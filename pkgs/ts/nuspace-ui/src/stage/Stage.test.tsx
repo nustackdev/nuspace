@@ -14,6 +14,7 @@ import * as router from "../core/router";
 import { notifyOp } from "../core/wire";
 import { EMPTY_DESK, EMPTY_DESK_HINT } from "../desk/Desk";
 import * as dnd from "../desk/dnd";
+import { dragLink } from "../desk/linkDrag.testing";
 import {
 	type Desk as DeskShape,
 	type Item,
@@ -823,6 +824,57 @@ describe("dropping", () => {
 		expect(region.textContent).toBe("Already in this desk");
 		drag(c, "drop", ITEM_MIME, JSON.stringify({ desk: OTHER, item: "saved1" }), 380, 100);
 		expect(dropOn).not.toHaveBeenCalled();
+	});
+
+	describe("a plane link dragged from content", () => {
+		it("on a plane item's side: the two made a strip, the link's params kept", () => {
+			const dropOn = vi.spyOn(dnd, "dropOn");
+			feed(DESKS);
+			draw(LONE_URL);
+			const payload = dragLink("/c/@z?k=v");
+			const f = one('[data-pane="f"]');
+			rect(f);
+			const over = drag(f, "dragover", PLANE_MIME, "", 20, 100);
+			expect(over.defaultPrevented).toBe(true);
+			expect(one("[data-drop-region]").textContent).toBe("Open to the side");
+			drag(f, "drop", PLANE_MIME, payload, 20, 100);
+			expect(dropOn).toHaveBeenCalledWith(
+				{ kind: "plane", link: link("z", { k: "v" }) },
+				{ kind: "onto", desk: ID, item: "lone01", edge: "left" },
+			);
+			expect(shownLinks(shownItem())).toEqual([link("z", { k: "v" }), link("f", { run: "43" })]);
+		});
+
+		it("to a plane on screen: it moves, shown once", () => {
+			feed(DESKS);
+			draw(STRIP_URL);
+			const payload = dragLink("/c/@a");
+			const c = one('[data-pane="c"]');
+			rect(c);
+			expect(drag(c, "dragover", PLANE_MIME, "", 380, 100).defaultPrevented).toBe(true);
+			expect(one("[data-drop-region]").textContent).toBe("New column");
+			drag(c, "drop", PLANE_MIME, payload, 380, 100);
+			const item = shownItem();
+			expect(shownLinks(item).filter((l) => l.plane === "a")).toHaveLength(1);
+			const at = item.kind === "strip" ? [locate(item, "a"), locate(item, "c")] : [];
+			expect(at[0]?.column).toBe((at[1]?.column ?? -9) + 1);
+		});
+
+		it("on the stage's middle: full, a path url resolved by the drop", () => {
+			feed(DESKS);
+			draw(LONE_URL);
+			const payload = dragLink("/c/Work/plan?k=v");
+			expect(JSON.parse(payload)).toEqual({ href: "/c/Work/plan?k=v" });
+			const f = one('[data-pane="f"]');
+			(f.closest("[data-desk]") as HTMLElement).getBoundingClientRect = () =>
+				({ left: 0, top: 0, width: 1000, height: 400 }) as DOMRect;
+			drag(f, "dragover", PLANE_MIME, "", 500, 200);
+			expect(one("[data-drop-region]").textContent).toBe("Open in full");
+			act(() => router.setResolved("/c/Work/plan", "p9"));
+			drag(f, "drop", PLANE_MIME, payload, 500, 200);
+			expect(currentRoute()).toMatchObject({ kind: "solo", plane: "p9", params: { k: "v" } });
+			expect(router.knownDesks()?.[ID]).toEqual(WORK);
+		});
 	});
 
 	describe("the stage's middle: Open in full", () => {
