@@ -13,9 +13,10 @@
 - **titles.** The title and icon of every plane a desk links to, original
   or recent, ship as their own write, so a tab names an item it neither
   has open nor sees in its lazy tree. They are read again when the desks
-  change, an entry is renamed, removed or restored, or an icon changes,
-  and ship only when they differ from the last ones shipped. A plane with
-  no row, or removed, is left out.
+  change, or a desk plane's chain to root (a rename, a removal, a restore
+  or a move along it) or icon does, never on a write elsewhere, and ship
+  only when they differ from the last ones shipped. A plane with no row,
+  or removed, is left out.
 
 Level, with no re-checks, as the sidebar: a missed notification leaves
 the tab stale until the next change.
@@ -30,12 +31,14 @@ import nuspace
 from nuspace.ops.brackets import atomic
 from nuspace.shapes.space import Space
 from nuspace.utils.tree import entry, parent_of
+from nuspace.utils.watch import follow_chain
 from nuspace.web import ops as web
 from nuspace.web.ops.desks import ops as desk_ops
 from nuspace.web.ops.desks.model import DeskPlanes, DesksView, Items
 from nuspace.web.shapes import Web
 from nuspace.web.ui.desks import interactions
 from nuspace.web.ui.utils import Arms, field_dict, field_dicts, field_str
+from nuspace.web.ui.viewer.feed import chain_or_none
 
 
 if TYPE_CHECKING:
@@ -97,6 +100,38 @@ def _write(ev: nu.Nu) -> nu.Nu:
     return nu.ForEachDo(field_dicts(ev, "writes"), one)
 
 
+def _titles(arms: Arms, desks: Ref) -> nu.Nu:
+    """The desk planes' titles, shipped again when a desk changes or a desk plane's chain or icon does.
+
+    One chain watch per plane a desk links
+    (:func:`~nuspace.utils.watch.follow_chain`): a rename, a removal, a
+    restore or a move along its chain to root, or its own ``icon``. Every
+    wake reads the titles whole (tens of planes) and ships them only when
+    they differ from the last shipped: so a write to a plane no desk links,
+    or one that changes no title, ships nothing.
+    """
+
+    def keep(last: nu.ObjectRef) -> nu.Nu:
+        def got(held: nu.ObjectRef) -> nu.Nu:
+            now = nu.Object(held)
+            fresh = interactions.set_titles(desks, nu.Dict(held)) >> last.set(now)
+            return nu.IfDo(now != nu.Object(last), fresh)
+
+        ship = arms.guard(nu.let(got, held=atomic(titles())), "titles")
+
+        def arm(at: nu.Nu) -> nu.Nu:
+            plane = nu.Str(at)
+            icon = Space.nodes[plane].icon.on_change()
+            return arms.kept(follow_chain(chain_or_none(plane), ship, also=icon), "titles")
+
+        linked = nu.Collect(nu.Unique(nu.Iter(nu.List(DeskPlanes(Web.desks.extract())))))
+        each = nu.ReconcileLatestEach(atomic(nu.List(linked)), atomic(Web.desks.on_change()), arm)
+        desked = nu.Reconcile(atomic(Web.desks.on_change()), ship)
+        return nu.ParallelAsync(arms.kept(each, "titles"), arms.kept(desked, "titles"))
+
+    return nu.let(keep, last=None)
+
+
 def desks_feed(desks: Ref, toasts: Ref) -> nu.Nu:
     """The desks, the roles and the desk planes' titles of one tab, live, as one term. Built per tab, never ends.
 
@@ -122,18 +157,7 @@ def desks_feed(desks: Ref, toasts: Ref) -> nu.Nu:
             [atomic(Web.roles.on_children_change()), atomic(Web.roles.on_descendants_change("*"))],
             shipped_roles,
         ),
-        arms.distinct(
-            "titles",
-            [
-                atomic(Web.desks.on_change()),
-                atomic(Space.entries.on_descendants_change("*", "children", "*", "name")),
-                # A removed plane is left out, a restored one comes back.
-                atomic(Space.entries.on_descendants_change("*", "children", "*", "removed_at")),
-                atomic(Space.nodes.on_descendants_change("*", "icon")),
-            ],
-            lambda into: atomic(into.set(titles())),
-            lambda held: interactions.set_titles(desks, nu.Dict(held)),
-        ),
+        _titles(arms, desks),
         op("create", interactions.on_create_desk(desks), _create),
         op(
             "rename",

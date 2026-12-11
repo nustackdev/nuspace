@@ -1,4 +1,4 @@
-// A pane node's writes: each of the five state writes lands beside the others, in any
+// A pane node's writes: each state write lands beside the others, in any
 // order, and none needs a plane id. How an absent pane draws is ./Absent.test.tsx.
 
 import { describe, expect, it } from "vitest";
@@ -37,34 +37,92 @@ describe("a pane node", () => {
 		expect((props.head as { viewer: string }).viewer).toBe("web");
 	});
 
-	it("keeps statuses by cell and folds them into cells, whichever lands first", () => {
+	const order = (...ids: string[]) => ({
+		op: "set_order",
+		cells: ids.map((id) => ({ id, name: `n-${id}` })),
+		layout: [],
+	});
+	const body = (id: string, source = "") => ({ op: "set_cell", cell: { ...cell(id), source } });
+	const status = (id: string, state: string, error = "") => ({
+		op: "set_cell_status",
+		status: { cell_id: id, state, error },
+	});
+	const ids = (props: Record<string, unknown>) => (props.cells as Cell[]).map((c) => c.id);
+
+	it("draws nothing until every listed cell's contents landed, then the order's names", () => {
 		const props: Record<string, unknown> = {};
-		applyPaneWrite(props, {
-			op: "set_status",
-			statuses: [{ cell_id: "a", state: "running", error: "" }],
-		});
-		applyPaneWrite(props, { op: "set_cells", cells: [cell("a"), cell("b")] });
+		applyPaneWrite(props, order("a", "b"));
+		expect(props.cells).toBeUndefined();
+		applyPaneWrite(props, body("a"));
+		expect(props.cells).toBeUndefined();
+		applyPaneWrite(props, body("b"));
+		expect(ids(props)).toEqual(["a", "b"]);
+		expect((props.cells as Cell[]).map((c) => c.name)).toEqual(["n-a", "n-b"]);
+		expect(props.layout).toEqual([
+			{ kind: "cell", cell: "a" },
+			{ kind: "cell", cell: "b" },
+		]);
+	});
+
+	it("keeps a cell's contents landing before its order, and draws it once listed", () => {
+		const props: Record<string, unknown> = {};
+		applyPaneWrite(props, order());
+		expect(props.cells).toEqual([]);
+		applyPaneWrite(props, body("new", "x = 1"));
+		expect(props.cells).toEqual([]);
+		applyPaneWrite(props, order("new"));
+		expect((props.cells as Cell[])[0]).toMatchObject({ id: "new", name: "n-new", source: "x = 1" });
+	});
+
+	it("drops what it kept of a cell the order no longer lists; a late write of one is not drawn", () => {
+		const props: Record<string, unknown> = {};
+		applyPaneWrite(props, order("a", "b"));
+		applyPaneWrite(props, body("a"));
+		applyPaneWrite(props, body("b"));
+		applyPaneWrite(props, status("b", "running"));
+		applyPaneWrite(props, order("a"));
+		expect(ids(props)).toEqual(["a"]);
+		expect(props.byId).not.toHaveProperty("b");
+		expect(props.statuses).not.toHaveProperty("b");
+		applyPaneWrite(props, body("b", "late"));
+		expect(ids(props)).toEqual(["a"]);
+	});
+
+	it("keeps statuses by cell and folds them in, whichever lands first", () => {
+		const props: Record<string, unknown> = {};
+		applyPaneWrite(props, status("a", "running"));
+		applyPaneWrite(props, order("a", "b"));
+		applyPaneWrite(props, body("a"));
+		applyPaneWrite(props, body("b"));
 		const states = () => (props.cells as Cell[]).map((c) => c.status.state);
 		expect(states()).toEqual(["running", "idle"]);
-		applyPaneWrite(props, {
-			op: "set_status",
-			statuses: [
-				{ cell_id: "a", state: "failed", error: "boom" },
-				{ cell_id: "b", state: "stopped", error: "" },
-			],
-		});
+		applyPaneWrite(props, status("a", "failed", "boom"));
+		applyPaneWrite(props, status("b", "stopped"));
 		expect(states()).toEqual(["failed", "stopped"]);
+		expect((props.cells as Cell[])[0].status.error).toBe("boom");
 		// A head reshipped leaves the cells as they are: a rename is no cell write.
 		const cells = props.cells;
 		applyPaneWrite(props, { ...HEAD, title: "Q" });
 		expect(props.cells).toBe(cells);
 	});
 
+	it("keeps an untouched cell's object when another cell's write lands", () => {
+		const props: Record<string, unknown> = {};
+		applyPaneWrite(props, order("a", "b"));
+		applyPaneWrite(props, body("a"));
+		applyPaneWrite(props, body("b"));
+		const [a] = props.cells as Cell[];
+		applyPaneWrite(props, body("b", "y = 2"));
+		applyPaneWrite(props, status("b", "running"));
+		expect((props.cells as Cell[])[0]).toBe(a);
+		expect((props.cells as Cell[])[1].source).toBe("y = 2");
+	});
+
 	it("prunes its editor state of cells that went", () => {
 		const props: Record<string, unknown> = {
 			[LOCAL]: { ...EMPTY_EDITOR, selected: ["a", "b"], editing: ["b"] },
 		};
-		applyPaneWrite(props, { op: "set_cells", cells: [cell("a")] });
+		applyPaneWrite(props, order("a"));
 		expect(props[LOCAL]).toMatchObject({ selected: ["a"], editing: [] });
 	});
 

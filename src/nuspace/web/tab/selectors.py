@@ -8,7 +8,7 @@ selector map (``nuspace.selector.ordered``), so a web started later needs no
 kernel restart.
 
 :class:`OnTab` is the ``.web`` entry: for a cell of class ``web`` whose run
-has ``env["web"] = {"sid": ..., "pane": ...}`` (nav asks for it on every
+has ``env["web"] = {"sid": ..., "pane": ..., "plane": ...}`` (nav asks for it on every
 web-viewer pane's run), it gives the one transform that, where the prog
 loads (``nuspace.load``), makes::
 
@@ -21,7 +21,11 @@ Rooted under the pane, so one plane in two panes of a tab is two runs
 drawing in two places, never over each other.
 
 No ``web`` namespace in the env (a run from ``/.init``, an agent, a test):
-no transform, the cell runs headless. The address is asked at every load, so
+no transform, the cell runs headless. A plane carries the class too (it
+picks the web viewer, ``nuspace.web.viewer_of``), but the entry draws cells
+only: the pane's own plane, named in the env (``env["web"]["plane"]``, nav
+puts it there), loads its serving prog as it is, so a web that does not
+answer fails the cells that draw and never the plane's run. The address is asked at every load, so
 a web restarted on another port is found by the next one; asking it raises
 when no web says where it is, and that fails the cell loading.
 
@@ -91,13 +95,16 @@ class OnTab:
         if not isinstance(web, Mapping) or not web.get("sid"):
             return ()
         node, pane, sid = here_id(), str(web.get("pane") or ""), str(web["sid"])
+        plane = str(web.get("plane") or "")
         address, uploads, around = self.address, self.uploads, self.around
 
         def on_tab(term: nu.Nu) -> nu.Nu:
             rooted = CellRoot(Shell.viewer, pane, node)(term)
             erase = cell_ui(Shell.viewer, pane, node).erase()
             piped = piped_session(address, sid, erase >> rooted, uploads=uploads)
-            return piped if around is UNSET else nu.With(around, body=piped)
+            drawn = piped if around is UNSET else nu.With(around, body=piped)
+            # The pane's own plane, the run's serving prog: it draws nothing on the tab.
+            return drawn if not plane else nu.If(node == plane, term, drawn)
 
         return (on_tab,)
 

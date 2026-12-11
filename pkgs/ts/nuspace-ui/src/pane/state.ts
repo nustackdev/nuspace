@@ -7,9 +7,11 @@
 // others and any order is fine:
 //
 //   set_head    title, icon, system, editable, width, viewer. Clears an absent
-//   set_cells   the cells in order, statuses folded in from what is kept,
-//               and the layout drawing them (../plane/types.ts `coerceLayout`)
-//   set_status  each cell's state, kept by cell id and folded into the cells
+//   set_order   which cells show, in order, with their names, and the layout
+//               drawing them (../plane/types.ts `coerceLayout`). Drops what
+//               is kept of a cell it no longer lists
+//   set_cell    one cell's contents: source, draws, classes
+//   set_cell_status one cell's state, kept by cell id and folded into the cells
 //   set_trail   the planes above, top first
 //   set_targets the answer to a `cell.targets` ask: where a cell can go
 //               (../plane/transfer.ts). Null while asked and not answered
@@ -22,11 +24,11 @@
 //               whose seq is the one held already is a replay, dropped
 //
 // So a rename reships the head and never a cell's source, and a cell edit
-// reships the cells and never the head.
+// reships that one cell and never the head.
 //
 // The pane's editor state (caret, selection, the slash menu, ...) is the
 // node's LOCAL slot (../plane/state.ts), so one pane's keystroke touches no
-// other pane's node. `set_cells` prunes it of cells that went.
+// other pane's node. `set_order` prunes it of cells that went.
 //
 // The node comes with the first write and goes with the server's erase when
 // the pane closes. The browser drops it itself first, on the route change
@@ -72,10 +74,78 @@ export function paneIdAt(path: Path): PaneId {
 }
 
 // -- The write handler's body ------------------------------------------------
+//
+// The wire halves are kept as they land: `order` (ids and names, the one
+// authority on which cells show), `byId` (each cell's contents), `statuses`
+// (each cell's state) and `rawLayout`. `cells` and `layout`, what every
+// reader takes, are derived from them after each of those writes. Any order
+// is fine: a cell's contents or status may land before the order lists it
+// (kept, not drawn), and the order drops what it no longer lists.
 
-/** Cells with the kept statuses folded in. A cell with none keeps its own. */
-function withStatuses(cells: Cell[], statuses: Record<string, CellStatus>): Cell[] {
-	return cells.map((c) => (statuses[c.id] ? { ...c, status: statuses[c.id] } : c));
+/** A cell's contents as `set_cell` ships them: everything but its name and status. */
+type CellBody = Omit<Cell, "name" | "status">;
+
+type OrderEntry = { id: string; name: string };
+
+function coerceOrder(raw: unknown): OrderEntry[] {
+	const out: OrderEntry[] = [];
+	for (const e of Array.isArray(raw) ? raw : []) {
+		if (!e || typeof e !== "object") continue;
+		const r = e as Record<string, unknown>;
+		const id = typeof r.id === "string" ? r.id : "";
+		if (id) out.push({ id, name: typeof r.name === "string" ? r.name : "" });
+	}
+	return out;
+}
+
+function coerceBody(raw: unknown): CellBody | null {
+	const [c] = coerceCells([raw]);
+	if (!c) return null;
+	const { name: _name, status: _status, ...body } = c;
+	return body;
+}
+
+const IDLE = (id: string): CellStatus => ({ cell_id: id, state: "idle", error: null });
+
+/**
+ * `cells` and `layout` again from the kept halves: the ordered ids whose
+ * contents landed, each with its name and status. A cell whose inputs did
+ * not move keeps its object, so a write to one cell re-renders no other.
+ * Before any order lands there are no cells (null to the readers).
+ */
+function derive(props: Props): void {
+	const order = (props.order as OrderEntry[] | undefined) ?? [];
+	const byId = (props.byId as Record<string, CellBody> | undefined) ?? {};
+	const statuses = (props.statuses as Record<string, CellStatus> | undefined) ?? {};
+	// The first time, nothing is drawn until every listed cell's contents
+	// landed: a plane opening never flashes as empty or half drawn.
+	if (props.cells === undefined && !order.every(({ id }) => byId[id])) return;
+	const before = new Map(((props.cells as Cell[] | undefined) ?? []).map((c) => [c.id, c]));
+	const cells: Cell[] = [];
+	for (const { id, name } of order) {
+		const body = byId[id];
+		if (!body) continue;
+		const status = statuses[id] ?? IDLE(id);
+		const was = before.get(id);
+		const same =
+			was &&
+			was.name === name &&
+			was.source === body.source &&
+			was.draws === body.draws &&
+			was.classes === body.classes &&
+			was.status.state === status.state &&
+			was.status.error === status.error;
+		cells.push(same ? was : { ...body, name, status });
+	}
+	props.cells = cells;
+	props.layout = coerceLayout(props.rawLayout, cells);
+}
+
+/** Keep only the entries of `rec` whose key `live` holds. */
+function only<T>(rec: Record<string, T> | undefined, live: Set<string>): Record<string, T> {
+	const out: Record<string, T> = {};
+	for (const [k, v] of Object.entries(rec ?? {})) if (live.has(k)) out[k] = v;
+	return out;
 }
 
 /** Apply one inbound payload to a pane node's props. Pure, so it is testable. */
@@ -89,25 +159,35 @@ export function applyPaneWrite(props: Props, payload: unknown): void {
 		return;
 	}
 
-	if (op === "set_cells") {
-		const statuses = (props.statuses as Record<string, CellStatus> | undefined) ?? {};
-		const cells = withStatuses(coerceCells(p.cells), statuses);
-		props.cells = cells;
-		props.layout = coerceLayout(p.layout, cells);
-		const live = new Set(cells.map((c) => c.id));
+	if (op === "set_order") {
+		const order = coerceOrder(p.cells);
+		const live = new Set(order.map((c) => c.id));
+		props.order = order;
+		props.rawLayout = p.layout;
+		props.byId = only(props.byId as Record<string, CellBody> | undefined, live);
+		props.statuses = only(props.statuses as Record<string, CellStatus> | undefined, live);
+		derive(props);
 		props[LOCAL] = pruneEditor(localOf<EditorState>(props, EMPTY_EDITOR), live);
 		return;
 	}
 
-	if (op === "set_status") {
-		const statuses: Record<string, CellStatus> = {};
-		for (const raw of Array.isArray(p.statuses) ? p.statuses : []) {
-			const st = coerceStatus(raw);
-			if (st?.cell_id) statuses[st.cell_id] = st;
-		}
-		props.statuses = statuses;
-		const cells = props.cells as Cell[] | undefined;
-		if (cells) props.cells = withStatuses(cells, statuses);
+	if (op === "set_cell") {
+		const body = coerceBody(p.cell);
+		if (!body) return;
+		props.byId = {
+			...((props.byId as Record<string, CellBody> | undefined) ?? {}),
+			[body.id]: body,
+		};
+		derive(props);
+		return;
+	}
+
+	if (op === "set_cell_status") {
+		const st = coerceStatus(p.status);
+		if (!st?.cell_id) return;
+		const kept = (props.statuses as Record<string, CellStatus> | undefined) ?? {};
+		props.statuses = { ...kept, [st.cell_id]: st };
+		derive(props);
 		return;
 	}
 
@@ -217,7 +297,7 @@ export function usePaneCells(path: Path): Cell[] | null {
 	return usePaneProp<Cell[]>(path, "cells") ?? null;
 }
 
-/** How the pane's cells are drawn, as the last `set_cells` shipped it. Null until it lands. */
+/** How the pane's cells are drawn, as the last `set_order` shipped it, against the cells landed. Null until it lands. */
 export function usePaneLayout(path: Path): LayoutRow[] | null {
 	return usePaneProp<LayoutRow[]>(path, "layout") ?? null;
 }

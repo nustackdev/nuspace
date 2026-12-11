@@ -17,14 +17,13 @@ from typing import TYPE_CHECKING
 import nu
 from nu.lang import UNSET, Unset
 from nuspace.errors import Refused
-from nuspace.ops.node import children as nuspace_children
 from nuspace.ops.run import chain_term
-from nuspace.shapes.node import CELL
 from nuspace.shapes.space import Space
 from nuspace.utils.checks import a_plane, node_known, not_root
 from nuspace.utils.tree import entry
 
 from ..shapes import (
+    CLASS,
     RECENTS_CAP,
     ROLES,
     VIEWER_INSPECTOR,
@@ -126,26 +125,18 @@ def _width_ok(width: nu.StrArg) -> nu.Nu:
     return nu.Ensure(known, "a width is ", ", ".join(WIDTHS), ", not ", width, exc_cls=Refused)
 
 
-def _draws(node: nu.StrArg) -> nu.Bool:
-    """Whether a node's prog draws: ``"ui"`` among its ``fabrics``. 1 read."""
-    return nu.Bool(nu.List(Space.nodes[node].fabrics.fallback([])).contains("ui"))
-
-
 def viewer_of(plane: nu.StrArg) -> nu.Str:
     """Which viewer draws a plane in a pane: ``web`` or ``inspector``. A read, never raises.
 
-    ``Node.fabrics`` picks: the web viewer when the plane's prog or one of
-    its live cells' progs draws (``"ui"`` among its fabrics), or when it has
-    no cell yet (nothing to inspect, and the web viewer is where a first
-    cell is added); the inspector otherwise, a plane whose cells all run
-    without ui. A web-viewer pane owns a run (nav), an inspector pane runs
-    nothing. Cost: O(the plane's entries), one read a cell.
+    The plane's own classes pick: the web viewer for a plane with the
+    ``web`` class (:data:`~nuspace.web.shapes.CLASS`), the inspector for any
+    other, never its cells. Installs and ``+`` give the class; code adding a
+    plane that shows on the web passes ``classes=["web"]``, as for cells. A
+    web-viewer pane owns a run (nav), an inspector pane runs nothing.
+    Cost: O(1), one read.
     """
-    kids = nu.List(nuspace_children(plane))
-    cells = kids.iter().filter(lambda n: Space.nodes[nu.Str(n)].kind == CELL).to_list()
-    drawn = nu.List(cells).iter().filter(lambda n: _draws(nu.Str(n))).to_list()
-    web = _draws(plane).or_(nu.List(cells).len() == 0).or_(nu.List(drawn).len() > 0)
-    return nu.Str(nu.If(web, VIEWER_WEB, VIEWER_INSPECTOR))
+    classes = nu.List(Space.nodes[plane].classes.fallback([]))
+    return nu.Str(nu.If(classes.contains(CLASS), VIEWER_WEB, VIEWER_INSPECTOR))
 
 
 # --- Recents ------------------------------------------------------------------------------

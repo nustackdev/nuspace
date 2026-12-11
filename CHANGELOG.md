@@ -11,6 +11,13 @@ separately here.
 
 ## Unreleased
 
+- Wait for a new cell's contents in the live tab test, shipped apart from order
+- Add tests that each web write ships only what it changed; bench pane opens
+- Ship the sidebar per open branch as a diff, never the whole tree
+- Follow each desk plane's chain for titles, never a write elsewhere in the space
+- Feed a pane per cell and along its chain, so an edit reships one cell
+- Narrow nav to a pane's open and its run's end, never its output
+- Pick a plane's viewer by its web class, never by its cells
 - Add follow_chain, a pass whenever a node's chain to root changes
 - Backfill an older space's plane stamps and index at kernel start
 - Index each plane's child planes in sibling order

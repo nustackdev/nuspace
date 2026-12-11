@@ -137,8 +137,8 @@ async def space():
 
 
 async def web_plane(k: Kernel, *progs: str, classes: tuple[str, ...] = ()) -> tuple[str, list[str]]:
-    """A plane the web viewer draws: core prog, a cell per prog, each with the ``ui`` fabric."""
-    p = await k.made(nuspace.plane.add(ROOT, ASYNC, id_into=MADE))
+    """A plane the web viewer draws: core prog, ``web`` class, a cell per prog with the ``ui`` fabric."""
+    p = await k.made(nuspace.plane.add(ROOT, ASYNC, classes=["web"], id_into=MADE))
     cells = [
         await k.made(nuspace.cell.add(p, c, fabrics=["ui"], classes=list(classes), id_into=MADE))
         for c in progs
@@ -196,7 +196,7 @@ async def test_a_pane_opened_gets_its_own_run_in_its_tab(space):
     one, two = await pane_run(k, "n1", "a"), await pane_run(k, "n2", "a")
     assert one != two
     row = await k.read(Space.runs[one].extract())
-    assert row["by"] == BY and row["env"] == {"web": {"sid": "n1", "pane": "a"}}
+    assert row["by"] == BY and row["env"] == {"web": {"sid": "n1", "pane": "a", "plane": p}}
     await k.do(web.close_tab("n1"))
     await k.do(web.close_tab("n2"))
     await ended(k, one)
@@ -212,7 +212,7 @@ async def test_one_plane_in_two_panes_is_two_runs_each_on_its_own_pane(space):
     left, right = await pane_run(k, "two", "left"), await pane_run(k, "two", "right")
     assert left != right
     envs = [(await k.read(Space.runs[r].env)) for r in (left, right)]
-    assert envs == [{"web": {"sid": "two", "pane": pane}} for pane in ("left", "right")]
+    assert envs == [{"web": {"sid": "two", "pane": pane, "plane": p}} for pane in ("left", "right")]
 
     # Each run's cell reads its own pane off its env.
     async def said(run: str) -> list[str]:
@@ -357,10 +357,11 @@ async def test_closing_a_pane_right_after_opening_leaves_no_live_run(space):
 
 
 @module_loop
-async def test_an_inspector_pane_runs_nothing_until_a_cell_draws(space):
-    """A plane whose cells all run without ui opens in the inspector: no run, until one draws."""
+async def test_an_inspector_pane_runs_nothing_until_its_plane_is_given_web(space):
+    """A plane without the ``web`` class opens in the inspector: no run, even with a cell that draws."""
     k = space
     p, (c,) = await k.plane(FOREVER)
+    await k.do(nuspace.cell.set_prog(c, FOREVER, fabrics=["ui"]))
     assert await k.read(web.viewer_of(p)) == web.VIEWER_INSPECTOR
     await k.do(web.open_tab("h1"))
     await open_panes(k, "h1", a=p)
@@ -368,8 +369,9 @@ async def test_an_inspector_pane_runs_nothing_until_a_cell_draws(space):
     read = web.Conn.connections["h1"].panes["a"].run.fallback("")
     assert await k.read(read) == ""
     assert await k.read(runs_of(p)) == []
-    # A cell comes to draw while the pane is open: the web viewer takes it, its run starts.
-    await k.do(nuspace.cell.set_prog(c, FOREVER, fabrics=["ui"]))
+    # The plane is given ``web`` while the pane is open: the web viewer takes it, its run starts.
+    await k.do(nuspace.cell.set_classes(p, ["web"]))
+    assert await k.read(web.viewer_of(p)) == web.VIEWER_WEB
     run = await pane_run(k, "h1", "a")
     await k.do(web.close_tab("h1"))
     await ended(k, run)
@@ -397,6 +399,8 @@ async def test_a_start_that_raises_is_said_once_by_its_pane_and_waits_for_a_rest
     await k.do(web.open_tab("sr"))
     row = web.Conn.connections["sr"].panes["refused"]
     capsys.readouterr()
+    # Root given ``web`` by hand, so nav takes its pane for a web-viewer one and tries.
+    await k.do(Space.nodes[ROOT].classes.set(["web"]))
     await k.do(row.plane.set(ROOT) >> row.restart.set("") >> row.opened.set("o1"))
     await asyncio.sleep(1.0)
     said = "nuspace nav refused: root does not run: its prog is a noop"
@@ -407,6 +411,7 @@ async def test_a_start_that_raises_is_said_once_by_its_pane_and_waits_for_a_rest
     await asyncio.sleep(1.0)
     assert _said(capsys, "nuspace nav refused") == [said]
     await k.do(web.close_tab("sr"))
+    await k.do(Space.nodes[ROOT].classes.set([]))
 
 
 @module_loop
@@ -550,13 +555,15 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
         nu.arun(scan(["testing"]) >> connection(nu.Str("dr1")), k.ctx.bind(Session, tab))
     )
     try:
-        p = await k.made(nuspace.plane.add(ROOT, serve.async_.SOURCE, id_into=MADE))
+        p = await k.made(
+            nuspace.plane.add(ROOT, serve.async_.SOURCE, classes=["web"], id_into=MADE)
+        )
         await k.until(lambda: k.read(web.Conn.connections.contains("dr1")), bool, SLOW)
         tab.notify(
             ("viewer", "ops", "planes.open"), {"pane_ids": ["a"], "planes": {"a": p}, "params": {}}
         )
         # An empty plane: nothing drawn, nothing tagged, until the tab adds a cell.
-        await _until(lambda: tab.shipped("a", "set_cells"))
+        await _until(lambda: tab.shipped("a", "set_order"))
         tab.notify(
             ("viewer", "panes", "a", "ops", "cell.create"),
             {"token": "t1", "name": "", "rows": []},
@@ -580,7 +587,7 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
 async def test_an_empty_serve_plane_runs_a_cell_someone_else_adds(space):
     """An empty plane open in a pane: its run waits live, a cell added by an op runs, the close interrupts it."""
     k = space
-    p = await k.made(nuspace.plane.add(ROOT, serve.async_.SOURCE, id_into=MADE))
+    p = await k.made(nuspace.plane.add(ROOT, serve.async_.SOURCE, classes=["web"], id_into=MADE))
     await k.do(web.open_tab("e1"))
     await open_panes(k, "e1", a=p)
     run = await pane_run(k, "e1", "a")

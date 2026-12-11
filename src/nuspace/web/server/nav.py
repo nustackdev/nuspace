@@ -2,8 +2,8 @@
 
 For each pane in ``Conn.connections[sid].panes`` that draws through the web
 viewer, nav adds a run of its plane for the pane (``run.add`` with
-``env={"web": {"sid": sid, "pane": pane}}``) and records it in the pane
-(``Pane.run``):
+``env={"web": {"sid": sid, "pane": pane, "plane": plane}}``) and records it
+in the pane (``Pane.run``):
 
     pane opened         a run added, recorded in the pane
     pane closed         its run stopped (interrupted, killed past the grace)
@@ -35,9 +35,9 @@ run that ended any other way waits for the restart token, so a plane that
 crashes never loops.
 
 Only web-viewer panes own a run. A pane on a plane that is not in the
-space, or one the inspector draws (no cell of it draws:
+space, or one the inspector draws (a plane without the ``web`` class:
 :func:`~nuspace.web.ops.viewer_of`), waits for that to change before its
-run: opening a plane in a browser never runs one that has no ui. A removed
+run: opening a plane in a browser never runs one not tagged for it. A removed
 plane's runs are stopped by the dispatcher.
 
 The stop wraps the start, so a pane closed mid start, a tab going and nav
@@ -150,19 +150,16 @@ def _turn(sid: nu.Str, pane: nu.Str, token: nu.Str) -> nu.Nu:
     panes = _tabs[sid].panes
     asked = panes[pane].restart
     plane = nu.Str(panes[pane].plane.fallback(""))
-    env = nu.Dict.of(**{NAMESPACE: nu.Dict.of(sid=sid, pane=pane)})
+    env = nu.Dict.of(**{NAMESPACE: nu.Dict.of(sid=sid, pane=pane, plane=plane)})
 
     # A plane made in the same breath may land after its pane opened, and
-    # only a pane the web viewer draws owns a run: wait for both. A plane
-    # whose cells come to draw (a cell added or edited) is heard on its
-    # node's version.
+    # only a pane the web viewer draws owns a run: wait for both, on the
+    # plane's ``classes``. The add writes them, and so does a plane given
+    # ``web`` while its pane is open.
     # No plane read: the pane's row went (its tab closed), and the arm is about to be cancelled.
     drawn = nuspace.cell.exists(Cell.from_id(plane)).and_(viewer_of(plane) == VIEWER_WEB)
     shown = nu.Bool(nu.If(plane == "", False, drawn))
-    landing = nu.OnAny(
-        nuspace.Space.nodes.on_children_change(),
-        nuspace.Space.nodes.on_descendants_change(plane, "version"),
-    )
+    landing = nuspace.Space.nodes[plane].classes.on_change()
     on_web = nu.WaitUntil(atomic(landing), atomic(shown), **_RECHECK)
 
     def held(made: nu.ObjectRef) -> nu.Nu:
@@ -176,8 +173,10 @@ def _turn(sid: nu.Str, pane: nu.Str, token: nu.Str) -> nu.Nu:
         # the turn runs again. Said by the pane: its plane is a Conn read, and the
         # catch holds no bracket.
         started = nu.TryCatch(add >> remember, catch=lambda err: report("nav", pane, err))
-        # The tab watched from the tabs, which always exist: a closed tab's row is deleted.
-        changed = nu.OnAny(_tabs.on_child_change(sid), _runs[run].on_change())
+        # The pane's restart token, written at its open, so its row deleted (the pane or
+        # its tab closed) notifies it too; and the run's end, which writes its exit and
+        # error in the same commit. Never the run's output.
+        changed = nu.OnAny(asked.on_change(), _runs[run].ended_at.on_change())
         # A row that went reads the turn's own token: not a restart. Its arm is
         # cancelled for it, and the stop runs once, on that way out. A turn that
         # ended on the close as well would be in its stop when the cancel lands,
@@ -221,8 +220,9 @@ def _tab(sid: nu.Str) -> nu.Nu:
     listed = keys_of(panes).iter().map(opening).to_list()
     return nu.ReconcileLatestEach(
         atomic(listed),
-        # The tab's whole row, watched from the tabs: a closed tab's row is deleted.
-        atomic(_tabs.on_child_change(sid)),
+        # Each pane's ``opened``, written at every open: a pane closed, or the tab, deletes
+        # its row, which notifies it too.
+        atomic(panes.on_descendants_change("*", "opened")),
         lambda at: pane(sid, nu.Str(nu.Str(at).partition(_OPEN)[0])),
         **_RECHECK,
     )

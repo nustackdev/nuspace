@@ -80,3 +80,37 @@ async def test_a_fresh_space_needs_no_backfill(store):
     await do(store, backfill())
     assert await indexes(store) == wanted
     assert await store.read(Space.entries["p"].modified_at) == stamp
+
+
+async def test_backfill_tags_web_the_planes_that_drew_and_only_them(store):
+    """The viewer is picked by the ``web`` class now: a plane whose prog or a live cell drew gets it."""
+    ui = {"fabrics": ["ui"], "skip_validation": True}
+    await do(
+        store,
+        fixed.plane(ROOT, SRC, id="drawn", name="drawn")
+        >> fixed.plane(ROOT, SRC, id="itself", name="itself", **ui)
+        >> fixed.plane(ROOT, SRC, id="headless", name="headless")
+        >> fixed.plane(ROOT, SRC, id="gone", name="gone")
+        >> fixed.plane(ROOT, SRC, id="kept", name="kept", classes=["board", "web"]),
+    )
+    await do(
+        store,
+        fixed.cell("drawn", SRC, id="d1", name="d1")
+        >> fixed.cell("drawn", SRC, id="d2", name="d2", **ui)
+        >> fixed.cell("headless", SRC, id="h1", name="h1")
+        >> fixed.cell("gone", SRC, id="g1", name="g1", **ui)
+        >> fixed.cell("kept", SRC, id="k1", name="k1", **ui),
+    )
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("g1")))
+    await do(store, idx.erase())
+    await do(store, backfill())
+
+    async def classes(p):
+        return await store.read(Space.nodes[p].classes)
+
+    assert await classes("drawn") == ["web"]
+    assert await classes("itself") == ["web"]
+    assert await classes("headless") == []
+    assert await classes("gone") == []
+    assert await classes("kept") == ["board", "web"]
+    assert await classes(ROOT) == []

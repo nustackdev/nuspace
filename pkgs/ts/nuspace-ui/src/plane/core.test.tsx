@@ -621,7 +621,7 @@ describe("the plane api, from a sugar", () => {
 		const [op, args] = notify.mock.calls.find(([o]) => o === "cell.create") ?? [];
 		expect(op).toBe("cell.create");
 		expect(createdAt(args)).toMatchObject({ after: "a" });
-		// A set_cells without the new cell yet must not drop its request.
+		// A set_order without the new cell yet must not drop its request.
 		render([cell("a"), cell("z")], { sugars: [] });
 		const made = answer(args);
 		render([cell("a"), cell(made), cell("z")], { sugars: [] });

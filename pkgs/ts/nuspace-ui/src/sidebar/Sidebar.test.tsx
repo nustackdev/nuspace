@@ -543,7 +543,7 @@ describe("dot-named planes", () => {
 describe("the registered planes", () => {
 	it("are replaced whole by a set_registered, the tree kept", () => {
 		const props: Record<string, unknown> = { registered: [{ name: "a.one", label: "One" }] };
-		applySidebarWrite(props, { op: "set_tree", planes: [] });
+		applySidebarWrite(props, { op: "set_branch", parent: "space", ids: [], rows: [] });
 		applySidebarWrite(props, {
 			op: "set_registered",
 			registered: [{ name: "b.two", label: "Two", group: "", icon: "", description: "" }],

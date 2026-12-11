@@ -13,11 +13,14 @@ storage gets and scans, counted by ``_support.meter``.
 Parts:
     ops     each op in its own commit on plane ``p`` (N cells, 3 child planes
             first): median ms of 5 and reads per op.
-    wakes   one tab (``FakeSession``) with panes on ``pa`` (N cells) and ``pb``
-            (3 cells), both on a desk, and ``pa`` run in process under
-            ``parallel.serve.async`` (its cells park). Per action: frames
-            shipped per feed, supervise passes, execs restarted, reads, and
-            the time until nothing moves for ``QUIET`` seconds.
+    wakes   one tab (``FakeSession``) with panes on web planes ``pa`` (N
+            cells) and ``pb`` (3 cells), both on a desk, and ``pa`` run in
+            process under ``parallel.serve.async`` (its cells park), the pane
+            on ``pa`` following that run. The panes' open: seconds until every
+            cell of ``pa`` is drawn, frames and reads until it settles. Per
+            action: frames shipped per feed, supervise passes, execs
+            restarted, reads, and the time until nothing moves for ``QUIET``
+            seconds.
 """
 
 from __future__ import annotations
@@ -149,7 +152,7 @@ async def _timed(space, term, runs=5) -> tuple[float, int]:
 
 
 async def bench_ops(n: int) -> list[tuple[str, float, int]]:
-    from nuspace.web.ui.sidebar.feed import _kids
+    from nuspace.web.ui.sidebar.feed import branch
     from nuspace.web.ui.viewer.feed import plane_facts
 
     async with Space_() as space:
@@ -191,8 +194,9 @@ async def bench_ops(n: int) -> list[tuple[str, float, int]]:
         await row("children walk", nuspace.atomic(nuspace.plane.children("p").len()))
         await row("child_planes", nuspace.atomic(nuspace.plane.child_planes("p").len()))
         await row("tail 30", nuspace.atomic(nu.List(nu.list(listed.reversed_keys(limit=30))).len()))
-        await row("plane_facts", nuspace.atomic(plane_facts("p")))
-        await row("sidebar _kids", nuspace.atomic(_kids("p").len()))
+        await row("plane_facts (asked)", nuspace.atomic(plane_facts("p")))
+        await row("plane_facts (inspector feed)", nuspace.atomic(plane_facts("p", counted=False)))
+        await row("sidebar branch", nuspace.atomic(branch("p").len()))
         return out
 
 
@@ -250,13 +254,14 @@ def _attempts(rows) -> dict:
 
 async def bench_wakes(n: int) -> tuple[list, dict]:
     from _support.roles import install_roles
-    from _support.session import PANE_OPS, FakeSession
+    from _support.session import FakeSession
     from nuverse.progs.parallel import serve
 
     from nuspace.kernel.body import cell_body
     from nuspace.web.ops.specs import scan
     from nuspace.web.server.device import connection
     from nuspace.web.server.driver import ensure_favorites
+    from nuspace.web.shapes import Conn
     from nustd.ui.core.session import Session
 
     _splice_pass_counter()
@@ -264,8 +269,8 @@ async def bench_wakes(n: int) -> tuple[list, dict]:
         await space.run(install_roles())
         await space.run(ensure_favorites())
         await space.do(_plane(ROOT, "top", "Top"))
-        await space.do(_plane("top", "pa", "PA", prog=serve.async_.SOURCE))
-        await space.do(_plane("top", "pb", "PB"))
+        await space.do(_plane("top", "pa", "PA", prog=serve.async_.SOURCE, classes=["web"]))
+        await space.do(_plane("top", "pb", "PB", classes=["web"]))
         await space.run(_cells("pa", n, PARKS))
         await space.run(_cells("pb", 3))
         cells = await space.run(nuspace.atomic(nuspace.plane.children("pa")))
@@ -288,18 +293,30 @@ async def bench_wakes(n: int) -> tuple[list, dict]:
         session = FakeSession()
         ctx = space.ctx.bind(Session, session)
         tab = asyncio.create_task(nu.arun(scan(["testing"]) >> connection(nu.Str("s1")), ctx))
-        await _until(lambda: session.writes("set_tree"))
+        await _until(lambda: session.writes("set_branch"))
+        await _settle(session)
         planes = {"xa": "pa", "xb": "pb"}
+        open_frames, open_reads = len(session.frames), METER.reads
+        opened_at = time.monotonic()
         session.notify(
             ("viewer", "ops", "planes.open"),
             {"pane_ids": list(planes), "planes": planes, "params": {}},
         )
+        drawn = await _until(lambda: len(session.cells("xa")) >= n)
+        startup["pane open, cells drawn (s)"] = (
+            round(time.monotonic() - opened_at, 2) if drawn else f">{CAP}"
+        )
+        await _settle(session)
+        startup["pane open frames"] = len(session.frames) - open_frames
+        startup["pane open reads"] = METER.reads - open_reads
+        # The pane follows supervise's run, as nav's run would be: statuses ride its execs.
+        await space.do(Conn.connections["s1"].panes["xa"].run.set(run))
         desk = {
             "name": "Both",
             "items": [{"id": "k3x9ab", **_link("pa")}, {"id": "q7m2zz", **_link("pb")}],
         }
         session.notify(("desks", "ops", "desk.create"), {"desk_id": "abcd1234", "desk": desk})
-        await _until(lambda: all(session.pane(p, op) for p in planes for op in PANE_OPS))
+        await _until(lambda: all(session.cells(p) and session.pane(p, "set_head") for p in planes))
         await _settle(session)
 
         one, two = cells[0], cells[1]
