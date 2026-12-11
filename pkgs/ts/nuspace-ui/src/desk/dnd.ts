@@ -61,7 +61,15 @@
 // so the writers also note the drag here (`dragging`) for a drop site that
 // needs to know what is coming. `endDrag` forgets it.
 
-import { focusAt, linkAt, openInFull, openInTray, trayless, whereIs } from "../core/open";
+import {
+	focusAt,
+	linkAt,
+	openInFull,
+	openInTray,
+	replaceInTray,
+	trayless,
+	whereIs,
+} from "../core/open";
 import {
 	currentRoute,
 	focusPane,
@@ -622,4 +630,13 @@ export function openDropped(payload: Payload, spot: OpenSpot): void {
 		setFolded(folderKey(id), false);
 		openDesk(id);
 	}
+}
+
+/**
+ * A drop on the tray window `tray`: the window shows the dragged plane in
+ * place (../core/open.ts `replaceInTray`). A whole strip shows no plane.
+ */
+export function dropOnTray(payload: Payload, tray: string): void {
+	const link = linkOfDrag(payload);
+	if (link) replaceInTray(tray, link);
 }

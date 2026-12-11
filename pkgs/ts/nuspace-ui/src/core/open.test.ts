@@ -8,7 +8,16 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Desk, Link, Strip } from "../desk/model";
 import { openToTheSide, placeToTheSide } from "../desk/open";
 import { closeTrayPane, getTrays, trayPlane } from "../tray/store";
-import { follow, openInFull, openInNewDesk, openInTray, openRule, trayless, whereIs } from "./open";
+import {
+	follow,
+	openInFull,
+	openInNewDesk,
+	openInTray,
+	openRule,
+	replaceInTray,
+	trayless,
+	whereIs,
+} from "./open";
 import {
 	currentRoute,
 	currentRoutes,
@@ -193,6 +202,63 @@ describe("Open in tray", () => {
 		expect(trayless("b")).toBe(false);
 		at(itemHref(DESK, "strip1"));
 		expect(trayless("p_home")).toBe(false);
+	});
+});
+
+describe("a drop on a tray window (replace)", () => {
+	/** The tray holding "w" (open, sized) and "t", as `PLACES.tray` sets it. */
+	function windows() {
+		PLACES.tray();
+		trayPlane(L("w", { x: "1" }));
+	}
+
+	it("not on screen: the window shows it in place, its plane gone from the tray", () => {
+		windows();
+		const was = getTrays();
+		replaceInTray("w", L("zz", { q: "2" }));
+		expect(getTrays().order).toEqual(was.order.map((id) => (id === "w" ? "zz" : id)));
+		expect(getTrays().open).toEqual(was.open.map((id) => (id === "w" ? "zz" : id)));
+		expect(getTrays().params.zz).toEqual({ q: "2" });
+		expect(getTrays().params.w).toBeUndefined();
+		expect(currentRoutes()).toEqual(["b", "c", "d"]);
+	});
+
+	it("full: off the stage, with its params, the stage gone home", () => {
+		at("/c/@b?k=v");
+		trayPlane(L("w"));
+		replaceInTray("w", L("b"));
+		expect(getTrays().order).toEqual(["b"]);
+		expect(getTrays().params.b).toEqual({ k: "v" });
+		expect(currentRoute()).toMatchObject({ kind: "solo", plane: "p_home" });
+	});
+
+	it("in the current desk: the pane leaves the desk", () => {
+		windows();
+		replaceInTray("w", L("c"));
+		expect(currentRoutes()).toEqual(["b", "d"]);
+		expect(getTrays().order).toEqual(["t", "c"]);
+	});
+
+	it("in another window: that window closes, its params kept", () => {
+		windows();
+		replaceInTray("w", L("t"));
+		expect(getTrays().order).toEqual(["t"]);
+		expect(getTrays().params.t).toEqual({ k: "v" });
+	});
+
+	it("onto its own window: nothing moves", () => {
+		windows();
+		const was = getTrays();
+		replaceInTray("w", L("w"));
+		expect(getTrays().order).toEqual(was.order);
+		expect(getTrays().params).toEqual(was.params);
+	});
+
+	it("leaves home's own plane shown full where it is", () => {
+		at("/c/@p_home");
+		trayPlane(L("w"));
+		replaceInTray("w", L("p_home"));
+		expect(getTrays().order).toEqual(["w"]);
 	});
 });
 

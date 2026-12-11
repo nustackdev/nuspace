@@ -15,7 +15,7 @@ import type { Desk } from "../desk/model";
 import { panePath } from "../pane/state";
 import type { PlaneTree } from "../sidebar/types";
 import { closeTrayPane, getTrays, inTray, trayLink, trayPlane } from "./store";
-import { TrayLayer } from "./TrayLayer";
+import { REPLACE, TrayLayer } from "./TrayLayer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class {
@@ -281,24 +281,68 @@ describe("the tray as a drop target and a drag source", () => {
 		const over = fire(bar(), "dragover", carry("z"));
 		expect(over.defaultPrevented).toBe(true);
 		expect(bar().hasAttribute("data-drop-over")).toBe(true);
-		expect(document.querySelector('[data-slot="tray-drop-slot"]')?.textContent).toBe(
-			"Open in tray",
-		);
+		expect(bar().querySelector('[data-slot="tray-drop-label"]')?.textContent).toBe("Open in tray");
 		fire(bar(), "drop", carry("z"));
 		expect(inTray("z")).toBe(true);
 		expect(trayLink("z").params).toEqual({ k: "v" });
 		expect(currentRoute()).not.toMatchObject({ kind: "solo", plane: "z" });
 	});
 
-	it("marks the item of a plane in the tray already, and raises its window", () => {
+	it("raises the window of a plane in the tray already, no item marked", () => {
 		act(() => trayPlane({ plane: "p2", params: {} }));
 		writePlane({ setData() {} } as unknown as DataTransfer, "p1");
 		fire(bar(), "dragover", carry("p1"));
-		const item = document.querySelector('[data-tray-item="p1"]');
-		expect(item?.hasAttribute("data-drop-over")).toBe(true);
-		expect(document.querySelector('[data-slot="tray-drop-slot"]')).toBeNull();
+		expect(document.querySelector("[data-tray-item][data-drop-over]")).toBeNull();
+		expect(bar().querySelector('[data-slot="tray-drop-label"]')?.textContent).toBe("Open in tray");
 		fire(bar(), "drop", carry("p1"));
+		expect(getTrays().order).toEqual(["p1", "p2"]);
 		expect(getTrays().front).toBe("p1");
+	});
+
+	/** The window of tray `id`. */
+	const win = (id: string) =>
+		document.querySelector<HTMLElement>(`[data-slot="tray"][data-tray-id="${id}"]`) as HTMLElement;
+
+	it("replaces a window's plane with one dropped on it, in its slot, saying so", () => {
+		act(() => trayPlane({ plane: "p2", params: {} }));
+		const before = getTrays();
+		writePlane({ setData() {} } as unknown as DataTransfer, "z");
+		fire(win("p1"), "dragover", carry("z", { k: "v" }));
+		expect(win("p1").hasAttribute("data-drop-over")).toBe(true);
+		expect(win("p1").querySelector('[data-slot="tray-drop-label"]')?.textContent).toBe(REPLACE);
+		fire(win("p1"), "drop", carry("z", { k: "v" }));
+		// p1 leaves the tray; z takes its place in the bar and its open window.
+		expect(getTrays().order).toEqual(["z", "p2"]);
+		expect(getTrays().open).toEqual(before.open.map((id) => (id === "p1" ? "z" : id)));
+		expect(trayLink("z").params).toEqual({ k: "v" });
+		expect(inTray("p1")).toBe(false);
+	});
+
+	it("takes a plane dropped on a window off the stage", () => {
+		setRoles({ home: "p_home" });
+		act(() => openPlane({ plane: "z", params: { k: "v" } }));
+		writePlane({ setData() {} } as unknown as DataTransfer, "z");
+		fire(win("p1"), "drop", carry("z"));
+		expect(getTrays().order).toEqual(["z"]);
+		expect(trayLink("z").params).toEqual({ k: "v" });
+		expect(currentRoute()).toMatchObject({ kind: "solo", plane: "p_home" });
+	});
+
+	it("takes a plane dropped on a window out of its own window", () => {
+		act(() => trayPlane({ plane: "p2", params: { k: "v" } }));
+		writePlane({ setData() {} } as unknown as DataTransfer, trayLink("p2"));
+		fire(win("p1"), "drop", carry("p2", { k: "v" }));
+		expect(getTrays().order).toEqual(["p2"]);
+		expect(trayLink("p2").params).toEqual({ k: "v" });
+	});
+
+	it("keeps a window its own plane is dropped on as it was", () => {
+		act(() => trayPlane({ plane: "p2", params: {} }));
+		const before = getTrays();
+		writePlane({ setData() {} } as unknown as DataTransfer, "p1");
+		fire(win("p1"), "drop", carry("p1"));
+		expect(getTrays().order).toEqual(before.order);
+		expect(getTrays().params).toEqual(before.params);
 	});
 
 	it("shows an empty bar while a plane is dragged, to drop it on", () => {

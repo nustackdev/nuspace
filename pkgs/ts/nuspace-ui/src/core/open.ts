@@ -20,6 +20,10 @@
 //   Open in a new desk  a new desk of it, gone to; from the stage a copy (the
 //                     desk it is in stays saved), from the tray its window
 //                     closes
+//   Replace           a drop on a tray window (`replaceInTray`), no menu
+//                     row: the window shows it in place, as a link followed
+//                     there does; it leaves the stage or its own window, and
+//                     the plane it replaces leaves the tray
 //
 // A menu leaves out the row of the spot the plane is in already
 // (../menu/openRows.ts), and Open but on a sidebar row. A sidebar row's
@@ -155,6 +159,29 @@ export function openInTray(plane: string): void {
 	const link = linkAt(plane, where);
 	offStage(plane, where);
 	trayPlane(link);
+}
+
+/**
+ * A plane dropped on the tray window `tray`: the window shows `link` in
+ * place, its slot, size and place kept, as a link followed in it does
+ * (`retargetTray`). The plane leaves wherever else it is on screen, the
+ * stage or its own window, with the params it shows there; the plane the
+ * window showed leaves the tray. Onto its own window: a flash. Home's own
+ * plane shown full stays (`trayless`).
+ */
+export function replaceInTray(tray: string, link: Link): void {
+	const { plane } = link;
+	if (!plane || !inTray(tray) || trayless(plane)) return;
+	if (plane === tray) {
+		focusAt(plane, { kind: "tray", params: trayLink(plane).params });
+		return;
+	}
+	const where = whereIs(plane);
+	const to = where.kind === "none" ? link : linkAt(plane, where);
+	if (where.kind === "tray") closeTrayPane(plane);
+	else offStage(plane, where);
+	retargetTray(tray, to);
+	flashPane(plane);
 }
 
 /**

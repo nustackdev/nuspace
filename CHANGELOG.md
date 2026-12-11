@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Dropping a plane on a tray window replaces it; tray drops no longer shift layout
 - Drag planes into the tray or the stage center; menus share one order
 - Opening a plane focuses it if already shown; menus offer the same open spots
 - Tray panes resize from more edges, float over the sidebar, and keep planes readable

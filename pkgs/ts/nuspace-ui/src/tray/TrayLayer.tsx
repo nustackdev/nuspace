@@ -32,10 +32,15 @@
 // model of the stage and the sidebar (../desk/dnd.ts):
 //
 //   a drop on the bar   "Open in tray", as the plane menu's row (dnd
-//   or a window         `openDropped`): off the stage if it is there, its
+//                       `openDropped`): off the stage if it is there, its
 //                       window raised and flashed if in the tray already.
-//                       Marked on its item then, else a slot at the bar's
-//                       end, and an empty bar shows while a drag is on
+//                       The bar is ringed, saying so, and an empty bar
+//                       shows while a drag is on
+//   a drop on a window  "Replace": the window shows the plane in place, its
+//                       slot, size and place kept, as a link there does (dnd
+//                       `dropOnTray`). The plane leaves the stage or its own
+//                       window; the one it replaces leaves the tray. Onto
+//                       its own window, a flash
 //   a drag of a tray    its bar item, and in side its window's header: the
 //                       plane with the tray's params. Landing on the stage
 //                       or in a desk it leaves the tray (dnd `onScreen`)
@@ -66,14 +71,14 @@ import {
 } from "@nustackdev/ui-kit";
 import { useMemo } from "react";
 import { useCellSpecs } from "../core/stage";
-import { trayBody } from "../design";
+import { trayBody, trayDropMark } from "../design";
 import { planeMenu } from "../design/menu";
 import {
 	canOpen,
 	dragging,
+	dropOnTray,
 	endDrag,
 	ITEM_MIME,
-	linkOfDrag,
 	openDropped,
 	PANE_MIME,
 	PLANE_MIME,
@@ -92,31 +97,33 @@ import type { CellSpec } from "../plane/types";
 import { usePlaneTree } from "../sidebar/state";
 import type { TreeRow } from "../sidebar/types";
 import { openTrayPlanes, TRAY_LABEL } from "./model";
-import { inTray, setTrayState, trayLink, useDropMissingTrays, useStageTrays } from "./store";
+import { setTrayState, trayLink, useDropMissingTrays, useStageTrays } from "./store";
 
 const TRAY: PaneAt = { kind: "tray" };
 
 const PLANE_TYPES = [PLANE_MIME, ITEM_MIME, PANE_MIME];
 
+/** What a drop on a tray window says: the window's plane is replaced. */
+export const REPLACE = "Replace";
+
 /**
  * The tray as a drop target: a drag of a plane, an item or a pane that may
- * go there ("Open in tray", dnd `canOpen`), raised where it is in the tray
- * already, and on its windows too.
+ * go there (dnd `canOpen`). On the bar "Open in tray", raised where it is in
+ * the tray already; on a window "Replace" (see the top).
  */
 const TRAY_DROP: TrayDrop = {
 	accepts: (types) => types.some((t) => PLANE_TYPES.includes(t)) && canOpen(dragging(), "tray"),
-	trayOf: () => {
-		const payload = dragging();
-		const plane = payload ? (linkOfDrag(payload)?.plane ?? "") : "";
-		return plane && inTray(plane) ? plane : null;
-	},
-	onDrop: (data) => {
+	onDrop: (data, on) => {
 		const payload = readDrag(data);
 		endDrag();
-		if (payload) openDropped(payload, "tray");
+		if (!payload) return;
+		if (on.tray) dropOnTray(payload, on.tray);
+		else openDropped(payload, "tray");
 	},
 	windows: true,
 	label: OPEN_ROWS.tray,
+	windowLabel: REPLACE,
+	markClassName: trayDropMark,
 };
 
 /** The kit's marks for a tray's icon and title, in its bar item and its header: the drag chip's. */
