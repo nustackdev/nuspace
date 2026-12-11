@@ -50,7 +50,7 @@ export function useStructure(
 	},
 ) {
 	/** A cell created with nothing asked for, landed on once it arrives.
-	 *  `set_cells` prunes selection naming a cell it does not carry, so this
+	 *  `set_order` prunes selection naming a cell it does not carry, so this
 	 *  waits here rather than in the editor state. */
 	const landing = useRef<{ id: string; open: boolean } | null>(null);
 	/** The cells as last drawn, for a create answered after they shipped. */

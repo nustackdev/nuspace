@@ -58,7 +58,7 @@ export type PlaneInfo = {
 	prog: string;
 	/** Its classes. For the inspector. */
 	classes: string[];
-	/** How many cells it holds, and how many planes sit inside it. */
+	/** How many cells it holds (0 in the inspector's pushed info, which counts its cards instead), and how many planes sit inside it. */
 	cells: number;
 	children: number;
 	createdAt: number | null;

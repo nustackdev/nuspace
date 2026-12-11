@@ -27,45 +27,48 @@ Two families per pane:
 - **browser to store.** A pane event runs one op on the pane's plane or
   on one of its cells. A failure toasts on the tab
   (:meth:`~nuspace.web.ui.utils.Arms.event`).
-- **store to browser.** Four watches, each shipping what it changes and
-  nothing more: the head (name, icon, key, ``system`` and the web flags), the
-  cells with their layout (the plane's ``version``, which counts every write
-  to its cells, and the layout's own writes), the statuses and the trail. So
-  a rename never reships a cell's source, and a cell edit never reships the
-  head.
+- **store to browser.** Watches, each on the keys of what it shows and
+  shipping that and nothing more: the head (name, icon, key, ``system`` and
+  the web flags), the order (which cells show, their names and the
+  layout), one arm per shown cell (its contents), the statuses and the
+  trail. So a rename never reships a cell's source, a cell edit reships
+  that cell alone, and nothing here wakes on a write to another plane.
 
-**The layout ships with the cells.** One ``set_cells`` holds the cells and
-the layout drawing them, read in one commit: the layout through
-:func:`nuspace.web.ops.layout.get`, which reconciles it with those cells and
-heals the stored slot when it differs. The pane is the only caller of
-``get``, on open and on every reship (the plane's ``version`` or a layout
-write), so a change is reconciled once per open plane. A heal is itself a
-layout write, so it reships once more, and that ``get`` finds nothing to
-change and writes nothing. Two layout events, ``layout.set`` (rows, one
-commit) and ``layout.transfer`` (two, :func:`nuspace.web.ops.layout.transfer`);
-``cell.create`` carries the rows with its new cell in place.
+**Membership and contents are apart.** The order arm watches the plane's
+``Children.modified_at`` (every write to its entries: a cell added,
+removed, restored, moved, renamed, linked or transferred) and the layout,
+and ships ``set_order``: ids and names in order, and the layout drawing
+them, read in one commit through :func:`nuspace.web.ops.layout.get`, which
+reconciles it with those cells and heals the stored slot when it differs.
+The pane is the only caller of ``get``, so a change is reconciled once per
+open plane; a heal is itself a layout write, and the pass it wakes finds
+nothing new and ships nothing. One arm per shown cell, born and cancelled
+with the membership, watches that cell's ``prog_version`` and ``classes``
+and ships ``set_cell``, its contents alone. Two layout events,
+``layout.set`` (rows, one commit) and ``layout.transfer`` (two,
+:func:`nuspace.web.ops.layout.transfer`); ``cell.create`` carries the rows
+with its new cell in place.
 
 **A pane with nothing to draw is told why.** A plane not in the space, or
-removed, ships ``set_absent`` ``missing``; one with no web row
-``headless``. The head watch decides it, so a plane removed from another
-tab turns its pane absent, and a restore brings the head back.
+removed, ships ``set_absent`` ``missing``, in the head's place.
 
 **Statuses come from records, never stored.** A pane shows the plane run
-nav keeps for it (``Pane.plane_run``), so two tabs on one plane each see
-their own. Per cell: its newest cell run in that run, one seek on its
-history list. Live and not started is starting, live and started is
-running. Ended, it is idle when it exited ``ok``, stopped when
-``interrupted`` or ``killed``, failed (with its error) when ``failed``. No
-run, or no cell run of the cell, is idle. They ship again when the pane's
-run changes, the plane's cells change, one of the run's cell runs comes or
-goes, or one of its live cell runs starts: one small arm per live cell run
-watches its ``started_at``.
+nav keeps for it (``Pane.run``), so two tabs on one plane each see their
+own. Per cell: its exec in that run, one point read. Live is running, an
+exec not begun is starting while the run is live, an ended one reads by
+its exit. Event, one arm per run: an exec's start or end names its cell,
+and that one cell's status ships (``set_cell_status``); the run's end
+reads every shown cell again, as does a new run. Output flushes are never
+heard.
 
-**The trail is read here, not off the sidebar.** The sidebar ships only the
-branches a tab has open, so a pane under a closed branch would lose its
-crumbs. The pane climbs ``parent`` itself (:func:`trail`), on any rename or
-move anywhere. Level, no re-checks: a missed notification leaves the display
-stale until the next change.
+**The head and the trail follow the chain.** The trail is read here, not
+off the sidebar, which ships only the branches a tab has open. One arm
+follows the plane's chain to root
+(:func:`~nuspace.utils.watch.follow_chain`: each hop's entry and parents)
+and its own slots, so a rename, a removal or a move above wakes it, and a
+write anywhere else does not. A plane removed from another tab turns its
+pane absent, and a restore brings the head back. Level, no re-checks: a
+missed notification leaves the display stale until the next change.
 
 **The transfer targets are asked for, never watched.** A pane's
 ``cell.targets`` (its cell's "Move to plane" picker opening) is answered
@@ -104,10 +107,11 @@ from nuspace.shapes import (
     EXIT_REVOKED,
     Space,
 )
-from nuspace.shapes.node import CELL, ROOT
+from nuspace.shapes.node import ROOT
 from nuspace.utils import keys_of
 from nuspace.utils.fabrics import written
-from nuspace.utils.tree import entry, parent_of
+from nuspace.utils.tree import chain_of, entry, parent_of, parents
+from nuspace.utils.watch import follow_chain
 from nuspace.web import ops as web
 from nuspace.web.ops import layout
 from nuspace.web.ops.layout.model import LayoutSwapped
@@ -136,11 +140,13 @@ __all__ = [
     "PROGRAM",
     "WEB_FLAGS",
     "cell_info",
-    "plane_cells",
+    "cell_row",
+    "chain_or_none",
+    "members",
     "plane_facts",
     "plane_head",
     "plane_info",
-    "statuses",
+    "status_of",
     "trail",
     "transfer_targets",
     "viewer_feed",
@@ -161,36 +167,48 @@ WEB_FLAGS = {"editable": nu.Bool, "width": nu.Str}
 _OPEN = ":"
 
 
-def _cell_ids(plane: nu.StrArg) -> nu.Nu:
-    """A plane's live cell ids, child planes left out, in order. ``[]`` for a plane with no node."""
-    kids = nuspace.plane.children(plane)
-    return kids.iter().filter(lambda n: Space.nodes[nu.Str(n)].kind == CELL).to_list()
+def _shown(plane: nu.StrArg) -> nu.List:
+    """The ids of the cells a pane on ``plane`` shows, in order: its live cells, child planes left out.
+
+    The one read of a pane's membership: what the order ships, which cells
+    get an arm, which statuses are read. ``[]`` for a plane with no node.
+    Cost: O(the plane's entries).
+    """
+    return nu.List(nuspace.plane.children(plane, exclude_planes=True))
 
 
 # --- What the browser is handed: bare reads ----------------------------------
 
 
-def plane_cells(plane: nu.StrArg) -> nu.List:
-    """A plane's cells as ``{id, name, source, draws, classes}``, in order. Bare read.
+def members(plane: nu.StrArg) -> nu.List:
+    """The cells a pane on ``plane`` shows, as ``{id, name}`` in order. Bare read.
 
-    ``name`` is its name in this plane. ``draws`` is whether its prog
-    draws (``"ui"`` among its fabrics). ``classes`` are its node's. Its
-    spec stays home: the browser binds to classes, never to a spec.
-    Cost: O(cells), a few reads each.
+    ``name`` is the cell's name in this plane: entry data, so it rides the
+    order, never a cell's own row. Cost: O(the plane's entries).
     """
 
-    def cell(at: nu.Nu) -> nu.Dict:
+    def one(at: nu.Nu) -> nu.Dict:
         cid = nu.Str(at)
-        row = Space.nodes[cid]
-        return nu.Dict.of(
-            id=cid,
-            name=entry(plane, cid).name.fallback(""),
-            source=nu.str(row.prog.fallback("")),
-            draws=nu.List(row.fabrics.fallback([])).contains("ui"),
-            classes=row.classes.fallback([]),
-        )
+        return nu.Dict.of(id=cid, name=entry(plane, cid).name.fallback(""))
 
-    return nu.List(_cell_ids(plane)).iter().map(cell).to_list()
+    return _shown(plane).iter().map(one).to_list()
+
+
+def cell_row(cell: nu.StrArg) -> nu.Dict:
+    """One cell as a pane draws it, ``{id, source, draws, classes}``. Bare read.
+
+    ``draws`` is whether its prog draws (``"ui"`` among its fabrics).
+    ``classes`` are its node's. Its name is its plane's to say
+    (:func:`members`), its spec stays home: the browser binds to classes,
+    never to a spec. Cost: O(1), three reads.
+    """
+    row = Space.nodes[cell]
+    return nu.Dict.of(
+        id=cell,
+        source=nu.str(row.prog.fallback("")),
+        draws=nu.List(row.fabrics.fallback([])).contains("ui"),
+        classes=row.classes.fallback([]),
+    )
 
 
 def _pane_run(sid: nu.StrArg, pane: nu.StrArg) -> nu.Str:
@@ -264,32 +282,36 @@ def _no_run() -> nu.Dict:
     )
 
 
-def plane_facts(plane: nu.StrArg) -> nu.Dict:
+def plane_facts(plane: nu.StrArg, *, counted: bool = True) -> nu.Dict:
     """What a plane is, with no pane and no run: the part of :func:`plane_info` a tree row shows. Bare read.
 
     ``{plane_id, spec, label, cells, children, created_at, modified_at}``.
     ``spec`` is the name of the PlaneSpec it was made from, ``label`` that
     spec's as the listing holds it, ``""`` for none or one not installed.
-    ``cells`` and ``children`` count its live cells and the planes inside
-    it. Times are epoch seconds, ``0`` for never. Cost: O(the plane's
-    entries), a few reads each.
+    ``children`` counts the live planes inside it, off the child planes
+    index. ``cells`` counts its live cells, a walk of its entries, so only
+    an ask reads it: ``counted=False`` leaves the key out, for a feed
+    whose browser counts the cells it holds. Times are epoch seconds, ``0``
+    for never. Cost: O(child planes), plus O(the plane's entries) counted.
     """
     row = Space.nodes[plane]
     made = nu.Str(row.spec.fallback(""))
-    kids = nu.List(nuspace.plane.children(plane))
-    cells = nu.List(_cell_ids(plane)).len()
-    return nu.Dict.of(
-        plane_id=plane,
-        spec=made,
-        label=_spec_says("plane_labels", made),
-        cells=cells,
-        children=kids.len() - cells,
-        created_at=row.created_at.fallback(0.0),
-        modified_at=row.modified_at.fallback(0.0),
-    )
+    facts = {
+        "plane_id": plane,
+        "spec": made,
+        "label": _spec_says("plane_labels", made),
+        "children": nu.List(nuspace.plane.child_planes(plane)).len(),
+        "created_at": row.created_at.fallback(0.0),
+        "modified_at": row.modified_at.fallback(0.0),
+    }
+    if counted:
+        facts["cells"] = _shown(plane).len()
+    return nu.Dict.of(**facts)
 
 
-def plane_info(sid: nu.StrArg, pane: nu.StrArg, plane: nu.StrArg) -> nu.Dict:
+def plane_info(
+    sid: nu.StrArg, pane: nu.StrArg, plane: nu.StrArg, *, counted: bool = True
+) -> nu.Dict:
     """What the pane's plane is and how it runs in this pane, as a ``plane.info`` is answered. Bare read.
 
     :func:`plane_facts`, with ``prog`` (its prog's source), ``classes`` (its
@@ -299,13 +321,13 @@ def plane_info(sid: nu.StrArg, pane: nu.StrArg, plane: nu.StrArg) -> nu.Dict:
     ``run`` is the run the tab's pane follows, the one its cells' statuses
     are read off: ``{id, version, by, created_at, started_at, ended_at,
     exit, error}`` (``version`` the prog version it started with), ``id``
-    of ``""`` for none (an inspector pane runs nothing). Cost: O(the
-    plane's entries), a few reads each.
+    of ``""`` for none (an inspector pane runs nothing). ``counted`` as
+    :func:`plane_facts`'s. Cost: as :func:`plane_facts`'s.
     """
     row = Space.nodes[plane]
     run = _pane_run(sid, pane)
     pr = Space.runs[run]
-    return plane_facts(plane).merge(
+    return plane_facts(plane, counted=counted).merge(
         nu.Dict.of(
             prog=nu.str(row.prog.fallback("")),
             classes=row.classes.fallback([]),
@@ -334,7 +356,7 @@ def plane_head(plane: nu.StrArg) -> nu.Dict:
     :data:`ABSENT_MISSING` for no plane or a removed one. Every plane in
     the space has a view (no "on the web" flag): ``viewer`` says which
     draws it, ``web`` or ``inspector`` (:func:`nuspace.web.viewer_of`,
-    picked by ``Node.fabrics``). ``title`` is its name (canonical entry),
+    picked by the plane's classes). ``title`` is its name (canonical entry),
     ``system`` whether remove refuses it, ``editable`` and ``width`` its
     view (:func:`nuspace.web.view`). Cost: O(depth + the plane's entries),
     a few reads.
@@ -418,55 +440,80 @@ _ENDED = {
 }
 
 
-def statuses(plane: nu.StrArg, run: nu.StrArg) -> nu.List:
-    """A plane's cells as ``{cell_id, state, error}`` in one run, in order. Bare read.
+def status_of(run: nu.StrArg, cell: nu.StrArg) -> nu.Dict:
+    """One cell's status in one run, ``{cell_id, state, error, at}``. Bare read.
 
-    Per cell, its exec in the run (``Space.execs[run].cells[cell]``, the
-    newest attempt), one point read: never a walk of the run's execs. Live
-    is running. Ended, it reads by its exit (:data:`_ENDED`, else idle),
-    failed with its error. No exec yet: starting while the run is live
-    (the prog has not reached it), idle once the run is over. A ``run`` of
-    ``""`` is every cell idle. Cost: O(cells), a few reads each.
+    Its exec in the run (``Space.execs[run].cells[cell]``, the newest
+    attempt), one point read: never a walk of the run's execs. Live is
+    running. Ended, it reads by its exit (:data:`_ENDED`, else idle), failed
+    with its error. No exec yet: starting while the run is live (the prog
+    has not reached it), idle once the run is over. A ``run`` of ``""`` is
+    idle. ``at`` is the newest stamp the read rests on (the exec's start or
+    end, the run's end), so a read never replaces a newer one. Cost: O(1), a
+    few reads.
     """
     sheet = Space.execs[run]
-    going = nu.Bool(
-        nu.If(Space.runs.contains(run), Space.runs[run].ended_at.exists().not_(), False)
+    ex = sheet.cells[cell]
+    row = Space.runs[run]
+    there = nu.Bool(nu.If(nu.Str(run) == "", False, Space.runs.contains(run)))
+    going = nu.Bool(nu.If(there, row.ended_at.exists().not_(), False))
+    live = nu.Bool(nu.If(sheet.live.exists(), sheet.live.contains(cell), False))
+    ended = nu.Str(nu.Switch(ex.exit.fallback(""), _ENDED, default=STATE_IDLE))
+    none = nu.If(going, STATE_STARTING, STATE_IDLE)
+    said = nu.Str(nu.If(live, STATE_RUNNING, nu.If(ex.started_at.exists(), ended, none)))
+    stamps = nu.List.of(
+        ex.started_at.fallback(0.0), ex.ended_at.fallback(0.0), row.ended_at.fallback(0.0)
     )
-
-    def status(at: nu.Nu) -> nu.Dict:
-        cell = nu.Str(at)
-        ex = sheet.cells[cell]
-        live = nu.Bool(nu.If(sheet.live.exists(), sheet.live.contains(cell), False))
-        ended = nu.Str(nu.Switch(ex.exit.fallback(""), _ENDED, default=STATE_IDLE))
-        none = nu.If(going, STATE_STARTING, STATE_IDLE)
-        said = nu.Str(nu.If(live, STATE_RUNNING, nu.If(ex.started_at.exists(), ended, none)))
-        return nu.Dict.of(
-            cell_id=cell,
-            state=said,
-            error=nu.If(said == STATE_FAILED, ex.error.fallback(""), ""),
+    return nu.Dict(
+        nu.If(
+            there,
+            nu.Dict.of(
+                cell_id=cell,
+                state=said,
+                error=nu.If(said == STATE_FAILED, ex.error.fallback(""), ""),
+                at=nu.Max(nu.Iter(stamps)),
+            ),
+            nu.Dict.of(cell_id=cell, state=STATE_IDLE, error="", at=0.0),
         )
-
-    def idle(at: nu.Nu) -> nu.Dict:
-        return nu.Dict.of(cell_id=at, state=STATE_IDLE, error="")
-
-    cells = nu.List(_cell_ids(plane)).iter()
-    return nu.List(nu.If(nu.Str(run) == "", cells.map(idle).to_list(), cells.map(status).to_list()))
+    )
 
 
 # --- Shipping ------------------------------------------------------------------
 
 
-def _head(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
-    """The pane's head, or why it has none, shipped again on what changes it.
+def chain_or_none(plane: nu.StrArg) -> nu.List:
+    """The canonical chain of ids from root to ``plane``, ``[]`` while it is not in the space. A read.
 
-    Watched on the plane's node, its own entry, its view, and removal
-    stamps anywhere, so a plane that lands after its pane opened, is
-    renamed, is removed or comes back (itself or with a plane above it) is
-    heard. A write to another plane's entries or cells is not.
+    What a pane follows: a plane that lands after its pane opened has no
+    chain yet, and its pane waits on its ``kind`` (written by its add).
     """
+    there = Space.nodes.contains(plane).and_(parents(plane).exists())
+    return nu.List(nu.If(there, chain_of(plane), nu.Literal([])))
 
-    def show(held: nu.ObjectRef) -> nu.Nu:
-        got = nu.Dict(held)
+
+def _chain(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
+    """The pane's head and trail, shipped again when its chain to root or its own slots change.
+
+    One chain watch (:func:`~nuspace.utils.watch.follow_chain`): each hop's
+    entry (a name, a removal, a restore, a transfer out) and each hop's
+    parents, re-subscribed when the chain moves. Beside it, the plane's own
+    ``icon``, ``classes`` (the viewer), ``kind`` (the plane landing after its
+    pane opened), its view flags, and the icons of the planes above (the
+    trail's crumbs). A sibling's write, a reorder, a cell's write, a write
+    anywhere else wake nothing. Each of the head and the trail ships only
+    when it differs from what it shipped last: a rename above reships the
+    trail alone, a flag the head alone. Cost a wake: O(depth).
+    """
+    row = Space.nodes[plane]
+    also = nu.OnAny(
+        row.icon.on_change(),
+        row.classes.on_change(),
+        row.kind.on_change(),
+        *(getattr(Web.views[plane], flag).on_change() for flag in WEB_FLAGS),
+        nu.OnAnyEach(chain_or_none(plane), lambda n: Space.nodes[nu.Str(n)].icon.on_change()),
+    )
+
+    def show(got: nu.Dict) -> nu.Nu:
         why = nu.Str(got["absent"])
         shown = interactions.set_head(
             pane,
@@ -479,91 +526,142 @@ def _head(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
         )
         return nu.IfDo(why == "", shown, interactions.set_absent(pane, why))
 
-    ship = nu.let(show, held=atomic(plane_head(plane)))
+    def passes(head: nu.ObjectRef, crumbs: nu.ObjectRef) -> nu.Nu:
+        def read(now_head: nu.ObjectRef, now_crumbs: nu.ObjectRef) -> nu.Nu:
+            got = atomic(now_head.set(plane_head(plane)) >> trail(plane, into=now_crumbs))
+            new_head = nu.Object(now_head) != nu.Object(head)
+            new_crumbs = nu.Object(now_crumbs) != nu.Object(crumbs)
+            heads = nu.IfDo(new_head, show(nu.Dict(now_head)) >> head.set(nu.Object(now_head)))
+            trails = nu.IfDo(
+                new_crumbs,
+                interactions.set_trail(pane, nu.List(now_crumbs))
+                >> crumbs.set(nu.Object(now_crumbs)),
+            )
+            return got >> heads >> trails
+
+        body = arms.guard(nu.let(read, now_head=None, now_crumbs=None), "head")
+        return follow_chain(chain_or_none(plane), body, also=also)
+
+    return arms.kept(nu.let(passes, head=None, crumbs=None), "head")
+
+
+def _order(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
+    """The pane's membership and its layout, one commit, shipped again when either changes.
+
+    The plane's ``Children.modified_at`` moves on every write to its
+    entries (a cell added, removed, restored, moved, renamed, linked or
+    transferred); the layout on its own writes. The layout is
+    :func:`nuspace.web.ops.layout.get`'s, which may heal the slot: its write
+    wakes this once more, and that pass ships nothing. Distinct: a stamp
+    that changes nothing shown (a child plane's write, a move in place)
+    costs the read and no frame. Never a cell's contents: each cell has its arm.
+    """
+
+    def read(into: nu.ObjectRef) -> nu.Nu:
+        def got(rows: nu.ObjectRef) -> nu.Nu:
+            held = nu.Dict.of(cells=members(plane), layout=nu.List(rows))
+            return layout.get(plane, into=rows) >> into.set(held)
+
+        return atomic(nu.let(got, rows=[]))
+
+    def send(held: nu.Object) -> nu.Nu:
+        got = nu.Dict(held)
+        return interactions.set_order(pane, nu.List(got["cells"]), nu.List(got["layout"]))
+
     changes = [
-        # Every field of its node, ``version`` included: a cell added or edited may change the viewer.
-        atomic(Space.nodes.on_descendants_change(plane, "*")),
-        # The entry it sits in: added or dropped, then its name.
-        atomic(Space.entries.on_descendants_change("*", "children", plane)),
-        atomic(Space.entries.on_descendants_change("*", "children", plane, "name")),
-        # A removal or a restore, its own or a plane's above it, which takes it along.
-        atomic(Space.entries.on_descendants_change("*", "children", "*", "removed_at")),
+        atomic(Space.entries[plane].modified_at.on_change()),
+        atomic(Web.views[plane].layout.on_change()),
     ]
-    # The view's flags, not the whole row: a layout write never reships the head.
-    changes.extend(atomic(Web.views.on_descendants_change(plane, f)) for f in WEB_FLAGS)
-    return arms.states("head", changes, ship)
+    return arms.distinct("order", changes, read, send)
+
+
+def _cell(arms: Arms, pane: Ref, cell: nu.Str) -> nu.Nu:
+    """One shown cell's contents, shipped when its arm is born and on every write to its prog or classes.
+
+    ``fabrics`` is not watched: only the add and a prog write set it, in the
+    commit that moves ``prog_version``.
+    """
+    row = Space.nodes[cell]
+    ship = nu.let(
+        lambda held: interactions.set_cell(pane, nu.Dict(held)), held=atomic(cell_row(cell))
+    )
+    changes = [atomic(row.prog_version.on_change()), atomic(row.classes.on_change())]
+    return arms.states("cell", changes, ship)
 
 
 def _cells(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
-    """The pane's cells and their layout, one commit, shipped again on every cell write or layout write.
-
-    A cell write moves the plane's ``version``; a layout write is the
-    layout's own. The layout is :func:`nuspace.web.ops.layout.get`'s, which may
-    heal the slot: its write wakes this once more, and that pass writes
-    nothing.
-    """
-
-    def ship(rows: nu.ObjectRef) -> nu.Nu:
-        def send(cells: nu.ObjectRef) -> nu.Nu:
-            read = layout.get(plane, into=rows) >> cells.set(plane_cells(plane))
-            return atomic(read) >> interactions.set_cells(pane, nu.List(cells), nu.List(rows))
-
-        return nu.let(send, cells=[])
-
-    changes = [
-        atomic(Space.nodes.on_descendants_change(plane, "version")),
-        atomic(Web.views[plane].layout.on_change()),
-    ]
-    return arms.states("cells", changes, nu.let(ship, rows=[]))
+    """One arm per shown cell, born and cancelled as the plane's membership moves. Never ends."""
+    shown = atomic(_shown(plane))
+    changed = atomic(Space.entries[plane].modified_at.on_change())
+    each = nu.ReconcileLatestEach(shown, changed, lambda at: _cell(arms, pane, nu.Str(at)))
+    return arms.kept(each, "cells")
 
 
-def _trail(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
-    """The pane's trail, shipped again when a plane above it is renamed, moved or given an icon.
+class _Said(nu.Shape):
+    """What a pane's status arm shipped last, per cell: ``{cell: {state, error, at}}``."""
 
-    Heard broadly: which planes sit above this one is itself what a move
-    changes, so there is no fixed set of rows to watch, and any entry's
-    name or any parent index write wakes it. A wake is one climb, O(depth),
-    and ships only a trail that changed.
-    """
-    changes = [
-        # A rename or a move writes an entry; a move also the planes' parent index.
-        atomic(Space.entries.on_descendants_change("*", "children", "*", "name")),
-        atomic(Space.indexes.by_node.on_descendants_change("*", "ids")),
-        # An icon is the node's own row, the header's crumbs show it.
-        atomic(Space.nodes.on_descendants_change("*", "icon")),
-    ]
-    return arms.distinct(
-        "trail",
-        changes,
-        lambda into: atomic(trail(plane, into=into)),
-        lambda held: interactions.set_trail(pane, nu.List(held)),
-    )
+    last = nu.ObjectRef.slot()
 
 
 def _status(arms: Arms, pane: Ref, sid: nu.StrArg, pane_id: nu.Str, plane: nu.Str) -> nu.Nu:
-    """The statuses, following the pane's run, shipped again on what changes them.
+    """The statuses, following the pane's run: every shown cell's once, then each as its exec moves.
 
-    No run yet reads ``""``: every cell idle, so a pane nav has not brought
-    up (an inspector pane, which never gets one) is still answered. Per run:
-    the plane's ``version`` (cells added, removed, edited), the run's row
-    (started, ended), its live set, and each exec's start and end. Output
-    flushes are never heard.
+    Event, one arm per run: an exec's start or end names the cell it moved,
+    so a transition reads and ships that one cell. The run's end moves every
+    cell and names none: all are read again. On a run (the pane opening, a
+    restart) every shown cell is read once, right after the subscriptions
+    bind and again a moment later, which covers a start landing while they
+    bind. A read ships only what differs from the last one shipped for its
+    cell, and never one older than it (``at``), so the passes may land in
+    any order. Output flushes are never heard. No run yet reads ``""``:
+    every cell idle, so a pane nav has not brought up (an inspector pane,
+    which never gets one) is still answered.
     """
+
+    def ship(read: nu.Dict) -> nu.Nu:
+        cell = nu.Str(read["cell_id"])
+        last = nu.Dict(_Said.last)
+        was = nu.Dict(last.get_item(cell, nu.Dict.of(state="", error="", at=-1.0)))
+        newer = nu.Float(read["at"]) >= nu.Float(was["at"])
+        moved = (nu.Str(read["state"]) != nu.Str(was["state"])).or_(
+            nu.Str(read["error"]) != nu.Str(was["error"])
+        )
+        now = nu.Dict.of(state=read["state"], error=read["error"], at=read["at"])
+        keep = _Said.last.set(last.merge(nu.dict(nu.List.of(nu.List.of(cell, now)))))
+        said = nu.Dict.of(cell_id=cell, state=read["state"], error=read["error"])
+        return nu.IfDo(newer.and_(moved), keep >> interactions.set_cell_status(pane, said))
+
+    def one(run: nu.Str, cell: nu.Str) -> nu.Nu:
+        return nu.let(lambda held: ship(nu.Dict(held)), held=atomic(status_of(run, cell)))
 
     def watch(at: nu.Nu) -> nu.Nu:
         run = nu.Str(at)
-        sheet = Space.execs[run]
-        read = nu.If(nuspace.cell.exists(Cell.from_id(plane)), statuses(plane, run), [])
-        ship = nu.let(lambda held: interactions.set_status(pane, held), held=atomic(read))
-        changes = [
-            atomic(Space.nodes.on_descendants_change(plane, "version")),
-            atomic(Space.runs.on_descendants_change(run, "started_at")),
-            atomic(Space.runs.on_descendants_change(run, "ended_at")),
-            atomic(Space.execs.on_descendants_change(run, "live", "*")),
-            atomic(sheet.cells.on_descendants_change("*", "started_at")),
-            atomic(sheet.cells.on_descendants_change("*", "ended_at")),
-        ]
-        return arms.states("status", changes, ship)
+        every = nu.let(
+            lambda held: nu.ForEachDo(nu.List(held), lambda c: one(run, nu.Str(c))),
+            held=atomic(_shown(plane)),
+        )
+
+        def on_exec(key: nu.Nu) -> nu.Nu:
+            # ``(..., "cells", <exec key>, "started_at")``. The exec key of a cell of the plane
+            # itself is its id; one under a child plane is no cell this pane shows.
+            cell = nu.Str(nu.List(key)[-2])
+            listed = Space.entries[plane].children
+            live = entry(plane, cell).removed_at.exists().not_()
+            ours = nu.Bool(nu.If(listed.contains(cell), live, False))
+            return nu.IfDo(atomic(ours), one(run, cell))
+
+        cells = Space.execs[run].cells
+        execs = nu.OnAny(
+            cells.on_descendants_change("*", "started_at"),
+            cells.on_descendants_change("*", "ended_at"),
+        )
+        reacted = arms.kept(nu.ReactEach(atomic(execs), on_exec), "status")
+        ended = atomic(Space.runs[run].ended_at.on_change())
+        swept = arms.kept(
+            nu.Reconcile(ended, arms.guard(every, "statuses"), after=(0.3,)), "statuses"
+        )
+        live = nu.IfDo(run == "", every, nu.ParallelAsync(reacted, swept))
+        return nu.let(_Said, live, last=nu.Dict.create())
 
     run_of = Conn.connections[sid].panes[pane_id].run
     followed = nu.ReconcileLatest(atomic(run_of.fallback("")), atomic(run_of.on_change()), watch)
@@ -581,23 +679,30 @@ def _inspected(
 
     The inspector is read-only and asks nothing, so its pane is handed
     :func:`plane_info` (the plane's info and prog; its cells ride
-    ``set_cells``) on open and again on every write to the plane or its
-    entries. A web-viewer pane gets nothing here: its ``...`` menu asks.
-    Follows the viewer as it changes (a first drawing cell added flips it).
+    ``set_order`` and ``set_cell``) on open and again when its prog, its
+    classes or its entries change. With no cell count: the browser counts
+    the cells the pane holds, and a count here would walk the plane on
+    every wake. Its node's ``modified_at`` is shown, never watched. A
+    web-viewer pane gets nothing here: its ``...`` menu asks. Follows the
+    viewer as it changes (the plane given or losing ``web``).
     """
+    row = Space.nodes[plane]
 
     def kind(at: nu.Nu) -> nu.Nu:
         inspected = nu.Str(at) == VIEWER_INSPECTOR
-        info = plane_info(sid, pane_id, plane)
+        info = plane_info(sid, pane_id, plane, counted=False)
         ship = nu.let(
             lambda held: interactions.set_plane_info(pane, nu.Dict(held)), held=atomic(info)
         )
-        # Every field of its node: ``version`` moves on any write to its entries or cells.
-        changes = [atomic(Space.nodes.on_descendants_change(plane, "*"))]
+        changes = [
+            atomic(row.prog_version.on_change()),
+            atomic(row.classes.on_change()),
+            atomic(Space.entries[plane].modified_at.on_change()),
+        ]
         return nu.IfDo(inspected, arms.states("inspected", changes, ship))
 
     viewer = nu.If(nuspace.cell.exists(Cell.from_id(plane)), web.viewer_of(plane), "")
-    changed = Space.nodes.on_descendants_change(plane, "version")
+    changed = row.classes.on_change()
     return arms.kept(nu.ReconcileLatest(atomic(viewer), atomic(changed), kind), "inspected")
 
 
@@ -852,11 +957,11 @@ def _pane(
     """
     pane = pane_ref(viewer, pane_id)
     live = nu.ParallelAsync(
-        _head(arms, pane, plane),
+        _chain(arms, pane, plane),
+        _order(arms, pane, plane),
         _cells(arms, pane, plane),
         _status(arms, pane, sid, pane_id, plane),
         _inspected(arms, pane, sid, pane_id, plane),
-        _trail(arms, pane, plane),
         *_events(arms, pane, sid, pane_id, plane),
         *_layout_events(arms, pane, plane),
     )

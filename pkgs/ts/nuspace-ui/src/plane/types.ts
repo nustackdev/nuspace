@@ -1,5 +1,5 @@
 // Plane wire types + coercion: what a pane's writes carry (`set_head`,
-// `set_cells` with its layout, `set_status`, `set_trail`, `set_absent`).
+// `set_order` with its layout, `set_cell`, `set_cell_status`, `set_trail`, `set_absent`).
 //
 // msgpack payloads arrive untyped, so every field is narrowed here and nowhere
 // else. Everything downstream can assume these shapes.
@@ -215,7 +215,7 @@ export function coerceCells(raw: unknown): Cell[] {
 
 // -- Layout ------------------------------------------------------------------
 //
-// How a web plane arranges its cells, as `set_cells` ships it beside them
+// How a web plane arranges its cells, as `set_order` ships it beside them
 // (`nuspace/web/ops/layout`): rows top to bottom, each one cell alone or a strip
 // of columns side by side at their shares, the cells of a column stacked.
 // Reconciled on the server against the same cells, so every cell sits in

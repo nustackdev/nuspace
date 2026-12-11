@@ -61,6 +61,12 @@ function land(payload: Record<string, unknown>) {
 	});
 }
 
+/** The pane's cells as the server ships them: the order, then each cell's contents. */
+function landCells(cells: { id: string; name: string }[]) {
+	land({ op: "set_order", cells: cells.map(({ id, name }) => ({ id, name })), layout: [] });
+	for (const { name: _name, ...cell } of cells) land({ op: "set_cell", cell });
+}
+
 function head(viewer: "web" | "inspector") {
 	land({
 		op: "set_head",
@@ -143,7 +149,7 @@ describe("viewerFor", () => {
 describe("the inspector", () => {
 	it("draws a plane without ui read-only: info, prog and cells", () => {
 		head("inspector");
-		land({ op: "set_cells", cells: CELLS });
+		landCells(CELLS);
 		land({ op: "set_plane_info", info: INFO });
 		draw();
 		const el = inspector();
@@ -164,7 +170,7 @@ describe("the inspector", () => {
 
 	it("offers no restart and sends nothing on its own", () => {
 		head("inspector");
-		land({ op: "set_cells", cells: CELLS });
+		landCells(CELLS);
 		land({ op: "set_plane_info", info: INFO });
 		draw();
 		expect(VIEWER_ROWS[header.viewer as ViewerKind]).not.toContain("run");
@@ -173,7 +179,7 @@ describe("the inspector", () => {
 
 	it("waits for its info, then keeps it through the menu's clear", () => {
 		head("inspector");
-		land({ op: "set_cells", cells: [] });
+		landCells([]);
 		draw();
 		expect(inspector()?.querySelector('[aria-busy="true"]')).not.toBeNull();
 		expect(inspector()?.textContent).toContain("No cells in this plane");
@@ -185,7 +191,7 @@ describe("the inspector", () => {
 
 	it("leaves a plane with ui to the web viewer, with its restart", () => {
 		head("web");
-		land({ op: "set_cells", cells: [] });
+		landCells([]);
 		draw();
 		expect(inspector()).toBeNull();
 		expect(typeof header.onRestart).toBe("function");
@@ -195,7 +201,7 @@ describe("the inspector", () => {
 
 	it("flips to the web viewer when the head says so", () => {
 		head("inspector");
-		land({ op: "set_cells", cells: CELLS });
+		landCells(CELLS);
 		draw();
 		expect(inspector()).not.toBeNull();
 		head("web");

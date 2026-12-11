@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Feed a pane per cell and along its chain, so an edit reships one cell
 - Narrow nav to a pane's open and its run's end, never its output
 - Pick a plane's viewer by its web class, never by its cells
 - Add follow_chain, a pass whenever a node's chain to root changes

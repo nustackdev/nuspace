@@ -8,7 +8,7 @@
 // in one copies no other pane's state.
 //
 // The node's wire half (head, cells, statuses, trail) is ../pane/state.ts,
-// which also prunes this when a `set_cells` drops the cells it names.
+// which also prunes this when a `set_order` drops the cells it names.
 
 import type { Path } from "@nustackdev/ui-core";
 import type { FocusAt } from "@nustackdev/ui-kit";
@@ -146,7 +146,7 @@ export type EditorPatch = Partial<EditorState> | ((e: EditorState) => Partial<Ed
  * `live`. Drag is dropped outright -- a re-ship means the document moved
  * under it and guessing is worse than nothing. A focus request for a cell
  * asked for here and not shipped yet stays: the cell is on its way, and the
- * first `set_cells` that carries it makes it an ordinary request.
+ * first `set_order` that carries it makes it an ordinary request.
  */
 export function pruneEditor(local: EditorState, live: Set<string>): EditorState {
 	return {

@@ -8,7 +8,7 @@
 // column. No row carries an id: a row is named by the first cell it holds
 // (`rowKey`), a column by its place in its row. Every change is worked out
 // here as the whole new rows and sent whole (../ops.ts `layout.set`, or
-// `layout.transfer` / `cell.create` with them); the next `set_cells` draws
+// `layout.transfer` / `cell.create` with them); the next `set_order` draws
 // what the server made of them, reconciled again there.
 //
 // Every function is pure: new rows out, the rows given left as they were.

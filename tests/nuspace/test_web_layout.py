@@ -13,6 +13,7 @@ import copy
 import pytest
 from _support import fixed
 from _support.made import MADE
+from _support.session import FakeSession as _FakeSession
 
 import nu
 import nuspace
@@ -25,7 +26,6 @@ from nuspace.web.ops.layout.model import reconcile, rows_problem
 from nuspace.web.ops.specs import scan
 from nuspace.web.shapes import Web
 from nuspace.web.ui.viewer.feed import _transfer
-from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 
 
@@ -286,27 +286,16 @@ async def test_a_failed_transfer_writes_nothing_and_a_failed_set_keeps_the_trans
 # --- The pane, one tab -------------------------------------------------------------------
 
 
-class FakeSession(WsSession):
-    """A session with no socket: frames sent are kept, notifies are fired by hand."""
-
-    def __init__(self) -> None:
-        super().__init__(ws=None)
-        self.frames: list[Frame] = []
-
-    async def send(self, frame: Frame) -> None:
-        self.frames.append(frame)
-
-    def notify(self, path: tuple[str, ...], payload: dict) -> None:
-        self._dispatch(Frame(OP_NOTIFY, ref=path, payload=payload))
+class FakeSession(_FakeSession):
+    """The shared fake session, its panes named by their plane (pane ``x<plane>``)."""
 
     def pane(self, plane: str, op: str) -> list[dict]:
-        """The writes of ``op`` on the pane on ``plane`` (pane ``x<plane>``)."""
-        at = ("viewer", "panes", f"x{plane}")
-        return [
-            f.payload
-            for f in self.frames
-            if tuple(f.ref) == at and isinstance(f.payload, dict) and f.payload.get("op") == op
-        ]
+        """The writes of ``op`` on the pane on ``plane``."""
+        return super().pane(f"x{plane}", op)
+
+    def cells(self, plane: str) -> list[dict]:
+        """The cells the pane on ``plane`` draws."""
+        return super().cells(f"x{plane}")
 
     def toasts(self) -> list[dict]:
         return [p for p in self._on_toast() if p.get("op") == "show"]
@@ -347,16 +336,16 @@ def _tab(store, sid):
     return session, task
 
 
-async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_events(store):
+async def test_the_pane_ships_its_layout_with_its_order_and_hears_the_layout_events(store):
     await plane(store, "p1", "c1", "c2", "c3")
     await plane(store, "p2", "d1")
     session, task = _tab(store, "s1")
 
     def ships(plane: str = "p1") -> int:
-        return len(session.pane(plane, "set_cells"))
+        return len(session.pane(plane, "set_order"))
 
     def last(plane: str = "p1") -> dict:
-        return session.pane(plane, "set_cells")[-1]
+        return session.pane(plane, "set_order")[-1]
 
     def view(plane: str = "p1") -> list:
         return shown(last(plane)["layout"])
@@ -372,15 +361,15 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
             ("viewer", "ops", "planes.open"),
             {"pane_ids": list(panes), "planes": panes, "params": {}},
         )
-        await _until(lambda: session.pane("p1", "set_cells") and session.pane("p2", "set_cells"))
-        # Cells and layout in one write; the open healed the slot.
+        await _until(lambda: session.cells("p1") and session.cells("p2"))
+        # The order and the layout in one write; the open healed the slot.
         assert [c["id"] for c in last()["cells"]] == ["c1", "c2", "c3"]
         assert view() == ["c1", "c2", "c3"]
         assert await stored(store) == [cell("c1"), cell("c2"), cell("c3")]
         heads = len(session.pane("p1", "set_head"))
-        # The heal's own write reships once, and that get writes nothing: no loop.
+        # The heal's own write wakes the order once, which finds nothing new: one ship, no loop.
         shipped = await settled()
-        assert shipped <= 2
+        assert shipped == 1
         assert await settled() == shipped
 
         # layout.set: one write, one reship, its get finds nothing to heal.
@@ -395,10 +384,10 @@ async def test_the_pane_ships_its_layout_with_its_cells_and_hears_the_layout_eve
         await _until(lambda: view() == [[["c1"], ["c2"]], "c3"])
         shipped = await settled()
 
-        # A core cell add: the version reships, get heals (the cell last), the heal reships.
+        # A core cell add: the stamp wakes the order, get heals (the cell last), one ship.
         await do(store, fixed.cell("p1", "x = 1", id="c4", fabrics=[]))
         await _until(lambda: view() == [[["c1"], ["c2"]], "c3", "c4"])
-        assert await settled() <= shipped + 2
+        assert await settled() == shipped + 1
         shipped = await settled()
         assert await settled() == shipped
         # A removed cell goes, by the strip rules.
