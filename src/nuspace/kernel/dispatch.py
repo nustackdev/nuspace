@@ -16,11 +16,11 @@ folds over ``run_indexes.live``. An arm, for run ``r``::
       due       once kill_at has passed: the run and its live execs ended
                 killed, then the carrier killed (its process group, and
                 every carrier below it with it)
-      removals  a removal anywhere: r stopped once when its chain passes a
-                stamped entry (interrupt now, kill after the stop grace)
-      moves     a node along r's chain transferred: Run.cell re-resolved
-                (the node's chain as it stands, everything below kept), so
-                the host restarts the body there
+      chain     an entry or a node's parents along r's chain changed:
+                moved (a node transferred), Run.cell re-resolved (the
+                node's chain as it stands, everything below kept), so the
+                host restarts the body there; removed (an entry stamped),
+                r stopped once (interrupt now, kill after the stop grace)
     finally: the carrier let go (stop, shielded)
 
 Whoever kills a run writes its end. Interrupt is cooperative and needs no
@@ -45,7 +45,8 @@ from nuspace.selector import bound as _selectors_bound
 from nuspace.shapes import EXIT_FAILED, EXIT_KILLED, Space
 from nuspace.utils import keys_of
 from nuspace.utils.policies import report
-from nuspace.utils.tree import chain_of, parents, stamped
+from nuspace.utils.tree import chain_of, stamped
+from nuspace.utils.watch import follow_chain
 from nustd.functools import reduce
 from nustd.pool import CarrierGone
 from nustd.pool.pools import mp
@@ -133,7 +134,7 @@ def _restart_moved(run: nu.Str, chain: nu.Nu) -> nu.Nu:
 def _restarted(run: nu.Str, env: nu.Nu) -> nu.Nu:
     """The run's ``cell_body`` for the chain its record holds, born again when the chain moves.
 
-    A transfer above the run's cell re-resolves ``Run.cell`` (:func:`_moves`):
+    A transfer above the run's cell re-resolves ``Run.cell`` (:func:`_chain`):
     the body under the old chain is cancelled where it stood and drained
     (its execs end interrupted: their chain is broken), then a new one
     starts under the new chain, its cells restarted there
@@ -198,24 +199,12 @@ def _passes_stamp(run: nu.Str) -> nu.Bool:
     return nu.Bool(nu.AnyOf(nu.Map(pairs, lambda p: stamped(nu.Tuple(p)[0], nu.Tuple(p)[1]))))
 
 
-def _removals(run: nu.Str) -> nu.Nu:
-    """Stop the run once its chain passes a stamped entry: interrupt now, kill after the stop grace.
-
-    Woken by the removal log, one subscription; settles: once asked, a
-    later pass writes nothing. Never returns.
-    """
-    row = Space.runs[run]
-    asked = row.kill_at.exists()
-    stop = nu.IfDo(_passes_stamp(run).and_(asked.not_()), ops.run.stop(run))
-    return nu.Reconcile(atomic(Space.removed.on_change()), atomic(stop), **_RECHECK)
-
-
 def _rechained(chain: nu.Nu) -> nu.List:
     """``chain`` re-resolved: from the top, each id under the last kept, else its canonical chain.
 
     An entry along it gone (transferred) is replaced by the node's chain as
     it stands now (a plane's one path); everything below stays. A stamped
-    entry is still there: removals are :func:`_removals`'. O(depth) reads.
+    entry is still there: :func:`_chain` stops the run for it. O(depth) reads.
     """
     ids = nu.List(chain)
 
@@ -228,24 +217,26 @@ def _rechained(chain: nu.Nu) -> nu.List:
     return nu.List(reduce(step, ids[1:], nu.List.of(ids[0])))
 
 
-def _moves(run: nu.Str) -> nu.Nu:
-    """Re-resolve the run's chain once a node along it is transferred: ``Run.cell`` rewritten.
+def _chain(run: nu.Str) -> nu.Nu:
+    """Keep the run on its chain: re-resolved after a transfer along it, stopped once it passes a stamp.
 
-    One watch per node of the chain below root, on its parents index (a
-    transfer moves it); the host then restarts the body under the new
-    chain (:func:`_restarted`). Settles: a chain already right writes
+    A transfer rewrites ``Run.cell`` (:func:`_rechained`), and the host
+    restarts the body under the new chain (:func:`_restarted`). A stamped
+    entry along it (a removal here or above) stops the run: interrupt now,
+    kill after the stop grace. Woken by the run's own chain only (each
+    hop's entry, each node's parents, :func:`~nuspace.utils.watch.follow_chain`),
+    never by a removal or a move elsewhere, and followed as ``Run.cell``
+    moves. Settles: a chain already right and a stop already asked write
     nothing. Never returns. O(depth) subscriptions, O(depth) reads a wake.
     """
     row = Space.runs[run]
     chain = nu.List(row.cell)
     fresh = _rechained(chain)
     fix = nu.IfDo(row.ended_at.exists().not_().and_(fresh != chain), row.cell.set(fresh))
-
-    def watch(node: nu.Nu) -> nu.Nu:
-        return nu.Reconcile(atomic(parents(nu.Str(node)).on_change()), atomic(fix), **_RECHECK)
-
-    return nu.ReconcileLatestEach(
-        atomic(chain[1:]), atomic(row.cell.on_change()), watch, **_RECHECK
+    asked = row.kill_at.exists()
+    stop = nu.IfDo(_passes_stamp(run).and_(asked.not_()), ops.run.stop(run))
+    return follow_chain(
+        row.cell, atomic(fix) >> atomic(stop), also=row.cell.on_change(), **_RECHECK
     )
 
 
@@ -257,7 +248,7 @@ def _hosted(run: nu.Str, carrier: nu.ObjectRef) -> nu.Nu:
     row = Space.runs[run]
     handle = nu.Dict(carrier)
     started = atomic(nu.IfDo(row.ended_at.exists().not_(), ops.run.start(run, carrier=handle)))
-    race = nu.Race(_host(run, handle), _due(run, handle), _removals(run), _moves(run))
+    race = nu.Race(_host(run, handle), _due(run, handle), _chain(run))
     going = nu.IfDo(atomic(row.ended_at.exists().not_()), race)
     return nu.TryCatch(started >> going, finally_=POOL.stop(handle))
 

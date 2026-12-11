@@ -45,6 +45,7 @@ from _support.meter import METER
 import nu
 import nuspace
 import nustd.kv
+import nustd.redis.server
 from nu.lang import ScalarQuery
 from nuspace.kernel import seed_live
 from nuspace.shapes import ROOT, Space
@@ -87,6 +88,12 @@ class _Hold(ScalarQuery):
         return athunk
 
 
+class REDIS:
+    """Whether the stores notify through a private valkey (``--redis``), as production does."""
+
+    on = False
+
+
 class Space_:
     """The four stores on sqlite under a temp dir, open while the bench runs."""
 
@@ -97,10 +104,25 @@ class Space_:
     async def __aenter__(self):
         loop = asyncio.get_running_loop()
         opened, self.done = loop.create_future(), asyncio.Event()
-        navs = [
-            nustd.kv.sqlite_navigator(str(self.root / PLACES[s.root].file), tags=(s.root,))
-            for s in STORES
-        ]
+        if REDIS.on:
+            # A private valkey on a unix socket, as local's infra starts one.
+            rd = self.root / "redis"
+            rd.mkdir(parents=True, exist_ok=True)
+            url = nustd.redis.server.url_for(str(rd))
+            navs = [nustd.redis.server.server(str(rd))] + [
+                nustd.kv.sqlite_navigator_redis(
+                    str(self.root / PLACES[s.root].file),
+                    tags=(s.root,),
+                    redis_url=url,
+                    channel_prefix=PLACES[s.root].channel,
+                )
+                for s in STORES
+            ]
+        else:
+            navs = [
+                nustd.kv.sqlite_navigator(str(self.root / PLACES[s.root].file), tags=(s.root,))
+                for s in STORES
+            ]
         (self.root / "store").mkdir(parents=True, exist_ok=True)
         (self.root / "devices" / "web").mkdir(parents=True, exist_ok=True)
         self.held = asyncio.create_task(
@@ -215,11 +237,26 @@ def _counted(value):
     return value
 
 
+class ChildWakes:
+    """Supervise's per-child key reads, counted the same way in its one child read."""
+
+    count = 0
+
+
+@nu.host
+def _child_counted(value):
+    ChildWakes.count += 1
+    return value
+
+
 def _splice_pass_counter() -> None:
     import nuverse.progs.blocks.reconcile as reconcile
 
     original = reconcile.listed
     reconcile.listed = lambda: nu.List(_counted(original()))
+    if hasattr(reconcile, "item"):
+        one = reconcile.item
+        reconcile.item = lambda child, below: _child_counted(one(child, below))
 
 
 def _link(plane: str) -> dict:
@@ -240,7 +277,7 @@ async def _settle(session) -> tuple[float, bool]:
     start = time.monotonic()
     seen = None
     while time.monotonic() - start < CAP:
-        now = (len(session.frames), Passes.count, METER.reads)
+        now = (len(session.frames), Passes.count, ChildWakes.count, METER.reads)
         if now == seen:
             return time.monotonic() - start - QUIET, True
         seen = now
@@ -287,6 +324,7 @@ async def bench_wakes(n: int) -> tuple[list, dict]:
             "supervise start (s)": round(time.monotonic() - started, 2),
             "all live": ok,
             "passes": Passes.count,
+            "child wakes": ChildWakes.count,
         }
 
         # one tab
@@ -338,6 +376,7 @@ async def bench_wakes(n: int) -> tuple[list, dict]:
         for label, term in actions:
             before_frames = len(session.frames)
             before_passes, before_reads = Passes.count, METER.reads
+            before_child = ChildWakes.count
             before_att = _attempts(
                 await space.run(nuspace.atomic(Space.execs[run].cells.extract()))
             )
@@ -361,6 +400,7 @@ async def bench_wakes(n: int) -> tuple[list, dict]:
                     "action": label,
                     "frames": shipped,
                     "passes": Passes.count - before_passes,
+                    "child": ChildWakes.count - before_child,
                     "restarted": restarted,
                     "began": began,
                     "reads": METER.reads - before_reads,
@@ -403,12 +443,14 @@ def _print_ops(n, rows):
 def _print_wakes(n, rows, startup):
     print(f"\n## wakes, N = {n}\n")
     print("startup: " + ", ".join(f"{k} {v}" for k, v in startup.items()) + "\n")
-    print("| action | frames shipped | supervise passes | restarted | began | reads | settle s |")
-    print("| --- | --- | ---: | ---: | ---: | ---: | ---: |")
+    print(
+        "| action | frames shipped | supervise passes | child wakes | restarted | began | reads | settle s |"
+    )
+    print("| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |")
     for r in rows:
         frames = ", ".join(f"{k} {v}" for k, v in sorted(r["frames"].items())) or "none"
         print(
-            f"| {r['action']} | {frames} | {r['passes']} | {r['restarted']} | {r['began']} | {r['reads']} | {r['settle_s']} |"
+            f"| {r['action']} | {frames} | {r['passes']} | {r['child']} | {r['restarted']} | {r['began']} | {r['reads']} | {r['settle_s']} |"
         )
 
 
@@ -426,5 +468,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--sizes", default="100,1000")
     parser.add_argument("--part", choices=("ops", "wakes", "all"), default="all")
+    parser.add_argument("--redis", action="store_true", help="notify through a private valkey")
     args = parser.parse_args()
+    REDIS.on = args.redis
     asyncio.run(main([int(s) for s in args.sizes.split(",")], args.part))
