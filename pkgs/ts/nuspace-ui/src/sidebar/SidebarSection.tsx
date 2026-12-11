@@ -30,7 +30,14 @@ import {
 	sidebarSectionTitle,
 	sidebarSectionTitleButton,
 } from "../design";
-import type { RowRename } from "./SidebarRow";
+
+/** A rename in place of the title: a desk folder's. */
+export type RowRename = {
+	/** The input's accessible name. */
+	label: string;
+	onCommit: (value: string) => void;
+	onCancel: () => void;
+};
 
 export type SidebarSectionProps = {
 	/** Names the section for what it stores (fold, height). Unique in the sidebar. */

@@ -8,9 +8,9 @@
 // (`viewer`); `viewerFor` is the one place that reads it.
 //
 // A viewer gets the plane as its pane read it and the pane's node path, and
-// sends every op through the pane's `notify`. It draws the plane's own
-// title block and body; the pane around it owns the header, the scroller,
-// the absent and loading states.
+// sends every op through the pane's `notify`. It draws the plane's body;
+// the pane around it owns the header (where the plane is named), the
+// scroller, the absent and loading states.
 
 import type { Path } from "@nustackdev/ui-core";
 import type { RefObject } from "react";

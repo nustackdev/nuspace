@@ -1,15 +1,20 @@
-// A cell's controls, one thin row in the left gutter of its row: add a line
-// below, and the grip, which drags and, clicked, opens the cell's menu. The menu opens
-// on the cell's facts (./InfoBlock.tsx), asked for as it opens, then its
-// id, a row that copies, then what to do. It can also move the
-// cell to another plane (../transfer.ts). The source opens from the menu
-// too; a broken cell says so in its body. A read-only plane has no place
-// to change, so its gutter keeps only the menu.
+// A cell's controls, one per gutter, each in its gutter's 20px slot
+// (a + b + a, tokens.css "Plane grid").
 //
-// Each row is one control tall, never taller than the shortest cell
-// (`docCellRow` holds every row to it), so a row's controls never reach into
-// its neighbour's and each row shows its own on its own: hovered, its
-// controls reached by keyboard, it is the one selected cell, or its menu is
+// Left, the grip (`LeftGutter`): it drags and, clicked, opens the cell's
+// menu. The menu opens on the cell's facts (./InfoBlock.tsx), asked for as
+// it opens, then its id, a row that copies, then what to do: insert a line
+// above or below, the source, restart, move the cell to another plane
+// (../transfer.ts), delete. A broken cell says so in its body. A read-only
+// plane has no place to change, so its gutter keeps only the menu.
+//
+// Right, the add (`RightGutter`): a + that opens a line below the cell, the
+// grip's twin, on the same first line. A read-only plane has none.
+//
+// Each is one control tall, never taller than the shortest cell
+// (`docCellRow` holds every row to it), so it never reaches into its
+// neighbour's row, and each row shows its own on its own: hovered, a
+// control reached by keyboard, it is the one selected cell, or its menu is
 // open (`docGutterLane`).
 //
 // Every glyph carries a tooltip and a label. A bare glyph in a margin is not
@@ -29,7 +34,9 @@ import {
 	TooltipTrigger,
 } from "@nustackdev/ui-kit";
 import {
+	ArrowDown,
 	ArrowRightLeft,
+	ArrowUp,
 	Check,
 	Code,
 	Ellipsis,
@@ -46,7 +53,7 @@ import { docDragHandle, docGutterControls, docGutterLane } from "../../design";
 import type { CellState } from "../types";
 import { CellInfoBlock } from "./InfoBlock";
 
-/** The left gutter: add, and the grip with the cell's menu. */
+/** The left gutter: the grip, with the cell's menu. */
 export function LeftGutter({
 	editable,
 	cellId,
@@ -57,6 +64,7 @@ export function LeftGutter({
 	onSetEditing,
 	onDrag,
 	onPlus,
+	onPlusAbove,
 	onDelete,
 	onRestart,
 	onTransfer,
@@ -77,6 +85,8 @@ export function LeftGutter({
 	onDrag: (e: React.PointerEvent, onClick: () => void) => void;
 	/** Open a line below this cell. Not a cell: see ../Ghost.tsx. */
 	onPlus: () => void;
+	/** Open a line above it. None where the plane cannot put one there. */
+	onPlusAbove?: () => void;
 	onDelete: () => void;
 	/** Run the cell again. */
 	onRestart: () => void;
@@ -113,16 +123,6 @@ export function LeftGutter({
 	return (
 		<div className={docGutterLane("left")} data-cell-gutter="">
 			<div className={docGutterControls}>
-				{editable ? (
-					<Tooltip>
-						<TooltipTrigger asChild>
-							<IconButton variant="ghost" size="sm" aria-label="Add a line below" onClick={onPlus}>
-								<Plus />
-							</IconButton>
-						</TooltipTrigger>
-						<TooltipContent side="top">Add a line below</TooltipContent>
-					</Tooltip>
-				) : null}
 				<DropdownMenu open={menu} onOpenChange={openMenu}>
 					<Tooltip>
 						<TooltipTrigger asChild>
@@ -161,6 +161,31 @@ export function LeftGutter({
 							<DropdownMenuShortcut>{copy.copied ? "Copied" : "Copy"}</DropdownMenuShortcut>
 						</DropdownMenuItem>
 						<DropdownMenuSeparator />
+						{editable ? (
+							<>
+								{onPlusAbove ? (
+									<DropdownMenuItem
+										onSelect={() => {
+											sent.current = true;
+											onPlusAbove();
+										}}
+									>
+										<ArrowUp />
+										Insert above
+									</DropdownMenuItem>
+								) : null}
+								<DropdownMenuItem
+									onSelect={() => {
+										sent.current = true;
+										onPlus();
+									}}
+								>
+									<ArrowDown />
+									Insert below
+								</DropdownMenuItem>
+								<DropdownMenuSeparator />
+							</>
+						) : null}
 						<DropdownMenuItem
 							onSelect={() => {
 								sent.current = true;
@@ -200,6 +225,27 @@ export function LeftGutter({
 						) : null}
 					</DropdownMenuContent>
 				</DropdownMenu>
+			</div>
+		</div>
+	);
+}
+
+/** The right gutter: the +, which opens a line below the cell. */
+export function RightGutter({ onPlus }: { onPlus: () => void }) {
+	return (
+		<div className={docGutterLane("right")} data-cell-gutter="">
+			<div className={docGutterControls}>
+				<IconButton
+					variant="ghost"
+					size="sm"
+					aria-label="Add a line below"
+					tip="Add a line below"
+					tipSide="top"
+					data-cell-add=""
+					onClick={onPlus}
+				>
+					<Plus />
+				</IconButton>
 			</div>
 		</div>
 	);

@@ -99,14 +99,6 @@ export function useAddRequest(): AddRequest | null {
 	);
 }
 
-/** Planes made here and not yet opened: the pane puts the caret in an empty title once. */
-const fresh = new Set<string>();
-
-/** Whether `planeId` was just made here, and forget it: true once. */
-export function takeFresh(planeId: string): boolean {
-	return fresh.delete(planeId);
-}
-
 /**
  * Make a Plane from `entry` under `parent`; `then` gets its id once the
  * server made it, to route there. It goes with no title: the server names
@@ -119,9 +111,6 @@ export function createPlane(
 	then: (id: string) => void = () => {},
 ): void {
 	const token = createToken();
-	onCreated(token, (id) => {
-		fresh.add(id);
-		then(id);
-	});
+	onCreated(token, then);
 	notify("plane.create", { token, parent_id: parent || ROOT_ID, spec: entry.name, title: "" });
 }

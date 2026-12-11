@@ -125,7 +125,7 @@ const all = (sel: string) => [...host.querySelectorAll<HTMLElement>(sel)];
 const one = (sel: string) => host.querySelector(sel) as HTMLElement;
 /** Close the pane showing `plane` from its `...` menu (its header's X closes it too). */
 function closeFromMenu(plane: string) {
-	const trigger = one(`[data-pane="${plane}"] [aria-label="Plane settings"]`);
+	const trigger = one(`[data-pane="${plane}"] [aria-label="Plane menu"]`);
 	act(() => {
 		trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
 	});
@@ -232,7 +232,7 @@ describe("a strip", () => {
 			"d",
 		]);
 		expect(all('[data-pane] [data-pane-header] [aria-label^="Close "]')).toHaveLength(4);
-		expect(all('[data-pane] [aria-label="Plane settings"]')).toHaveLength(4);
+		expect(all('[data-pane] [aria-label="Plane menu"]')).toHaveLength(4);
 	});
 
 	it("focuses a pane on a click, per tab, its title bright and the others dimmed", () => {

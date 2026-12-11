@@ -1,7 +1,8 @@
 // The inspector in a pane, rendered in jsdom: a head saying `inspector`
 // picks it, it draws the plane's info, prog and cells read-only, holds its
-// info through the menu's clear, offers no restart, and sends nothing on
-// its own. A head saying `web` keeps the web viewer.
+// info through the menu's clear, offers no restart, no rename and no icon
+// change, and sends nothing on its own. A head saying `web` keeps the web
+// viewer, and its header takes the rename and the icon.
 
 import { TooltipProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
@@ -9,8 +10,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setDesks, setRoles } from "../core/router";
 import { notifyOp } from "../core/wire";
+import { VIEWER_ROWS } from "../menu/PlaneMenuItems";
 import { Pane } from "../pane/Pane";
 import { applyPaneWrite, clearPanePlaneInfo, panePath } from "../pane/state";
+import type { ViewerKind } from "../plane/types";
 import { viewerFor } from "./Viewer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -20,11 +23,19 @@ globalThis.ResizeObserver ??= class {
 	disconnect() {}
 } as unknown as typeof ResizeObserver;
 
-// What the header was handed: the menu's restart row follows `onRestart`.
-const header = vi.hoisted(() => ({ onRestart: undefined as unknown }));
+// What the header's plane menu was handed: its restart row follows
+// `restart`, Rename... and Change icon... follow `edit`, each only where
+// the plane's `viewer` takes it (../menu/PlaneMenuItems.tsx `VIEWER_ROWS`).
+const header = vi.hoisted(() => ({
+	onRestart: undefined as unknown,
+	edit: undefined as unknown,
+	viewer: undefined as unknown,
+}));
 vi.mock("../pane/PaneHeader", () => ({
-	PaneHeader: (props: { onRestart?: () => void }) => {
-		header.onRestart = props.onRestart;
+	PaneHeader: (props: { menu: { restart?: () => void; edit?: unknown; viewer?: unknown } }) => {
+		header.onRestart = props.menu.restart;
+		header.edit = props.menu.edit;
+		header.viewer = props.menu.viewer;
 		return null;
 	},
 }));
@@ -138,15 +149,16 @@ describe("the inspector", () => {
 		const el = inspector();
 		expect(el).not.toBeNull();
 		const text = el?.textContent ?? "";
-		expect(el?.querySelector("h1")?.textContent).toBe("Workers");
+		// No title over it: the header names the plane.
+		expect(el?.querySelector("h1")).toBeNull();
 		for (const s of ["nuverse.workers", "Workers", "batch", "poll-feed", "tidy-up", "job"]) {
 			expect(text).toContain(s);
 		}
 		expect(text).toContain("core.mp(cells)");
 		expect(text).toContain("nu.print(1)");
-		// Nothing to edit: no editable title, no icon picker, no editable code.
+		// Nothing to edit: no rename, no icon picker, no editable code.
 		expect(el?.querySelector('[contenteditable="true"]')).toBeNull();
-		expect(host.querySelector('[aria-label="Change icon"]')).toBeNull();
+		expect(VIEWER_ROWS[header.viewer as ViewerKind]).not.toContain("edit");
 		expect(el?.querySelectorAll("[data-cell]").length).toBe(2);
 	});
 
@@ -155,7 +167,7 @@ describe("the inspector", () => {
 		land({ op: "set_cells", cells: CELLS });
 		land({ op: "set_plane_info", info: INFO });
 		draw();
-		expect(header.onRestart).toBeUndefined();
+		expect(VIEWER_ROWS[header.viewer as ViewerKind]).not.toContain("run");
 		expect(vi.mocked(notifyOp)).not.toHaveBeenCalled();
 	});
 
@@ -177,6 +189,8 @@ describe("the inspector", () => {
 		draw();
 		expect(inspector()).toBeNull();
 		expect(typeof header.onRestart).toBe("function");
+		expect(header.edit).toMatchObject({ name: "Workers", icon: "" });
+		expect(VIEWER_ROWS[header.viewer as ViewerKind]).toEqual(["edit", "run", "view"]);
 	});
 
 	it("flips to the web viewer when the head says so", () => {

@@ -5,9 +5,9 @@
 // in the bar, shows nothing. `planes.open` ships them all in one list of pane
 // ids, the stage first, then the open trays the stage does not show, each with
 // the plane it shows and the params it is shown with. The server ships exactly
-// those panes. A stage pane's id comes from its plane through the one seam
-// (../pane/id.ts); a tray brings its own (../tray/model.ts), so a plane opened
-// again in the tray shows in two panes, each with its own run.
+// those panes. A pane's id comes from its plane through the one seam
+// (../pane/id.ts), the stage's and a tray's alike: the tray holds a plane
+// once (../tray/model.ts), and never one the stage shows.
 //
 // `useShownPlanes` runs the report: every time the list or a params changes,
 // and once on load, an empty list included, so the server stops shipping a

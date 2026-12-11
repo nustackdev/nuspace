@@ -1,11 +1,12 @@
 // One cell on a plane: its row, its controls, and the program inside. The row
 // is a plane grid row (see ../../design/document.ts): the cell's box in the
-// content track, its controls in the gutters either side (./Gutter.tsx).
+// content track, its grip in the left gutter, and its + in the right gutter
+// (./Gutter.tsx).
 //
 // There is no cell kind to branch on. Each cell renders the subtree at its
 // own address -- the ui refs its program mounted, which arrive as ordinary
 // nodes -- through `NodeView`, inside the same `docCell`, with the same
-// controls: add and drag with the cell's menu, and the source. Every cell
+// controls: drag with the cell's menu, add below, and the source. Every cell
 // compiles, runs, is supervised and reports status identically. See
 // ./address.ts for where that address is.
 //
@@ -14,7 +15,8 @@
 // read-only editor that never saves.
 //
 // The controls are always mounted. Whether they show is the row's own CSS
-// (`docGutterLane`): `data-selected` marks it as the one selected cell.
+// (`docGutterLane`): `data-selected` marks it as the one selected
+// cell.
 //
 // Nothing here knows what the cell draws. A press inside it is reported
 // (`onPress`) and the plane decides what a drag from there means; the keys
@@ -38,7 +40,7 @@ import {
 import { LAYOUT_ROW, type Mark } from "../layout/drag";
 import type { FocusReq } from "../state";
 import type { Cell as CellValue, ExitDir } from "../types";
-import { LeftGutter } from "./Gutter";
+import { LeftGutter, RightGutter } from "./Gutter";
 import { ProgramCell } from "./Program";
 
 export function Cell({
@@ -59,6 +61,7 @@ export function Cell({
 	onSetEditing,
 	onDrag,
 	onPlus,
+	onPlusAbove,
 	onDelete,
 	onRestart,
 	onTransfer,
@@ -97,6 +100,8 @@ export function Cell({
 	onDrag: (e: React.PointerEvent, onClick: () => void) => void;
 	/** Open a line below this cell. Not a cell: see ../Ghost.tsx. */
 	onPlus: () => void;
+	/** Open a line above it, where the plane can put one (its menu's "Insert above"). */
+	onPlusAbove?: () => void;
 	onDelete: () => void;
 	/** Run the cell again. */
 	onRestart: () => void;
@@ -152,6 +157,7 @@ export function Cell({
 				onSetEditing={onSetEditing}
 				onDrag={onDrag}
 				onPlus={onPlus}
+				onPlusAbove={onPlusAbove}
 				onDelete={onDelete}
 				onRestart={onRestart}
 				onTransfer={onTransfer}
@@ -183,6 +189,7 @@ export function Cell({
 					readOnly={!editable}
 				/>
 			</div>
+			{editable ? <RightGutter onPlus={onPlus} /> : null}
 		</div>
 	);
 }

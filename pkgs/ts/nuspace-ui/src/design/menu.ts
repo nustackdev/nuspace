@@ -7,17 +7,45 @@
 // `data-selected="true"`, whoever sets it (cmdk, or the slash menu itself),
 // and carries `group` so what is inside it can follow.
 //
-// Plus the one width every plane's menu shares.
+// Plus a plane's menu: its width, its head and id row, and the plane dialog.
 
 import { cn, commandHeadingClasses, commandItemClasses } from "@nustackdev/ui-kit";
 
 /**
- * A plane's menu (../menu/PlaneMenuItems.tsx), off a Planes tree row or a
- * pane's header: one width for both, wide enough that a label and its
- * shortcut caps never crowd each other, and narrow enough that a pane
+ * A plane's menu (../menu/PlaneMenuItems.tsx), off a Planes tree row, a
+ * pane's header or a tray's: one width for all, wide enough that a label and
+ * its shortcut caps never crowd each other, and narrow enough that a view
  * setting's hint wraps under its label.
  */
 export const planeMenu = "w-64";
+
+/** The plane menu's head: the plane's icon and its name. */
+export const planeMenuHead = "flex items-center gap-2 text-text-primary";
+
+/** The plane menu's id row: the id in the code face, cut to the row. */
+export const planeMenuId = "min-w-0 flex-1 truncate font-mono text-xs";
+
+/**
+ * The plane dialog's icon tile (../menu/PlaneDialog.tsx): a 64px soft square
+ * (the kit IconButton's soft look) with the 48px glyph in it, set in the
+ * secondary ink so a lucide glyph does not shout. `group`, so the hint in its
+ * corner shows on hover and keyboard focus.
+ */
+export const planeDialogTile = cn(
+	"group relative size-16 rounded-lg text-text-secondary hover:text-text-primary",
+	"[&_svg]:size-12",
+);
+
+/** The tile's hint, a pen in a small round chip on its corner, shown on hover or focus. */
+export const planeDialogHint = cn(
+	"absolute -right-1 -bottom-1 flex size-5 items-center justify-center rounded-full",
+	"border border-border-default bg-bg-elevated text-text-secondary shadow-floating",
+	"opacity-0 transition-opacity duration-fast ease-out",
+	"group-hover:opacity-100 group-focus-visible:opacity-100",
+);
+
+/** The pen in the hint, under the tile's own glyph size. */
+export const planeDialogHintGlyph = "size-3!";
 
 /**
  * A package's title: the chevron, its name, how many rows it holds. Not a

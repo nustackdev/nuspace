@@ -1,11 +1,14 @@
-// The plane settings a pane's `...` menu offers, in the order it lists them.
+// The plane settings a plane's menu offers in its view group, in the order
+// it lists them (../menu/ViewRows.tsx).
 //
-// Each one is a web flag of the Plane, shipped in its `meta` (see
-// ../plane/types.ts). Changing one sends `plane.web` with just that flag,
-// applied optimistically; the server's next `set_head` confirms it. Adding a
-// setting is adding a row here, plus reading its key wherever it takes
-// effect. A switch flips a boolean; a choice picks one of a few values, each
-// drawn as a small picture of what it does (./PaneMenu.tsx).
+// Each one is a web flag of the Plane, kept with the plane server side and
+// shipped in a pane's `meta` (see ../plane/types.ts) and on its Planes tree
+// row. Changing one sends `plane.web` with just that flag, from a pane
+// applied optimistically, its next `set_head` confirming it; from a tree row
+// the next tree confirms it. Adding a setting is adding a row here, plus
+// reading its key wherever it takes effect. A switch flips a boolean; a
+// choice picks one of a few values, each drawn as a small picture of what
+// it does.
 
 import type { PlaneWidth } from "../design";
 

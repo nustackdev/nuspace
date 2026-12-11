@@ -1,5 +1,6 @@
 // The desktop root (./shells.ts picks it): open the socket and draw the
-// shell, and beside it the one confirm dialog and the keyboard shortcuts sheet.
+// shell, and beside it the one confirm dialog, the plane dialog and the
+// keyboard shortcuts sheet.
 //
 // The shell draws at once, before the tree lands: its sidebar and viewer stand
 // in as skeletons until their nodes arrive (see ./shell/Shell.tsx), so the
@@ -15,6 +16,7 @@ import { useNuspaceConnection } from "./core/connection";
 import { admits } from "./core/stage";
 // The node types this shell draws, before the socket opens (./refs/desktop.ts).
 import "./refs/desktop";
+import { PlaneDialog } from "./menu/PlaneDialog";
 import { ConfirmDialog } from "./shell/ConfirmDialog";
 import { KeysDialog } from "./shell/KeysDialog";
 import { Shell } from "./shell/Shell";
@@ -26,6 +28,7 @@ export function App() {
 		<TooltipProvider delayDuration={800} skipDelayDuration={300}>
 			<Shell />
 			<ConfirmDialog />
+			<PlaneDialog />
 			<KeysDialog />
 		</TooltipProvider>
 	);

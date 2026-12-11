@@ -2,8 +2,8 @@
 // settings menu off its `...`, a kit dropdown.
 //
 // The header is shell chrome, not document: it stays put while the plane
-// under it scrolls in the body. About 34px, the plane's icon and title on the
-// left, the actions on the right. No line under it: the header and the
+// under it scrolls in the body. About 34px, the plane's trail on the left,
+// each crumb a plane's icon and name, the actions on the right. No line under it: the header and the
 // plane share one surface, the frame's top air keeps them apart.
 //
 // Source docs (do not paraphrase without re-reading):
@@ -33,8 +33,9 @@ export const dragChip = cn(
 );
 
 /**
- * The header's trail: the planes above this one, then its own title, on the
- * kit's breadcrumb. One line, filling the header up to its actions.
+ * The header's trail: the planes above this one, then its own name, on the
+ * kit's breadcrumb, each crumb led by its plane's icon (the kit's icon slot,
+ * 16px, never shrinking). One line, filling the header up to its actions.
  */
 export const paneCrumbs = "min-w-0 flex-1";
 
@@ -52,12 +53,12 @@ export const paneCrumbLink = "block truncate text-sm text-text-muted hover:text-
 
 export const paneCrumbSep = "shrink-0";
 
-/** The plane's own crumb, the last one. */
+/** The plane's own crumb, the last one: its icon, then its name. */
 export const paneCrumbHere = "min-w-0";
 
 /**
- * The header's title, the plane's own crumb: `ink-1` and a step heavier on
- * the focused pane, dimmed on the others.
+ * The plane's own name, read-only (an inspector or absent pane): `ink-1`
+ * and a step heavier on the focused pane, dimmed on the others.
  */
 export function paneHeaderTitle(focused: boolean): string {
 	return cn(
@@ -65,6 +66,13 @@ export function paneHeaderTitle(focused: boolean): string {
 		focused ? "font-medium text-text-primary" : "font-normal text-text-muted",
 	);
 }
+
+/**
+ * The plane's own name, on the kit's `BreadcrumbPage`: plain crumb text, not
+ * a control, so it is part of the header's drag surface. Its face is
+ * `paneHeaderTitle`'s; this only lets it truncate.
+ */
+export const paneHeaderName = "flex min-w-0";
 
 /**
  * The header's actions: shown on hover, on the focused pane, and while one of
@@ -94,22 +102,20 @@ export const paneBodyViewport =
 	"overscroll-y-contain [&>div]:flex! [&>div]:min-h-full [&>div]:flex-col";
 
 /**
- * What the body scrolls: the plane, inside the pane's frame around its
- * grid, gutters included: 12 at the sides (`--spacing-doc-pad-x`), 20 on top
- * and bottom (`--spacing-doc-pad-y`).
+ * What the body scrolls: the plane, inside the pane's frame: 20 on top and
+ * bottom (`--spacing-doc-pad-y`), none at the sides. There the grid's own
+ * gutters are the frame, their outer 4 of air the gap to the pane's edge
+ * ("Plane grid", tokens.css).
  */
 export const paneBody =
-	"relative flex min-w-0 flex-1 flex-col px-doc-pad-x py-doc-pad-y font-display text-text-primary";
+	"relative flex min-w-0 flex-1 flex-col py-doc-pad-y font-display text-text-primary";
 
 /**
  * The body of the stage's scroller (a solo plane, a plane item): its right
  * gutter grows by the tray's side panel while it is open over the stage
  * (`--tray-inset`, 0 otherwise), so the plane reads clear of the panel.
  */
-export const paneBodyInset = cn(
-	paneBody,
-	"pr-[calc(var(--spacing-doc-pad-x)+var(--tray-inset,0px))]",
-);
+export const paneBodyInset = cn(paneBody, "pr-[var(--tray-inset,0px)]");
 
 /** A setting's row, on a kit menu item: label on the left, its switch on the right. */
 export const paneMenuRow = "gap-3";

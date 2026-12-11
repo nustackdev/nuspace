@@ -57,6 +57,7 @@ from nuspace.web.ui.viewer import (
     PROGRAM,
     cell_info,
     plane_cells,
+    plane_facts,
     plane_head,
     plane_info,
     slash_entries,
@@ -380,12 +381,15 @@ async def test_viewer_head_absent(store):
 
 
 async def test_viewer_trail_climbs_whatever_the_sidebar_shows(store):
-    await plane(store, "p1", "One")
+    await plane(store, "p1", "One", icon="lucide:book")
     await plane(store, "p2", "Two", parent="p1")
     await plane(store, "p3", "Three", parent="p2")
     # No tab, nothing expanded: the trail does not read the sidebar.
     got = await store.made(nuspace.atomic(trail("p3", into=MADE)))
-    assert got == [{"id": "p1", "title": "One"}, {"id": "p2", "title": "Two"}]
+    assert got == [
+        {"id": "p1", "title": "One", "icon": "lucide:book"},
+        {"id": "p2", "title": "Two", "icon": ""},
+    ]
     assert await store.made(nuspace.atomic(trail("p1", into=MADE))) == []
     assert await store.made(nuspace.atomic(trail("nope", into=MADE))) == []
 
@@ -527,6 +531,30 @@ async def test_viewer_plane_info_reads_the_row_and_the_panes_run(store):
     assert (await store.read(plane_info("s1", "x1", "p1")))["label"] == ""
 
 
+async def test_plane_facts_are_plane_info_with_no_pane_and_no_run(store):
+    await plane(store, "p1", spec="testing.plain", classes=["board"])
+    await plane(store, "p2", parent="p1")
+    await do(store, fixed.cell("p1", "x = 1", id="c1", fabrics=[]))
+    await store.run(scan(["testing"]))
+    run = await run_of(store, "p1", by="nav")
+    await do(store, web.Conn.connections["s1"].panes["x1"].run.set(run))
+
+    facts = await store.read(plane_facts("p1"))
+    info = await store.read(plane_info("s1", "x1", "p1"))
+    assert set(facts) == {
+        "plane_id",
+        "spec",
+        "label",
+        "cells",
+        "children",
+        "created_at",
+        "modified_at",
+    }
+    assert facts == {k: info[k] for k in facts}
+    assert facts["label"] == "Plain" and facts["cells"] == 1 and facts["children"] == 1
+    assert info["run"]["id"] == run
+
+
 async def test_viewer_cell_info_reads_the_row_and_its_exec_in_the_pane(store):
     await plane(store, "p1")
     await do(store, fixed.cell("p1", TEXT_SRC, spec=TEXT, id="c1", fabrics=["ui"]))
@@ -645,6 +673,17 @@ async def _until_store(store, read, timeout: float = 3.0) -> None:
 
 def _tree(session):
     return {r["id"]: r for r in session.writes("set_tree")[-1]["planes"]}
+
+
+def _sidebar_info(session):
+    """The sidebar's answers to ``plane.info``, in order."""
+    return [
+        f.payload["info"]
+        for f in session.frames
+        if tuple(f.ref) == ("sidebar",)
+        and isinstance(f.payload, dict)
+        and f.payload.get("op") == "set_plane_info"
+    ]
 
 
 async def _tab(store, sid="s1"):
@@ -800,6 +839,12 @@ async def test_tab_live(store):
         await _until(lambda: p2 in _tree(session))
         assert _tree(session)["p1"]["children"] == [p2]
         assert _tree(session)[p2]["spec"] == "testing.jobs"
+        # A row's menu asks for its plane's facts: no pane, no run.
+        session.notify(("sidebar", "ops", "plane.info"), {"plane_id": "p1"})
+        await _until(lambda: _sidebar_info(session))
+        info = _sidebar_info(session)[-1]
+        assert info["plane_id"] == "p1" and info["children"] == 1
+        assert "run" not in info and "prog" not in info
         session.notify(("sidebar", "ops", "plane.rename"), {"plane_id": p2, "title": "Deux"})
         await _until(lambda: _tree(session)[p2]["title"] == "Deux")
         session.notify(

@@ -16,6 +16,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentRoutes, focusPane, knownDesks, setDesks, setRoles } from "../core/router";
 import type { Desk } from "../desk/model";
+import { PlaneDialog } from "../menu/PlaneDialog";
 import { PLANE_MIME } from "./drag";
 import { SidebarBody } from "./harness";
 import { sidebarRule } from "./links";
@@ -72,6 +73,7 @@ function render(expanded: string[], on = tree, selKey = "") {
 						onToggle={onToggle}
 						reveal={() => {}}
 						notify={notify}
+						path={["sidebar"]}
 					/>
 				</SidebarBody>
 			</TooltipProvider>,
@@ -147,7 +149,7 @@ describe("tree row icon and chevron slot", () => {
 		expect(lane?.querySelector(":scope > svg")).toBeNull();
 	});
 
-	it("offers Change icon in the row's menu", () => {
+	it("offers Rename and Change icon in the row's menu", () => {
 		render([]);
 		act(() => {
 			moreOf("b")?.dispatchEvent(
@@ -155,7 +157,8 @@ describe("tree row icon and chevron slot", () => {
 			);
 		});
 		const items = [...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent);
-		expect(items).toContain("Change icon");
+		expect(items).toContain("Rename…");
+		expect(items).toContain("Change icon…");
 	});
 
 	it("offers no Close: a tree row is the plane, not a desk item", () => {
@@ -359,19 +362,28 @@ describe("tree row selection", () => {
 });
 
 describe("tree row rename, delete and drop", () => {
-	it("renames in place on a double click, and sends it on Enter", () => {
+	it("opens the plane dialog on a double click, and sends its rename on Enter", () => {
+		const dialogHost = document.createElement("div");
+		document.body.append(dialogHost);
+		const dialogRoot = createRoot(dialogHost);
+		act(() => dialogRoot.render(<PlaneDialog />));
 		render([]);
 		act(() => {
 			linkOf("b")?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 		});
-		const input = rowOf("b")?.querySelector<HTMLInputElement>("input");
-		expect(input?.getAttribute("aria-label")).toBe("Rename B");
-		act(() => {
-			if (input) input.value = "Bee";
-			input?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
-		});
-		expect(notify).toHaveBeenCalledWith("plane.rename", { plane_id: "b", title: "Bee" });
+		// No field in the row: the name is edited in the dialog.
 		expect(rowOf("b")?.querySelector("input")).toBeNull();
+		const input = document.querySelector<HTMLInputElement>('[data-plane-dialog="b"] input');
+		expect(input?.value).toBe("B");
+		act(() => {
+			const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
+			set?.call(input, "Bee");
+			input?.dispatchEvent(new Event("input", { bubbles: true }));
+		});
+		act(() => input?.form?.requestSubmit());
+		expect(notify).toHaveBeenCalledWith("plane.rename", { plane_id: "b", title: "Bee" });
+		act(() => dialogRoot.unmount());
+		dialogHost.remove();
 	});
 
 	it("offers Delete in the menu", () => {

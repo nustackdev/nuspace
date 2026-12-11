@@ -40,7 +40,6 @@
 //   tree.ts             flatten, and the row shape it produces
 //   drag.ts             drag and drop in the tree
 //   useReveal.ts        revealed-then-sticky expansion
-//   useDraft.ts         inline rename
 //   focus.ts            the body's one tab stop
 //   collapse.ts         folded or not, and cmd/ctrl+\
 //
@@ -234,6 +233,7 @@ export function Sidebar({ path }: NodeProps) {
 										onToggle={onToggle}
 										reveal={reveal}
 										notify={notify}
+										path={path}
 									/>
 								</SidebarSection>
 								{groups.length ? (

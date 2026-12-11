@@ -80,6 +80,31 @@ export function readingOrder(layout: readonly LayoutRow[]): string[] {
 	return layout.flatMap(rowCells);
 }
 
+/**
+ * Where a line opened above each cell goes: after the cell drawn right above
+ * it (an input line opens under a cell), or null for the top of the plane.
+ * A cell under a strip, or at the top of a strip's column, has no such cell:
+ * the line under the one before it opens inside the strip, not over this
+ * cell, so it is left out.
+ */
+export function linesAbove(layout: readonly LayoutRow[]): Map<string, string | null> {
+	const above = new Map<string, string | null>();
+	layout.forEach((row, i) => {
+		if (row.kind === "cell") {
+			const prev = layout[i - 1];
+			if (!prev) above.set(row.cell, null);
+			else if (prev.kind === "cell") above.set(row.cell, prev.cell);
+			return;
+		}
+		for (const col of row.columns) {
+			col.cells.forEach((c, j) => {
+				if (j > 0) above.set(c, col.cells[j - 1]);
+			});
+		}
+	});
+	return above;
+}
+
 /** `cells` in the layout's reading order. A cell it does not hold keeps last, in its order. */
 export function inReadingOrder<T extends { id: string }>(
 	cells: readonly T[],

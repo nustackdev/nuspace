@@ -116,7 +116,7 @@ export interface PlaneApi {
 
 /** What the pane holds of the plane under it. */
 export interface PlaneHandle {
-	/** The title above reports an intent. True when the plane acted on it. */
+	/** The plane's name reports an intent (Enter in the pane header's name field). True when the plane acted on it. */
 	title(intent: TitleIntent): boolean;
 	/** A press landed in the pane: where a box selection over the cells starts. */
 	press(e: React.PointerEvent): void;

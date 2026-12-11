@@ -26,6 +26,10 @@ refuses) and ``hidden`` (its name starts with ``.``). The
 browser falls back to the registered PlaneSpec's icon when the plane has
 none.
 
+**A row's info is asked for, never watched.** A ``plane.info`` (a row's
+menu opening) is answered once with ``set_plane_info``: the plane's facts
+(:func:`~nuspace.web.ui.viewer.feed.plane_facts`), no pane and no run.
+
 **Watches.** The tree ships again when an entry is added, renamed,
 reordered, moved, removed or restored, a node's icon changes, or the tab
 opens or closes a branch. A cell writing its state or the kernel
@@ -52,6 +56,7 @@ from nuspace.web.shapes import Conn
 from nuspace.web.ui.sidebar import interactions
 from nuspace.web.ui.sidebar.interactions import KIND_PLANE, KIND_SPACE, ROOT_ID
 from nuspace.web.ui.utils import Arms, field_str, placed
+from nuspace.web.ui.viewer.feed import plane_facts
 
 
 if TYPE_CHECKING:
@@ -265,6 +270,14 @@ def sidebar_feed(sidebar: Ref, sid: nu.StrArg, toasts: Ref) -> nu.Nu:
             "icon",
             interactions.on_set_icon(sidebar),
             lambda p, ev: atomic(nuspace.cell.set_icon(p, field_str(ev, "icon"))),
+        ),
+        arms.plane_event(
+            "info",
+            interactions.on_plane_info(sidebar),
+            lambda p, _: nu.let(
+                lambda held: interactions.set_plane_info(sidebar, nu.Dict(held)),
+                held=atomic(plane_facts(p)),
+            ),
         ),
         arms.plane_event(
             "expand", interactions.on_expand(sidebar), lambda p, _: atomic(web.expand(sid, p))

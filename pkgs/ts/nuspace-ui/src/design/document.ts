@@ -45,9 +45,9 @@ const PLANE_MAX: Record<PlaneWidth, string> = {
 
 /**
  * The plane's width: its grid at its widest (`PlaneWidth`), centred in the
- * pane. The title head and the column of cells both take it, so their rows
- * line up track for track. The gutters keep their width at every one; the
- * content track takes the rest.
+ * pane. The column of cells takes it, and so does the inspector's column,
+ * so a plane reads the same edges whichever viewer draws it. The gutters
+ * keep their width at every one; the content track takes the rest.
  */
 export function docPlaneWidth(width: PlaneWidth): string {
 	return cn("mx-auto w-full", PLANE_MAX[width]);
@@ -55,8 +55,10 @@ export function docPlaneWidth(width: PlaneWidth): string {
 
 /**
  * One row of a plane: the three tracks every row shares, left gutter,
- * content, right gutter (`--doc-grid`, tokens.css). The title, each cell,
- * a ghost and the drop line are each one of these, so the same
+ * content, right gutter (`--doc-grid`, tokens.css). Across, a row is
+ * a + b + a + c + a + b + a: 4 of air, a 24px control slot, 4 of air, the
+ * content, and the same again on the right, nothing else. Each cell, a
+ * ghost and the drop line are each one of these, so the same
  * edges run through all of them without a row knowing about the others.
  */
 export const docRow = "grid w-full grid-cols-(--doc-grid)";
@@ -72,23 +74,23 @@ export const docContentTrack = "col-[content] row-start-1 min-w-0";
  * The column of cells. Each child is a `docRow`, and the ones that are not
  * (the tail, the slash menu) span it or sit over it.
  *
- * The top pad is the air between the title and the first cell
- * (`--spacing-doc-lead`). Under the last cell the tail is the air, so there
- * is no bottom pad of its own.
+ * No pad of its own: above the first cell the pane's top frame is the air
+ * (`paneBody`), the plane's name being the header's. Under the last cell
+ * the tail is the air.
  */
 export function docColumn(width: PlaneWidth = "doc"): string {
-	return cn("relative", docPlaneWidth(width), "pt-doc-lead", "flex flex-col gap-doc-cell-gap");
+	return cn("relative", docPlaneWidth(width), "flex flex-col gap-doc-cell-gap");
 }
 
 /**
  * The scroll surface as the flex child a pane mounts it as.
  *
- * The 8px side pad is air between the gutters and the pane border, so a
- * cell's controls never sit on the divider of a split. The grid keeps
- * everything else inside: its gutters are tracks, not overhangs, so nothing
- * hangs past the pane's edge at any width.
+ * No side pad: the gutters' outer 4 of air is what keeps a cell's controls
+ * off the divider of a split, the same as in a pane body (`paneBody`). The
+ * grid keeps everything else inside: its gutters are tracks, not overhangs,
+ * so nothing hangs past the pane's edge at any width.
  */
-export const docPlaneSurface = cn(docPlane, "flex min-w-0 flex-1 flex-col px-2");
+export const docPlaneSurface = cn(docPlane, "flex min-w-0 flex-1 flex-col");
 
 /**
  * A pane with no plane to draw: there is none by that id, or it runs without
@@ -109,13 +111,14 @@ export const docPlaneAbsent = cn(docRow, docPlaneWidth("doc"), "flex-1 content-c
  * merely not ink until you are in it.
  *
  * It sits in a `docRow`'s content track, where a cell's box sits, and its
- * line is a text cell's first line: same inset, same type.
+ * line is a text cell's first line: same inset, same type. No side pad, like
+ * a cell: the text starts on the content track's edge.
  */
 export const docGhost = (hinted: boolean) =>
 	cn(
 		docContentTrack,
 		"w-full rounded-sm border-0 bg-transparent outline-none",
-		"px-doc-cell py-doc-line",
+		"py-doc-line",
 		"text-lg text-text-primary",
 		// An empty plane shows its hint at rest; otherwise only with the caret in.
 		hinted
@@ -138,81 +141,6 @@ export function docTail(editable: boolean): string {
 	return editable ? "h-doc-tail w-full shrink-0 cursor-text" : "h-doc-tail w-full shrink-0";
 }
 
-/* ============================== Plane head ================================ */
-//
-// A plane opens with what it is called, and nothing else. No cover: blank
-// air, then the plane's icon when it has one (see ./icon.ts), then the name
-// of the thing you are reading. What used to sit up here was chrome
-// describing a document rather than the document, and it pushed the first
-// line of actual writing off the fold.
-//
-// One left edge runs through the title and the cells below. A cell's text
-// starts at the content track's edge plus the cell's own pad, so the title
-// pays the same pad -- `px-doc-cell` is alignment, not padding for its own
-// sake.
-
-/**
- * The band the title sits in, with the plane's key and identity block under
- * it. The same width as `docColumn`, so its rows and the cells' rows share
- * their tracks.
- *
- * No pad of its own: the air above it is the pane body's frame
- * (`paneBody`), the same on every side. The air between the title and the
- * first cell is the column's top pad, not anything here.
- */
-export function docTitleHead(width: PlaneWidth = "doc"): string {
-	return cn(docPlaneWidth(width), "group/title");
-}
-
-/**
- * The title's row, on the plane's three tracks: the icon and the title in
- * the content track (`docTitleLine`), the identity toggle in the right
- * gutter. The left gutter stays empty, like a cell's at rest.
- */
-export const docTitleRow = docRow;
-
-/**
- * The icon and the title side by side in the content track: the icon's
- * glyph on the cells' text edge, the title after it, a long title wrapping
- * under itself.
- */
-export const docTitleLine = cn(docContentTrack, "flex items-start gap-1");
-
-/**
- * The editable title. It is an `h1` with `contenteditable`, not an input and
- * not a button: the heading you read and the heading you type are the same
- * node, so there is no mode swap and no layout shift on click.
- *
- * The blank run-up above it is the band's top pad (`docTitleHead`). It takes
- * what the icon leaves of `docTitleLine`.
- *
- * Its size is the kit's `display`, 32: the top of the kit's scale, a clear
- * step over the document's own h1 (`text-3xl`, 24), so the first heading you
- * write never reads as a second title.
- *
- * No focus ring. A ring around a 32px heading is a box drawn around the plane's
- * name, and the caret already says where you are. The placeholder is a `::before` on the empty element
- * rather than a second absolutely positioned node, so it can never fall out of
- * alignment with that caret.
- */
-// `text-display` is concatenated rather than merged, and it has to be.
-// `cn` is tailwind-merge, which resolves conflicts from a table of the classes
-// it ships knowing about. The kit's size is not in that table, so it is read as a
-// `text-*` COLOUR, `text-text-primary` in the same call is taken to conflict
-// with it, and last-one-wins drops the size on the floor. The rule compiles,
-// the class reaches the bundle, and the title still renders at body size.
-// Nothing else in here conflicts, so appending it afterwards is safe. Any
-// future custom type token meeting a text colour has the same problem.
-export function docTitle(): string {
-	return `${cn(
-		"block min-w-0 flex-1 px-doc-cell py-0.5",
-		"font-bold text-text-primary",
-		"cursor-text whitespace-pre-wrap break-words outline-none",
-		"empty:before:pointer-events-none empty:before:text-text-muted",
-		"empty:before:content-[attr(data-placeholder)]",
-	)} text-display`;
-}
-
 /** Code inside a cell. Editor tier is 14px mono, per typography.md §1. */
 export const docCode = "font-mono text-lg text-text-primary";
 
@@ -228,11 +156,11 @@ export interface CellStateFlags {
 }
 
 /**
- * A cell's row: its controls in the two gutters (`docGutterLane`), its box
- * (`docCell`) in the content track between them. Never shorter than a row of
- * controls (`--spacing-doc-row`), so a row's controls always fit inside it
- * and never reach into the next one. A dragged cell fades whole, controls and
- * all, while it travels.
+ * A cell's row: its grip in the left gutter, its box (`docCell`) in the
+ * content track, and its + in the right gutter (`docGutterLane`). Never
+ * shorter than its controls (`--spacing-doc-row`), so they always fit
+ * inside it and never reach into the next row. A dragged cell fades whole, controls and all, while it
+ * travels.
  *
  * `data-selected` marks the one selected cell, which shows its controls.
  */
@@ -245,10 +173,11 @@ export function docCellRow(state: CellStateFlags = {}): string {
  * full measure; the gutter is its own track beside it, so nothing the gutter
  * renders can shift the reading column.
  *
- * Near-plain: the same small pad on every side for every cell, whatever it
- * mounts. What it holds brings its own air (prose pads its own box, a widget
- * has its chrome), so the cell adds only enough that its content never
- * touches the wash edge or the next cell.
+ * Near-plain: the same small pad top and bottom for every cell, whatever it
+ * mounts, and none at the sides: there the gutters' inner 4 of air is the
+ * air, so the text runs the whole content track. What it holds brings its
+ * own air (prose pads its own box, a widget has its chrome), so the cell
+ * adds only enough that its content never touches the next cell.
  *
  * A cell has one fill, neutral (doc-hover), for every state it tints in:
  * the grip hovered, the cell selected, alone or with others. On a document
@@ -267,7 +196,7 @@ export function docCell(state: CellStateFlags = {}): string {
 	return cn(
 		docContentTrack,
 		"relative rounded-sm",
-		"p-doc-cell",
+		"py-doc-cell",
 		"transition-colors duration-fast ease-out",
 		// The grip is in the gutter, a sibling of this box, so its hover is
 		// read off the row.
@@ -278,21 +207,21 @@ export function docCell(state: CellStateFlags = {}): string {
 }
 
 /**
- * One gutter of a cell's row, left or right, holding one row of controls.
- * A document at rest shows text, not controls, so they show only when this
- * row is the one in question: hovered, one of its controls reached by
- * keyboard, it is the one selected cell, or its menu is open. All of it is
- * read off the row in CSS, so no row knows about any other and the plane
- * does not arbitrate.
+ * A gutter of a cell's row: a + b + a, its one control centred in the 20px
+ * slot. Left, the grip; right, the add. A document at rest shows text, not
+ * controls, so both show only when this row is the one in question:
+ * hovered, a control reached by keyboard, it is the one selected cell, or
+ * its menu is open. All of it is read off the row in CSS, so no row knows
+ * about any other and the plane does not arbitrate.
  *
- * The top pad (`--spacing-doc-gutter-top`) centres the 24px controls on a
- * text cell's first line. Each sits against the content edge, 4px off it.
+ * The top pad (`--spacing-doc-gutter-top`) puts the 24px control on a text
+ * cell's first line. The slot stays whether the control shows or not.
  */
 export function docGutterLane(side: "left" | "right"): string {
 	return cn(
-		side === "left" ? "col-[gutter-l] justify-end pr-1" : "col-[gutter-r] justify-start pl-1",
-		"row-start-1 flex items-start pt-doc-gutter-top select-none",
-		"opacity-0 transition-opacity duration-fast ease-out",
+		side === "left" ? "col-[gutter-l]" : "col-[gutter-r]",
+		"row-start-1 flex justify-center items-start px-doc-air pt-doc-gutter-top",
+		"select-none opacity-0 transition-opacity duration-fast ease-out",
 		"group-hover/cell:opacity-100",
 		"group-has-[[data-cell-gutter]_:focus-visible]/cell:opacity-100",
 		"group-data-[selected]/cell:opacity-100",
@@ -301,15 +230,16 @@ export function docGutterLane(side: "left" | "right"): string {
 }
 
 /**
- * The controls in a lane, side by side. Sticky: in a tall cell they ride the
- * top of the viewport while the cell is on screen, the lane as their track.
+ * The control in a lane. Sticky: in a tall cell it rides the top of the
+ * viewport while the cell is on screen, the lane as its track.
  */
-export const docGutterControls = "sticky top-2 flex items-center gap-0.5";
+export const docGutterControls = "sticky top-2 flex";
 
 /**
- * Extra classes for the drag handle on top of a kit `IconButton ghost sm`.
- * Only the grab cursor is ours; the box, the hover and the focus ring are the
- * kit's, which is what keeps the gutter aligned with every other control.
+ * Extra classes for the grip on top of a kit `IconButton ghost sm`. Only the
+ * grab cursor is ours; the box, the glyph, the hover and the focus ring are
+ * the kit's, the same as the + on the other side. At 24 the box is its own
+ * hit target, WCAG 2.2's minimum.
  */
 export const docDragHandle = "cursor-grab active:cursor-grabbing";
 
@@ -436,17 +366,14 @@ export const docProgramLoadingLineShort = "w-1/3";
 /* ============================== Viewer skeleton =========================== */
 
 // What a pane shows while its plane is on the way, at boot and on a switch
-// alike: the title row and a few cells, as kit `Skeleton` bars on the same
-// grid the real plane uses, so nothing moves sideways when it lands.
+// alike: a few cells, as kit `Skeleton` bars on the same grid the real plane
+// uses, so nothing moves sideways when it lands.
 
 /** The whole placeholder, filling the pane's scroll surface. */
 export const docSkeleton = "flex min-w-0 flex-1 flex-col";
 
-/** The bar where the title goes, in the title row's content track. */
-export const docSkeletonTitle = cn(docContentTrack, "h-10 w-1/2 self-center");
-
 /** One cell's worth: text lines in the content track, at the cell's pad. */
-export const docSkeletonCell = cn(docContentTrack, "flex flex-col gap-2 p-doc-cell");
+export const docSkeletonCell = cn(docContentTrack, "flex flex-col gap-2 py-doc-cell");
 
 /* ============================== Status ================================== */
 

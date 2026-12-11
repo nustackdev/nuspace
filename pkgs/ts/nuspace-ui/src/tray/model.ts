@@ -5,12 +5,10 @@
 // open, the side panel's tray, the phone's front and mini player, sizes,
 // places, the panel's width) plus the params each tray is shown with.
 //
-// A tray's id is its pane's id (../pane/id.ts). A plane's first tray is
-// keyed by the plane's own id, the pane the stage shows it in, so a plane
-// moving between the stage and its tray keeps its pane and its run. A plane
-// opened again while already shown (`addTrayAgain`) gets a tray of its own
-// under a minted id, kept in `planes`: a second pane on the same plane, with
-// its own run. `planeOfTray` reads either.
+// The tray holds each plane at most once, keyed by the plane's id, which is
+// also its pane's id (../pane/id.ts): the pane the stage shows it in, so a
+// plane moving between the stage and its tray keeps its pane and its run.
+// Trying a plane already in the tray opens that tray, never a second one.
 //
 // A tray is a regular pane only while its tray pane is open (`openTrayPlanes`):
 // a shut one is a chip in the bar, shows no pane and is not reported as
@@ -19,16 +17,17 @@
 // not: the mini player keeps it running.
 //
 // One pane is never on the stage and in a tray at once. A plane the stage starts
-// showing shuts its first tray, which stays in the bar, locked (`shutShown`):
+// showing shuts its tray, which stays in the bar, locked (`shutShown`):
 // nothing closes it, and once the stage stops showing the plane it unlocks, still
 // shut. Opening a tray the other way round moves the plane off the stage
-// first (`stageTrayMove`), so it opens unlocked. A tray opened again is
-// another pane, so the stage never locks it.
+// first (`stageTrayMove`), so it opens unlocked.
 //
 // The stored state is read back through `parseTrays`, which keeps what is
-// sound and drops the rest: a bad id, a duplicate, a bad mode, size or place,
-// params that are not strings, anything past the cap. Planes the space no
-// longer has drop once its tree is known (`withoutMissing`).
+// sound and drops the rest: a bad id, a plane listed twice (the first
+// stays), a bad mode, size or place, params that are not strings, anything
+// past the cap. Planes the space no longer has drop once its tree shows them
+// gone (`withoutMissing`, `goneFromTree`): never for a plane only out of the
+// lazy tree, under a folded branch.
 //
 // Every function returns the same object when nothing changes, so the store
 // (./store.ts) skips the write and the render on identity.
@@ -50,16 +49,12 @@ import {
 import { hrefFor, type Link, type Params, type Route, shapeOf } from "../core/router";
 import type { TrayPlane } from "../core/shown";
 import * as M from "../desk/model";
+import type { PlaneTree } from "../sidebar/types";
 
-/** The kit stack's state plus the params each tray is shown with, and the plane of each tray opened again. */
+/** The kit stack's state, keyed by plane, plus the params each tray is shown with. */
 export type TrayState = TrayStackState & {
 	/** Params per tray; every tray in `order` has an entry. */
 	params: Readonly<Record<string, Params>>;
-	/**
-	 * The plane of each tray whose id is not its plane's: one opened again
-	 * (`addTrayAgain`). A tray left out is keyed by its plane.
-	 */
-	planes: Readonly<Record<string, string>>;
 };
 
 /** The tray bar's accessible name (the kit's own default says "Floating windows"). */
@@ -68,24 +63,12 @@ export const TRAY_LABEL = "Tray";
 /** What a locked tray's item says: the stage shows its plane. */
 export const OPEN_ON_STAGE = "Open on stage";
 
-/** The menu item that opens a plane in a tray of its own, wherever it shows already. */
-export const OPEN_AGAIN_IN_TRAY = "Open again in tray";
-
 /** Nothing trays. */
-export const NO_TRAYS: TrayState = { ...trayStackState(), params: {}, planes: {} };
+export const NO_TRAYS: TrayState = { ...trayStackState(), params: {} };
 
-/** The plane the tray `id` shows. */
-export function planeOfTray(state: Pick<TrayState, "planes">, id: string): string {
-	return state.planes[id] ?? id;
-}
-
-/** The trays with their planes and params, in bar order. */
+/** The trays with their planes and params, in bar order: each tray's pane is its plane's. */
 export function trayPlanes(state: TrayState): TrayPlane[] {
-	return state.order.map((pane) => ({
-		pane,
-		plane: planeOfTray(state, pane),
-		params: state.params[pane] ?? {},
-	}));
+	return state.order.map((plane) => ({ pane: plane, plane, params: state.params[plane] ?? {} }));
 }
 
 /** `params` cut to the trays in `order`; the same object when nothing goes. */
@@ -98,78 +81,30 @@ function paramsFor(
 	return Object.fromEntries(order.map((id) => [id, params[id] ?? {}]));
 }
 
-/** `planes` cut to the trays in `order`; the same object when nothing goes. */
-function planesFor(
-	planes: Readonly<Record<string, string>>,
-	order: readonly string[],
-): Readonly<Record<string, string>> {
-	const keys = Object.keys(planes);
-	if (keys.every((id) => order.includes(id))) return planes;
-	return Object.fromEntries(keys.filter((id) => order.includes(id)).map((id) => [id, planes[id]]));
-}
-
-/** `stack` with `state`'s params and planes, cut to its order; `state` itself when nothing changed. */
+/** `stack` with `state`'s params, cut to its order; `state` itself when nothing changed. */
 function withParams(state: TrayState, stack: TrayStackState): TrayState {
 	const params = paramsFor(state.params, stack.order);
-	const planes = planesFor(state.planes, stack.order);
-	if (sameStack(stack, state) && params === state.params && planes === state.planes) return state;
-	return { ...stack, params, planes };
+	if (sameStack(stack, state) && params === state.params) return state;
+	return { ...stack, params };
 }
 
 /**
- * Tray `link`: add it to the stack and open its tray pane in front, shown with
- * the link's params. Past `max` the kit's cap evicts a tray, and its params
- * go with it.
+ * Tray `link`: add its plane to the stack and open its tray pane in front,
+ * shown with the link's params. A plane the tray holds already is not added
+ * again: its one tray opens, in front, with the link's params. Past `max` the
+ * kit's cap evicts a tray, and its params go with it.
  */
 export function addTray(state: TrayState, link: Link, max: number = TRAY_MAX): TrayState {
-	return openAs(state, link.plane, link, max);
-}
-
-/** Open the tray `id` showing `link`, in front; see `addTray`. */
-function openAs(state: TrayState, id: string, link: Link, max: number): TrayState {
+	const id = link.plane;
 	const { state: stack } = openTray(state, id, max);
 	const was = state.params[id];
-	const same = was !== undefined && M.sameLink({ plane: link.plane, params: was }, link);
+	const same = was !== undefined && M.sameLink({ plane: id, params: was }, link);
 	const params = paramsFor(
 		same ? state.params : { ...state.params, [id]: { ...link.params } },
 		stack.order,
 	);
-	const named = id === link.plane || state.planes[id] === link.plane;
-	const planes = planesFor(
-		named ? state.planes : { ...state.planes, [id]: link.plane },
-		stack.order,
-	);
-	if (stack === state && params === state.params && planes === state.planes) return state;
-	return { ...stack, params, planes };
-}
-
-/**
- * Tray `link` again, as a pane of its own under the tray id `id`: the plane
- * may show on the stage or in another tray already, and stays there. Opened
- * in front, like `addTray`; the cap applies the same way.
- */
-export function addTrayAgain(
-	state: TrayState,
-	link: Link,
-	id: string,
-	max: number = TRAY_MAX,
-): TrayState {
-	if (!link.plane || !id || id === link.plane) return addTray(state, link, max);
-	return openAs(state, id, link, max);
-}
-
-/** A tray id for `plane` opened again: its id and a short tail, unique in `state`. */
-export function mintTrayId(
-	state: TrayState,
-	plane: string,
-	random: () => number = Math.random,
-): string {
-	for (;;) {
-		const id = `${plane}_${Math.floor(random() * 36 ** 4)
-			.toString(36)
-			.padStart(4, "0")}`;
-		if (!state.order.includes(id) && id !== plane) return id;
-	}
+	if (stack === state && params === state.params) return state;
+	return { ...stack, params };
 }
 
 /** Close the tray `id`. Not in the tray: the same state. */
@@ -211,9 +146,8 @@ export function withStack(state: TrayState, stack: TrayStackState): TrayState {
 
 /**
  * The trays with the planes the stage shows (`routes`) shut: those are open on
- * the stage, in the same pane (the plane's first tray). They stay in the bar,
- * locked while the stage shows them. A tray opened again is its own pane: it
- * stays as it is.
+ * the stage, in the same pane. They stay in the bar, locked while the stage
+ * shows them.
  */
 export function shutShown(state: TrayState, routes: readonly string[]): TrayState {
 	let stack: TrayStackState = state;
@@ -224,8 +158,25 @@ export function shutShown(state: TrayState, routes: readonly string[]): TrayStat
 /** The trays without the planes `known` says the space no longer has. */
 export function withoutMissing(state: TrayState, known: (plane: string) => boolean): TrayState {
 	let next = state;
-	for (const id of state.order) if (!known(planeOfTray(state, id))) next = removeTray(next, id);
+	for (const id of state.order) if (!known(id)) next = removeTray(next, id);
 	return next;
+}
+
+/**
+ * Whether the space's tree shows `plane` gone, given the branch it was last
+ * seen in (`parent`, undefined for never seen). The tree is lazy: a row ships
+ * only under a branch the tab has open, so a plane under a folded branch (a
+ * parent folded, a fresh tab, a reload) is out of it too. Gone only when the
+ * branch it sat in still ships open, listing planes and not it; root's
+ * branch is always open. Anything else is not known gone: an open tray's pane
+ * says so itself (../pane/Pane.tsx).
+ */
+export function goneFromTree(tree: PlaneTree, plane: string, parent: string | undefined): boolean {
+	if (plane in tree || parent === undefined) return false;
+	const row = tree[parent];
+	if (!row) return false;
+	const open = row.parent === row.id || row.children.length > 0;
+	return open && !row.children.includes(plane);
 }
 
 /**
@@ -310,16 +261,17 @@ function pointOf(x: unknown): TrayPoint | null {
 	return finite(left) && finite(top) ? { x: left, y: top } : null;
 }
 
-/** The sound entries of a stored record, for the trays in `order` only. */
+/** The sound entries of a stored record, for the trays in `order` only, each read under its stored id (`from`). */
 function byPlane<T>(
 	x: unknown,
 	order: readonly string[],
+	from: Readonly<Record<string, string>>,
 	read: (v: unknown) => T | null,
 ): Record<string, T> {
 	const out: Record<string, T> = {};
 	if (!isRecord(x)) return out;
 	for (const id of order) {
-		const v = read(x[id]);
+		const v = read(x[from[id]]);
 		if (v !== null) out[id] = v;
 	}
 	return out;
@@ -349,39 +301,46 @@ export function parseTrays(raw: string | null, max: number = TRAY_MAX): TrayStat
 		return NO_TRAYS;
 	}
 	if (!isRecord(data)) return NO_TRAYS;
+	// One tray per plane: a plane listed twice keeps its first place. A tray
+	// stored under an id that is not its plane's (`planes`, written when a
+	// plane could sit in the tray twice) reads as its plane's.
 	const storedPlanes = isRecord(data.planes) ? data.planes : {};
 	const order: string[] = [];
-	const planes: Record<string, string> = {};
+	const from: Record<string, string> = {};
 	if (Array.isArray(data.order)) {
 		for (const id of data.order) {
-			if (!isPlaneId(id) || order.includes(id)) continue;
-			const plane = storedPlanes[id];
-			if (plane !== undefined && (!isPlaneId(plane) || plane === id)) continue;
-			order.push(id);
-			if (plane !== undefined) planes[id] = plane;
+			if (!isPlaneId(id)) continue;
+			const plane = storedPlanes[id] ?? id;
+			if (!isPlaneId(plane) || order.includes(plane)) continue;
+			order.push(plane);
+			from[plane] = id;
 		}
 	}
+	const planeOf = (id: string): string => {
+		const plane = storedPlanes[id];
+		return typeof plane === "string" && from[plane] === id ? plane : id;
+	};
+	const idOf = (x: unknown): string | null => (typeof x === "string" ? planeOf(x) : null);
 	const stack = trayStackState({
 		mode: MODES.includes(data.mode as TrayMode) ? (data.mode as TrayMode) : "bottom",
 		order,
-		open: idsOf(data.open),
-		side: typeof data.side === "string" ? data.side : null,
-		front: typeof data.front === "string" ? data.front : null,
+		open: idsOf(data.open).map(planeOf),
+		side: idOf(data.side),
+		front: idOf(data.front),
 		minimized: data.minimized === true,
-		sizes: byPlane(data.sizes, order, sizeOf),
-		positions: byPlane(data.positions, order, pointOf),
+		sizes: byPlane(data.sizes, order, from, sizeOf),
+		positions: byPlane(data.positions, order, from, pointOf),
 		sideWidth: positive(data.sideWidth) ? data.sideWidth : null,
 	});
 	const { state: fit } = trimTrays(stack, max);
 	const stored = isRecord(data.params) ? data.params : {};
-	const params = Object.fromEntries(fit.order.map((id) => [id, paramsOf(stored[id])]));
-	return { ...fit, params, planes: planesFor(planes, fit.order) };
+	const params = Object.fromEntries(fit.order.map((id) => [id, paramsOf(stored[from[id]])]));
+	return { ...fit, params };
 }
 
 /** The string `parseTrays` reads back: the whole stack state and the params. */
 export function serializeTrays(state: TrayState): string {
-	const { mode, order, open, side, front, minimized, sizes, positions, sideWidth, params, planes } =
-		state;
+	const { mode, order, open, side, front, minimized, sizes, positions, sideWidth, params } = state;
 	return JSON.stringify({
 		mode,
 		order,
@@ -393,6 +352,5 @@ export function serializeTrays(state: TrayState): string {
 		positions,
 		sideWidth,
 		params,
-		planes,
 	});
 }
