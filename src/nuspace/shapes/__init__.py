@@ -11,7 +11,8 @@ what programs keep (``store/state.db``). Only ids cross between them::
                                      prog_version, version, spec, created/modified_at
       entries[container]             Children: modified_at, children[node]
                                      Entry: name, removed_at; ordered (the position)
-      indexes                        by_node[n].ids, by_name[c].ids, by_spec[s].ids
+      indexes                        by_node[n].ids, by_name[c].ids, by_spec[s].ids,
+                                     child_planes[c].ids
       removed[<container>/<node>]    Removal: the removal log, oldest first
       runs[run]                      Run: cell chain, version, by, env, carrier, times, exit, out
       execs[run]                     cells[key] (Exec), live[key], failed[key]
@@ -55,7 +56,7 @@ from .run import (
     RunIndexes,
     exec_key,
 )
-from .space import FORMAT, Ids, Indexes, Info, LogIds, Removal, Space
+from .space import FORMAT, Ids, Indexes, Info, LogIds, OrderedIds, Removal, Space
 from .state import NodeState, State
 from .store import Store
 
@@ -88,6 +89,7 @@ __all__ = [
     "LogIds",
     "Node",
     "NodeState",
+    "OrderedIds",
     "Removal",
     "Run",
     "RunExecs",

@@ -89,6 +89,8 @@ def _root() -> nu.Nu:
             >> Space.entries[ROOT].children.set(nu.Dict.create())
             >> Space.entries[ROOT].modified_at.set(now)
             >> Space.indexes.by_name[ROOT].ids.set(nu.Dict.create())
+            >> Space.indexes.child_planes.set(nu.Dict.create())
+            >> Space.indexes.child_planes[ROOT].ids.set(nu.Dict.create())
         )
 
     return nu.IfDo(Space.nodes.contains(ROOT).not_(), nu.let(made, now=nustd.time.time()))

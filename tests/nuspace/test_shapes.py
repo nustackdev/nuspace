@@ -117,7 +117,7 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
     }
     assert slots(Children) == {"children", "modified_at"}
     assert slots(Entry) == {"name", "removed_at"}
-    assert slots(Indexes) == {"by_node", "by_name", "by_spec", "planes", "cells"}
+    assert slots(Indexes) == {"by_node", "by_name", "by_spec", "planes", "cells", "child_planes"}
     assert slots(Removal) == {"container", "node"}
     ran = {"exit", "error", "out", "started_at", "interrupt_at", "ended_at"}
     assert slots(Run) == ran | {
@@ -154,6 +154,7 @@ def test_every_collection_gets_the_view_that_fits_how_it_is_read():
         "panes": (Conn.connections["s"].panes, kv.DictRef),
         # uncapped user-ordered lists
         "a plane's entries": (Space.entries["p"].children, kv.OrderedDictRef),
+        "a plane's child planes": (Space.indexes.child_planes["p"].ids, kv.OrderedDictRef),
         "desks": (Web.desks, kv.OrderedDictRef),
         "desk items": (Web.desks["d"].entries, kv.OrderedDictRef),
         "a node's entities": (collection(Note, "c"), kv.OrderedDictRef),

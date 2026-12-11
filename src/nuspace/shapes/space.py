@@ -9,7 +9,7 @@ from .node import Children, Node
 from .run import Run, RunExecs, RunIndexes
 
 
-__all__ = ["FORMAT", "Ids", "Indexes", "Info", "LogIds", "Removal", "Space"]
+__all__ = ["FORMAT", "Ids", "Indexes", "Info", "LogIds", "OrderedIds", "Removal", "Space"]
 
 
 #: The store layout this nuspace reads and writes. Written at create; a
@@ -48,6 +48,12 @@ class LogIds(nu.Shape):
     ids = nustd.kv.LogDictRef.slot(bool)
 
 
+class OrderedIds(nu.Shape):
+    """One keyed level of an index kept in sibling order: ``...[x].ids``."""
+
+    ids = nustd.kv.OrderedDictRef.slot(bool)
+
+
 class Indexes(nu.Shape):
     """``Space.indexes``: what finds a node or an entry without a scan.
 
@@ -66,6 +72,13 @@ class Indexes(nu.Shape):
       added, in creation order, appended by the add (root is in neither).
       Paged both ways: ``keys(after=)`` oldest first, ``reversed_keys(before=)``
       newest first. Append only: nodes are stamped, never deleted.
+    - ``child_planes[plane].ids``: a plane's child planes, live and stamped,
+      in the order their entries hold, so a tree reads a branch without
+      walking its cells. Written by a plane's add, move and transfer (a
+      cell's ops and a removal never change it). Made with the space; a
+      space made before it gets it from its first kernel start
+      (``nuspace.shapes.stores.backfill``), and until then the container is
+      absent, every write to it is skipped and readers walk the entries.
     """
 
     by_node = nustd.kv.DictRef.slot(LogIds)
@@ -73,6 +86,7 @@ class Indexes(nu.Shape):
     by_spec = nustd.kv.DictRef.slot(LogIds)
     planes = nustd.kv.LogDictRef.slot(bool)
     cells = nustd.kv.LogDictRef.slot(bool)
+    child_planes = nustd.kv.DictRef.slot(OrderedIds)
 
 
 class Removal(nu.Shape):
