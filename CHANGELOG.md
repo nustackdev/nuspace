@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Ship the sidebar per open branch as a diff, never the whole tree
 - Follow each desk plane's chain for titles, never a write elsewhere in the space
 - Feed a pane per cell and along its chain, so an edit reships one cell
 - Narrow nav to a pane's open and its run's end, never its output

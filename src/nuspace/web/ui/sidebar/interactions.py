@@ -1,8 +1,8 @@
 """Everything the sidebar says and hears, in the browser's own words.
 
 - **Events**, browser to host. One path per op under ``<sidebar>.ops.``.
-- **Writes**, host to browser. One, on the sidebar's own path, tagged with
-  an ``op`` key.
+- **Writes**, host to browser, on the sidebar's own path, tagged with an
+  ``op`` key: a branch of the tree, the add plane popup, a row's facts.
 
 Nothing here reads or writes a store. Which op an event runs is
 :mod:`.feed`. The browser never mints ids: ``plane.create`` carries a
@@ -18,7 +18,7 @@ from nuspace.web.ui.utils import event, write
 
 
 if TYPE_CHECKING:
-    from nu.lang import ListArg, Nu
+    from nu.lang import ListArg, Nu, StrArg
     from nustd.ui.core import Changed, Ref
 
 
@@ -36,9 +36,9 @@ __all__ = [
     "on_reload_specs",
     "on_rename_plane",
     "on_set_icon",
+    "set_branch",
     "set_plane_info",
     "set_registered",
-    "set_tree",
 ]
 
 
@@ -60,16 +60,21 @@ ROOT_ID = "space"
 # --- Writes: host -> browser --------------------------------------------------
 
 
-def set_tree(sidebar: Ref, rows: ListArg[dict]) -> Nu:
-    """Replace the sidebar. A row is ``{id, kind, title, parent, children, spec, icon, system, hidden}``.
+def set_branch(sidebar: Ref, parent: StrArg, ids: ListArg[str], rows: ListArg[dict]) -> Nu:
+    """Replace one branch of the tree: the planes under ``parent``, in order, and the rows that changed.
+
+    ``parent`` is a plane id, or :data:`ROOT_ID` for the top level. ``ids``
+    is the whole branch in order; ``rows`` only the rows new or changed
+    since the branch last shipped, each ``{id, kind, title, parent, spec,
+    icon, system, hidden}``. A row has no children of its own here: its
+    branch ships them while it is open. An id that left the branch drops
+    its row, unless the row was shipped since under another parent (a
+    transfer). ``ids`` empty is the branch closed.
 
     ``hidden`` is whether the plane's name starts with ``.``: the feed sends
     every plane, the browser hides those behind its switch.
-
-    The tree is lazy: ``children`` is filled only for the space row and the
-    branches the tab has open; every other row ships ``[]``.
     """
-    return write(sidebar, "set_tree", planes=rows)
+    return write(sidebar, "set_branch", parent=parent, ids=ids, rows=rows)
 
 
 def set_registered(sidebar: Ref, entries: ListArg[dict]) -> Nu:

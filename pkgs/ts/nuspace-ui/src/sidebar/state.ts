@@ -1,7 +1,8 @@
 // The SidebarRef node: what the wire writes, and the fold state the browser
 // keeps.
 //
-// The wire half is every Plane, replaced wholesale by `set_tree`, and the
+// The wire half is every Plane the open branches hold, a branch at a time by
+// `set_branch` (./types.ts `foldBranch`), joined into one flat `tree`, and the
 // registered Planes the Add plane popup offers, seeded as the `registered`
 // prop at boot and replaced by `set_registered` after a rescan of the specs,
 // and the answer to a row menu's `plane.info` (`set_plane_info`, the plane's
@@ -14,8 +15,8 @@
 // ## Why this type keeps a write handler
 //
 // Three ops ride a payload told apart by an `op` key, and the store's default
-// write has nothing to dispatch on. `set_tree` also sets `loaded`, which is
-// what tells an empty Space from a tree that has not landed.
+// write has nothing to dispatch on. The first top level `set_branch` also sets
+// `loaded`, which is what tells an empty Space from a tree that has not landed.
 
 import { getNode, type Path, type Props } from "@nustackdev/ui-core";
 import { useProps, useTree } from "@nustackdev/ui-kit";
@@ -24,10 +25,14 @@ import { useShowDotted } from "../core/dotted";
 import { patchLocal, useLocalSlot } from "../core/local";
 import { coercePlaneInfo } from "../plane/info";
 import {
+	type Branches,
 	coerceRegistered,
-	coerceTree,
+	EMPTY_BRANCHES,
 	EMPTY_TREE,
+	foldBranch,
+	joinBranches,
 	type PlaneTree,
+	ROOT_ID,
 	type SidebarValue,
 	withoutDotted,
 } from "./types";
@@ -55,9 +60,19 @@ export function applySidebarWrite(props: Props, payload: unknown): void {
 		props.registered = Array.isArray(p.registered) ? p.registered : [];
 		return;
 	}
-	if (op !== "set_tree") return;
-	props.tree = coerceTree(p.planes);
-	props.loaded = true;
+	if (op !== "set_branch") return;
+	const parent = String(p.parent ?? "");
+	if (!parent) return;
+	const ids = Array.isArray(p.ids) ? p.ids.map(String) : [];
+	const kept = foldBranch(
+		(props.branches as Branches | undefined) ?? EMPTY_BRANCHES,
+		parent,
+		ids,
+		p.rows,
+	);
+	props.branches = kept;
+	props.tree = joinBranches(kept, (props.tree as PlaneTree | undefined) ?? EMPTY_TREE);
+	if (parent === ROOT_ID) props.loaded = true;
 }
 
 // -- Reads --------------------------------------------------------------------

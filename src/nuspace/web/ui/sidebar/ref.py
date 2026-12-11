@@ -22,7 +22,7 @@ from nuspace.web.ui.utils import SpaceRef
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
 
-    from nu.lang import ListArg, Nu
+    from nu.lang import ListArg, Nu, StrArg
     from nuspace.specs import PlaneSpec
     from nustd.ui.core import Changed
 
@@ -50,9 +50,9 @@ class SidebarRef(SpaceRef):
         """Mount the sidebar, seeded with registered Planes (the device writes the listing's after boot)."""
         return super().slot(registered=[dict(r) for r in registered])
 
-    def set_tree(self, rows: ListArg[dict]) -> Nu:
-        """Replace the tree."""
-        return interactions.set_tree(self, rows)
+    def set_branch(self, parent: StrArg, ids: ListArg[str], rows: ListArg[dict]) -> Nu:
+        """Replace one branch of the tree."""
+        return interactions.set_branch(self, parent, ids, rows)
 
     def on_create_plane(self) -> Changed:
         """``{plane_id, parent_id, spec, title}``."""
