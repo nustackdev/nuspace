@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Count supervise's per-child wakes in the scopes bench, and run it over redis
 - Read a plane's cells off its child planes index instead of each child's kind
 - Follow a run's chain with one watch for both its moves and removals
 - Stop a removed run from its own chain, not on every removal in the space
