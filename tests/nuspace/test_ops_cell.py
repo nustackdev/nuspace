@@ -80,12 +80,9 @@ async def test_add_writes_the_node_its_entry_and_counts_on_the_plane(plane):
     )
     assert re.fullmatch(r"[a-z]+-[a-z]+-[1-9A-HJ-NP-Za-km-z]{6}", c), c
     row = await store.read(nodes[c].extract())
-    assert {
-        k: row[k] for k in ("kind", "prog_version", "version", "classes", "spec", "meta", "fabrics")
-    } == {
+    assert {k: row[k] for k in ("kind", "prog_version", "classes", "spec", "meta", "fabrics")} == {
         "kind": "cell",
         "prog_version": 1,
-        "version": 0,
         "classes": ["prose"],
         "spec": "",
         "meta": {"a": 1},

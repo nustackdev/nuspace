@@ -83,7 +83,6 @@ def _root() -> nu.Nu:
             >> root.icon.set("")
             >> root.meta.set(nu.Dict.create())
             >> root.prog_version.set(1)
-            >> root.version.set(0)
             >> root.spec.set("")
             >> root.created_at.set(now)
             >> root.modified_at.set(now)

@@ -66,13 +66,10 @@ async def test_add_writes_the_node_its_entry_and_its_indexes(store):
     )
     assert re.fullmatch(SLUG, p), p
     row = await store.read(nodes[p].extract())
-    assert {
-        k: row[k] for k in ("kind", "icon", "classes", "version", "prog_version", "spec", "fabrics")
-    } == {
+    assert {k: row[k] for k in ("kind", "icon", "classes", "prog_version", "spec", "fabrics")} == {
         "kind": "plane",
         "icon": "lucide:book",
         "classes": ["board"],
-        "version": 0,
         "prog_version": 1,
         "spec": "",
         "fabrics": [],

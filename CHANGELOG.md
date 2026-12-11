@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Drop a node's version slot; old spaces keep a stray key nothing reads
 - Stamp only what an op writes, so no write travels to a parent
 - Remove plane.on_change; watch a node's own slot or its plane's Children.modified_at
 - Count supervise's per-child wakes in the scopes bench, and run it over redis

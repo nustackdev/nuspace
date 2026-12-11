@@ -88,6 +88,12 @@ def test_a_devices_stores_load_without_the_host():
     assert subprocess.run([sys.executable, "-c", check], check=False).returncode == 0  # noqa: S603
 
 
+def test_a_node_has_no_version_so_a_reader_left_on_it_fails_at_build():
+    # Stamps live on their own Shape: ``prog_version``, ``modified_at``, a plane's ``Children.modified_at``.
+    with pytest.raises(AttributeError, match="no slot 'version'"):
+        _ = Space.nodes["x"].version
+
+
 def test_the_roots_and_records_carry_the_slots_of_the_data_model():
     assert slots(Space) == {
         "info",
@@ -110,7 +116,6 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
         "icon",
         "meta",
         "prog_version",
-        "version",
         "spec",
         "created_at",
         "modified_at",
@@ -238,7 +243,6 @@ async def test_the_root_plane_is_made_once_system_with_a_noop_prog_and_no_entry(
         "icon": "",
         "meta": {},
         "prog_version": 1,
-        "version": 0,
         "spec": "",
     }
     assert await store.read(nu.list(Space.nodes.keys())) == [ROOT]

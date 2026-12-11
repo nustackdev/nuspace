@@ -70,8 +70,7 @@ class Node(nu.Shape):
     children (mandatory for a plane). ``fabrics`` lists the fabrics the
     prog uses (only ``"ui"`` is detected for now), worked out from the prog
     in the same commit. ``prog_version`` counts prog writes: a run records
-    the one it started with. ``version`` is a leftover, written at creation
-    only; nothing moves or reads it.
+    the one it started with.
 
     ``classes`` tag what it is, for selectors. ``system`` protects it: remove
     and transfer refuse it. ``icon`` is ``lucide:<name>``, ``emoji:<char>``,
@@ -95,7 +94,6 @@ class Node(nu.Shape):
     icon = nustd.kv.StrRef.slot()
     meta = nustd.kv.DictRef.slot(object)
     prog_version = nustd.kv.IntRef.slot()
-    version = nustd.kv.IntRef.slot()
     spec = nustd.kv.StrRef.slot()
     created_at = nustd.kv.FloatRef.slot()
     modified_at = nustd.kv.FloatRef.slot()

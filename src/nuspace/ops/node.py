@@ -319,7 +319,7 @@ def add(
     name is ``name``, else the id: a falsy one (``""``) is no name.
 
     One commit: the node (its prog, the fabrics worked out from it,
-    ``prog_version`` 1, ``version`` 0), for a plane its empty entry list and
+    ``prog_version`` 1), for a plane its empty entry list and
     name index, the entry in ``container`` (before or after a sibling, else
     at the end) with its name in ``by_name``, the container in the node's
     ``by_node``, the id appended to ``indexes.planes`` or ``indexes.cells``,
@@ -361,7 +361,6 @@ def add(
                 >> row.icon.set(icon)
                 >> row.meta.set(nu.Dict.create() if meta is UNSET else meta)
                 >> row.prog_version.set(1)
-                >> row.version.set(0)
                 >> row.spec.set(spec)
                 >> row.created_at.set(now)
                 >> row.modified_at.set(now)
