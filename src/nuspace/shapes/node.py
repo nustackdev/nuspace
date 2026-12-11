@@ -70,10 +70,8 @@ class Node(nu.Shape):
     children (mandatory for a plane). ``fabrics`` lists the fabrics the
     prog uses (only ``"ui"`` is detected for now), worked out from the prog
     in the same commit. ``prog_version`` counts prog writes: a run records
-    the one it started with. ``version`` counts child and structural writes
-    under a plane, and every write to a cell bumps its parents' (each of
-    them, for a cell in several planes), so whoever follows a plane's
-    children watches one key.
+    the one it started with. ``version`` is a leftover, written at creation
+    only; nothing moves or reads it.
 
     ``classes`` tag what it is, for selectors. ``system`` protects it: remove
     and transfer refuse it. ``icon`` is ``lucide:<name>``, ``emoji:<char>``,
@@ -81,9 +79,10 @@ class Node(nu.Shape):
     ``meta`` is free for programs; nuspace never reads it.
 
     Lifecycle: ``created_at`` is written once, ``modified_at`` on writes to
-    the node itself and, for a plane, to its entries (a child added,
-    removed, restored, moved, linked or transferred). Removal lives on the
-    entry, never here: a node is never deleted.
+    the node's own slots only: a write to a plane's entries stamps its
+    ``Children.modified_at``, and a rename or transfer writes the entry, not
+    the node. Removal lives on the entry, never here: a node is never
+    deleted.
 
     Its state is in the State store, under its id.
     """

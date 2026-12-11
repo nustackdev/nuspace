@@ -51,7 +51,7 @@ def add(
 
     One commit: the node (its prog, the fabrics worked out from it, its
     empty entry list), its entry in ``parent`` under its name, the parent's
-    ``modified_at`` stamped and ``version`` +1. Told to telemetry. Cost:
+    ``Children.modified_at`` stamped. Told to telemetry. Cost:
     O(depth), about 25 keys.
 
     ``spec="<name>"`` records the name of the spec it belongs to

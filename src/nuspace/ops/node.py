@@ -12,12 +12,13 @@ node's canonical one (a plane's one, a linked cell's oldest live entry).
 An op on the node alone (set_prog, set_meta, set_icon, set_classes, and
 the reads and watches of a plane's children) takes a node id term.
 
-Versions: a write to an entry bumps its container's ``version`` and stamps
-its ``modified_at``; a write to a node stamps its ``modified_at`` and bumps
-the ``version`` of every plane holding it. ``prog_version`` moves with the
-prog only. A write to an entry also stamps its plane's
-``Children.modified_at`` (``Space.entries[plane].modified_at``), the one key
-a reader of the plane's membership, order and names watches.
+Stamps: every stamp belongs to its Shape and means one thing. A write to a
+node's own slots stamps that node's ``modified_at``, nothing else; its
+``prog_version`` moves with the prog only. A write to a plane's entries
+(an add, link, move, transfer, rename, remove, restore) stamps that plane's
+``Children.modified_at`` (``Space.entries[plane].modified_at``) only, the
+one key a reader of its membership, order and names watches; no node is
+stamped. Nothing travels to a parent.
 
 Cost: no op depends on the space's size. Checks walk the chain to root
 (O(depth)) and a node's parents (O(links)); writes touch a constant number
@@ -33,7 +34,7 @@ import nustd.time
 from nu.lang import UNSET, Unset
 from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.ops.run import chain_term
-from nuspace.shapes.node import CELL, PLANE, ROOT, UNTITLED
+from nuspace.shapes.node import PLANE, ROOT, UNTITLED
 from nuspace.shapes.space import Space
 from nuspace.utils import anchor_of, keys_of, place
 from nuspace.utils.checks import (
@@ -154,21 +155,6 @@ def _told(kind: nu.StrArg, what: nu.StrArg) -> nu.Nu:
     return Track(TELEMETRY, nu.Str(kind) + "_" + what)
 
 
-def _bump(container: nu.StrArg) -> nu.Nu:
-    """Count a write under a plane on its ``version``."""
-    version = Space.nodes[container].version
-    return version.set(version.fallback(0) + 1)
-
-
-def _touched(container: nu.StrArg) -> nu.Nu:
-    """A change to a plane's entries: its node's ``modified_at`` and ``version``, and its ``Children.modified_at``."""
-    return (
-        Space.nodes[container].modified_at.set(nustd.time.time())
-        >> _bump(container)
-        >> _listed(container)
-    )
-
-
 def _listed(container: nu.StrArg) -> nu.Nu:
     """A write to a plane's entries: its ``Children.modified_at`` stamped."""
     return Space.entries[container].modified_at.set(nustd.time.time())
@@ -230,11 +216,8 @@ def _planes_dropped(container: nu.StrArg, node: nu.StrArg) -> nu.Nu:
 
 
 def _edited(node: nu.StrArg) -> nu.Nu:
-    """A write to the node itself: its ``modified_at`` stamped, every parent's ``version`` +1."""
-    held = keys_of(parents(node))
-    return Space.nodes[node].modified_at.set(nustd.time.time()) >> nu.ForEachDo(
-        held, lambda c: _bump(nu.Str(c))
-    )
+    """A write to the node's own slots: its ``modified_at`` stamped, nothing else."""
+    return Space.nodes[node].modified_at.set(nustd.time.time())
 
 
 def _entry_live(container: nu.StrArg, node: nu.StrArg) -> nu.Nu:
@@ -340,8 +323,8 @@ def add(
     name index, the entry in ``container`` (before or after a sibling, else
     at the end) with its name in ``by_name``, the container in the node's
     ``by_node``, the id appended to ``indexes.planes`` or ``indexes.cells``,
-    the id in ``by_spec[spec]`` when given, the container's ``modified_at``
-    stamped and ``version`` +1. Told to telemetry. Cost: O(depth) for the
+    the id in ``by_spec[spec]`` when given, the container's
+    ``Children.modified_at`` stamped. Told to telemetry. Cost: O(depth) for the
     container check, about 25 keys written.
 
     The prog is built once (:func:`~nuspace.utils.fabrics.written`): its
@@ -408,7 +391,7 @@ def add(
             >> _placed(container, nid, called, before=before, after=after)
             >> (_planes_listed(container, nid) if kind == PLANE else nu.Noop())
             >> created.set_item(nid, True)
-            >> _touched(container)
+            >> _listed(container)
             >> when(spec, Space.indexes.by_spec[spec].ids.set_item(nid, True))
         )
         if id_into is not UNSET:
@@ -465,7 +448,7 @@ def link(
 
     One commit: the entry in ``plane`` (named ``name``, else the name the
     cell was reached by), indexed by name and by node, ``plane``'s
-    ``modified_at`` stamped and ``version`` +1. The cell's node, prog and
+    ``Children.modified_at`` stamped. The cell's node, prog and
     state are the same in both. Cost: O(depth), about 6 keys written.
 
     Raises:
@@ -509,7 +492,7 @@ def link(
                 name_spelled(nm)
                 >> name_free(plane, nm)
                 >> _placed(plane, node, nm, before=before, after=after)
-                >> _touched(plane)
+                >> _listed(plane)
             )
 
         return checks >> nu.let(linked, n=called)
@@ -526,7 +509,7 @@ def move(
     """Reorder a cell among its plane's entries: before or after a sibling, or to the end.
 
     Writes the plane's entry order (the fractional position) and stamps the
-    plane's ``modified_at``, ``version`` +1; the node is not written. A
+    plane's ``Children.modified_at``; the node is not written. A
     system node may be reordered. Another plane is :func:`transfer`. Cost:
     O(depth), about 5 keys written; a plane moved before a cell also reads
     the entries up to the next child plane, to keep its place in the
@@ -557,7 +540,7 @@ def move(
             >> _planes_dropped(container, node)
             >> moved
             >> nu.IfDo(Space.nodes[node].kind == PLANE, _planes_listed(container, node))
-            >> _touched(container)
+            >> _listed(container)
         )
 
     return with_entry(cell, body)
@@ -596,8 +579,8 @@ def transfer(
 
     One commit: the entry it was reached through leaves its plane (its
     name freed there) and a new one lands in ``to`` under ``name``, else
-    its current name; ``modified_at`` stamped on the node and on both
-    planes, ``version`` +1 on both. A plane takes everything below it
+    its current name; both planes' ``Children.modified_at`` stamped, the
+    node not written. A plane takes everything below it
     along; a linked cell moves only the entry it was reached through. Its
     prog, ``prog_version``, spec and state stay. Runs whose chain changed
     are the dispatcher's to restart. Cost: O(depth) for the checks (the
@@ -650,11 +633,10 @@ def transfer(
                 >> Space.indexes.by_name[old].ids.del_item(current)
                 >> parents(node).del_item(old)
                 >> _planes_dropped(old, node)
-                >> _touched(old)
+                >> _listed(old)
                 >> _placed(to, node, nm, before=before, after=after)
                 >> nu.IfDo(Space.nodes[node].kind == PLANE, _planes_listed(to, node))
-                >> _touched(to)
-                >> Space.nodes[node].modified_at.set(nustd.time.time())
+                >> _listed(to)
             )
 
         held = entry(old, node).name
@@ -666,10 +648,9 @@ def transfer(
 def rename(cell: Cell, name: nu.StrArg) -> nu.Nu:
     """Rename the entry a cell was reached through. The node is the same; its id and prog stay.
 
-    One commit: the name on the entry, moved in ``by_name``, the node's
-    ``modified_at`` stamped, every parent's ``version`` +1, the plane's
-    ``Children.modified_at`` stamped. Cost: O(depth),
-    about 6 keys written.
+    One commit: the name on the entry, moved in ``by_name``, the plane's
+    ``Children.modified_at`` stamped. The name is the entry's: the node is
+    not written. Cost: O(depth), about 4 keys written.
 
     Raises:
         Missing: No cell with that id.
@@ -687,7 +668,6 @@ def rename(cell: Cell, name: nu.StrArg) -> nu.Nu:
                 names.del_item(current)
                 >> names.set_item(name, node)
                 >> at.name.set(name)
-                >> _edited(node)
                 >> _listed(container)
             )
 
@@ -708,7 +688,7 @@ def remove(cell: Cell) -> nu.Nu:
 
     One commit: ``removed_at`` on the entry, its name freed in the plane,
     the removal logged in ``Space.removed`` (``<container>/<node>``), the
-    plane's ``modified_at`` stamped and ``version`` +1. A plane takes
+    plane's ``Children.modified_at`` stamped. A plane takes
     everything below it along: nothing below is written, its chain passes
     the stamp. A linked cell leaves only that plane; it is gone once every
     entry of it is stamped. The node, its runs, its state and its Entities
@@ -733,7 +713,7 @@ def remove(cell: Cell) -> nu.Nu:
                     nu.Str(container) + "/" + nu.Str(node),
                     nu.Dict.of(container=container, node=node),
                 )
-                >> _touched(container)
+                >> _listed(container)
                 >> _told(kind, "removed")
             )
 
@@ -763,9 +743,10 @@ def restore(cell: Cell) -> nu.Nu:
     in the plane's index, the log entry dropped. The entry keeps its
     position. A plane brings back everything below it (nothing below was
     stamped by its removal); what was removed below it on its own stays
-    removed. A cell's ``prog_version`` +1, so its plane's live run runs it
-    again. The plane's ``modified_at`` stamped and ``version`` +1. Told to
-    telemetry. Cost: O(depth), about 7 keys written.
+    removed. The plane's ``Children.modified_at`` stamped; the node is not
+    written, its ``prog_version`` stays. Its plane's live run sees it back
+    in its membership and starts it again. Told to telemetry. Cost:
+    O(depth), about 6 keys written.
 
     Raises:
         Missing: No cell with that id, or no entry of it there.
@@ -807,14 +788,11 @@ def restore(cell: Cell) -> nu.Nu:
             >> nu.Reject(above != "", "plane ", container, " is removed", exc_cls=Removed)
             >> name_free(container, at.name)
         )
-        version = Space.nodes[node].prog_version
-        rerun = nu.IfDo(Space.nodes[node].kind == CELL, version.set(version.fallback(0) + 1))
         writes = (
             at.removed_at.erase()
             >> Space.indexes.by_name[container].ids.set_item(at.name, node)
             >> Space.removed.del_item(nu.Str(container) + "/" + nu.Str(node))
-            >> rerun
-            >> _touched(container)
+            >> _listed(container)
             >> _told(kind, "restored")
         )
         return checks >> writes
@@ -832,8 +810,8 @@ def set_prog(
     """Replace a node's prog, a plane's or a cell's. Live runs keep the old one.
 
     One commit: prog, fabrics (worked out from the prog, which builds it in
-    this process), ``prog_version`` +1, ``modified_at``, every parent's
-    ``version`` +1. Cost: O(depth), about 5 keys written.
+    this process), ``prog_version`` +1, the node's ``modified_at``; no
+    parent is written. Cost: O(depth), about 4 keys written.
 
     The prog is built once (:func:`~nuspace.utils.fabrics.written`): its
     fabrics, then compiled and validated, the one check it gets (runs do
@@ -1039,6 +1017,6 @@ def on_children_change(plane: nu.StrArg) -> nu.Nu:
     """A watch over a plane's entries: one added, moved in or out, reordered, renamed, stamped.
 
     One kv subscription. Not on a child's node: a prog edit is that child's
-    :func:`on_change`, and its plane's ``version``. Never raises.
+    own ``prog_version``. Never raises.
     """
     return Space.entries[plane].children.on_change()
