@@ -9,7 +9,7 @@ what programs keep (``store/state.db``). Only ids cross between them::
       info                           format, path, created_at, throwaway, opened_at
       nodes[id]                      Node: kind, prog, fabrics, classes, system, icon, meta,
                                      prog_version, version, spec, created/modified_at
-      entries[container].children[node]
+      entries[container]             Children: modified_at, children[node]
                                      Entry: name, removed_at; ordered (the position)
       indexes                        by_node[n].ids, by_name[c].ids, by_spec[s].ids
       removed[<container>/<node>]    Removal: the removal log, oldest first

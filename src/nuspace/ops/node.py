@@ -15,7 +15,9 @@ the reads and watches of a plane's children) takes a node id term.
 Versions: a write to an entry bumps its container's ``version`` and stamps
 its ``modified_at``; a write to a node stamps its ``modified_at`` and bumps
 the ``version`` of every plane holding it. ``prog_version`` moves with the
-prog only.
+prog only. A write to an entry also stamps its plane's
+``Children.modified_at`` (``Space.entries[plane].modified_at``), the one key
+a reader of the plane's membership, order and names watches.
 
 Cost: no op depends on the space's size. Checks walk the chain to root
 (O(depth)) and a node's parents (O(links)); writes touch a constant number
@@ -160,8 +162,17 @@ def _bump(container: nu.StrArg) -> nu.Nu:
 
 
 def _touched(container: nu.StrArg) -> nu.Nu:
-    """A change to a plane's entries: its ``modified_at`` stamped, its ``version`` +1."""
-    return Space.nodes[container].modified_at.set(nustd.time.time()) >> _bump(container)
+    """A change to a plane's entries: its node's ``modified_at`` and ``version``, and its ``Children.modified_at``."""
+    return (
+        Space.nodes[container].modified_at.set(nustd.time.time())
+        >> _bump(container)
+        >> _listed(container)
+    )
+
+
+def _listed(container: nu.StrArg) -> nu.Nu:
+    """A write to a plane's entries: its ``Children.modified_at`` stamped."""
+    return Space.entries[container].modified_at.set(nustd.time.time())
 
 
 def _edited(node: nu.StrArg) -> nu.Nu:
@@ -322,6 +333,7 @@ def add(
                 fields = (
                     fields
                     >> Space.entries[nid].children.set(nu.Dict.create())
+                    >> Space.entries[nid].modified_at.set(now)
                     >> Space.indexes.by_name[nid].ids.set(nu.Dict.create())
                 )
             return fields
@@ -590,7 +602,8 @@ def rename(cell: Cell, name: nu.StrArg) -> nu.Nu:
     """Rename the entry a cell was reached through. The node is the same; its id and prog stay.
 
     One commit: the name on the entry, moved in ``by_name``, the node's
-    ``modified_at`` stamped, every parent's ``version`` +1. Cost: O(depth),
+    ``modified_at`` stamped, every parent's ``version`` +1, the plane's
+    ``Children.modified_at`` stamped. Cost: O(depth),
     about 6 keys written.
 
     Raises:
@@ -610,6 +623,7 @@ def rename(cell: Cell, name: nu.StrArg) -> nu.Nu:
                 >> names.set_item(name, node)
                 >> at.name.set(name)
                 >> _edited(node)
+                >> _listed(container)
             )
 
         return (

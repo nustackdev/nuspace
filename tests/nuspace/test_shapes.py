@@ -115,7 +115,7 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
         "created_at",
         "modified_at",
     }
-    assert slots(Children) == {"children"}
+    assert slots(Children) == {"children", "modified_at"}
     assert slots(Entry) == {"name", "removed_at"}
     assert slots(Indexes) == {"by_node", "by_name", "by_spec", "planes", "cells"}
     assert slots(Removal) == {"container", "node"}

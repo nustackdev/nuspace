@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Stamp a plane's children on every write to its entries
 - Add a scopes bench for op costs and wakes per action
 - Opening a plane focuses it if already shown; menus offer the same open spots
 - Tray panes resize from more edges, float over the sidebar, and keep planes readable

@@ -87,6 +87,7 @@ def _root() -> nu.Nu:
             >> root.created_at.set(now)
             >> root.modified_at.set(now)
             >> Space.entries[ROOT].children.set(nu.Dict.create())
+            >> Space.entries[ROOT].modified_at.set(now)
             >> Space.indexes.by_name[ROOT].ids.set(nu.Dict.create())
         )
 

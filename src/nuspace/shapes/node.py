@@ -123,6 +123,14 @@ class Children(nu.Shape):
     ``children`` holds every entry ever placed in the container, live and
     stamped, by node id, ordered by fractional position (FractionalIndexed):
     the "by container" index. A cell and a plane are both children.
+
+    ``modified_at`` is the relation's stamp: any write to these entries (a
+    child added, linked, moved, transferred in or out, renamed, removed,
+    restored) stamps it, a child's own slots never do. So a reader of the
+    plane's membership, order and names watches this one key. Made with the
+    plane; a space made before it has it from its first kernel start
+    (``nuspace.shapes.stores.backfill``), so a reader falls back to ``0.0``.
     """
 
+    modified_at = nustd.kv.FloatRef.slot()
     children = nustd.kv.OrderedDictRef.slot(Entry)
