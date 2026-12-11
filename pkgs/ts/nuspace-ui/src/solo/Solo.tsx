@@ -3,7 +3,8 @@
 // pane's, and nothing to close.
 //
 // It takes a drop anywhere on its pane, which makes a new desk of the two
-// (../desk/dnd.ts `dropOnSolo`), drawn as the region the drop makes.
+// (../desk/dnd.ts `dropOnSolo`), but in its middle, which opens the dropped
+// plane full (../stage/drop.tsx), drawn as the region the drop makes.
 
 import { type ReactNode, useRef } from "react";
 import { stageArea, stageOne } from "../design";

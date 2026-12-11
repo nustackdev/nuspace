@@ -754,7 +754,7 @@ describe("drop targets", () => {
 		fire("dragover", row, carrying(plane), 2);
 		expect(line()).toBeNull();
 		expect(row?.className).toContain("ring-doc-drop-line");
-		expect(hint()).toBe("Side by side");
+		expect(hint()).toBe("Open to the side");
 		// Rested: the line on the gap right above it, at the folder's rows. No row moves.
 		vi.advanceTimersByTime(SETTLE_MS);
 		fire("dragover", row, carrying(plane), 2);
@@ -770,7 +770,7 @@ describe("drop targets", () => {
 		// The middle still rings.
 		fire("dragover", row, carrying(plane), 14);
 		expect(line()).toBeNull();
-		expect(hint()).toBe("Side by side");
+		expect(hint()).toBe("Open to the side");
 		// A stack two steps in.
 		const w = box(rowOf(paneKey(W, "strip1", "w")));
 		settle(w, carrying(plane), 2);

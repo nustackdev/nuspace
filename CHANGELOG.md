@@ -31,6 +31,8 @@ separately here.
 - Index each plane's child planes in sibling order
 - Stamp a plane's children on every write to its entries
 - Add a scopes bench for op costs and wakes per action
+- Dropping a plane on a tray window replaces it; tray drops no longer shift layout
+- Drag planes into the tray or the stage center; menus share one order
 - Opening a plane focuses it if already shown; menus offer the same open spots
 - Tray panes resize from more edges, float over the sidebar, and keep planes readable
 - Plane dialog is a small form with icon and name fields; name errors show inline

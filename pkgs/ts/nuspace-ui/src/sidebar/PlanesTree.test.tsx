@@ -177,7 +177,7 @@ describe("tree row icon and chevron slot", () => {
 	});
 
 	it("draws the open rows where the plane is, the same in both menus, no new tab", () => {
-		const OPEN = ["Open", "Open in full", "Open to the side", "Open in tray", "Open in a new desk"];
+		const OPEN = ["Open", "Open in full", "Open to the side", "Open in a new desk", "Open in tray"];
 		const opens = (key: string, how: "more" | "context") => {
 			act(() => {
 				if (how === "more")
@@ -210,6 +210,7 @@ describe("tree row icon and chevron slot", () => {
 		onDesk("b");
 		render([]);
 		expect(opens("b", "more")).toEqual(["Open", "Open in tray"]);
+		expect(opens("b", "context")).toEqual(["Open", "Open in tray"]);
 	});
 
 	it("leaves a cmd/ctrl-click on a row to the browser", () => {
@@ -232,22 +233,6 @@ describe("tree row icon and chevron slot", () => {
 		expect(seen).toEqual([false, false, true]);
 		expect(linkOf("b")?.getAttribute("href")).toBe("/c/@b");
 		expect(window.location.pathname).toBe("/c/@b");
-	});
-
-	it("opens an Option-Cmd-click on a row to the side", () => {
-		setRoles({ home: "h", settings: "", search: "" });
-		setDesks({});
-		window.history.replaceState(null, "", "/c/@a");
-		render([]);
-		const press = (init: MouseEventInit) =>
-			act(() => {
-				linkOf("b")?.dispatchEvent(
-					new MouseEvent("click", { bubbles: true, cancelable: true, ...init }),
-				);
-			});
-		press({ altKey: true, metaKey: true });
-		expect(currentRoutes()).toEqual(["a", "b"]);
-		expect(Object.keys(knownDesks() ?? {})).toHaveLength(1);
 	});
 
 	it("opens a plain click on a desk item as the plane solo, the desk untouched", () => {

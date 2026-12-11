@@ -338,6 +338,14 @@ export const shellPanePlane = cn(docPlaneSurface, "bg-transparent py-doc-pad-y")
 /** A tray's body: the pane fills it, its own scroller inside. */
 export const trayBody = "flex flex-col overflow-hidden";
 
+/**
+ * The drop mark the kit lays over the tray bar or a tray window a drag
+ * hovers (its `TrayDrop` `markClassName`): the desk's drop wash and line
+ * (`deskDropRegion`), so every drop target reads alike. Its label is the
+ * kit's Badge, as the stage's.
+ */
+export const trayDropMark = "bg-doc-drop ring-doc-drop-line";
+
 /* ============================== States =================================== */
 
 /** A region the tree does not hold: the kit's `EmptyState`, filling the stage. */

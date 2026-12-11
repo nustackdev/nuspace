@@ -28,6 +28,7 @@ import { NOT_FOUND_TEXT } from "../pane/NotFound";
 import { panePath } from "../pane/state";
 import type { ViewerOps } from "../plane/ops";
 import { coerceHead } from "../plane/types";
+import { closeTrayPane, getTrays, inTray, trayLink, trayPlane } from "../tray/store";
 import { Stage } from "./Stage";
 
 const { currentRoute, focusPane, onDeskWrite, openPane, paneRule, resetRouter } = router;
@@ -724,7 +725,7 @@ describe("dropping", () => {
 		const f = one('[data-pane="f"]');
 		rect(f);
 		drag(f, "dragover", PLANE_MIME, "", 20, 100);
-		expect(one("[data-drop-region]").textContent).toBe("Side by side");
+		expect(one("[data-drop-region]").textContent).toBe("Open to the side");
 		drag(f, "drop", PLANE_MIME, plane("z"), 20, 100);
 		expect(dropOn).toHaveBeenCalledWith(
 			{ kind: "plane", link: link("z") },
@@ -787,21 +788,108 @@ describe("dropping", () => {
 		expect(area.querySelector("span.bg-doc-drop")).toBeNull();
 	});
 
-	it("in a strip: a plane it shows already is refused, the pane saying so", () => {
-		const dropOn = vi.spyOn(dnd, "dropOn");
+	it("in a strip: a plane it shows moves there, whatever dragged it", () => {
 		feed(DESKS);
 		draw(STRIP_URL);
 		const c = one('[data-pane="c"]');
 		rect(c);
-		// The drag as the page starts it, so the table knows the plane.
+		// A tree row's drag of a plane on screen: it moves as its pane would.
 		dnd.writePlane({ setData() {} } as unknown as DataTransfer, "a");
 		const over = drag(c, "dragover", PLANE_MIME, "", 380, 100);
+		expect(over.defaultPrevented).toBe(true);
+		expect(one("[data-drop-region]").textContent).toBe("New column");
+		drag(c, "drop", PLANE_MIME, plane("a"), 380, 100);
+		const item = shownItem();
+		expect(shownLinks(item).filter((l) => l.plane === "a")).toHaveLength(1);
+		const at = item.kind === "strip" ? [locate(item, "a"), locate(item, "c")] : [];
+		expect(at[0]?.column).toBe((at[1]?.column ?? -9) + 1);
+	});
+
+	it("in a strip: a saved desk's row of a plane it shows is refused, the pane saying so", () => {
+		const dropOn = vi.spyOn(dnd, "dropOn");
+		const saved = {
+			name: "Saved",
+			items: [{ id: "saved1", kind: "plane" as const, original: link("a") }],
+		};
+		feed({ ...DESKS, [OTHER]: saved });
+		draw(STRIP_URL);
+		const c = one('[data-pane="c"]');
+		rect(c);
+		dnd.writeItem({ setData() {} } as unknown as DataTransfer, OTHER, "saved1");
+		const over = drag(c, "dragover", ITEM_MIME, "", 380, 100);
 		expect(over.defaultPrevented).toBe(false);
 		const region = one("[data-drop-region]");
 		expect(region.hasAttribute("data-refused")).toBe(true);
 		expect(region.textContent).toBe("Already in this desk");
-		drag(c, "drop", PLANE_MIME, plane("a"), 380, 100);
+		drag(c, "drop", ITEM_MIME, JSON.stringify({ desk: OTHER, item: "saved1" }), 380, 100);
 		expect(dropOn).not.toHaveBeenCalled();
+	});
+
+	describe("the stage's middle: Open in full", () => {
+		/** The stage's box, the drop host the middle is read against: 1000 by 400. */
+		const stage = (pane: Element) => {
+			const el = (pane.closest("[data-desk]") ?? pane.parentElement) as HTMLElement;
+			el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 1000, height: 400 }) as DOMRect;
+			return el;
+		};
+
+		afterEach(() => {
+			for (const id of getTrays().order) closeTrayPane(id);
+		});
+
+		it("in a strip: the plane goes full, its desk left saved", () => {
+			feed(DESKS);
+			draw(STRIP_URL);
+			const c = one('[data-pane="c"]');
+			stage(c);
+			const payload = JSON.stringify({ desk: ID, item: "strip1", plane: "b" });
+			const over = drag(c, "dragover", PANE_MIME, "", 500, 200);
+			expect(over.defaultPrevented).toBe(true);
+			expect(one("[data-drop-region]").textContent).toBe("Open in full");
+			// Off the middle, the pane's own zones as ever.
+			rect(c);
+			drag(c, "dragover", PANE_MIME, "", 380, 100);
+			expect(one("[data-drop-region]").textContent).toBe("New column");
+			drag(c, "drop", PANE_MIME, payload, 500, 200);
+			expect(currentRoute()).toMatchObject({ kind: "solo", plane: "b" });
+			expect(router.knownDesks()?.[ID]).toEqual(WORK);
+		});
+
+		it("on a solo plane: another plane goes full", () => {
+			feed(DESKS);
+			draw("/c/@p_one");
+			const p = one('[data-pane="p_one"]');
+			stage(p);
+			drag(p, "dragover", PLANE_MIME, "", 500, 200);
+			expect(one("[data-drop-region]").textContent).toBe("Open in full");
+			drag(p, "drop", PLANE_MIME, plane("z"), 500, 200);
+			expect(currentRoute()).toMatchObject({ kind: "solo", plane: "z" });
+		});
+
+		it("on a plane item: a tray's plane goes full, its window closed", () => {
+			feed(DESKS);
+			trayPlane(link("t", { k: "v" }));
+			draw(LONE_URL);
+			const f = one('[data-pane="f"]');
+			stage(f);
+			dnd.writePlane({ setData() {} } as unknown as DataTransfer, trayLink("t"));
+			drag(f, "dragover", PLANE_MIME, "", 500, 200);
+			expect(one("[data-drop-region]").textContent).toBe("Open in full");
+			drag(f, "drop", PLANE_MIME, JSON.stringify(link("t", { k: "v" })), 500, 200);
+			expect(currentRoute()).toMatchObject({ kind: "solo", plane: "t", params: { k: "v" } });
+			expect(inTray("t")).toBe(false);
+		});
+
+		it("takes no whole strip", () => {
+			feed(DESKS);
+			draw(LONE_URL);
+			const f = one('[data-pane="f"]');
+			stage(f);
+			dnd.writeItem({ setData() {} } as unknown as DataTransfer, ID, "strip1");
+			const over = drag(f, "dragover", ITEM_MIME, "", 500, 200);
+			expect(over.defaultPrevented).toBe(false);
+			expect(host.querySelector("[data-drop-region]")).toBeNull();
+		});
 	});
 
 	it("on a solo plane: its left or right edge, a new desk of the two", () => {

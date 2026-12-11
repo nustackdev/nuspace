@@ -164,10 +164,10 @@ const row = (id: string, system = false): TreeRow => ({
 describe("planeActions", () => {
 	const tree: PlaneTree = { mine: row("mine"), sys: row("sys", true) };
 
-	const OPENS = ["open", "full", "tray", "desk"] as const;
+	const OPENS = ["open", "full", "desk", "tray"] as const;
 
-	it("offers the open rows, rename, add inside and delete", () => {
-		expect(planeActions(tree, "mine", OPENS)).toEqual([...OPENS, "rename", "inside", "delete"]);
+	it("offers the open rows, delete, rename and add inside", () => {
+		expect(planeActions(tree, "mine", OPENS)).toEqual([...OPENS, "delete", "rename", "inside"]);
 	});
 
 	it("offers no delete on a system plane", () => {
@@ -179,9 +179,9 @@ describe("planeActions", () => {
 			"open",
 			"full",
 			"desk",
+			"delete",
 			"rename",
 			"inside",
-			"delete",
 		]);
 	});
 

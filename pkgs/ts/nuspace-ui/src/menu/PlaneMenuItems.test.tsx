@@ -134,19 +134,24 @@ const row = (text: string) =>
 	[...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => label(b) === text);
 
 const INFO = ["Copy plane ID"];
+const RUN = [...INFO, "(run)"];
 const LINKS = [COPY_LINK, COPY_PERMALINK];
-const PLANE = ["Add plane inside", "Rename…", "Change icon…"];
+const PLANE = ["Rename…", "Change icon…", "Add plane inside"];
 const VIEW = ["Editable", "Doc", "Board", "Full"];
-const DELETE = ["Delete plane"];
-const OPEN = ["Open", "Open in full", "Open to the side", "Open in tray", "Open in a new desk"];
+const DELETE = "Delete plane";
+const OPEN = ["Open", "Open in full", "Open to the side", "Open in a new desk", "Open in tray"];
+// A tree row's Open is full: no Open in full beside it. Elsewhere no Open: the plane is open.
+const TREE_OPEN = OPEN.filter((r) => r !== "Open in full");
+const PANE_OPEN = OPEN.filter((r) => r !== "Open");
 
-// The target: what each place shows with every action handed, in order.
+// The target: what each place shows with every action handed, in order:
+// info, links, opens, actions, edits.
 const TABLE: Record<Place, string[][]> = {
-	sidebar: [INFO, LINKS, OPEN.filter((r) => r !== "Open in full"), PLANE, DELETE],
-	strip: [INFO, ["(run)"], LINKS, OPEN, ["Close"], PLANE, ["Restart plane"], VIEW, DELETE],
-	item: [INFO, ["(run)"], LINKS, OPEN, ["Close"], PLANE, ["Restart plane"], VIEW, DELETE],
-	solo: [INFO, ["(run)"], LINKS, OPEN, PLANE, ["Restart plane"], VIEW, DELETE],
-	tray: [INFO, ["(run)"], LINKS, OPEN, ["Close"], PLANE, ["Restart plane"], VIEW, DELETE],
+	sidebar: [INFO, LINKS, TREE_OPEN, [DELETE], PLANE],
+	strip: [RUN, LINKS, PANE_OPEN, ["Restart", "Close", DELETE], [...PLANE, ...VIEW]],
+	item: [RUN, LINKS, PANE_OPEN, ["Restart", "Close", DELETE], [...PLANE, ...VIEW]],
+	solo: [RUN, LINKS, PANE_OPEN, ["Restart", DELETE], [...PLANE, ...VIEW]],
+	tray: [RUN, LINKS, PANE_OPEN, ["Restart", "Close", DELETE], [...PLANE, ...VIEW]],
 };
 
 describe("the plane menu, place by place", () => {
@@ -166,7 +171,7 @@ describe("the plane menu, place by place", () => {
 
 	it("shows a place's own row only where the place hands its action", () => {
 		draw({ ...all("solo"), restart: undefined, remove: null, view: undefined });
-		expect(row("Restart plane")).toBeUndefined();
+		expect(row("Restart")).toBeUndefined();
 		expect(row("Delete plane")).toBeUndefined();
 		expect(row("Editable")).toBeUndefined();
 	});
@@ -185,15 +190,12 @@ const KINDS: Record<string, [Partial<PlaneMenuProps>, string[][]]> = {
 	web: [{}, TABLE.strip],
 	inspector: [
 		{ viewer: "inspector" },
-		[INFO, LINKS, OPEN, ["Close"], ["Add plane inside"], DELETE],
+		[INFO, LINKS, PANE_OPEN, ["Close", DELETE], ["Add plane inside"]],
 	],
-	system: [
-		{ remove: null },
-		[INFO, ["(run)"], LINKS, OPEN, ["Close"], PLANE, ["Restart plane"], VIEW],
-	],
+	system: [{ remove: null }, [RUN, LINKS, PANE_OPEN, ["Restart", "Close"], [...PLANE, ...VIEW]]],
 	"system inspector": [
 		{ viewer: "inspector", remove: null },
-		[INFO, LINKS, OPEN, ["Close"], ["Add plane inside"]],
+		[INFO, LINKS, PANE_OPEN, ["Close"], ["Add plane inside"]],
 	],
 };
 
@@ -280,7 +282,7 @@ describe("the plane menu's Rename and Change icon", () => {
 
 /** The open group's rows as drawn. */
 function openGroup(): string[] {
-	return groups().find((g) => g.includes("Open")) ?? [];
+	return groups().find((g) => g.some((r) => r.startsWith("Open"))) ?? [];
 }
 
 describe("the plane menu's open rows, state by state", () => {
@@ -299,18 +301,25 @@ describe("the plane menu's open rows, state by state", () => {
 		},
 	};
 
-	// The obvious diagonal: the row of the spot the plane is in already goes. Open stays.
+	// The obvious diagonal: the row of the spot the plane is in already goes.
+	// Open is a tree row's alone, so it is drawn in the sidebar only.
 	const ROWS: Record<string, string[]> = {
 		none: OPEN,
-		full: ["Open", "Open to the side", "Open in tray", "Open in a new desk"],
+		full: ["Open", "Open to the side", "Open in a new desk", "Open in tray"],
 		desk: ["Open", "Open in full", "Open in tray"],
 		tray: ["Open", "Open in full", "Open to the side", "Open in a new desk"],
 	};
 	const PHONE: Record<string, string[]> = {
-		none: ["open", "full", "tray", "desk"],
-		full: ["open", "tray", "desk"],
-		desk: ["open", "full", "tray"],
-		tray: ["open", "full", "desk"],
+		none: ["full", "desk", "tray"],
+		full: ["desk", "tray"],
+		desk: ["full", "tray"],
+		tray: ["full", "desk"],
+	};
+	const PHONE_TREE: Record<string, string[]> = {
+		none: ["open", "desk", "tray"],
+		full: ["open", "desk", "tray"],
+		desk: ["open", "tray"],
+		tray: ["open", "desk"],
 	};
 
 	it.each(Object.keys(STATES))("%s: its rows, the same in every place", (state) => {
@@ -318,26 +327,27 @@ describe("the plane menu's open rows, state by state", () => {
 		STATES[state]();
 		for (const place of Object.keys(TABLE) as Place[]) {
 			draw(all(place));
-			// A tree row's Open is full: no Open in full beside it.
-			const want =
-				place === "sidebar" ? ROWS[state].filter((r) => r !== "Open in full") : ROWS[state];
+			const want = ROWS[state].filter((r) =>
+				place === "sidebar" ? r !== "Open in full" : r !== "Open",
+			);
 			expect(openGroup(), `${state} ${place}`).toEqual(want);
 		}
 		expect(phoneRows("p1")).toEqual(PHONE[state]);
+		expect(phoneRows("p1", true)).toEqual(PHONE_TREE[state]);
 	});
 
 	it("leaves out Open in tray for home's own plane shown full, and only then", () => {
 		setRoles({ home: "p1", settings: "", search: "" });
 		window.history.replaceState({}, "", "/c/@p1");
 		draw(all("solo"));
-		expect(openGroup()).toEqual(["Open", "Open to the side", "Open in a new desk"]);
-		expect(phoneRows("p1")).toEqual(["open", "desk"]);
+		expect(openGroup()).toEqual(["Open to the side", "Open in a new desk"]);
+		expect(phoneRows("p1")).toEqual(["desk"]);
 		window.history.replaceState({}, "", "/c/@other");
 		draw(all("solo"));
-		expect(openGroup()).toEqual(OPEN);
+		expect(openGroup()).toEqual(PANE_OPEN);
 	});
 
-	it("goes where the plane is: Open in tray trays it, Open on a tray plane raises it", () => {
+	it("goes where the plane is: Open in tray trays it, Open in full takes it out", () => {
 		setRoles({ home: "home", settings: "", search: "" });
 		STATES.none();
 		draw(all("sidebar"));
@@ -345,8 +355,7 @@ describe("the plane menu's open rows, state by state", () => {
 		expect(getTrays().order).toEqual(["p1"]);
 		act(() => trayPlane({ plane: "p2", params: {} }));
 		draw(all("tray"));
-		act(() => row("Open")?.click());
-		expect(getTrays().front).toBe("p1");
+		expect(row("Open")).toBeUndefined();
 		act(() => row("Open in full")?.click());
 		expect(getTrays().order).toEqual(["p2"]);
 		expect(currentRoute()).toMatchObject({ kind: "solo", plane: "p1" });

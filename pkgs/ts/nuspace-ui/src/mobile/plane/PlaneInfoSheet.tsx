@@ -1,9 +1,9 @@
 // What the ⋯ on a plane's header opens (and on a desk's, for the pane on
 // screen): one bottom sheet with the plane's facts, desktop's pane menu head
 // (../../pane/PlaneInfoBlock.tsx), read-only, then the plane actions of the
-// pane menu the phone has, in its order: Add plane inside, Edit cells where
-// it has cells, Rename, Change icon, Restart, and Delete with a confirm, not
-// on a system plane.
+// pane menu the phone has, in its groups and order: Restart, and Delete with
+// a confirm, not on a system plane; then Rename, Change icon, Add plane
+// inside, and Edit cells where it has cells.
 //
 //   info     the facts and the run, the id, then the actions
 //   rename   one input, Save (../RenameForm.tsx)
@@ -36,11 +36,12 @@ import {
 	IconPicker,
 	pathKey,
 } from "@nustackdev/ui-kit";
-import { FilePlus, Pencil, RotateCcw, SmilePlus, SquarePen, Trash2 } from "lucide-react";
+import { FilePlus, Pencil, SmilePlus, SquarePen, Trash2 } from "lucide-react";
 import type * as React from "react";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { notifyOp } from "../../core/wire";
 import { RECENT_ICONS } from "../../icon/parse";
+import { RESTART, RestartIcon } from "../../menu/openRows";
 import { paneIdOf } from "../../pane/id";
 import { PlaneInfoBlock } from "../../pane/PlaneInfoBlock";
 import {
@@ -57,7 +58,7 @@ import { deletedPlane } from "../../refs/toast";
 import { openAddPlane } from "../../sidebar/add";
 import { RenameForm } from "../RenameForm";
 import { editCells } from "./editing";
-import { type PlaneInfoAction, planeInfoActions } from "./model";
+import { type PlaneInfoAction, planeInfoActions, planeInfoGroup } from "./model";
 
 type Step = "info" | "rename" | "icon" | "delete";
 
@@ -89,6 +90,9 @@ export function PlaneInfoSheet({
 
 	const title = head?.title || TITLE_FALLBACK;
 	const icon = head?.meta.icon;
+	const actions = head
+		? planeInfoActions(head.system, (cells?.length ?? 0) > 0, head.viewer === "inspector")
+		: [];
 
 	const act = (action: PlaneInfoAction) => {
 		if (action === "rename" || action === "icon" || action === "delete") {
@@ -129,12 +133,13 @@ export function PlaneInfoSheet({
 						</DropdownMenuDetails>
 						<BottomSheetSeparator />
 						<div role="menu">
-							{planeInfoActions(
-								head.system,
-								(cells?.length ?? 0) > 0,
-								head.viewer === "inspector",
-							).map((action) => (
-								<ActionRow key={action} action={action} onClick={() => act(action)} />
+							{actions.map((action, i) => (
+								<Fragment key={action}>
+									{i > 0 && planeInfoGroup(actions[i - 1]) !== planeInfoGroup(action) ? (
+										<BottomSheetSeparator />
+									) : null}
+									<ActionRow action={action} onClick={() => act(action)} />
+								</Fragment>
 							))}
 						</div>
 					</>
@@ -183,12 +188,12 @@ const STEP_TITLE: Partial<Record<Step, (title: string) => string>> = {
 };
 
 const ACTION_ROWS: Record<PlaneInfoAction, { label: string; icon: React.ReactNode }> = {
-	inside: { label: "Add plane inside", icon: <FilePlus aria-hidden="true" /> },
-	edit: { label: "Edit cells", icon: <SquarePen aria-hidden="true" /> },
+	restart: { label: RESTART, icon: <RestartIcon aria-hidden="true" /> },
+	delete: { label: "Delete plane", icon: <Trash2 aria-hidden="true" /> },
 	rename: { label: "Rename", icon: <Pencil aria-hidden="true" /> },
 	icon: { label: "Change icon", icon: <SmilePlus aria-hidden="true" /> },
-	restart: { label: "Restart plane", icon: <RotateCcw aria-hidden="true" /> },
-	delete: { label: "Delete plane", icon: <Trash2 aria-hidden="true" /> },
+	inside: { label: "Add plane inside", icon: <FilePlus aria-hidden="true" /> },
+	edit: { label: "Edit cells", icon: <SquarePen aria-hidden="true" /> },
 };
 
 function ActionRow({ action, onClick }: { action: PlaneInfoAction; onClick: () => void }) {

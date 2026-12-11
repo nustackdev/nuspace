@@ -15,7 +15,7 @@
 //               the depth the row will land at, saying what happens on its
 //               end ("Pin", "Move here", "New column")
 //   the ring    a drop onto or into a row washes the row and says it at its
-//               end ("Move inside", "Side by side")
+//               end ("Move inside", "Open to the side")
 //
 // A hint never names a plane or a desk: a row is narrow and names run long.
 // The wash already shows where.
@@ -62,7 +62,7 @@ import type * as React from "react";
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
 	type Does,
-	dropDoes,
+	dropSays,
 	endDrag,
 	type Payload,
 	PLANE_MIME,
@@ -93,9 +93,9 @@ export type HintIcon = Does | "inside" | "refused";
 /** What a drop mark says: a label and its glyph. */
 export type Hint = { label: string; icon: HintIcon };
 
-/** What a desk drop says (../desk/dnd.ts `dropDoes`). */
+/** What a desk drop says (../desk/dnd.ts `dropSays`). */
 export function doesHint(payload: Payload | null, target: Target): Hint {
-	const { does, label } = dropDoes(payload, target);
+	const { does, label } = dropSays(payload, target);
 	return { label, icon: does };
 }
 

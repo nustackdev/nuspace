@@ -117,9 +117,10 @@ export function deskPlanes(desks: Desk[]): string[] {
 export type PlaneAction = PhoneRow | "rename" | "inside" | "delete";
 
 /**
- * The actions plane `id` offers, in sheet order: desktop's open rows but Open
- * to the side (`opens`, ../../menu/openRows.ts `phoneRows`), then
- * Rename, Add plane inside, and Delete where the server takes one.
+ * The actions plane `id` offers, in sheet order, desktop's tree row menu's:
+ * its open rows but Open to the side (`opens`, ../../menu/openRows.ts
+ * `phoneRows`), then Delete where the server takes one, then Rename and Add
+ * plane inside.
  */
 export function planeActions(
 	tree: PlaneTree,
@@ -127,7 +128,14 @@ export function planeActions(
 	opens: readonly PhoneRow[],
 ): PlaneAction[] {
 	if (!tree[id]) return [];
-	const out: PlaneAction[] = [...opens, "rename", "inside"];
+	const out: PlaneAction[] = [...opens];
 	if (canDelete(tree, id)) out.push("delete");
+	out.push("rename", "inside");
 	return out;
+}
+
+/** The group of a long-press action, as desktop's menu groups it: a separator between two. */
+export function planeActionGroup(action: PlaneAction): "open" | "actions" | "edits" {
+	if (action === "delete") return "actions";
+	return action === "rename" || action === "inside" ? "edits" : "open";
 }

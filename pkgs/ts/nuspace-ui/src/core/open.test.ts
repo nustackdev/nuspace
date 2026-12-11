@@ -1,19 +1,20 @@
 // Opening a plane: every destination row against every place the plane can
 // be (not on screen, full, the current desk, the tray), the link rule (a
-// plane on screen focused, a tray pane's links in its tray, Option Cmd to the
-// side), and the side placement itself.
+// plane on screen focused, a tray pane's links in its tray), and the side
+// placement itself.
 
 import { catchAnchors } from "@nustackdev/ui-kit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Desk, Link, Strip } from "../desk/model";
-import { linkRule, openToTheSide } from "../desk/open";
+import { openToTheSide, placeToTheSide } from "../desk/open";
 import { closeTrayPane, getTrays, trayPlane } from "../tray/store";
 import {
 	follow,
-	openFocus,
 	openInFull,
 	openInNewDesk,
 	openInTray,
+	openRule,
+	replaceInTray,
 	trayless,
 	whereIs,
 } from "./open";
@@ -91,35 +92,6 @@ describe("where a plane is", () => {
 		expect(whereIs("c")).toMatchObject({ kind: "desk", item: { id: "strip1" } });
 		at("/c/@s");
 		expect(whereIs("c")).toEqual({ kind: "none" });
-	});
-});
-
-describe("Open", () => {
-	it("not on screen: opens it full", () => {
-		PLACES.none();
-		openFocus("zz");
-		expect(currentRoute()).toEqual({ kind: "solo", plane: "zz", params: {} });
-	});
-
-	it("full: stays, focused", () => {
-		PLACES.full();
-		openFocus("b");
-		expect(url()).toBe("/c/@b?k=v");
-	});
-
-	it("in the current desk: focuses its pane, its item opened", () => {
-		at(itemHref(DESK, "pitem1"));
-		openFocus("c");
-		expect(currentRoute()).toMatchObject({ kind: "item", item: { id: "strip1" } });
-		expect(focusedRoute()).toBe("c");
-	});
-
-	it("in the tray: raises its window, the stage as it was", () => {
-		PLACES.tray();
-		trayPlane(L("u"));
-		openFocus("t");
-		expect(getTrays().front).toBe("t");
-		expect(currentRoutes()).toEqual(["b", "c", "d"]);
 	});
 });
 
@@ -230,6 +202,63 @@ describe("Open in tray", () => {
 		expect(trayless("b")).toBe(false);
 		at(itemHref(DESK, "strip1"));
 		expect(trayless("p_home")).toBe(false);
+	});
+});
+
+describe("a drop on a tray window (replace)", () => {
+	/** The tray holding "w" (open, sized) and "t", as `PLACES.tray` sets it. */
+	function windows() {
+		PLACES.tray();
+		trayPlane(L("w", { x: "1" }));
+	}
+
+	it("not on screen: the window shows it in place, its plane gone from the tray", () => {
+		windows();
+		const was = getTrays();
+		replaceInTray("w", L("zz", { q: "2" }));
+		expect(getTrays().order).toEqual(was.order.map((id) => (id === "w" ? "zz" : id)));
+		expect(getTrays().open).toEqual(was.open.map((id) => (id === "w" ? "zz" : id)));
+		expect(getTrays().params.zz).toEqual({ q: "2" });
+		expect(getTrays().params.w).toBeUndefined();
+		expect(currentRoutes()).toEqual(["b", "c", "d"]);
+	});
+
+	it("full: off the stage, with its params, the stage gone home", () => {
+		at("/c/@b?k=v");
+		trayPlane(L("w"));
+		replaceInTray("w", L("b"));
+		expect(getTrays().order).toEqual(["b"]);
+		expect(getTrays().params.b).toEqual({ k: "v" });
+		expect(currentRoute()).toMatchObject({ kind: "solo", plane: "p_home" });
+	});
+
+	it("in the current desk: the pane leaves the desk", () => {
+		windows();
+		replaceInTray("w", L("c"));
+		expect(currentRoutes()).toEqual(["b", "d"]);
+		expect(getTrays().order).toEqual(["t", "c"]);
+	});
+
+	it("in another window: that window closes, its params kept", () => {
+		windows();
+		replaceInTray("w", L("t"));
+		expect(getTrays().order).toEqual(["t"]);
+		expect(getTrays().params.t).toEqual({ k: "v" });
+	});
+
+	it("onto its own window: nothing moves", () => {
+		windows();
+		const was = getTrays();
+		replaceInTray("w", L("w"));
+		expect(getTrays().order).toEqual(was.order);
+		expect(getTrays().params).toEqual(was.params);
+	});
+
+	it("leaves home's own plane shown full where it is", () => {
+		at("/c/@p_home");
+		trayPlane(L("w"));
+		replaceInTray("w", L("p_home"));
+		expect(getTrays().order).toEqual(["w"]);
 	});
 });
 
@@ -361,7 +390,7 @@ describe("a link followed", () => {
 describe("placing to the side", () => {
 	it("makes a new desk of a full plane and the link, side by side, the link focused", () => {
 		at("/c/@s?x=1");
-		openToTheSide(L("movie", { id: "1" }));
+		placeToTheSide(L("movie", { id: "1" }));
 		const [id] = others();
 		expect(desk(id).items).toHaveLength(1);
 		expect(currentRoutes()).toEqual(["s", "movie"]);
@@ -371,41 +400,37 @@ describe("placing to the side", () => {
 
 	it("makes a plane item a strip, the link to its right", () => {
 		at(itemHref(DESK, "pitem1"));
-		openToTheSide(L("x"));
+		openToTheSide("x");
 		expect(desk().items[0]).toMatchObject({ id: "pitem1", kind: "strip" });
 		expect(currentRoutes()).toEqual(["a", "x"]);
 		expect(focusedRoute()).toBe("x");
 	});
 
-	it("puts the link right of the pane it sits in, else of the focused pane", () => {
+	it("puts the plane right of the focused pane", () => {
 		at(itemHref(DESK, "strip1"));
-		focusPane(DESK, "strip1", "d");
-		openToTheSide(L("x"), "b");
-		expect(currentRoutes()).toEqual(["b", "x", "c", "d"]);
-		expect(focusedRoute()).toBe("x");
 		focusPane(DESK, "strip1", "c");
-		openToTheSide(L("y"));
-		expect(currentRoutes()).toEqual(["b", "x", "c", "y", "d"]);
+		openToTheSide("y");
+		expect(currentRoutes()).toEqual(["b", "c", "y", "d"]);
 		expect(focusedRoute()).toBe("y");
 	});
 
 	it("pins the link as an empty desk's first item", () => {
 		setDesks({ [DESK]: usual(), desk0002: { name: "", items: [] } });
 		at("/d/desk0002");
-		openToTheSide(L("x"));
+		openToTheSide("x");
 		expect(desk("desk0002").items).toMatchObject([{ kind: "plane", original: L("x") }]);
 		expect(currentRoutes()).toEqual(["x"]);
 	});
 });
 
-describe("linkRule", () => {
+describe("openRule", () => {
 	let root: HTMLElement;
 	let release: () => void;
 
 	beforeEach(() => {
 		root = document.createElement("div");
 		document.body.append(root);
-		release = catchAnchors(root, linkRule);
+		release = catchAnchors(root, openRule);
 		at(itemHref(DESK, "strip1"));
 		focusPane(DESK, "strip1", "d");
 	});
@@ -432,25 +457,9 @@ describe("linkRule", () => {
 		return e;
 	}
 
-	it("opens an Option Cmd click to the side of the link's pane", () => {
+	it("takes an Option Cmd click as a plain one: nothing opens to the side", () => {
 		expect(click("/c/@x", { altKey: true, metaKey: true }, "b").defaultPrevented).toBe(true);
-		expect(currentRoutes()).toEqual(["b", "x", "c", "d"]);
-	});
-
-	it("focuses a tray plane for an Option Cmd click in content, its window kept", () => {
-		trayPlane(L("t"));
-		trayPlane(L("u"));
-		click("/c/@t", { altKey: true, metaKey: true }, "b");
-		expect(getTrays().order).toEqual(["t", "u"]);
-		expect(getTrays().front).toBe("t");
-		expect(currentRoutes()).toEqual(["b", "c", "d"]);
-	});
-
-	it("focuses a plane on screen for an Option Cmd click, nothing written", () => {
-		const before = desk();
-		click("/c/@c", { altKey: true, metaKey: true }, "b");
-		expect(desk()).toBe(before);
-		expect(focusedRoute()).toBe("c");
+		expect(currentRoutes()).toEqual(["x", "c", "d"]);
 	});
 
 	it("navigates the pane a plain click sits in, a tray's in its tray", () => {
@@ -463,7 +472,7 @@ describe("linkRule", () => {
 	});
 
 	it("leaves a desk or item url to the router, a Shift click to the browser", () => {
-		click(itemHref(DESK, "pitem1"), { altKey: true, metaKey: true });
+		click(itemHref(DESK, "pitem1"), {});
 		click("/c/@y", { altKey: true, metaKey: true, shiftKey: true });
 		expect(currentRoutes()).toEqual(["a"]);
 		expect(others()).toEqual([]);

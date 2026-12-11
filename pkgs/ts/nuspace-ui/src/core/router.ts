@@ -56,8 +56,7 @@
 //
 // Links are the kit's AnchorCatcher on the shell with `paneRule` below,
 // under ./open.ts `openRule`, which focuses a plane on screen already and
-// takes a tray pane's links and the sidebar's (and on desktop ../desk/open.ts `linkRule`, Option Cmd,
-// over that). A plane url (a
+// takes a tray pane's links and the sidebar's. A plane url (a
 // permalink, or a path url already resolved) decides by where the link sits:
 // inside a pane of a desk item it navigates that pane in place, anywhere
 // else (a Planes tree or nav row, a solo plane, the rest of the shell) it
@@ -753,8 +752,7 @@ export function paneOf(el: Element | null | undefined): string {
 /**
  * The rule for a plain click on an in app link, under ./open.ts `openRule`
  * (which focuses a plane on screen, takes a tray pane's links and the
- * sidebar's) and on
- * desktop ../desk/open.ts `linkRule` (Option Cmd). A plane url (or "/", home's) decides by where the
+ * sidebar's). A plane url (or "/", home's) decides by where the
  * anchor sits: inside a stage pane (`paneOf`) of the desk item the tab shows,
  * it navigates that pane in place; anywhere else it opens the plane solo. A
  * path url not resolved yet is pushed, to resolve on landing. A desk or item

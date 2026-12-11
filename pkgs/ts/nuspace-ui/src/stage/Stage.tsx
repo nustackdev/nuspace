@@ -31,8 +31,9 @@
 // quarter, else its top or bottom half. Onto a plane item the two become a
 // strip, side by side or stacked; inside a strip a pane there; anywhere on an
 // empty desk; and onto a solo plane, which makes a new desk of the two
-// (`dropOnSolo`). Where it lands is drawn as the region the drop makes
-// (./DropRegion.tsx).
+// (`dropOnSolo`). The stage's middle opens the plane full, as the plane
+// menu's "Open in full". Where it lands is drawn as the region the drop
+// makes (./DropRegion.tsx).
 //
 // The stage reports every shown plane to the server through
 // `useShownPlanes` (../core/shown.ts): the router's, then the open tray

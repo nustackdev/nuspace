@@ -9,11 +9,20 @@
 //   a plane item    the item (`writeItem`: desk, item)
 //   solo            the plane with the params it shows (`writePlane`)
 //
-// A tray's pane draws no pane header (../tray/TrayLayer.tsx): nothing drags it.
+// A tray's pane draws no pane header: its tray drags by its bar item, and in
+// side by its window's header (../tray/TrayLayer.tsx), the plane with its
+// tray's params.
+//
+// Every source writes what it is; what the drop does rests on where the
+// plane is on screen (dnd `onScreen`): a plane on screen moves, one that is
+// not opens.
 //
 // Where a drop lands is read off the pointer against what the stage shows
 // (`StageView`) and what is under the pointer:
 //
+//   the stage's middle                "Open in full" (`CENTER_BAND` of the
+//                                     stage each way, centered), on a solo
+//                                     plane, a plane item and a strip
 //   the empty desk                    the end of the desk
 //   a pane's left / right quarter     a new column on that side
 //   a pane's middle half              its top or bottom half: stacked there
@@ -49,6 +58,18 @@ export type StageView =
 /** The share of a pane's width, from either side, that is its edge. */
 export const EDGE_BAND = 1 / 4;
 
+/** The stage's middle, its share of the stage each way: "Open in full". */
+export const CENTER_BAND = 0.1;
+
+/** The middle's least size each way, px, so a small stage still has one to hit. */
+export const CENTER_MIN = 64;
+
+/** The stage's middle as a drop target: the plane opens full (dnd `openDropped`). */
+export type Center = { kind: "full" };
+
+/** Where a drag over the stage lands: a spot of the drag table, or the middle. */
+export type StageAim = Target | Center;
+
 type Rect = Pick<DOMRect, "left" | "top" | "width" | "height">;
 
 /** The drop target a pointer at (`x`, `y`) picks on a pane drawn at `rect`. */
@@ -82,15 +103,31 @@ export function dropAt(el: Element | null, x: number, y: number, within?: Elemen
 	return null;
 }
 
-/** Where a drop at (`x`, `y`) on `el` lands on `view`, or null where it offers none. */
+/** Whether (`x`, `y`) is in the middle of a stage drawn at `rect` (`CENTER_BAND`). */
+export function inCenter(rect: Rect, x: number, y: number): boolean {
+	if (rect.width <= 0 || rect.height <= 0) return false;
+	const w = Math.min(rect.width, Math.max(rect.width * CENTER_BAND, CENTER_MIN));
+	const h = Math.min(rect.height, Math.max(rect.height * CENTER_BAND, CENTER_MIN));
+	return (
+		Math.abs(x - (rect.left + rect.width / 2)) <= w / 2 &&
+		Math.abs(y - (rect.top + rect.height / 2)) <= h / 2
+	);
+}
+
+/**
+ * Where a drop at (`x`, `y`) on `el` lands on `view`, or null where it offers
+ * none. `within` is the stage: its middle opens full, anywhere but an empty
+ * desk.
+ */
 export function targetAt(
 	view: StageView,
 	el: Element | null,
 	x: number,
 	y: number,
 	within?: Element,
-): Target | null {
+): StageAim | null {
 	if (view.kind === "desk") return { kind: "end", desk: view.desk };
+	if (within && inCenter(within.getBoundingClientRect(), x, y)) return { kind: "full" };
 	if (view.kind === "solo" || view.kind === "plane") {
 		const pane = inside(el, "[data-pane]", within);
 		if (!pane) return null;
@@ -112,8 +149,9 @@ export function sameDrop(a: Drop | null, b: Drop | null): boolean {
 }
 
 /** Whether two targets name the same place. */
-export function sameTarget(a: Target | null, b: Target | null): boolean {
+export function sameTarget(a: StageAim | null, b: StageAim | null): boolean {
 	if (!a || !b) return a === b;
+	if (a.kind === "full" || b.kind === "full") return a.kind === b.kind;
 	if (a.kind !== b.kind || a.desk !== b.desk) return false;
 	if (a.kind === "end") return true;
 	if (a.kind === "between") return b.kind === "between" && a.index === b.index;
@@ -129,17 +167,23 @@ export function sameTarget(a: Target | null, b: Target | null): boolean {
  * Drawn off screen, taken as the image, removed once the drag has it. A
  * source with neither mark keeps the browser's image.
  */
-export function setDragChip(e: React.DragEvent): void {
+export function setDragChip(e: React.DragEvent, marks: ChipMarks = DRAG_MARKS): void {
 	const from = e.currentTarget;
 	if (!(from instanceof HTMLElement) || !e.dataTransfer.setDragImage) return;
-	const icon = from.querySelector("[data-drag-icon]");
-	const text = from.querySelector("[data-drag-title]")?.textContent ?? "";
+	const icon = from.querySelector(marks.icon);
+	const text = from.querySelector(marks.title)?.textContent ?? "";
 	if (!icon && !text) return;
 	const chip = dragChipOf(icon, text);
 	document.body.append(chip);
 	e.dataTransfer.setDragImage(chip, CHIP_GRAB, CHIP_GRAB);
 	setTimeout(() => chip.remove());
 }
+
+/** Where a drag source marks its icon and its title, as selectors under it. */
+export type ChipMarks = { icon: string; title: string };
+
+/** The marks nuspace's own sources carry. */
+const DRAG_MARKS: ChipMarks = { icon: "[data-drag-icon]", title: "[data-drag-title]" };
 
 /** Where the pointer holds the chip, px from its top left, both ways. */
 export const CHIP_GRAB = 14;
