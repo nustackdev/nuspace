@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Wait for a new cell's contents in the live tab test, shipped apart from order
 - Add tests that each web write ships only what it changed; bench pane opens
 - Ship the sidebar per open branch as a diff, never the whole tree
 - Follow each desk plane's chain for titles, never a write elsewhere in the space

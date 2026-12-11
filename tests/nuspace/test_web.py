@@ -721,6 +721,8 @@ async def test_tab_live(store):
         assert session.created()[-1] == {"op": "created", "token": "t1", "id": c2, "name": "text"}
         laid = [{"kind": "cell", "cell": c2}, {"kind": "cell", "cell": "c1"}]
         await _until(lambda: session.layout("xp1") == laid)
+        # The order and the new cell's contents ship apart: wait for both.
+        await _until(lambda: any(c["id"] == c2 for c in cells()))
         made = next(c for c in cells() if c["id"] == c2)
         assert made["source"] == TEXT_SRC and made["classes"] == ["prose"]
         # Its classes are its install's, as the browser gets them: the starter alone gets ``web`` here.
