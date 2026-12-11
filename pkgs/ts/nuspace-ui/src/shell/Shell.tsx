@@ -30,12 +30,19 @@
 // sidebar routes its pane rows first (../sidebar/links.ts): the strip opens
 // with that pane focused.
 //
-// Over the stage, beside `<main>` and outside the route, the tray
+// Over the whole window, outside the split and the route, the tray
 // (../tray/TrayLayer.tsx): planes opened over whatever the stage shows. It
 // stays put across solo, desks and navigation, needs the stage node like the
 // desk does, and goes inert with the stage while the narrow sidebar is open
-// over it. Its side panel sits over the stage without moving it: the stage
-// only gets the panel's width as `--tray-inset`, which its scrollers pad by.
+// over it. It is mounted at the root so a free tray pane can be parked
+// anywhere in the window, the sidebar included; its bottom and side panes
+// keep to `<main>`, which it is handed. It sits under the narrow sidebar's
+// scrim and overlay, and under every menu, dialog and toast (z-20 against
+// their 30 and up). What its docked panes cover comes back as two numbers,
+// set on `<main>` as `--tray-inset` (the side panel's reach from the right)
+// and `--tray-bottom` (the bottom panes' reach from the bottom): the plane
+// moves clear of the side panel (../design/document.ts `docPlaneWidth`), the
+// scrollers pad by both.
 //
 // The two sit in the kit's split (`ResizablePanelGroup`): the sidebar is a
 // collapsible panel with the kit's sidebar bounds and a px default, so it
@@ -97,6 +104,7 @@ import {
 	shellStage,
 	shellStageInset,
 	shellStageSlot,
+	shellTrayLayer,
 } from "../design";
 import { useDragScroll } from "../desk/autoscroll";
 import { linkRule } from "../desk/open";
@@ -133,8 +141,12 @@ export function Shell() {
 	const route = useRoute();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the route is the trigger, not an input.
 	useEffect(() => setSidebarOverlay(false), [route]);
-	// The tray's side panel's width while it is open over the stage.
+	// What the tray's docked panes cover of the stage: the side panel from the
+	// right, the bottom panes from the bottom.
 	const [trayInset, setTrayInset] = useState(0);
+	const [trayBottom, setTrayBottom] = useState(0);
+	// The stage's box, which the tray's docked panes keep to.
+	const [main, setMain] = useState<HTMLElement | null>(null);
 	const closeOverlay = () => {
 		setSidebarOverlay(false);
 		focusSidebarToggle();
@@ -207,7 +219,12 @@ export function Shell() {
 						]
 					: null}
 				<ResizablePanel key="main" id="shell-main" className={shellStageSlot}>
-					<main className={shellStage} inert={overlay} style={shellStageInset(trayInset)}>
+					<main
+						ref={setMain}
+						className={shellStage}
+						inert={overlay}
+						style={shellStageInset(trayInset, trayBottom)}
+					>
 						{stage ? (
 							<NodeView path={stage} />
 						) : booted ? (
@@ -226,16 +243,19 @@ export function Shell() {
 							</div>
 						)}
 					</main>
-					{stage ? (
-						<TrayLayer
-							stagePath={stage}
-							sidebarPath={sidebar}
-							inert={overlay}
-							onInset={setTrayInset}
-						/>
-					) : null}
 				</ResizablePanel>
 			</ResizablePanelGroup>
+			{stage ? (
+				<TrayLayer
+					stagePath={stage}
+					sidebarPath={sidebar}
+					stage={main}
+					className={shellTrayLayer}
+					inert={overlay}
+					onInset={setTrayInset}
+					onBottomInset={setTrayBottom}
+				/>
+			) : null}
 			{overlay ? (
 				<div
 					aria-hidden="true"

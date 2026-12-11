@@ -107,15 +107,20 @@ export const paneBodyViewport =
  * gutters are the frame, their outer 4 of air the gap to the pane's edge
  * ("Plane grid", tokens.css).
  */
-export const paneBody =
-	"relative flex min-w-0 flex-1 flex-col py-doc-pad-y font-display text-text-primary";
+export const paneBody = cn(
+	"relative flex min-w-0 flex-1 flex-col pt-doc-pad-y font-display text-text-primary",
+	// The tray's bottom panes' reach (`--tray-bottom`, 0 otherwise) under
+	// the frame, so the last cells scroll clear of them.
+	"pb-[calc(var(--spacing-doc-pad-y)_+_var(--tray-bottom,0px))]",
+);
 
 /**
- * The body of the stage's scroller (a solo plane, a plane item): its right
- * gutter grows by the tray's side panel while it is open over the stage
- * (`--tray-inset`, 0 otherwise), so the plane reads clear of the panel.
+ * The body of the stage's scroller (a solo plane, a plane item): the plane
+ * in it moves clear of the tray's side panel while it is open over the
+ * stage (`--tray-inset`, 0 otherwise, handed down as `--plane-inset`; see
+ * ./document.ts `docPlaneWidth`).
  */
-export const paneBodyInset = cn(paneBody, "pr-[var(--tray-inset,0px)]");
+export const paneBodyInset = cn(paneBody, "[--plane-inset:var(--tray-inset,0px)]");
 
 /** A setting's row, on a kit menu item: label on the left, its switch on the right. */
 export const paneMenuRow = "gap-3";

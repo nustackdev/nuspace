@@ -34,9 +34,10 @@
 // `header`.
 //
 // Solo and as a plane item, the pane is the stage's scroller: while the
-// tray's side panel is open over the stage, its body pads its right by the
-// panel's width (`--tray-inset`, set by ../shell/Shell.tsx), so what is
-// under the panel can be read clear of it.
+// tray's side panel is open over the stage, the plane in its body moves only
+// as far as the panel needs (`--tray-inset`, set by ../shell/Shell.tsx; see
+// ../design/document.ts `docPlaneWidth`). Every pane body pads its bottom by
+// the tray's bottom panes (`--tray-bottom`), so its last cells scroll clear.
 //
 // The plane's menu (../menu/PlaneMenuItems.tsx) is built here, once, for
 // wherever the pane sits (./place.ts): the header's `...`, its right-click

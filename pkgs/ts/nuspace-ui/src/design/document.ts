@@ -37,10 +37,10 @@ const docPlane = cn(
 export const PLANE_WIDTHS = ["doc", "board", "full"] as const;
 export type PlaneWidth = (typeof PLANE_WIDTHS)[number];
 
-const PLANE_MAX: Record<PlaneWidth, string> = {
-	doc: "max-w-doc-plane",
-	board: "max-w-doc-board",
-	full: "max-w-none",
+const PLANE_CAP: Record<PlaneWidth, string> = {
+	doc: "[--plane-cap:var(--doc-grid-width)]",
+	board: "[--plane-cap:var(--plane-board)]",
+	full: "[--plane-cap:100%]",
 };
 
 /**
@@ -48,9 +48,29 @@ const PLANE_MAX: Record<PlaneWidth, string> = {
  * pane. The column of cells takes it, and so does the inspector's column,
  * so a plane reads the same edges whichever viewer draws it. The gutters
  * keep their width at every one; the content track takes the rest.
+ *
+ * Beside the tray's side panel (`--plane-inset`, its reach from the pane's
+ * right, set by ./pane.ts `paneBodyInset`; 0 elsewhere) the plane moves only
+ * as much as the panel needs: left alone when it is clear of it, else slid
+ * left, then, against the pane's left edge, narrowed down to a floor
+ * (`--plane-floor`, 480); below that the panel covers its right part. All
+ * in CSS off the live inset, so it follows a drag of the panel's edge with
+ * no jumps. With no inset this is the plain centred column.
+ *
+ *   n  natural width  min(cap, pane)
+ *   a  room left      pane - inset
+ *   w  width          max(min(n, a), min(n, floor))
+ *   l  left           max(0, min((pane - n) / 2, a - w))
  */
 export function docPlaneWidth(width: PlaneWidth): string {
-	return cn("mx-auto w-full", PLANE_MAX[width]);
+	return cn(
+		PLANE_CAP[width],
+		"[--plane-n:min(var(--plane-cap),100%)]",
+		"[--plane-a:calc(100%_-_var(--plane-inset,0px))]",
+		"[--plane-w:max(min(var(--plane-n),var(--plane-a)),min(var(--plane-n),var(--plane-floor)))]",
+		"w-(--plane-w) max-w-full",
+		"ml-[max(0px,min(calc((100%_-_var(--plane-n))_/_2),calc(var(--plane-a)_-_var(--plane-w))))]",
+	);
 }
 
 /**

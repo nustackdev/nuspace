@@ -29,7 +29,7 @@ import { docPlaneSurface } from "./document";
  * every region inside can go flex. Its one child is the kit split that puts
  * the sidebar and the stage side by side (shell/Shell.tsx).
  */
-export const shellRoot = "flex h-screen bg-bg-sunken text-text-primary";
+export const shellRoot = "relative flex h-screen bg-bg-sunken text-text-primary";
 
 /**
  * A kit split panel one region sits in: the sidebar, the stage.
@@ -111,20 +111,32 @@ export const shellSplitHandle = "";
 export const shellStage = "group/stage relative flex min-h-0 min-w-0 flex-1";
 
 /**
- * The stage's style while the tray's side panel is open over it: the panel's
- * width (and its gutter) as `--tray-inset`, which the stage's scrollers pad
- * their right by. Nothing while it is shut: the stage's layout never changes.
+ * The stage's style while the tray's docked panes cover part of it: the
+ * side panel's reach from the right (its width and gutter) as
+ * `--tray-inset`, which the plane moves clear of and the desk's row pads its
+ * end by; the bottom panes' reach from the bottom as `--tray-bottom`, which
+ * every pane body pads its bottom by. Nothing while neither shows.
  */
-export function shellStageInset(inset: number): Record<string, string> | undefined {
-	return inset > 0 ? { "--tray-inset": `${inset}px` } : undefined;
+export function shellStageInset(inset: number, bottom = 0): Record<string, string> | undefined {
+	if (inset <= 0 && bottom <= 0) return undefined;
+	const style: Record<string, string> = {};
+	if (inset > 0) style["--tray-inset"] = `${inset}px`;
+	if (bottom > 0) style["--tray-bottom"] = `${bottom}px`;
+	return style;
 }
 
 /**
- * The stage's split panel: the box the tray panes lay over
- * (positioned), and its own stacking layer, so the trays' z-index stays
- * inside it and the narrow sidebar's overlay and scrim still cover them.
+ * The stage's split panel: positioned, and its own stacking layer, so what
+ * stacks inside the stage stays inside it.
  */
 export const shellStageSlot = cn(shellSlot, "relative isolate");
+
+/**
+ * The tray's layer over the whole window (the kit's `TrayStack`, at the
+ * shell's root): over the sidebar and the stage, under the narrow sidebar's
+ * scrim (30) and overlay (40) and every menu, dialog and toast.
+ */
+export const shellTrayLayer = "z-20";
 
 /* ============================== Chrome =================================== */
 
@@ -315,7 +327,7 @@ export const shellPanePlane = cn(docPlaneSurface, "bg-transparent py-doc-pad-y")
 /* ============================ Tray panes ============================ */
 
 /*
- * Planes in the tray over the stage (../tray/TrayLayer.tsx): the kit's
+ * Planes in the tray over the window (../tray/TrayLayer.tsx): the kit's
  * `TrayStack`, a regular pane in each tray. The kit draws the window; the
  * pane fills the tray's body and scrolls itself.
  */

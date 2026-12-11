@@ -3,7 +3,8 @@
 // Trays are planes opened in tray panes over the stage. Their
 // state is the kit stack's (the mode, the bar's order, which tray panes are
 // open, the side panel's tray, the phone's front and mini player, sizes,
-// places, the panel's width) plus the params each tray is shown with.
+// places, the panel's width, the bottom strip's height) plus the params each
+// tray is shown with.
 //
 // The tray holds each plane at most once, keyed by the plane's id, which is
 // also its pane's id (../pane/id.ts): the pane the stage shows it in, so a
@@ -39,8 +40,9 @@ import {
 	shownFront,
 	shownWindows,
 	TRAY_MAX,
+	type TrayCorner,
 	type TrayMode,
-	type TrayPoint,
+	type TrayPlace,
 	type TraySize,
 	type TrayStackState,
 	trayStackState,
@@ -128,7 +130,8 @@ function sameStack(a: TrayStackState, b: TrayStackState): boolean {
 		a.minimized === b.minimized &&
 		a.sizes === b.sizes &&
 		a.positions === b.positions &&
-		a.sideWidth === b.sideWidth
+		a.sideWidth === b.sideWidth &&
+		a.bottomHeight === b.bottomHeight
 	);
 }
 
@@ -255,10 +258,19 @@ function sizeOf(x: unknown): TraySize | null {
 	return positive(width) && positive(height) ? { width, height } : null;
 }
 
-function pointOf(x: unknown): TrayPoint | null {
+const CORNERS: readonly TrayCorner[] = ["top-left", "top-right", "bottom-left", "bottom-right"];
+
+/**
+ * A free pane's stored place: off a corner of the window, or (stored before
+ * places were pinned) a top left on the stage, which the kit reads as such.
+ */
+function placeOf(x: unknown): TrayPlace | null {
 	if (!isRecord(x)) return null;
-	const { x: left, y: top } = x;
-	return finite(left) && finite(top) ? { x: left, y: top } : null;
+	const { x: left, y: top, corner } = x;
+	if (!finite(left) || !finite(top)) return null;
+	return CORNERS.includes(corner as TrayCorner)
+		? { corner: corner as TrayCorner, x: left, y: top }
+		: { x: left, y: top };
 }
 
 /** The sound entries of a stored record, for the trays in `order` only, each read under its stored id (`from`). */
@@ -329,8 +341,9 @@ export function parseTrays(raw: string | null, max: number = TRAY_MAX): TrayStat
 		front: idOf(data.front),
 		minimized: data.minimized === true,
 		sizes: byPlane(data.sizes, order, from, sizeOf),
-		positions: byPlane(data.positions, order, from, pointOf),
+		positions: byPlane(data.positions, order, from, placeOf),
 		sideWidth: positive(data.sideWidth) ? data.sideWidth : null,
+		bottomHeight: positive(data.bottomHeight) ? data.bottomHeight : null,
 	});
 	const { state: fit } = trimTrays(stack, max);
 	const stored = isRecord(data.params) ? data.params : {};
@@ -340,7 +353,19 @@ export function parseTrays(raw: string | null, max: number = TRAY_MAX): TrayStat
 
 /** The string `parseTrays` reads back: the whole stack state and the params. */
 export function serializeTrays(state: TrayState): string {
-	const { mode, order, open, side, front, minimized, sizes, positions, sideWidth, params } = state;
+	const {
+		mode,
+		order,
+		open,
+		side,
+		front,
+		minimized,
+		sizes,
+		positions,
+		sideWidth,
+		bottomHeight,
+		params,
+	} = state;
 	return JSON.stringify({
 		mode,
 		order,
@@ -351,6 +376,7 @@ export function serializeTrays(state: TrayState): string {
 		sizes,
 		positions,
 		sideWidth,
+		bottomHeight,
 		params,
 	});
 }
