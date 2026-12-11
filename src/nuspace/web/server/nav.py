@@ -173,8 +173,10 @@ def _turn(sid: nu.Str, pane: nu.Str, token: nu.Str) -> nu.Nu:
         # the turn runs again. Said by the pane: its plane is a Conn read, and the
         # catch holds no bracket.
         started = nu.TryCatch(add >> remember, catch=lambda err: report("nav", pane, err))
-        # The tab watched from the tabs, which always exist: a closed tab's row is deleted.
-        changed = nu.OnAny(_tabs.on_child_change(sid), _runs[run].on_change())
+        # The pane's restart token, written at its open, so its row deleted (the pane or
+        # its tab closed) notifies it too; and the run's end, which writes its exit and
+        # error in the same commit. Never the run's output.
+        changed = nu.OnAny(asked.on_change(), _runs[run].ended_at.on_change())
         # A row that went reads the turn's own token: not a restart. Its arm is
         # cancelled for it, and the stop runs once, on that way out. A turn that
         # ended on the close as well would be in its stop when the cancel lands,
@@ -218,8 +220,9 @@ def _tab(sid: nu.Str) -> nu.Nu:
     listed = keys_of(panes).iter().map(opening).to_list()
     return nu.ReconcileLatestEach(
         atomic(listed),
-        # The tab's whole row, watched from the tabs: a closed tab's row is deleted.
-        atomic(_tabs.on_child_change(sid)),
+        # Each pane's ``opened``, written at every open: a pane closed, or the tab, deletes
+        # its row, which notifies it too.
+        atomic(panes.on_descendants_change("*", "opened")),
         lambda at: pane(sid, nu.Str(nu.Str(at).partition(_OPEN)[0])),
         **_RECHECK,
     )

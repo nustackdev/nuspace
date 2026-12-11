@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Narrow nav to a pane's open and its run's end, never its output
 - Pick a plane's viewer by its web class, never by its cells
 - Add follow_chain, a pass whenever a node's chain to root changes
 - Backfill an older space's plane stamps and index at kernel start
