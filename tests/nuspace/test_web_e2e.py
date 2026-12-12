@@ -1,0 +1,244 @@
+"""The web layer end to end: a real kernel, nav, a tab's device feeds and nuverse's plane progs on one tab.
+
+One space for the module, as :mod:`test_nav` holds it (the kernel up with its
+carriers, the web stores beside the core ones, nav in the host, a web that
+answers every tab), plus the tab's own device feeds
+(:func:`~nuspace.web.device.connection.connection`) on the same fake tab.
+So the tab hears both writers the browser hears: the device (the slot node,
+the space store, the toaster) and the slot's run (its PlaneRef), and the
+events it sends reach both.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import atexit
+import shutil
+import tempfile
+import time
+from pathlib import Path
+
+import pytest
+import pytest_asyncio
+from _support.kernel import RAISES, Kernel, _Hold, kernel_open, prog
+from _support.made import MADE, MADE_STORE
+from _support.session import FakeSession
+from nuverse.plane import DocPlane, LayoutState, ListPlane, state_of
+
+import nu
+import nuspace
+import nuspace.web as web
+import nustd.kv
+from nuspace.selector import ordered
+from nuspace.shapes import ROOT, Space
+from nuspace.space.local.layout import REDIS_DIR
+from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, address
+from nuspace.web.device.connection import connection
+from nuspace.web.device.nav import nav
+from nuspace.web.device.sessions import SessionPipe
+from nuspace.web.ops.specs import scan
+from nuspace.web.stores import CONN_STORE, WEB_STORE
+from nuspace.web.tab.selectors import OffTab, OnTab
+from nustd.redis import client
+from nustd.redis.server.resources import socket_path_at
+from nustd.ui.core.session import Session
+
+
+module_loop = pytest.mark.asyncio(loop_scope="module")
+
+#: A deadline for waits a loaded machine stretches. Met early, it costs nothing.
+SLOW = 30.0
+
+#: A child cell: runs until stopped.
+FOREVER = prog("return nu.ForeverDo(nu.Delay(0.05))")
+
+NAME = "nuspace-web-e2e"
+
+#: What the browser names a cell it asks for, until the device answers with its id.
+TOKEN = "t1"  # noqa: S105
+
+_DATA = tempfile.mkdtemp(prefix="nuspace-web-e2e-")
+atexit.register(shutil.rmtree, _DATA, ignore_errors=True)
+_URL = f"unix://{socket_path_at(Path(_DATA).resolve() / REDIS_DIR)}"
+
+SELECTORS = ordered(
+    [{".web": OnTab(address(), around=client.connect(ADDRESS, _URL)), "*": OffTab()}]
+)
+
+_WEB = client.RedisRef("test.e2e.web")
+
+
+class Tab(FakeSession):
+    """The shared fake tab, with the PlaneRef's frames read the way the browser joins them."""
+
+    def ui(self, slot: str, plane: str) -> tuple[str, ...]:
+        return ("shell", "ui", slot, plane)
+
+    def plane_writes(self, slot: str, plane: str) -> list[dict]:
+        at = self.ui(slot, plane)
+        return [f.payload for f in self.frames if f.op == "write" and tuple(f.ref) == at]
+
+    def props(self, slot: str, plane: str) -> dict:
+        """The PlaneRef's props: every write merged, by key."""
+        out: dict = {}
+        for w in self.plane_writes(slot, plane):
+            out |= w
+        return out
+
+    def watching(self, path: tuple[str, ...], event: str) -> bool:
+        return (path, event) in self._watching
+
+    def plane_event(self, slot: str, plane: str, event: str, **fields: object) -> None:
+        self.notify(self.ui(slot, plane), {"event": event, **fields})
+
+    def created(self) -> list[dict]:
+        """What creates this tab sent made, oldest first."""
+        return self.writes("created", ("toast",))
+
+    def toasts(self) -> list[dict]:
+        return self.writes("show", ("toast",))
+
+
+class _Book:
+    """The ws server's book, for the session pipe: the tabs a test holds, by sid."""
+
+    def __init__(self) -> None:
+        self.tabs: dict[str, Tab] = {}
+        self.anyone = Tab()
+
+    def session(self, sid: str) -> Tab:
+        return self.tabs.get(sid, self.anyone)
+
+
+_BOOK = _Book()
+
+
+@pytest_asyncio.fixture(loop_scope="module", scope="module")
+async def space():
+    loop = asyncio.get_running_loop()
+    ready, done = loop.create_future(), asyncio.Event()
+    stores = nu.With(*(nustd.kv.memory_navigator(tags=(s.root,)) for s in (WEB_STORE, CONN_STORE)))
+    init = nustd.kv.atomic(WEB_STORE.init()) >> nustd.kv.atomic(CONN_STORE.init())
+    held = nu.let(lambda _: nu.Noop(), _=_Hold(ready, done))
+    body = nu.With(MADE_STORE, stores, body=init >> nu.Race(nav(), held))
+    task = asyncio.create_task(
+        nu.arun(kernel_open(body, data=_DATA, name=NAME, spares=0, selectors=SELECTORS))
+    )
+    waiting = asyncio.ensure_future(asyncio.shield(ready))
+    finished, _ = await asyncio.wait({waiting, task}, timeout=30, return_when="FIRST_COMPLETED")
+    if task in finished:
+        task.result()
+    k = Kernel(await waiting, done, task, _DATA, owned=True)
+    pipe = SessionPipe("127.0.0.1:0")
+    pipe._web = _BOOK
+    pipe._server = await asyncio.start_server(pipe._serve, "127.0.0.1", 0)
+    at = f"127.0.0.1:{pipe._server.sockets[0].getsockname()[1]}"
+    await nu.arun(client.connect(_WEB, _URL, body=_WEB.set(ADDRESS_KEY, at)))
+    yield k
+    await k.close()
+    await pipe.acleanup()
+
+
+async def until(check, timeout: float = SLOW) -> object:
+    deadline = time.monotonic() + timeout
+    while True:
+        got = check()
+        if got:
+            return got
+        assert time.monotonic() < deadline, "timed out"
+        await asyncio.sleep(0.02)
+
+
+async def opened_tab(k: Kernel, sid: str) -> tuple[Tab, asyncio.Task]:
+    """Tab ``sid``: its device feeds booted over a fake tab the session pipe also reaches."""
+    tab = Tab()
+    _BOOK.tabs[sid] = tab
+    term = scan(["testing"]) >> connection(nu.Str(sid))
+    task = asyncio.create_task(nu.arun(term, k.ctx.bind(Session, tab)))
+    await until(lambda: tab.writes("set_planes"))
+    return tab, task
+
+
+def listed(**slots: str | tuple[str, str]) -> list[dict]:
+    """``slots.open``'s list: ``slot=plane``, or ``slot=(plane, viewer)``."""
+    out = []
+    for s, v in slots.items():
+        plane, viewer = v if isinstance(v, tuple) else (v, "")
+        out.append({"slot": s, "plane": plane, "params": {}, "viewer": viewer})
+    return out
+
+
+def runs_of(plane: str) -> nu.Nu:
+    ids = Space.run_indexes.history[plane].ids
+    return nu.If(ids.exists(), nu.list(ids.keys()), nu.Literal([]))
+
+
+def cell(c: str) -> dict:
+    return {"kind": "cell", "cell": c}
+
+
+@module_loop
+async def test_a_tab_drives_doc_and_list_planes_end_to_end(space):
+    k = space
+    p = await k.made(nuspace.plane.add(ROOT, DocPlane.SOURCE, classes=["web"], id_into=MADE))
+    c1 = await k.made(nuspace.cell.add(p, FOREVER, name="one", id_into=MADE))
+    c2 = await k.made(nuspace.cell.add(p, FOREVER, name="two", id_into=MADE))
+    q = await k.made(nuspace.plane.add(ROOT, ListPlane.SOURCE, classes=["web"], id_into=MADE))
+    d1 = await k.made(nuspace.cell.add(q, FOREVER, name="first", id_into=MADE))
+    f = await k.made(nuspace.plane.add(ROOT, RAISES, classes=["web"], id_into=MADE))
+    tab, task = await opened_tab(k, "e2e")
+    try:
+        # The DocPlane draws itself: protocol, caps, then its kept props and the layout.
+        tab.shell_event("slots.open", slots=listed(a=p))
+        props = await until(lambda: "layout" in tab.props("a", p) and tab.props("a", p))
+        assert props["protocol"] == 1
+        assert {"layout", "edit", "scrollbar"} <= set(props["caps"])
+        assert "list" not in props["caps"]
+        assert props["layout"] == [cell(c1), cell(c2)]
+        assert tab.held("a")["plane"] == p
+        assert tab.held("a")["fallback"] is None
+
+        # A layout event from the browser: State rewritten, painted back.
+        swapped = [cell(c2), cell(c1)]
+        await until(lambda: tab.watching(tab.ui("a", p), "layout"))
+        tab.plane_event("a", p, "layout", layout=swapped)
+        await until(lambda: tab.props("a", p)["layout"] == swapped)
+        assert await k.read(state_of(LayoutState, p).layout) == swapped
+
+        # Shown ids: the device feeds those ids' nodes and statuses, and no others.
+        tab.space_event("shown", slot="a", ids=[c1])
+        await until(lambda: tab.statuses("a").get(c1, {}).get("state") == "running")
+        assert tab.nodes()[c1]["name"] == "one"
+        assert c2 not in tab.nodes()
+        assert set(tab.statuses("a")) == {c1}
+
+        # A ListPlane in a second slot: a SpaceRef create after its last cell shows in ``cells``.
+        tab.shell_event("slots.open", slots=listed(a=p, b=q))
+        await until(lambda: tab.props("b", q).get("cells") == [d1])
+        assert "list" in tab.props("b", q)["caps"]
+        await until(lambda: tab.watching(("space",), "create"))
+        tab.space_event("create", token=TOKEN, parent=q, kind="cell", after=d1)
+        made = (await until(tab.created))[-1]
+        assert made["token"] == TOKEN
+        await until(lambda: tab.props("b", q).get("cells") == [d1, made["id"]])
+
+        # A plane whose prog fails: its slot says so, with the error, never blank.
+        tab.shell_event("slots.open", slots=listed(a=p, b=q, c=f))
+        fallback = await until(lambda: tab.held("c")["fallback"])
+        assert fallback["reason"] == "failed"
+        assert "boom" in fallback["error"]
+
+        # The explorer override: its data on the slot node, and no run started for it.
+        before = await k.read(runs_of(p))
+        tab.shell_event("slots.open", slots=listed(a=p, b=q, c=f, d=(p, "explorer")))
+        info = await until(lambda: tab.held("d").get("explorer"))
+        assert [x["id"] for x in info["cells"]] == [c1, c2]
+        await asyncio.sleep(1.0)
+        assert await k.read(web.Conn.connections["e2e"].slots["d"].run.fallback("")) == ""
+        assert await k.read(runs_of(p)) == before
+        assert tab.plane_writes("d", p) == []
+        assert tab.toasts() == []
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        del _BOOK.tabs["e2e"]
