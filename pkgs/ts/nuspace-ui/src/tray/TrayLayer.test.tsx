@@ -1,4 +1,4 @@
-// The tray layer, rendered in jsdom: a tray pane's header holds the one plane
+// The tray layer, rendered in jsdom: a tray slot's header holds the one plane
 // menu (../menu/PlaneMenuItems.tsx), placed in the tray, from its `...` and
 // from a right-click on the header. No rows of its own. A tray stays as it
 // was while the stage shows its plane's parent, solo or on a desk, and while
@@ -14,8 +14,10 @@ import { dragging, endDrag, PLANE_MIME, writePlane } from "../desk/dnd";
 import { catchLinkDrags } from "../desk/linkDrag";
 import { dragLink, fireDragStart } from "../desk/linkDrag.testing";
 import type { Desk } from "../desk/model";
-import { panePath } from "../pane/state";
 import type { PlaneTree } from "../sidebar/types";
+import { slotPath } from "../slot/address";
+import { SPACE } from "../space/store";
+import { feedTree, spaceOp } from "../space/testing";
 import { closeTrayPane, getTrays, inTray, setTrayState, trayLink, trayPlane } from "./store";
 import { REPLACE, TrayLayer } from "./TrayLayer";
 
@@ -26,8 +28,8 @@ globalThis.ResizeObserver ??= class {
 	disconnect() {}
 } as unknown as typeof ResizeObserver;
 
-// The pane's body is not what is under test, nor are its ops.
-vi.mock("../viewer/Viewer", () => ({ Viewer: () => null }));
+// The slot's body is not what is under test, nor are its ops.
+vi.mock("../slot/PlaneBody", () => ({ PlaneBody: () => null }));
 vi.mock("../core/wire", async (orig) => ({
 	...(await orig<typeof import("../core/wire")>()),
 	notifyOp: vi.fn(),
@@ -46,19 +48,18 @@ beforeEach(() => {
 	root = createRoot(host);
 	act(() => trayPlane({ plane: "p1", params: {} }));
 	act(() => {
+		spaceOp("set_nodes", {
+			nodes: [{ id: "p1", kind: "plane", name: "notes", title: "Notes", classes: ["web"] }],
+		});
 		tree.getState().write(
-			panePath(STAGE, "p1").map((s) => [s, null] as [string, null]),
-			{
-				head: { title: "Notes", system: false, meta: { editable: true, width: "doc" } },
-				cells: [],
-				trail: [],
-			},
+			slotPath(STAGE, "p1").map((s) => [s, null] as [string, null]),
+			{ plane: "p1", trail: [] },
 		);
 	});
 	act(() =>
 		root.render(
 			<TooltipProvider>
-				<TrayLayer stagePath={STAGE} sidebarPath={null} />
+				<TrayLayer stagePath={STAGE} />
 			</TooltipProvider>,
 		),
 	);
@@ -69,6 +70,7 @@ afterEach(() => {
 	host.remove();
 	for (const id of getTrays().order) act(() => closeTrayPane(id));
 	act(() => tree.getState().remove(STAGE));
+	act(() => tree.getState().remove(SPACE));
 });
 
 const items = () =>
@@ -121,7 +123,6 @@ describe("a tray pane's header", () => {
 
 // -- A child's tray and its parent ---------------------------------------------
 
-const SIDEBAR = ["sidebar"];
 const DESK = "deskdesk";
 
 function row(id: string, parent: string, children: string[]): PlaneTree[string] {
@@ -139,16 +140,11 @@ function row(id: string, parent: string, children: string[]): PlaneTree[string] 
 	};
 }
 
-/** The sidebar's tree as it lands: root, the parent `pa` with `kids` (none shipped while folded), and their rows. */
+/** The planes tree as it lands in the space store: root, the parent `pa` with `kids`, and their rows. */
 function landTree(kids: string[]): void {
 	const planes: PlaneTree = { space: row("space", "space", ["pa"]), pa: row("pa", "space", kids) };
 	for (const kid of kids) planes[kid] = row(kid, "pa", []);
-	act(() => {
-		tree.getState().write(
-			SIDEBAR.map((s) => [s, null] as [string, null]),
-			{ tree: planes, loaded: true },
-		);
-	});
+	act(() => feedTree(planes));
 }
 
 /** The stage on desk item `item`: a plane item on `pa`, or a strip of `pa` and `x`. */
@@ -192,14 +188,13 @@ describe("a child's tray while the stage shows its parent", () => {
 		act(() =>
 			root.render(
 				<TooltipProvider>
-					<TrayLayer stagePath={STAGE} sidebarPath={SIDEBAR} />
+					<TrayLayer stagePath={STAGE} />
 				</TooltipProvider>,
 			),
 		);
 	});
 
 	afterEach(() => {
-		act(() => tree.getState().remove(SIDEBAR));
 		act(() => setDesks(null));
 	});
 

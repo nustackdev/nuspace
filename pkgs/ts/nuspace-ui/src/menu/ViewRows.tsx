@@ -1,5 +1,5 @@
 // A plane menu's view group: how the plane shows on the web, one row per
-// entry in ../pane/settings.ts. These are the plane's own flags, kept with
+// entry in ../plane/settings.ts. These are the plane's own flags, kept with
 // the plane server side. Every pane place shows them; a Planes tree row does
 // not (./PlaneMenuItems.tsx `PLACE_ROWS`).
 //
@@ -24,7 +24,7 @@ import {
 	paneMenuText,
 	paneMenuWidthPicture,
 } from "../design";
-import { PLANE_SETTINGS, type PlaneSetting } from "../pane/settings";
+import { PLANE_SETTINGS, type PlaneSetting } from "../plane/settings";
 import type { MenuParts } from "./parts";
 
 /** The plane's view flags as they stand, and how the place sets them. */
@@ -33,7 +33,7 @@ export type PlaneView = {
 	onChange: (patch: Record<string, boolean | string>) => void;
 };
 
-/** The view group's rows, in ../pane/settings.ts order. */
+/** The view group's rows, in ../plane/settings.ts order. */
 export function viewRows(parts: MenuParts, view: PlaneView): ReactNode[] {
 	return PLANE_SETTINGS.map((s) => (
 		<SettingRow key={s.key} parts={parts} setting={s} view={view} />

@@ -5,8 +5,9 @@
 // gutters, no grips, no strips, no `/` menu, no box select: the phone reads
 // and uses a plane, it does not lay one out.
 //
-// It reads the same PaneRef node desktop's pane does (../../pane/state.ts)
-// and sends the same ops on it, so nothing about the server changes. A cell
+// Not hosted since slots replaced panes (../MobileSlot.tsx hosts the phone's
+// slot): kept for the PlaneRef's phone face, which takes its body over. It
+// reads the retired PaneRef node (../../pane/state.ts). A cell
 // shows what it draws (./MobileCell.tsx), and its touches are its own. A
 // plane without ui shows the inspector instead (../../viewer/Inspector.tsx),
 // read-only: no +, no Edit cells, no restart.
@@ -34,11 +35,8 @@ import { usePlaneLooks } from "../../core/looks";
 import { leavePlanes } from "../../core/router";
 import { notifyOp } from "../../core/wire";
 import { mobilePlaneBody, mobilePlaneEmpty, mobilePlaneScroll, mobileScreen } from "../../design";
-import { paneIdOf } from "../../pane/id";
-import { GoHome, NotFoundBody } from "../../pane/NotFound";
 import { useScroller } from "../../pane/scroll";
 import {
-	clearPaneCellInfo,
 	markScrolled,
 	panePath,
 	usePaneAbsent,
@@ -49,14 +47,15 @@ import {
 	usePaneScroll,
 	usePaneScrolled,
 } from "../../pane/state";
-import { ABSENT_TEXT, TITLE_FALLBACK } from "../../pane/titles";
-import { ViewerSkeleton } from "../../pane/ViewerSkeleton";
-import { cellUiPath } from "../../plane/cell/address";
 import { inReadingOrder, plainLayout } from "../../plane/layout/model";
 import type { Notify, Ops } from "../../plane/ops";
 import type { CellSpec } from "../../plane/types";
 import { deletedCells } from "../../refs/toast";
-import { Inspector } from "../../viewer/Inspector";
+import { uiPath as cellUiPath } from "../../slot/address";
+import { slotIdOf } from "../../slot/id";
+import { GoHome, NotFoundBody } from "../../slot/NotFound";
+import { SlotSkeleton } from "../../slot/SlotSkeleton";
+import { ABSENT_TEXT, TITLE_FALLBACK } from "../../slot/titles";
 import { openAddCell } from "../addCell";
 import { AddCellMenu } from "./AddCellMenu";
 import { CellMenu, openSource, SourceScreen } from "./CellMenu";
@@ -83,7 +82,7 @@ export function MobilePlane({
 	titled?: boolean;
 }) {
 	const stageKey = pathKey(stagePath);
-	const pane = paneIdOf(planeId);
+	const pane = slotIdOf(planeId);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	const path = useMemo(() => panePath(stagePath, pane), [stageKey, pane]);
 	const head = usePaneHead(path);
@@ -169,7 +168,7 @@ export function MobilePlane({
 	const onDelete = (id: string) => {
 		notify("cell.delete", { cell_id: id });
 		setLeaving((ids) => [...ids, id]);
-		deletedCells([id]);
+		deletedCells([id], planeId);
 	};
 
 	const title = head?.title || TITLE_FALLBACK;
@@ -196,15 +195,10 @@ export function MobilePlane({
 			<div ref={viewport} className={mobilePlaneScroll}>
 				<div ref={content} className={mobilePlaneBody}>
 					{absent ? (
-						<NotFoundBody text={ABSENT_TEXT[absent]} action={<GoHome />} />
+						<NotFoundBody text={ABSENT_TEXT} action={<GoHome />} />
 					) : !head || !cells ? (
-						<ViewerSkeleton />
-					) : inspected ? (
-						<Inspector
-							panePath={path}
-							plane={{ plane_id: planeId, title: head.title, meta: head.meta, cells }}
-						/>
-					) : (
+						<SlotSkeleton />
+					) : inspected ? null : (
 						<>
 							{cells.map((cell) => (
 								<MobileCell
@@ -215,8 +209,6 @@ export function MobilePlane({
 									editing={editing}
 									onOptions={() => {
 										setPressed(cell.id);
-										clearPaneCellInfo(path);
-										notify("cell.info", { cell_id: cell.id });
 									}}
 								/>
 							))}
@@ -230,7 +222,8 @@ export function MobilePlane({
 				</div>
 			</div>
 			<CellMenu
-				panePath={path}
+				plane={planeId}
+				slot={pane}
 				cell={pressed ? byId.get(pressed) : undefined}
 				editable={editable}
 				onClose={() => setPressed(null)}
@@ -244,7 +237,7 @@ export function MobilePlane({
 			{active ? <SourceScreen cell={source ? byId.get(source) : undefined} /> : null}
 			{titled ? (
 				<PlaneMenu
-					stagePath={stagePath}
+					shell={stagePath}
 					planeId={planeId}
 					place="solo"
 					open={menu}
@@ -314,7 +307,7 @@ function AddCellButton() {
 }
 
 /** The ⋯ that opens a plane's menu (./PlaneMenu.tsx). */
-export function MenuButton({ onClick }: { onClick: () => void }) {
+function MenuButton({ onClick }: { onClick: () => void }) {
 	return (
 		<AppBarAction
 			label="Plane menu"

@@ -41,7 +41,7 @@ function copyCells(ids: string[], cells: Cell[], elRefs: PlaneModel["elRefs"]): 
 }
 
 export function useCellKeys(
-	{ cells, editor, patch, elRefs }: PlaneModel,
+	{ planeId, cells, editor, patch, elRefs }: PlaneModel,
 	editable: boolean,
 	{
 		focusCell,
@@ -106,7 +106,7 @@ export function useCellKeys(
 			if (e.key === "Backspace" || e.key === "Delete") {
 				e.preventDefault();
 				remove(sel);
-				deletedCells(sel);
+				deletedCells(sel, planeId);
 				return;
 			}
 			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
@@ -141,6 +141,7 @@ export function useCellKeys(
 			}
 		},
 		[
+			planeId,
 			cells,
 			remove,
 			editor.anchor,

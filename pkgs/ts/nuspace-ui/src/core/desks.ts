@@ -1,14 +1,12 @@
 // The browser side of desks and roles (the task's contract.md).
 //
 // In: the `DesksRef` node (../refs/desks.ts) ships `set_desks` (every desk,
-// whole, and `order`: the desk ids in creation order, Favorites first),
-// `set_roles` (home, settings, search) and `set_titles` (the title
-// and icon of every plane any desk item or pane holds, original and
-// recent). Each write replaces what this tab had.
-// Desks and roles go on to the router (`setDesks`, `setRoles`), which is
-// what the tab shows; titles stay here, for a pane this tab neither has open
-// nor sees in its lazy tree (`useDeskTitles`, read by ./looks.ts). The shipped desk is the truth, this tab's own echo
-// included: last write wins.
+// whole, and `order`: the desk ids in creation order, Favorites first) and
+// `set_roles` (home, settings, search). Each write replaces what this tab
+// had. Desks and roles go on to the router (`setDesks`, `setRoles`), which
+// is what the tab shows. The title and icon of a plane on a desk are the
+// space store's (../space/store.ts, read by ./looks.ts), as everywhere. The
+// shipped desk is the truth, this tab's own echo included: last write wins.
 //
 // Out: a desk move in the router writes the desk here at once and hands it
 // to `onDeskWrite`, which lands in `push` below. A desk the server does not
@@ -81,12 +79,6 @@ function reorder(): void {
 	for (const id of Object.keys(known)) if (!next.includes(id)) next.push(id);
 	if (next.length !== ids.length || next.some((id, i) => id !== ids[i])) ids = next;
 }
-
-/** A plane's title and icon, as `set_titles` ships them. `""` for none. */
-export type PlaneLook = { title: string; icon: string };
-const NO_TITLES: Record<string, PlaneLook> = {};
-/** The last `set_titles`: plane id to its look. Empty until it lands. */
-let titles: Record<string, PlaneLook> = NO_TITLES;
 
 const readers = new Set<() => void>();
 
@@ -173,18 +165,6 @@ function readDesks(raw: unknown): Record<string, Desk> {
 	return out;
 }
 
-function readTitles(raw: unknown): Record<string, PlaneLook> {
-	const out: Record<string, PlaneLook> = {};
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
-	for (const [id, value] of Object.entries(raw)) {
-		if (!value || typeof value !== "object") continue;
-		const v = value as Record<string, unknown>;
-		const text = (x: unknown) => (typeof x === "string" ? x : "");
-		out[id] = { title: text(v.title), icon: text(v.icon) };
-	}
-	return out;
-}
-
 function readRoles(raw: unknown): Roles | null {
 	if (!raw || typeof raw !== "object") return null;
 	const r = raw as Record<string, unknown>;
@@ -215,9 +195,6 @@ export function applyDesksWrite(path: Path | null, payload: unknown): void {
 	} else if (op === "set_roles") {
 		roles = readRoles(p.roles);
 		setRoles(roles);
-		emit();
-	} else if (op === "set_titles") {
-		titles = readTitles(p.titles);
 		emit();
 	}
 }
@@ -254,20 +231,6 @@ export function useRoles(): Roles | null {
 		() => roles,
 		() => roles,
 	);
-}
-
-/** The title and icon of every plane on a desk, by plane id. Empty until the first `set_titles`. */
-export function useDeskTitles(): Record<string, PlaneLook> {
-	return useSyncExternalStore(
-		subscribe,
-		() => titles,
-		() => titles,
-	);
-}
-
-/** The desk planes' titles now, outside a render. Empty until they land. */
-export function currentTitles(): Record<string, PlaneLook> {
-	return titles;
 }
 
 /** The roles now, outside a render. */
@@ -324,7 +287,6 @@ export function resetDesks(): void {
 	batch.clear();
 	desks = null;
 	roles = null;
-	titles = NO_TITLES;
 	order = [];
 	ids = [];
 	emit();

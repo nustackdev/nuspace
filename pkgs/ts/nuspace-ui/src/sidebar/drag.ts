@@ -70,7 +70,8 @@ import {
 	writePlane,
 } from "../desk/dnd";
 import { setDragChip } from "../desk/drag";
-import { anchorAt, type Notify } from "./ops";
+import { placeNode } from "../space/ref";
+import { anchorAt } from "./ops";
 import { subtreeOf, type VisibleRow } from "./tree";
 import { childrenOf, type PlaneTree, ROOT_ID } from "./types";
 
@@ -287,12 +288,10 @@ const sameAim = (a: TreeAim | null, b: TreeAim | null) => JSON.stringify(a) === 
 export function useTreeDrag({
 	tree,
 	rows,
-	notify,
 	reveal,
 }: {
 	tree: PlaneTree;
 	rows: VisibleRow[];
-	notify: Notify;
 	reveal: (key: string) => void;
 }) {
 	const [dragKey, setDragKey] = useState<string | null>(null);
@@ -374,13 +373,9 @@ export function useTreeDrag({
 			const others = childrenOf(tree, move.parent)
 				.map((r) => r.id)
 				.filter((k) => k !== id);
-			notify("plane.move", {
-				plane_id: id,
-				parent_id: move.parent,
-				...anchorAt(others, move.index),
-			});
+			placeNode(id, tree[id]?.parent ?? move.parent, move.parent, anchorAt(others, move.index));
 		},
-		[dragKey, rows, tree, notify, reveal, end],
+		[dragKey, rows, tree, reveal, end],
 	);
 
 	/** Drag handlers for one row: it drags, the tree around it takes the drop. */

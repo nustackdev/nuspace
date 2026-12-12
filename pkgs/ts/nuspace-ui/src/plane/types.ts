@@ -45,7 +45,7 @@ export type Cell = {
 
 // A cell carries no field list. The refs its program mounts arrive as
 // ordinary nodes under the cell's own address and the browser learns them
-// from the write stream -- see ./cell/address.ts, which is the one file that knows
+// from the write stream -- see ../slot/address.ts, which is the one file that knows
 // where that address is.
 
 /**
@@ -64,7 +64,7 @@ export type PlaneMeta = Record<string, unknown> & {
 /**
  * Which viewer draws a plane, as `set_head` ships it: the web viewer for a
  * plane with ui, the inspector for one without (`Node.fabrics` picks,
- * server side). See ../viewer/Viewer.tsx.
+ * server side). Retired: the viewer rule is ../slot/viewer.ts.
  */
 export type ViewerKind = "web" | "inspector";
 

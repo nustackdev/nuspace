@@ -18,12 +18,11 @@
 // Where a plane goes when it leaves the stage for the tray, or the tray for
 // the stage, is ../core/open.ts: this store only holds the trays.
 
-import type { Path } from "@nustackdev/ui-core";
 import { shownWindows, type TrayStackState } from "@nustackdev/ui-kit";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { type Link, useRoutes } from "../core/router";
-import type { TrayPlane } from "../core/shown";
 import { usePlaneTree, usePlaneTreeLoaded } from "../sidebar/state";
+import type { TrayPlane } from "../slot/shown";
 import {
 	addTray,
 	goneFromTree,
@@ -96,7 +95,7 @@ export function inTray(id: string): boolean {
 	return current.order.includes(id);
 }
 
-/** Close the tray `id` (its plane's id, and its pane's), quietly: a close, an expand, a plane gone. */
+/** Close the tray `id` (its plane's id, and its slot's), quietly: a close, an expand, a plane gone. */
 export function closeTrayPane(id: string): void {
 	set(removeTray(current, id));
 }
@@ -151,12 +150,12 @@ export function useStageTrays(): TrayState {
 
 /**
  * The trays whose tray pane is open, with their planes and params: the ones
- * that show a pane, for the shown-planes report (../core/shown.ts).
+ * that show a slot, for the shown-slots report (../slot/shown.ts).
  */
 export function useOpenTrays(): TrayPlane[] {
 	const trays = useStageTrays();
 	return shownWindows(trays, new Set(trays.order)).map((plane) => ({
-		pane: plane,
+		slot: plane,
 		plane,
 		params: trays.params[plane] ?? {},
 	}));
@@ -174,9 +173,9 @@ const seenIn = new Map<string, string>();
  * change, never on a tray's: a plane made a moment ago may tray before its
  * row lands.
  */
-export function useDropMissingTrays(sidebar: Path | null): void {
-	const tree = usePlaneTree(sidebar);
-	const loaded = usePlaneTreeLoaded(sidebar);
+export function useDropMissingTrays(): void {
+	const tree = usePlaneTree();
+	const loaded = usePlaneTreeLoaded();
 	useEffect(() => {
 		if (!loaded) return;
 		for (const id in tree) seenIn.set(id, tree[id].parent);

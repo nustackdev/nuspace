@@ -13,9 +13,9 @@ import { useNuspaceConnection } from "../core/connection";
 // The stored theme, painted before the first frame. Desktop paints it from
 // its sidebar footer; the phone has no footer.
 import "../core/theme";
-import { admits } from "../core/stage";
 import { PlaneDialog } from "../menu/PlaneDialog";
 import { ConfirmDialog } from "../shell/ConfirmDialog";
+import { admits } from "../slot/stage";
 import { clearTrays } from "../tray/store";
 // The node types this shell draws, before the socket opens (./refs.ts).
 import "./refs";

@@ -2,7 +2,7 @@
 //
 // A cell whose program draws a kit markdown editor (a MarkdownRef) registers
 // it at its own tree path while it is mounted. That path is under the cell's
-// address (../cell/address.ts), so the plane finds a cell's editor by asking
+// address (../../slot/address.ts), so the plane finds a cell's editor by asking
 // the kit what is at that address (`markdownAt`), and hears it arrive, change
 // or leave by subscribing there (`subscribeMarkdown`). No DOM query, no
 // selector: what drew the editor around it is none of the plane's business.
@@ -33,7 +33,7 @@ import {
 	subscribeMarkdown,
 } from "@nustackdev/ui-kit";
 import { useEffect, useRef } from "react";
-import { cellUiPath, paneUiPath } from "../cell/address";
+import { uiPath as cellUiPath, slotUiPath as paneUiPath } from "../../slot/address";
 import type { Cell } from "../types";
 
 export function useEditors(

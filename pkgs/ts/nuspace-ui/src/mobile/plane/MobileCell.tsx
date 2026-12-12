@@ -25,6 +25,7 @@ import {
 } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { useRef } from "react";
+import { VIEW_LOADER_DELAY_MS } from "../../cellframe/Program";
 import {
 	CELL_STATUS,
 	docProgram,
@@ -37,9 +38,8 @@ import {
 	docStatusTrace,
 	mobileCell,
 } from "../../design";
-import { useCellHasUi } from "../../plane/cell/address";
-import { VIEW_LOADER_DELAY_MS } from "../../plane/cell/Program";
 import type { Cell } from "../../plane/types";
+import { useDrew as useCellHasUi } from "../../slot/address";
 
 export function MobileCell({
 	cell,

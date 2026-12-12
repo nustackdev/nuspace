@@ -16,6 +16,7 @@ import { applyDesksWrite, resetDesks } from "../core/desks";
 import { focusedRoute, knownDesks, onReveal, resetRouter } from "../core/router";
 import { endDrag, ITEM_MIME, PANE_MIME, PLANE_MIME, writePlane } from "../desk/dnd";
 import type { Desk, Link } from "../desk/model";
+import { feedTree, spaceOp } from "../space/testing";
 import { DeskFolders, folderKeys, useFolders } from "./DeskFolders";
 import { SETTLE_MS } from "./drag";
 import {
@@ -104,16 +105,24 @@ let host: HTMLDivElement;
 let root: Root;
 let release: () => void;
 
-/** The desk planes' looks, as `set_titles` ships them: where the folders read them. */
-const TITLES = Object.fromEntries(
-	PLANES.map((id) => [id, { title: id.toUpperCase(), icon: `emoji:${id}` }]),
-);
+/** The desk planes' rows, as the desks feed puts them in the space store: where the folders read their looks. */
+const DESK_NODES = PLANES.map((id) => ({
+	id,
+	kind: "plane",
+	name: id.toUpperCase(),
+	title: id.toUpperCase(),
+	icon: `emoji:${id}`,
+	classes: ["web"],
+	system: false,
+	parent: ROOT_ID,
+	spec: "",
+}));
 
 function feed(desks: Record<string, Desk>, order = Object.keys(desks)) {
 	act(() => {
 		applyDesksWrite(null, { op: "set_roles", roles: { home: "h", settings: "", search: "" } });
 		applyDesksWrite(null, { op: "set_desks", desks, order });
-		applyDesksWrite(null, { op: "set_titles", titles: TITLES });
+		spaceOp("set_nodes", { nodes: DESK_NODES });
 	});
 }
 
@@ -455,7 +464,8 @@ describe("selection", () => {
 		const path = ["sidebar"];
 		act(() => {
 			store.getState().write(path.map((seg) => [seg, null]));
-			store.getState().setProps(path, { loaded: true, registered: [], tree });
+			store.getState().setProps(path, { registered: [] });
+			feedTree(tree);
 		});
 		act(() => {
 			root.render(

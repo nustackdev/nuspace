@@ -2,9 +2,9 @@
 // menu lists.
 
 import { describe, expect, it, vi } from "vitest";
-import { created } from "../../plane/create";
 import { inReadingOrder } from "../../plane/layout/model";
 import type { CellSpec, LayoutRow } from "../../plane/types";
+import { created } from "../../space/create";
 import { addCellGroups, appendCell, appendRows } from "./model";
 
 const spec = (name: string, label = name): CellSpec => ({ name, label });

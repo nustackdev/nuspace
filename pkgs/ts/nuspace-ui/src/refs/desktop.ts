@@ -3,9 +3,9 @@
 // so it loads with the desktop shell's chunk and never on a phone.
 
 import { type NodeEntry, register } from "@nustackdev/ui-kit";
+import { ShellRef } from "./shell";
 import { SidebarRef } from "./sidebar";
-import { ViewerRef } from "./stage";
 
-export const desktopEntries: Record<string, NodeEntry> = { SidebarRef, ViewerRef };
+export const desktopEntries: Record<string, NodeEntry> = { ShellRef, SidebarRef };
 
 for (const [type, entry] of Object.entries(desktopEntries)) register(type, entry);

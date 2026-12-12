@@ -1,11 +1,12 @@
 // The stage drawn in jsdom, one view per route: a strip (one row of columns
 // at their px width, the end zone, panes by share), a plane item, a solo
 // plane, the empty desk, pending and not found. Click focus, reveal, close per
-// view, links navigating in place through the router, `planes.open` getting
-// the shown planes, resizing, each drop target through `dropOn`, and what a
+// view, links navigating in place through the router, `slots.open` getting
+// the shown slots, resizing, each drop target through `dropOn`, and what a
 // pane header's drag carries per view.
 
-import { catchAnchors, nodeAt, TooltipProvider, tree } from "@nustackdev/ui-kit";
+import type { TreeFrame } from "@nustackdev/ui-core";
+import { catchAnchors, flushOutbox, nodeAt, TooltipProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,10 +26,11 @@ import {
 	type Strip,
 	shownLinks,
 } from "../desk/model";
-import { NOT_FOUND_TEXT } from "../pane/NotFound";
-import { panePath } from "../pane/state";
-import type { ViewerOps } from "../plane/ops";
-import { coerceHead } from "../plane/types";
+import { slotPath } from "../slot/address";
+import { NOT_FOUND_TEXT } from "../slot/NotFound";
+import type { SlotRecord } from "../slot/shown";
+import { SPACE } from "../space/store";
+import { spaceOp } from "../space/testing";
 import { closeTrayPane, getTrays, inTray, trayLink, trayPlane } from "../tray/store";
 import { Stage } from "./Stage";
 
@@ -137,18 +139,37 @@ function closeFromMenu(plane: string) {
 	if (!close) throw new Error("no Close in the pane menu");
 	act(() => close.click());
 }
-const opened = () =>
-	vi
-		.mocked(notifyOp)
-		.mock.calls.filter(([, op]) => op === "planes.open")
-		.map(([, , args]) => args as ViewerOps["planes.open"]);
+let sent: TreeFrame[] = [];
+/** Every `slots.open` the stage sent, its slot records. */
+const opened = () => {
+	flushOutbox();
+	return sent
+		.map((f) => f.payload as { event?: string; slots?: SlotRecord[] })
+		.filter((p) => p.event === "slots.open")
+		.map((p) => p.slots ?? []);
+};
+const ids = (slots: SlotRecord[] | undefined) => slots?.map((s) => s.slot);
 
-/** Land props on the pane node for `plane`, as its writes would. */
-function landPane(plane: string, props: Record<string, unknown>) {
+/**
+ * Land what the device feeds a slot showing `plane`: its plane's node in the
+ * space store (`title`), and the Slot node with its trail.
+ */
+function landSlot(
+	plane: string,
+	{ title, trail = [] }: { title?: string; trail?: { id: string; title: string }[] },
+) {
 	act(() => {
+		const nodes = [...trail, ...(title === undefined ? [] : [{ id: plane, title }])].map((n) => ({
+			id: n.id,
+			kind: "plane",
+			name: n.id,
+			title: n.title,
+			classes: ["web"],
+		}));
+		if (nodes.length) spaceOp("set_nodes", { nodes });
 		tree.getState().write(
-			panePath(VIEWER, plane).map((s) => [s, null]),
-			props,
+			slotPath(VIEWER, plane).map((s) => [s, null]),
+			{ plane, trail: trail.map((c) => c.id) },
 		);
 	});
 }
@@ -164,6 +185,9 @@ beforeEach(() => {
 	resetRouter();
 	resetDesks();
 	vi.mocked(notifyOp).mockClear();
+	sent = [];
+	tree.getState().setSender((f) => sent.push(f));
+	tree.getState().setWatchAll(true);
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
@@ -173,6 +197,9 @@ afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
 	tree.getState().remove(VIEWER);
+	tree.getState().remove(SPACE);
+	tree.getState().setSender(null);
+	tree.getState().setWatchAll(false);
 	vi.restoreAllMocks();
 });
 
@@ -283,9 +310,9 @@ describe("a strip", () => {
 		expect(all("[data-pane]").map((p) => p.dataset.pane)).toEqual(["a", "c", "d"]);
 	});
 
-	it("draws each pane off its own node: the head's title, nothing from the viewer", () => {
+	it("draws each slot off the space store: the plane's title, untitled until it lands", () => {
 		feed(DESKS);
-		landPane("b", { head: coerceHead({ title: "Bee" }) });
+		landSlot("b", { title: "Bee" });
 		draw(STRIP_URL);
 		expect(one('[data-pane-header="b"]').textContent).toContain("Bee");
 		expect(one('[data-pane-header="a"]').textContent).toContain("Untitled");
@@ -293,17 +320,17 @@ describe("a strip", () => {
 
 	it("drops a closed pane's node at once, the others kept", () => {
 		feed(DESKS);
-		landPane("a", { head: coerceHead({ title: "A" }) });
-		landPane("b", { head: coerceHead({ title: "B" }) });
+		landSlot("a", { title: "A" });
+		landSlot("b", { title: "B" });
 		draw(STRIP_URL);
 		closeFromMenu("a");
-		expect(nodeAt(panePath(VIEWER, "a"))).toBeNull();
-		expect(nodeAt(panePath(VIEWER, "b"))).not.toBeNull();
+		expect(nodeAt(slotPath(VIEWER, "a"))).toBeNull();
+		expect(nodeAt(slotPath(VIEWER, "b"))).not.toBeNull();
 	});
 
 	it("asks again for a pane closed and reopened at once, and draws what lands for it", () => {
 		feed(DESKS);
-		landPane("a", { head: coerceHead({ title: "A" }) });
+		landSlot("a", { title: "A" });
 		draw(STRIP_URL);
 		closeFromMenu("a");
 		act(() =>
@@ -314,9 +341,9 @@ describe("a strip", () => {
 		);
 		// Back in the strip, nothing of the closed open left: it waits for the server.
 		expect(all("[data-pane]").map((p) => p.dataset.pane)).toContain("a");
-		expect(nodeAt(panePath(VIEWER, "a"))).toBeNull();
-		expect(opened().at(-1)?.pane_ids).toContain("a");
-		landPane("a", { head: coerceHead({ title: "A again" }) });
+		expect(nodeAt(slotPath(VIEWER, "a"))).toBeNull();
+		expect(ids(opened().at(-1))).toContain("a");
+		landSlot("a", { title: "A again" });
 		expect(one('[data-pane-header="a"]').textContent).toContain("A again");
 	});
 
@@ -474,7 +501,7 @@ describe("links inside the stage", () => {
 		release = catchAnchors(host, paneRule);
 		// Every pane a link is followed from has the one parent, on its own node.
 		const trail = [{ id: "par", title: "Parent" }];
-		for (const plane of ["c", "f", "p_one"]) landPane(plane, { trail });
+		for (const plane of ["c", "f", "p_one"]) landSlot(plane, { trail });
 	});
 	afterEach(() => release());
 
@@ -518,30 +545,27 @@ describe("links inside the stage", () => {
 	});
 });
 
-describe("planes.open", () => {
+describe("slots.open", () => {
 	it("gets the strip's shown planes in order with their params, and again when the feed changes them", () => {
 		feed(DESKS);
 		draw(STRIP_URL);
-		expect(opened().at(-1)).toEqual({
-			pane_ids: ["a", "b", "c", "d"],
-			planes: { a: "a", b: "b", c: "c", d: "d" },
-			params: { a: { q: "1" }, b: {}, c: {}, d: {} },
-		});
+		expect(opened().at(-1)).toEqual([
+			{ slot: "a", plane: "a", params: { q: "1" }, viewer: "" },
+			{ slot: "b", plane: "b", params: {}, viewer: "" },
+			{ slot: "c", plane: "c", params: {}, viewer: "" },
+			{ slot: "d", plane: "d", params: {}, viewer: "" },
+		]);
 		// Another tab's write, through the feed: this tab follows it.
 		const moved: Item = { ...STRIP, columns: [STRIP.columns[2], ...STRIP.columns.slice(0, 2)] };
 		feed({ ...DESKS, [ID]: { ...WORK, items: [moved, LONE] } });
 		expect(all("[data-pane]").map((p) => p.dataset.pane)).toEqual(["d", "a", "b", "c"]);
-		expect(opened().at(-1)?.pane_ids).toEqual(["d", "a", "b", "c"]);
+		expect(ids(opened().at(-1))).toEqual(["d", "a", "b", "c"]);
 	});
 
 	it("gets a plane item's shown plane and its params", () => {
 		feed(DESKS);
 		draw(LONE_URL);
-		expect(opened().at(-1)).toEqual({
-			pane_ids: ["f"],
-			planes: { f: "f" },
-			params: { f: { run: "43" } },
-		});
+		expect(opened().at(-1)).toEqual([{ slot: "f", plane: "f", params: { run: "43" }, viewer: "" }]);
 	});
 
 	it("sends nothing on a focus move", () => {

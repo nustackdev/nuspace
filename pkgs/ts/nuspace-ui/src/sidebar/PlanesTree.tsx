@@ -39,7 +39,6 @@
 // The rows are flat siblings, never nested in each other's DOM, so a row's
 // `group/row` hover is its own.
 
-import type { Path } from "@nustackdev/ui-core";
 import {
 	cn,
 	DropdownMenu,
@@ -79,15 +78,15 @@ import { openPlaneDialog, type PlaneEdit } from "../menu/dialog";
 import { PlaneMenuItems, type PlaneMenuProps } from "../menu/PlaneMenuItems";
 import { contextParts, dropdownParts } from "../menu/parts";
 import { PLANE_ROW, useSidebarAim } from "../plane/layout/drag";
+import { renameNode, setNodeIcon } from "../space/ref";
 import { NEW_INSIDE_KEYS, openAddPlane } from "./add";
 import { DropHint, DropLine } from "./DropMarks";
 import { DROP_ROW, DROP_TAIL, type Hint, refusedHint, useTreeDrag } from "./drag";
 import { useSidebarNav } from "./focus";
-import type { Notify } from "./ops";
 import { canDelete, deletePlane } from "./remove";
 import { RowAction, SidebarRow } from "./SidebarRow";
 import { namesOf, showsNoPlanes, siblingNames, type VisibleRow } from "./tree";
-import type { PlaneTree } from "./types";
+import { type PlaneTree, ROOT_ID } from "./types";
 
 /** What a cell dropped on a row says. */
 const MOVE_HERE: Hint = { label: "Move here", icon: "move" };
@@ -98,8 +97,6 @@ export function PlanesTree({
 	selKey,
 	onToggle,
 	reveal,
-	notify,
-	path,
 }: {
 	tree: PlaneTree;
 	rows: VisibleRow[];
@@ -107,14 +104,10 @@ export function PlanesTree({
 	selKey: string;
 	onToggle: (key: string) => void;
 	reveal: (key: string) => void;
-	notify: Notify;
-	/** The sidebar's node: where a row's `plane.info` lands. */
-	path: Path;
 }) {
 	const { dragKey, aim, rowProps, zoneProps } = useTreeDrag({
 		tree,
 		rows,
-		notify,
 		reveal,
 	});
 	// A cell dragged onto a row: the same ring as a tree drop.
@@ -164,9 +157,7 @@ export function PlanesTree({
 					}
 					onToggle={onToggle}
 					reveal={reveal}
-					notify={notify}
 					tree={tree}
-					path={path}
 				/>
 				{ring ? <DropHint hint={ring.hint} at /> : null}
 				{line && gap && aim ? <DropLine edge={line} depth={gap.depth} hint={aim.hint} /> : null}
@@ -206,9 +197,7 @@ function PlaneRow({
 	className,
 	onToggle,
 	reveal,
-	notify,
 	tree,
-	path,
 }: {
 	row: VisibleRow;
 	/** The row under it, where ArrowRight steps into an open row. */
@@ -220,20 +209,19 @@ function PlaneRow({
 	className?: string;
 	onToggle: (key: string) => void;
 	reveal: (key: string) => void;
-	notify: Notify;
 	tree: PlaneTree;
-	path: Path;
 }) {
 	const { focusKey, tabKey } = useSidebarNav();
 	const { key, id, depth, title, hasKids, open, pos, size } = row;
 
-	const remove = useCallback(() => deletePlane(notify, id, title), [id, notify, title]);
+	const parent = tree[id]?.parent ?? ROOT_ID;
+	const remove = useCallback(() => deletePlane(id, parent, title), [id, parent, title]);
 	const add = () => openAddPlane({ parent: id });
 	const edit: PlaneEdit = {
 		name: title,
 		icon: row.icon,
-		rename: (next) => notify("plane.rename", { plane_id: id, title: next }),
-		setIcon: (icon) => notify("plane.icon", { plane_id: id, icon }),
+		rename: (next) => renameNode(id, parent, next),
+		setIcon: (icon) => setNodeIcon(id, icon),
 		taken: siblingNames(tree, id),
 	};
 	// The keyboard back on the row once the dialog closes.
@@ -244,7 +232,7 @@ function PlaneRow({
 		title,
 		icon: row.icon,
 		names: namesOf(tree, id),
-		info: { path, ask: () => notify("plane.info", { plane_id: id }) },
+		info: { parent },
 		add,
 		edit,
 		remove: canDelete(tree, id) ? remove : null,

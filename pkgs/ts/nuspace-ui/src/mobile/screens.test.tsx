@@ -1,6 +1,6 @@
 // The one AppBar: each screen (the sidebar, a plane, a desk) wears exactly
 // one, a desk's pages none of their own, and the desk's subtitle names the
-// pane on screen, the counter following a swipe. A sidebar row's long-press
+// slot on screen, the counter following a swipe. A sidebar row's long-press
 // opens the plane menu, the kit's ContextMenu as a bottom sheet.
 
 import { TooltipProvider, TouchProvider, tree } from "@nustackdev/ui-kit";
@@ -10,8 +10,10 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as router from "../core/router";
 import type { Desk } from "../desk/model";
 import { coerceTree, ROOT_ID } from "../sidebar/types";
+import { SPACE } from "../space/store";
+import { feedTree } from "../space/testing";
 import { MobileDesk } from "./desk/MobileDesk";
-import { MobilePlane } from "./plane/MobilePlane";
+import { MobileSlot } from "./MobileSlot";
 import { MobileSidebar } from "./sidebar/MobileSidebar";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -100,7 +102,7 @@ function deskRoute(focus: string): Extract<router.Route, { kind: "item" }> {
 
 function desk(focus = "a") {
 	act(() => router.setDesks({ [DESK]: OPS }));
-	draw(<MobileDesk stagePath={["viewer"]} route={deskRoute(focus)} cellSpecs={[]} />);
+	draw(<MobileDesk shell={["shell"]} route={deskRoute(focus)} />);
 }
 
 describe("one header a screen", () => {
@@ -112,7 +114,7 @@ describe("one header a screen", () => {
 	});
 
 	it("a plane wears one, its title in it", () => {
-		draw(<MobilePlane stagePath={["viewer"]} planeId="p1" cellSpecs={[]} />);
+		draw(<MobileSlot shell={["shell"]} planeId="p1" />);
 		expect(headers()).toHaveLength(1);
 		expect(host.querySelector("[data-slot=app-bar-title]")).not.toBeNull();
 	});
@@ -162,7 +164,7 @@ describe("the desk's pager", () => {
 		);
 		draw(
 			<MobileDesk
-				stagePath={["viewer"]}
+				shell={["shell"]}
 				route={{
 					kind: "item",
 					desk: DESK,
@@ -170,7 +172,6 @@ describe("the desk's pager", () => {
 					item: { id: STRIP, kind: "plane", original: { plane: "a", params: {} } },
 					focus: "a",
 				}}
-				cellSpecs={[]}
 			/>,
 		);
 		expect(where() ?? "").not.toMatch(/\//);
@@ -178,18 +179,20 @@ describe("the desk's pager", () => {
 });
 
 describe("a plane row's long-press", () => {
-	afterEach(() => tree.getState().remove(["sidebar"]));
+	afterEach(() => {
+		tree.getState().remove(["sidebar"]);
+		tree.getState().remove(SPACE);
+	});
 
 	it("opens desktop's tree row menu in a sheet, without the desktop rows", () => {
 		act(() => {
-			tree.getState().write([["sidebar", "SidebarRef"]], {
-				loaded: true,
-				registered: [],
-				tree: coerceTree([
+			tree.getState().write([["sidebar", "SidebarRef"]], { registered: [] });
+			feedTree(
+				coerceTree([
 					{ id: ROOT_ID, kind: "space", title: "", parent: ROOT_ID, children: ["x"] },
 					{ id: "x", kind: "plane", title: "X", name: "x", parent: ROOT_ID, children: [] },
 				]),
-			});
+			);
 		});
 		draw(<MobileSidebar />);
 		const row = host.querySelector('[data-plane-row="x"]');

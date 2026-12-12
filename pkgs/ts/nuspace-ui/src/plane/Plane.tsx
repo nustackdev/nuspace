@@ -49,10 +49,10 @@ import {
 	docTail,
 	type PlaneWidth,
 } from "../design";
-import { clearPaneCellInfo, clearPaneTargets, paneIdAt, usePaneTargets } from "../pane/state";
+import { clearPaneTargets, paneIdAt, usePaneTargets } from "../pane/state";
 import { deletedCells } from "../refs/toast";
+import { uiPath as cellUiPath } from "../slot/address";
 import type { FocusRequest, PlaneApi, PlaneHandle, PlaneModel } from "./api";
-import { cellUiPath } from "./cell/address";
 import { Cell } from "./cell/Cell";
 import { TransferPicker } from "./cell/TransferPicker";
 import { keyboardBusy } from "./focus/focusable";
@@ -128,7 +128,7 @@ export function Plane({
 	const editor = useEditorState(panePath);
 	const stageKey = pathKey(stagePath);
 	const paneKey = pathKey(panePath);
-	// The pane's own cell ui: each pane draws its cells apart (./cell/address.ts).
+	// The slot's own ui: each slot draws its cells apart (../slot/address.ts).
 	const paneId = paneIdAt(panePath);
 
 	const rootRef = useRef<HTMLDivElement | null>(null);
@@ -366,7 +366,7 @@ export function Plane({
 				<Cell
 					cell={cell}
 					uiPath={cellUiPath(stagePath, paneId, cell.id)}
-					panePath={panePath}
+					info={{ id: cell.id, parent: plane.plane_id, slot: paneId }}
 					editable={editable}
 					hidden={fed || editor.ghost?.replace === cell.id || editor.leaving.includes(cell.id)}
 					selected={selected}
@@ -384,14 +384,10 @@ export function Plane({
 					onDrag={(e, onClick) => dragCell(e, cell.id, onClick)}
 					onDelete={() => {
 						remove([cell.id]);
-						deletedCells([cell.id]);
+						deletedCells([cell.id], plane.plane_id);
 					}}
 					onRestart={() => notify("cell.restart", { cell_id: cell.id })}
 					onTransfer={() => openTransfer(cell.id)}
-					onAskInfo={() => {
-						clearPaneCellInfo(panePath);
-						notify("cell.info", { cell_id: cell.id });
-					}}
 					// A text selection dragged out of what a document draws
 					// becomes a cell selection. The grip has its own drag.
 					onPress={

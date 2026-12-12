@@ -46,7 +46,7 @@ import { useId, useRef, useState } from "react";
 import { planeDialogHint, planeDialogHintGlyph, planeDialogTile } from "../design";
 import { NodeIcon } from "../icon/NodeIcon";
 import { RECENT_ICONS } from "../icon/parse";
-import { TITLE_FALLBACK } from "../pane/titles";
+import { TITLE_FALLBACK } from "../slot/titles";
 import {
 	closePlaneDialog,
 	nameError,

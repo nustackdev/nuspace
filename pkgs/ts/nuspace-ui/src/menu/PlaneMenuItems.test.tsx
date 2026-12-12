@@ -1,19 +1,21 @@
 // The plane menu, rendered in jsdom with plain parts: the same groups in the
 // same order in every place, the same open rows in every place and every
 // state, each place showing only its own other rows, each kind
-// of plane (web, inspector, system) only its viewer's, the id row that
-// copies, the links with the pane's params, a plane that has not landed, the
-// info asked for as it opens, Rename... opening the plane dialog, and the
+// of plane (one that draws itself, the explorer's, system) only its viewer's,
+// the id row that copies, the links with the slot's params, a plane that has
+// not landed, the info asked SpaceRef for as it opens, Rename... opening the plane dialog, and the
 // phone's menu: no desktop rows, its moves run through its leave, Edit cells.
 
-import { tree } from "@nustackdev/ui-kit";
+import type { TreeFrame } from "@nustackdev/ui-core";
+import { flushOutbox, tree } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentRoute, resetRouter, setDesks, setRoles } from "../core/router";
 import { DESKTOP_MOVES } from "../desk/open";
-import { applySidebarWrite } from "../sidebar/state";
+import { SPACE } from "../space/store";
+import { mountSpace, spaceOp } from "../space/testing";
 import { closeTrayPane, getTrays, trayPlane } from "../tray/store";
 import { PlaneDialog } from "./PlaneDialog";
 import {
@@ -30,8 +32,12 @@ import type { MenuParts } from "./parts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-// The facts are asked for as the list mounts, by the place's own ask.
-const ask = vi.fn();
+// The facts are asked for as the list mounts: SpaceRef `info` frames.
+let sent: TreeFrame[] = [];
+const asks = () => {
+	flushOutbox();
+	return sent.map((f) => f.payload as Record<string, unknown>).filter((p) => p.event === "info");
+};
 
 let host: HTMLDivElement;
 let root: Root;
@@ -44,7 +50,10 @@ beforeEach(() => {
 	document.body.append(host);
 	root = createRoot(host);
 	writeText.mockClear();
-	ask.mockClear();
+	sent = [];
+	tree.getState().setSender((f) => sent.push(f));
+	tree.getState().setWatchAll(true);
+	mountSpace();
 	Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
 	// The writeText spy is the secure-page path: jsdom is not one.
 	Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
@@ -54,6 +63,9 @@ afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
 	for (const id of getTrays().order) closeTrayPane(id);
+	tree.getState().setSender(null);
+	tree.getState().setWatchAll(false);
+	tree.getState().remove(SPACE);
 });
 
 /** Plain parts, so the rows render without a menu open: an item is a button, a label a div. */
@@ -73,17 +85,10 @@ const parts: MenuParts = {
 	Label: ({ children }) => <div data-part="label">{children}</div>,
 };
 
-const PANE = ["viewer", "panes", "p1"];
-const SIDEBAR = ["sidebar"];
-
-/** The sidebar's answer to `plane.info`, landed on its node. */
+/** The server's answer to the last `info` ask, landed in the space store. */
 function landInfo(info: Record<string, unknown>) {
-	act(() => {
-		tree.getState().write([[SIDEBAR[0], null]]);
-		const props = { ...(tree.getState().getIn(SIDEBAR)?.props ?? {}) };
-		applySidebarWrite(props, { op: "set_plane_info", info });
-		tree.getState().setProps(SIDEBAR, props);
-	});
+	const token = asks().at(-1)?.token;
+	act(() => spaceOp("answer", { token, value: info }));
 }
 
 /** Every action a place could hand, so what shows is the place's choice. */
@@ -96,8 +101,8 @@ function all(place: Place): PlaneMenuProps {
 		icon: "",
 		names: ["Work", "Notes"],
 		params: () => ({ run: "42" }),
-		info: { path: place === "sidebar" ? SIDEBAR : PANE, ask },
-		viewer: place === "sidebar" ? undefined : "web",
+		info: place === "sidebar" ? { parent: "space" } : { parent: "space", slot: "p1" },
+		viewer: place === "sidebar" ? undefined : "plane",
 		close: act,
 		add: act,
 		edit: { name: "Notes", icon: "", rename: act, setIcon: act },
@@ -186,7 +191,7 @@ describe("the plane menu, place by place", () => {
 	it("gives a plane that has not landed its head, its links and Close only", () => {
 		draw({ ...all("strip"), landed: false, names: null });
 		expect(groups()).toEqual([INFO, [COPY_PERMALINK], ["Close"]]);
-		expect(ask).not.toHaveBeenCalled();
+		expect(asks()).toEqual([]);
 	});
 });
 
@@ -194,14 +199,14 @@ describe("the plane menu, place by place", () => {
 // handed. A system plane hands no delete, as its pane does; it keeps
 // Rename... and Change icon..., which the server allows it.
 const KINDS: Record<string, [Partial<PlaneMenuProps>, string[][]]> = {
-	web: [{}, TABLE.strip],
-	inspector: [
-		{ viewer: "inspector" },
+	plane: [{}, TABLE.strip],
+	explorer: [
+		{ viewer: "explorer" },
 		[INFO, LINKS, PANE_OPEN, ["Close", DELETE], ["Add plane inside"]],
 	],
 	system: [{ remove: null }, [RUN, LINKS, PANE_OPEN, ["Restart", "Close"], [...PLANE, ...VIEW]]],
-	"system inspector": [
-		{ viewer: "inspector", remove: null },
+	"system explorer": [
+		{ viewer: "explorer", remove: null },
 		[INFO, LINKS, PANE_OPEN, ["Close"], ["Add plane inside"]],
 	],
 };
@@ -213,9 +218,9 @@ describe("the plane menu, plane by plane", () => {
 		expect(groups()).toEqual(want);
 	});
 
-	it("gives the web viewer's planes every viewer row, the inspector's none", () => {
-		expect(VIEWER_ROWS.web).toEqual(["edit", "run", "view"]);
-		expect(VIEWER_ROWS.inspector).toEqual([]);
+	it("gives a plane that draws itself every viewer row, the explorer's none", () => {
+		expect(VIEWER_ROWS.plane).toEqual(["edit", "run", "view"]);
+		expect(VIEWER_ROWS.explorer).toEqual([]);
 	});
 
 	it("goes by the place alone where the viewer is not known: a tree row", () => {
@@ -243,12 +248,14 @@ describe("the plane menu's head and links", () => {
 		expect(writeText).toHaveBeenLastCalledWith(`${window.location.origin}/c/@p1?run=42`);
 	});
 
-	it("asks for the plane's info as it opens, on a pane and on a tree row alike", () => {
+	it("asks SpaceRef for the plane's info as it opens: with its slot on a slot, without on a tree row", () => {
 		draw(all("strip"));
-		expect(ask).toHaveBeenCalledTimes(1);
+		expect(asks()).toMatchObject([{ id: "p1", parent: "space", slot: "p1" }]);
 		act(() => root.render(null));
 		draw(all("sidebar"));
-		expect(ask).toHaveBeenCalledTimes(2);
+		expect(asks()).toHaveLength(2);
+		expect(asks()[1]).toMatchObject({ id: "p1", parent: "space" });
+		expect(asks()[1].slot).toBeUndefined();
 	});
 
 	it("shows the facts on a tree row once they land, and no run", () => {

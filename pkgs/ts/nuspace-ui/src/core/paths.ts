@@ -3,31 +3,31 @@
 // router (./router.ts) keeps the answers and decides; this file only moves
 // them between it and the stage.
 //
-// The ask is the viewer's `url.resolve {url}`, on the stage's own path like
-// `planes.open`. The answer is the viewer's write `set_resolved {url, id}`,
-// `id` "" for nothing there: the ViewerRef node's write handler, which both
-// stages share (`applyViewerWrite`), hands it to the router. Any other write
+// The ask is ShellRef `url.resolve {url}`, on the shell's own path like
+// `slots.open`. The answer is the shell's write `set_resolved {url, id}`,
+// `id` "" for nothing there: the ShellRef node's write handler, which both
+// stages share (`applyShellWrite`), hands it to the router. Any other write
 // to the node (the `/` menu at boot) lands as props, as the store's default
 // write would.
 //
-// The bar: while a plane shows solo, its path is the pane's trail (the
-// planes above it, top first, root left out) and its title, names being
-// required and unique per plane. Once both have landed, the router is told
-// (`showPath`), and again on every change, so a rename or a move while it
-// shows moves the bar too.
+// The bar: while a plane shows solo, its path is its slot's trail (the
+// planes above it, top first, root left out) and its own name, names being
+// required and unique per parent, all read off the space store. Once all
+// have landed the router is told (`showPath`), and again on every change, so
+// a rename or a move while it shows moves the bar too.
 
 import { getNode, type Path, type Props } from "@nustackdev/ui-core";
 import { pathKey, useTree } from "@nustackdev/ui-kit";
 import { useEffect, useMemo } from "react";
-import { paneIdOf } from "../pane/id";
-import { panePath } from "../pane/state";
-import type { ViewerOps } from "../plane/ops";
-import type { Crumb, PaneHead } from "../plane/types";
+import { slotPath } from "../slot/address";
+import { slotIdOf } from "../slot/id";
+import { sendShell } from "../slot/shown";
+import { spacePath } from "../space/store";
+import type { SpaceNode } from "../space/types";
 import { onResolveAsk, setResolved, showPath, useRoute } from "./router";
-import { notifyOp } from "./wire";
 
-/** Apply one inbound payload to the ViewerRef node: a `set_resolved` to the router, the rest as props. */
-export function applyViewerWrite(props: Props, payload: unknown): void {
+/** Apply one inbound payload to the ShellRef node: a `set_resolved` to the router, the rest as props. */
+export function applyShellWrite(props: Props, payload: unknown): void {
 	if (payload === undefined) return;
 	const p = payload && typeof payload === "object" && !Array.isArray(payload) ? payload : null;
 	if (!p) {
@@ -42,37 +42,39 @@ export function applyViewerWrite(props: Props, payload: unknown): void {
 	Object.assign(props, r);
 }
 
-/** The names of a pane's plane's path, as a key: "" until its head and trail land. */
-function pathNames(props: Props | undefined): string {
-	const head = props?.head as PaneHead | undefined;
-	const trail = props?.trail as Crumb[] | undefined;
-	if (!head?.title || !trail || trail.some((c) => !c.title)) return "";
-	return JSON.stringify([...trail.map((c) => c.title), head.title]);
+/** A node's name in its parent: its path segment. */
+function nameOf(node: SpaceNode | undefined): string {
+	return node ? node.name || node.title : "";
+}
+
+/** The names of a slot's plane's path, as a key: "" until its trail and every node on it landed. */
+function pathNames(root: Parameters<typeof getNode>[0], slot: Path, plane: string): string {
+	const trail = getNode(root, slot)?.props.trail as string[] | undefined;
+	const nodes = getNode(root, spacePath())?.props.nodes as Record<string, SpaceNode> | undefined;
+	if (!trail || !nodes) return "";
+	const names = [...trail, plane].map((id) => nameOf(nodes[id]));
+	return names.some((n) => !n) ? "" : JSON.stringify(names);
 }
 
 /**
- * The names of the path of the plane in the pane at `pane`, top first, root
- * left out: what its path url spells. Null until its head and trail land,
- * and for no pane.
+ * The names of the path of the plane `plane` in the slot at `slot`, top
+ * first, root left out: what its path url spells. Null until its trail and
+ * names land, and for no slot.
  */
-export function usePaneNames(pane: Path | null | undefined): string[] | null {
-	const names = useTree((s) => (pane ? pathNames(getNode(s.root, pane)?.props) : ""));
+export function useSlotNames(slot: Path | null | undefined, plane: string): string[] | null {
+	const names = useTree((s) => (slot ? pathNames(s.root, slot, plane) : ""));
 	return useMemo(() => (names ? (JSON.parse(names) as string[]) : null), [names]);
 }
 
-/** Ask the server for path urls on the viewer at `stagePath`, and keep the bar on the solo plane's path. */
-export function usePathUrls(stagePath: Path): void {
-	const key = pathKey(stagePath);
+/** Ask the server for path urls on the shell at `shell`, and keep the bar on the solo plane's path. */
+export function usePathUrls(shell: Path): void {
+	const key = pathKey(shell);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
-	useEffect(
-		() =>
-			onResolveAsk((url) => notifyOp<ViewerOps, "url.resolve">(stagePath, "url.resolve", { url })),
-		[key],
-	);
+	useEffect(() => onResolveAsk((url) => sendShell(shell, "url.resolve", { url })), [key]);
 
 	const route = useRoute();
 	const plane = route.kind === "solo" ? route.plane : "";
-	const names = usePaneNames(plane ? panePath(stagePath, paneIdOf(plane)) : null);
+	const names = useSlotNames(plane ? slotPath(shell, slotIdOf(plane)) : null, plane);
 	useEffect(() => {
 		if (plane && names) showPath(plane, names);
 	}, [plane, names]);

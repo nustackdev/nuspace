@@ -95,7 +95,7 @@ describe("a cell in and out of editing", () => {
 					<TooltipProvider>
 						<MobileCell
 							cell={cell}
-							uiPath={["viewer", "cells", "p1", "c1"]}
+							uiPath={["viewer", "ui", "p1", "c1"]}
 							pressed={false}
 							editing={editing}
 							onOptions={onOptions}

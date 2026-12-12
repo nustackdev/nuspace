@@ -17,9 +17,10 @@
 //   document.ts        class recipes for the document surface
 //   sidebar.ts         the sidebar: header, footer, section, row, action row
 //   icon.ts            plane icons: a tab's icon
-//   inspector.ts       the inspector: a read-only plane, its info, prog and cells
+//   explorer.ts        the explorer: a read-only plane, its info, prog and cells
 //   menu.ts            a plane's menu, and the registry menus' rows: the / menu, Add plane
 //   cell-status.ts  the six-state vocabulary
+//   cellframe.ts       the CellFrame around every shown cell
 //
 // Two rules hold this directory together:
 //
@@ -32,9 +33,10 @@
 // Anything in here that turns out to be generic graduates to ui-kit.
 
 export * from "./cell-status";
+export * from "./cellframe";
 export * from "./document";
+export * from "./explorer";
 export * from "./icon";
-export * from "./inspector";
 export * from "./menu";
 export * from "./mobile";
 export * from "./pane";

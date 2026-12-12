@@ -25,7 +25,7 @@ import { deskDropGlide, deskDropRefused, deskDropRegion } from "../design";
 import { dragging, dropSays } from "../desk/dnd";
 import type { StageAim } from "../desk/drag";
 import { OPEN_ROWS } from "../menu/openRows";
-import { paneIdOf } from "../pane/id";
+import { slotIdOf } from "../slot/id";
 
 type Box = { left: number; top: number; width: number; height: number };
 
@@ -48,7 +48,7 @@ function regionOf(host: HTMLElement, aim: StageAim, whole: boolean): Box | null 
 	} else if (aim.kind === "strip" && "plane" in aim.drop) {
 		const plane = aim.drop.plane;
 		const pane = [...host.querySelectorAll<HTMLElement>("[data-pane]")].find(
-			(p) => p.dataset.pane === paneIdOf(plane),
+			(p) => p.dataset.pane === slotIdOf(plane),
 		);
 		edge = aim.drop.edge;
 		el =

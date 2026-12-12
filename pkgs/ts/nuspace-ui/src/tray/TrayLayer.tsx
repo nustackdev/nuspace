@@ -1,29 +1,29 @@
-// The tray: small panes over whatever solo or the desk shows. Solo and desk
+// The tray: small slots over whatever solo or the desk shows. Solo and desk
 // are exclusive; the tray overlays either.
 //
 // The kit's `TrayStack` draws it: one bar in the bottom right corner with an
-// item per plane in the tray, and the open panes laid out bottom, side or
+// item per plane in the tray, and the open windows laid out bottom, side or
 // free, as the bar's menu picks. This layer only feeds it the tray store
 // (./store.ts) and takes its changes back. Each item shows the plane's title
-// and icon off the space's tree, as the sidebar shows them.
+// and icon off the space store, as every surface names a plane.
 //
-// A tray item is a regular pane (../pane/Pane.tsx, `at` the tray) only while
+// A tray item is a regular slot (../slot/Slot.tsx, `at` the tray) only while
 // it is open: the same run, the same visit, the same menu as anywhere. A
-// minimized one is a chip in the bar and draws no pane, so its plane is not
-// shown (../core/shown.ts) and runs nothing. The kit keeps every item
-// mounted; this layer mounts the pane only in an open one.
+// minimized one is a chip in the bar and draws no slot, so its plane is not
+// shown (../slot/shown.ts) and runs nothing. The kit keeps every item
+// mounted; this layer mounts the slot only in an open one.
 //
-// A tray pane has no pane header: in bottom the open bar item is its header,
+// A tray slot has no slot header: in bottom the open bar item is its header,
 // in side and free the kit's slim one. Its `...` and a right-click on that
 // header open the plane menu (../menu/PlaneMenuItems.tsx), the one every
-// pane builds (../pane/Pane.tsx), placed in the tray: its open rows take the
+// slot builds (../slot/menu.ts), placed in the tray: its open rows take the
 // plane out of the tray to where they go (../core/open.ts); Close takes it
-// out of the tray, as the header's X does. A link in the pane points the
+// out of the tray, as the header's X does. A link in the slot points the
 // tray at its plane in place.
 //
 // The tray holds each plane once, keyed by the plane's id, which is its
-// pane's id too (./model.ts): a plane moving between the stage and the tray
-// keeps its pane and its run.
+// slot's id too (./model.ts): a plane moving between the stage and the tray
+// keeps its slot and its run.
 //
 // A plane the stage comes to show leaves the tray (`useStageTrays`), and so
 // does a plane the space no longer has.
@@ -58,7 +58,6 @@
 
 import type { Path } from "@nustackdev/ui-core";
 import {
-	pathKey,
 	shownWindows,
 	Tray,
 	TrayActions,
@@ -71,7 +70,6 @@ import {
 	TrayStack,
 } from "@nustackdev/ui-kit";
 import { useMemo } from "react";
-import { useCellSpecs } from "../core/stage";
 import { trayBody, trayDropMark } from "../design";
 import { planeMenu } from "../design/menu";
 import {
@@ -86,21 +84,18 @@ import {
 	readDrag,
 	writePlane,
 } from "../desk/dnd";
-import { type PaneAt, setDragChip } from "../desk/drag";
+import { type SlotAt, setDragChip } from "../desk/drag";
 import { NodeIcon } from "../icon/NodeIcon";
 import { OPEN_ROWS } from "../menu/openRows";
 import { PlaneMenuItems, type PlaneMenuProps } from "../menu/PlaneMenuItems";
 import { contextParts, dropdownParts } from "../menu/parts";
-import { Pane } from "../pane/Pane";
-import { panePath, usePaneHead } from "../pane/state";
-import { TITLE_FALLBACK } from "../pane/titles";
-import type { CellSpec } from "../plane/types";
-import { usePlaneTree } from "../sidebar/state";
-import type { TreeRow } from "../sidebar/types";
+import { Slot } from "../slot/Slot";
+import { TITLE_FALLBACK } from "../slot/titles";
+import { useSpaceNode } from "../space/store";
 import { TRAY_LABEL } from "./model";
 import { setTrayState, trayLink, useDropMissingTrays, useStageTrays } from "./store";
 
-const TRAY: PaneAt = { kind: "tray" };
+const TRAY: SlotAt = { kind: "tray" };
 
 const PLANE_TYPES = [PLANE_MIME, ITEM_MIME, PANE_MIME];
 
@@ -143,16 +138,14 @@ function trayDrag(plane: string): TrayDrag {
 
 export function TrayLayer({
 	stagePath,
-	sidebarPath,
 	stage,
 	className,
 	inert,
 	onInset,
 	onBottomInset,
 }: {
+	/** The ShellRef node: every slot hangs under it. */
 	stagePath: Path;
-	/** The SidebarRef node: the space's tree, for the items' looks and planes gone. */
-	sidebarPath: Path | null;
 	/** The stage's box: the docked panes keep to it, free ones snap to its edges. */
 	stage?: HTMLElement | null;
 	className?: string;
@@ -163,9 +156,7 @@ export function TrayLayer({
 	onBottomInset?: (inset: number) => void;
 }) {
 	const trays = useStageTrays();
-	useDropMissingTrays(sidebarPath);
-	const tree = usePlaneTree(sidebarPath);
-	const cellSpecs = useCellSpecs(stagePath);
+	useDropMissingTrays();
 	const open = new Set(shownWindows(trays, new Set(trays.order)));
 	const bounds = useMemo(
 		(): { docked: HTMLElement | "parent" } => ({ docked: stage ?? "parent" }),
@@ -187,40 +178,26 @@ export function TrayLayer({
 			drop={TRAY_DROP}
 		>
 			{trays.order.map((plane) => (
-				<TrayPane
-					key={plane}
-					stagePath={stagePath}
-					plane={plane}
-					row={tree[plane]}
-					open={open.has(plane)}
-					cellSpecs={cellSpecs}
-				/>
+				<TraySlot key={plane} shell={stagePath} plane={plane} open={open.has(plane)} />
 			))}
 		</TrayStack>
 	);
 }
 
-/** One tray: its item off the tree, and while open the pane under the tray pane's header. */
-function TrayPane({
-	stagePath,
+/** One tray: its item off the space store, and while open the slot under the tray's header. */
+function TraySlot({
+	shell,
 	plane,
-	row,
 	open,
-	cellSpecs,
 }: {
-	stagePath: Path;
-	/** The plane: the tray's id and its pane's (../tray/model.ts). */
+	shell: Path;
+	/** The plane: the tray's id and its slot's (../tray/model.ts). */
 	plane: string;
-	row: TreeRow | undefined;
 	open: boolean;
-	cellSpecs: CellSpec[];
 }) {
-	const stageKey = pathKey(stagePath);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
-	const path = useMemo(() => panePath(stagePath, plane), [stageKey, plane]);
-	const head = usePaneHead(path);
-	const title = row?.title || head?.title || TITLE_FALLBACK;
-	const glyph = row?.icon || head?.meta.icon;
+	const node = useSpaceNode(plane);
+	const title = node?.title || TITLE_FALLBACK;
+	const glyph = node?.icon;
 	const icon = useMemo(() => <NodeIcon icon={glyph} id={plane} />, [glyph, plane]);
 	const drag = useMemo(() => trayDrag(plane), [plane]);
 
@@ -228,14 +205,13 @@ function TrayPane({
 		<Tray id={plane} title={title} icon={icon} drag={drag}>
 			{open ? (
 				<TrayContent className={trayBody}>
-					<Pane
-						stagePath={stagePath}
+					<Slot
+						shell={shell}
 						at={TRAY}
-						paneId={plane}
-						planeId={plane}
-						cellSpecs={cellSpecs}
+						slot={plane}
+						plane={plane}
 						focused
-						header={(menu) => <WindowHeader menu={menu} />}
+						header={(head) => <WindowHeader menu={head.menu} />}
 					/>
 				</TrayContent>
 			) : null}
@@ -243,7 +219,7 @@ function TrayPane({
 	);
 }
 
-/** The tray pane's actions, its `...` and close, and the plane menu on a right-click on its header. */
+/** The tray slot's actions, its `...` and close, and the plane menu on a right-click on its header. */
 function WindowHeader({ menu }: { menu: PlaneMenuProps }) {
 	return (
 		<TrayHeader menu={<PlaneMenuItems parts={contextParts} {...menu} />} menuClassName={planeMenu}>

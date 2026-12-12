@@ -1,4 +1,6 @@
-// The pane's op table, browser side, and the viewer's one op. Mirrors
+// The retired pane's op table, browser side, kept while the plane editor
+// (./Plane.tsx) still sends through it; the PlaneRef replaces it with its
+// own events and SpaceRef's core ops (../space/ref.ts). Mirrors the retired
 // `nuspace/web/ui/viewer/interactions.py`.
 //
 // One ref per op: a notify goes to `<ref>.ops.<name>` and the payload
@@ -10,8 +12,7 @@
 // names its plane: the path says it. Every Cell write is here, and every
 // Plane write a pane makes (rename, icon, delete, flags, restart). The
 // sidebar has its own rename, icon and delete for its own rows
-// (../sidebar/ops.ts). `planes.open` is the viewer's, because which panes are
-// open is a fact about the viewer, not about one pane.
+// (../sidebar/ops.ts).
 //
 // `Ops` is what keeps the two sides in step: the keys are the op names the
 // python ref subscribes to, and each value is exactly the field set the
@@ -31,28 +32,6 @@
 // reconciles what it gets with the plane's cells before it stores it.
 
 import type { LayoutRow } from "./types";
-
-/** The viewer's ops. */
-export type ViewerOps = {
-	/**
-	 * The full ordered list of open panes, left to right, the plane each
-	 * shows and each one's params, all by pane id (../pane/id.ts), sent
-	 * whenever any changes and on load. One way: the server writes it as the
-	 * tab's pane order and each pane's params (data: nothing runs again),
-	 * and answers on each pane's own node.
-	 */
-	"planes.open": {
-		pane_ids: string[];
-		planes: Record<string, string>;
-		params: Record<string, Record<string, string>>;
-	};
-	/**
-	 * Which plane a path url (`/c/<names>`, `/c/@<id>/<names>`) names: answered
-	 * once with `set_resolved {url, id}` on the viewer, `id` "" for nothing
-	 * there (../core/paths.ts). A permalink needs no ask.
-	 */
-	"url.resolve": { url: string };
-};
 
 /** Every op a pane sends, on its own node, with its argument shape. */
 export type Ops = {

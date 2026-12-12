@@ -1,5 +1,6 @@
-// The PaneRef node: one open pane, at `<viewer>/panes/<pane id>`. Mirrors
-// `nuspace/web/ui/viewer/ref.py` `PaneRef`.
+// The retired PaneRef node, kept while the plane editor (../plane/Plane.tsx)
+// still reads it; the PlaneRef's props, the Slot node and the space store
+// replace it. It mirrored the retired `nuspace/web/ui/viewer/ref.py` `PaneRef`.
 //
 // Everything one pane shows lives on its own node, and the pane reads that
 // node and nothing else: its header, its `...` and its body. Five writes land
@@ -39,7 +40,6 @@ import type { Path, Props } from "@nustackdev/ui-core";
 import { getNode } from "@nustackdev/ui-core";
 import { nodeAt, tree, useTree } from "@nustackdev/ui-kit";
 import { LOCAL, localOf } from "../core/local";
-import { type CellInfo, coerceCellInfo, coercePlaneInfo, type PlaneInfo } from "../plane/info";
 import { type EditorState, EMPTY_EDITOR, pruneEditor } from "../plane/state";
 import { coerceTargets, type Target } from "../plane/transfer";
 import {
@@ -57,19 +57,20 @@ import {
 	type LayoutRow,
 	type PaneHead,
 } from "../plane/types";
-import type { PaneId } from "./id";
+import type { SlotId } from "../slot/id";
+import { type CellInfo, coerceCellInfo, coercePlaneInfo, type PlaneInfo } from "../space/info";
 import { coerceFollow, coerceScroll, type Follow, type ScrollCommand } from "./scroll";
 
 /** The segment every pane hangs under, below the viewer. `PANES` in `nuspace/web/ui/utils.py`. */
 export const PANES = "panes";
 
 /** Where the pane `pane` lives, under the stage (the ViewerRef node). */
-export function panePath(stagePath: Path, pane: PaneId): Path {
+export function panePath(stagePath: Path, pane: SlotId): Path {
 	return [...stagePath, PANES, pane];
 }
 
 /** The id of the pane whose node is at `path` (`panePath`'s last segment). */
-export function paneIdAt(path: Path): PaneId {
+export function paneIdAt(path: Path): SlotId {
 	return path[path.length - 1] ?? "";
 }
 

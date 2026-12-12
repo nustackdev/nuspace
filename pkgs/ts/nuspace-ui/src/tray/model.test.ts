@@ -140,8 +140,8 @@ describe("trayPlanes", () => {
 	it("lists the trays in tab order with their params", () => {
 		const s = addTray(trays("a"), link("b", { t: "x" }));
 		expect(trayPlanes(s)).toEqual([
-			{ pane: "a", plane: "a", params: {} },
-			{ pane: "b", plane: "b", params: { t: "x" } },
+			{ slot: "a", plane: "a", params: {} },
+			{ slot: "b", plane: "b", params: { t: "x" } },
 		]);
 	});
 });

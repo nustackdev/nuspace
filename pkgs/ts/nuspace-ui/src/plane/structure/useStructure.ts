@@ -27,8 +27,8 @@
 
 import type { MarkdownHandle } from "@nustackdev/ui-kit";
 import { useCallback, useEffect, useRef } from "react";
+import { createToken, onCreated } from "../../space/create";
 import type { FocusRequest, FocusTarget, Place, PlaneModel } from "../api";
-import { createToken, onCreated } from "../create";
 import type { Ask } from "../focus/useFocusRouting";
 import { rowsInOrder, stepRows, withNewCell } from "../layout/model";
 import type { FocusReq, InputLine } from "../state";

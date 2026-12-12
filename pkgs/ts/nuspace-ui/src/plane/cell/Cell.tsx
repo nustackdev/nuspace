@@ -29,6 +29,8 @@
 import type { Path } from "@nustackdev/ui-core";
 import { Badge } from "@nustackdev/ui-kit";
 import type * as React from "react";
+import { LeftGutter, RightGutter } from "../../cellframe/Gutter";
+import { ProgramCell } from "../../cellframe/Program";
 import {
 	docCell,
 	docCellRow,
@@ -37,16 +39,15 @@ import {
 	docDropSide,
 	docDropSideHint,
 } from "../../design";
+import type { InfoAsk } from "../../space/info";
 import { LAYOUT_ROW, type Mark } from "../layout/drag";
 import type { FocusReq } from "../state";
 import type { Cell as CellValue, ExitDir } from "../types";
-import { LeftGutter, RightGutter } from "./Gutter";
-import { ProgramCell } from "./Program";
 
 export function Cell({
 	cell,
 	uiPath,
-	panePath,
+	info,
 	editable,
 	hidden,
 	selected,
@@ -65,7 +66,6 @@ export function Cell({
 	onDelete,
 	onRestart,
 	onTransfer,
-	onAskInfo,
 	onPress,
 	onSelect,
 	onFocusConsumed,
@@ -77,8 +77,8 @@ export function Cell({
 	cell: CellValue;
 	/** Where this cell's own refs live in the tree. */
 	uiPath: Path;
-	/** The pane node it is drawn on: its menu's info lands there. */
-	panePath: Path;
+	/** Who its menu asks `info` about: the cell, its plane, the slot. */
+	info: InfoAsk;
 	editable: boolean;
 	/** Drawn but not shown: an input line stands in for it, or it is leaving (../state.ts). */
 	hidden?: boolean;
@@ -107,8 +107,6 @@ export function Cell({
 	onRestart: () => void;
 	/** Open the plane picker for this cell. */
 	onTransfer: () => void;
-	/** Ask for this cell's info, as its menu opens. */
-	onAskInfo: () => void;
 	/** A press anywhere in the row: the plane may start a range select from it. */
 	onPress?: (e: React.PointerEvent) => void;
 	onSelect: () => void;
@@ -149,8 +147,7 @@ export function Cell({
 		>
 			<LeftGutter
 				editable={editable}
-				cellId={cell.id}
-				panePath={panePath}
+				info={info}
 				state={cell.status.state}
 				error={cell.status.error}
 				editing={editing}
@@ -162,7 +159,6 @@ export function Cell({
 				onRestart={onRestart}
 				onTransfer={onTransfer}
 				onSelect={onSelect}
-				onAskInfo={onAskInfo}
 			/>
 			<div className={docCell({ selected })} data-cell-body="">
 				{drop?.kind === "above" ? <span className={`${docDropIndicator} top-0`} /> : null}

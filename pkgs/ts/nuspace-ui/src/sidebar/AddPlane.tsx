@@ -37,7 +37,6 @@ import { MenuEntry, MenuKeys, PackageEntry } from "../menu/Entry";
 import { type MenuPackage, menuPackages, menuPinned, menuScore } from "../menu/rank";
 import { closeAddPlane, createPlane, useAddRequest } from "./add";
 import { titleTarget } from "./folders";
-import type { Notify } from "./ops";
 import { EMPTY_SPEC, type Registered, ROOT_ID } from "./types";
 
 /** The popup's packages for `query`: the empty plane pinned first when listed and it matches. `lit` opens its package. */
@@ -58,11 +57,9 @@ const rowValue = (entry: Registered) => entry.name;
 
 export function AddPlane({
 	registered,
-	notify,
 	reveal,
 }: {
 	registered: Registered[];
-	notify: Notify;
 	/** Open a row, so the new child under it shows. */
 	reveal: (key: string) => void;
 }) {
@@ -94,7 +91,7 @@ export function AddPlane({
 		if (req.parent && req.parent !== ROOT_ID) reveal(req.parent);
 		// Once made. From a pane: a link followed there (in place on a desk
 		// item). From a desk: pinned at its end and opened. Else solo.
-		createPlane(notify, entry, req.parent, (planeId) => {
+		createPlane(entry, req.parent, (planeId) => {
 			if (req.pane) follow({ plane: planeId, params: {} }, req.pane, req.tray);
 			else if (req.desk) pinToDesk(req.desk, planeId);
 			else openPlane(planeId);

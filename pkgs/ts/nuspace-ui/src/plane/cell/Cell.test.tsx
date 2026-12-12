@@ -9,9 +9,9 @@ import { TooltipProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { VIEW_LOADER_DELAY_MS } from "../../cellframe/Program";
 import type { CellState } from "../types";
 import { Cell } from "./Cell";
-import { VIEW_LOADER_DELAY_MS } from "./Program";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -39,8 +39,8 @@ function render(
 						classes: [],
 						status: { cell_id: "c1", state, error },
 					}}
-					uiPath={["viewer", "cells", "p1", "c1"]}
-					panePath={["viewer", "panes", "p1"]}
+					uiPath={["viewer", "ui", "p1", "c1"]}
+					info={{ id: "c1", parent: "p1", slot: "p1" }}
 					editable={editable}
 					selected={selection.selected ?? false}
 					selectedStrong={(selection.selected ?? false) && (selection.multi ?? false)}
@@ -55,7 +55,6 @@ function render(
 					onDelete={noop}
 					onRestart={noop}
 					onTransfer={noop}
-					onAskInfo={noop}
 					onSelect={noop}
 					onFocusConsumed={noop}
 					onCommit={noop}
@@ -175,7 +174,7 @@ describe("a cell whose view is on the way", () => {
 	});
 
 	it("shows the chip, not the skeleton, once a drawn view is cleared", () => {
-		const out = ["viewer", "cells", "p1", "c1", "out"];
+		const out = ["viewer", "ui", "p1", "c1", "out"];
 		render(true, "running", "", true);
 		act(() => tree.getState().dispatch({ op: OPS.write, ref: out, payload: { value: "hi" } }));
 		expect(body()).not.toContain("No view");

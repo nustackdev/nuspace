@@ -11,6 +11,9 @@ import { applyDesksWrite, resetDesks } from "../core/desks";
 import { setShowDotted } from "../core/dotted";
 import { focusedRoute, knownDesks, resetRouter } from "../core/router";
 import { PLANE_MIME } from "../desk/dnd";
+import { send } from "../space/ref";
+import { SPACE } from "../space/store";
+import { feedTree } from "../space/testing";
 import { ActionRow } from "./ActionRow";
 import { closeAddPlane } from "./add";
 import { SidebarBody } from "./harness";
@@ -22,7 +25,25 @@ import { SidebarSection } from "./SidebarSection";
 import { Specs, specGroups, specLines } from "./Specs";
 import { applySidebarWrite, patchSidebar } from "./state";
 import { visibleRows } from "./tree";
-import { childrenOf, coerceRegistered, coerceTree, ROOT_ID, withoutDotted } from "./types";
+import {
+	childrenOf,
+	coerceRegistered,
+	coerceTree,
+	type PlaneTree,
+	ROOT_ID,
+	withoutDotted,
+} from "./types";
+
+vi.mock("../space/ref", async (orig) => ({
+	...(await orig<typeof import("../space/ref")>()),
+	send: vi.fn(),
+}));
+
+/** The sidebar node's own props, and its tree fed into the space store as the server feeds it. */
+function seed(path: string[], { tree, loaded: _loaded, ...props }: Record<string, unknown>) {
+	store.getState().setProps(path, props);
+	if (tree) feedTree(tree as PlaneTree);
+}
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -50,6 +71,8 @@ beforeEach(() => {
 afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
+	store.getState().remove(SPACE);
+	vi.mocked(send).mockClear();
 });
 
 function draw(node: React.ReactNode) {
@@ -265,18 +288,12 @@ describe("the specs", () => {
 		const groups = specGroups(registered);
 		expect(groups.map((g) => g.pkg)).toEqual(["nuverse"]);
 		const onToggle = vi.fn();
-		const notify = vi.fn();
+		const notify = vi.mocked(send);
 		const at = (expanded: string[]) => {
 			const lines = specLines(groups, new Set(expanded));
 			draw(
 				<SidebarBody keys={lines.map((l) => l.key)}>
-					<Specs
-						groups={groups}
-						lines={lines}
-						expanded={new Set(expanded)}
-						onToggle={onToggle}
-						notify={notify}
-					/>
+					<Specs groups={groups} lines={lines} expanded={new Set(expanded)} onToggle={onToggle} />
 				</SidebarBody>,
 			);
 		};
@@ -286,8 +303,8 @@ describe("the specs", () => {
 		at(["ext:nuverse"]);
 		act(() => rowOf("ext:nuverse/nuverse.jobs")?.click());
 		expect(notify).toHaveBeenCalledWith(
-			"plane.create",
-			expect.objectContaining({ spec: "nuverse.jobs", title: "", parent_id: ROOT_ID }),
+			"create",
+			expect.objectContaining({ spec: "nuverse.jobs", kind: "plane", parent: ROOT_ID }),
 		);
 	});
 });
@@ -297,7 +314,7 @@ describe("the sidebar", () => {
 		const path = ["sidebar"];
 		act(() => {
 			store.getState().write(path.map((seg) => [seg, null]));
-			store.getState().setProps(path, {
+			seed(path, {
 				loaded: true,
 				registered: [
 					{ name: "nuverse.notes", label: "Notes", group: "", icon: "", description: "" },
@@ -339,7 +356,7 @@ describe("the sidebar", () => {
 		const load = (children: string[]) =>
 			act(() => {
 				store.getState().write(path.map((seg) => [seg, null]));
-				store.getState().setProps(path, {
+				seed(path, {
 					loaded: true,
 					registered: [],
 					tree: coerceTree([
@@ -371,7 +388,7 @@ describe("the sidebar", () => {
 		const path = ["sidebar"];
 		act(() => {
 			store.getState().write(path.map((seg) => [seg, null]));
-			store.getState().setProps(path, {
+			seed(path, {
 				loaded: true,
 				registered: [],
 				tree: coerceTree([
@@ -390,7 +407,7 @@ describe("the sidebar", () => {
 		const path = ["sidebar"];
 		act(() => {
 			store.getState().write(path.map((seg) => [seg, null]));
-			store.getState().setProps(path, {
+			seed(path, {
 				loaded: true,
 				registered: [],
 				tree: coerceTree([
@@ -440,7 +457,7 @@ describe("a plane three levels down under closed folders", () => {
 	];
 	const land = (rows: unknown[]) =>
 		act(() => {
-			store.getState().setProps(path, { loaded: true, registered: [], tree: coerceTree(rows) });
+			seed(path, { loaded: true, registered: [], tree: coerceTree(rows) });
 		});
 
 	beforeEach(() => {
@@ -470,14 +487,14 @@ describe("a plane three levels down under closed folders", () => {
 
 	it("lights its top-level folder on the rail", () => {
 		land(opened);
-		draw(<SidebarRail sidebar={path} />);
+		draw(<SidebarRail />);
 		const lit = host.querySelectorAll('a[aria-current="page"]');
 		expect([...lit].map((a) => a.getAttribute("href"))).toEqual(["/c/@a"]);
 	});
 
 	it("lights nothing on the rail while its path is not shipped", () => {
 		land(folded);
-		draw(<SidebarRail sidebar={path} />);
+		draw(<SidebarRail />);
 		expect(host.querySelector('a[aria-current="page"]')).toBeNull();
 	});
 });
@@ -494,7 +511,7 @@ describe("dot-named planes", () => {
 		setShowDotted(false);
 		act(() => {
 			store.getState().write(path.map((seg) => [seg, null]));
-			store.getState().setProps(path, { loaded: true, registered: [], tree: coerceTree(rows) });
+			seed(path, { loaded: true, registered: [], tree: coerceTree(rows) });
 		});
 	});
 
@@ -533,7 +550,7 @@ describe("dot-named planes", () => {
 	});
 
 	it("leaves them off the rail too", () => {
-		draw(<SidebarRail sidebar={path} />);
+		draw(<SidebarRail />);
 		const hrefs = [...host.querySelectorAll("a[href]")].map((a) => a.getAttribute("href"));
 		expect(hrefs).toContain("/c/@x");
 		expect(hrefs).not.toContain("/c/@init");
@@ -541,9 +558,8 @@ describe("dot-named planes", () => {
 });
 
 describe("the registered planes", () => {
-	it("are replaced whole by a set_registered, the tree kept", () => {
+	it("are replaced whole by a set_registered", () => {
 		const props: Record<string, unknown> = { registered: [{ name: "a.one", label: "One" }] };
-		applySidebarWrite(props, { op: "set_branch", parent: "space", ids: [], rows: [] });
 		applySidebarWrite(props, {
 			op: "set_registered",
 			registered: [{ name: "b.two", label: "Two", group: "", icon: "", description: "" }],
@@ -551,7 +567,6 @@ describe("the registered planes", () => {
 		expect(props.registered).toEqual([
 			{ name: "b.two", label: "Two", group: "", icon: "", description: "" },
 		]);
-		expect(props.loaded).toBe(true);
 	});
 
 	it("leave dot-named specs out of what the sidebar offers", () => {
@@ -569,12 +584,12 @@ describe("the registered planes", () => {
 	it("reload on the Specs chip: one specs.reload, the chip turning until the list lands", () => {
 		const path = ["sidebar"];
 		const sent: unknown[] = [];
-		const spy = vi.spyOn(store.getState(), "send").mockImplementation((m: unknown) => {
+		store.getState().setSender((m: unknown) => {
 			sent.push(m);
 		});
 		act(() => {
 			store.getState().write(path.map((seg) => [seg, null]));
-			store.getState().setProps(path, {
+			seed(path, {
 				loaded: true,
 				registered: [
 					{ name: "nuverse.notes", label: "Notes", group: "", icon: "", description: "" },
@@ -608,6 +623,6 @@ describe("the registered planes", () => {
 		});
 		expect(chip()?.querySelector("[data-busy]")).toBeNull();
 		expect(host.querySelector('[data-key="ext:nudemos"]')).not.toBeNull();
-		spy.mockRestore();
+		store.getState().setSender(null);
 	});
 });

@@ -1,28 +1,24 @@
 // The phone's menus off a plane screen: the plane's ⋯ (./PlaneMenu.tsx) and a
 // cell's options (./CellMenu.tsx). Kit menus in touch mode, so each opens as
-// the kit's bottom sheet. The answers land on the pane node as they do for
-// desktop's menus; the rows are desktop's plane menu with the phone's policy.
+// the kit's bottom sheet. Each asks SpaceRef `info` as it opens and every
+// write is a SpaceRef core op, as desktop's menus; the rows are desktop's
+// plane menu with the phone's policy.
 
-import { TooltipProvider, TouchProvider, tree } from "@nustackdev/ui-kit";
+import type { TreeFrame } from "@nustackdev/ui-core";
+import { flushOutbox, TooltipProvider, TouchProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { confirm } from "../../core/confirm";
-import { notifyOp } from "../../core/wire";
 import { PlaneDialog } from "../../menu/PlaneDialog";
-import { applyPaneWrite, panePath } from "../../pane/state";
 import type { Cell } from "../../plane/types";
 import { openAddPlane } from "../../sidebar/add";
+import { SPACE } from "../../space/store";
+import { mountSpace, spaceOp } from "../../space/testing";
 import { CellMenu } from "./CellMenu";
-import { editingNow } from "./editing";
 import { PlaneMenu } from "./PlaneMenu";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-vi.mock("../../core/wire", async (wire) => ({
-	...(await wire<typeof import("../../core/wire")>()),
-	notifyOp: vi.fn(),
-}));
 
 vi.mock("../../sidebar/add", async (add) => ({
 	...(await add<typeof import("../../sidebar/add")>()),
@@ -34,30 +30,46 @@ vi.mock("../../core/confirm", async (c) => ({
 	confirm: vi.fn(() => Promise.resolve(true)),
 }));
 
-const VIEWER = ["viewer"];
+const SHELL = ["shell"];
 const PLANE = "p_jobs";
-const PANE = panePath(VIEWER, PLANE);
-
-const HEAD = {
-	op: "set_head",
-	title: "Jobs",
-	icon: "emoji:🌱",
-	system: false,
-	editable: true,
-	width: "board",
-};
 
 let host: HTMLDivElement;
 let root: Root;
+let sent: TreeFrame[] = [];
 
-/** One write onto the pane's node, through its own write body. */
-function land(payload: Record<string, unknown>) {
-	act(() => {
-		tree.getState().write(PANE.map((s) => [s, null]));
-		const props = { ...(tree.getState().getIn(PANE)?.props ?? {}) };
-		applyPaneWrite(props, payload);
-		tree.getState().setProps(PANE, props);
-	});
+/** The plane's node, as the slot driver feeds it. */
+function plane(extra: Record<string, unknown> = {}) {
+	act(() =>
+		spaceOp("set_nodes", {
+			nodes: [
+				{
+					id: PLANE,
+					kind: "plane",
+					name: "jobs",
+					title: "Jobs",
+					icon: "emoji:🌱",
+					classes: ["web"],
+					parent: "space",
+					...extra,
+				},
+			],
+		}),
+	);
+}
+
+/** Every event sent, `[ref, payload]`. */
+function events(): [unknown, Record<string, unknown>][] {
+	flushOutbox();
+	return sent.map((f) => [f.ref, f.payload as Record<string, unknown>]);
+}
+
+/** The server's answer to the last `info` ask. */
+function answer(value: Record<string, unknown>) {
+	const ask = events()
+		.map(([, p]) => p)
+		.filter((p) => p.event === "info")
+		.at(-1);
+	act(() => spaceOp("answer", { token: ask?.token, value }));
 }
 
 function draw(node: React.ReactNode) {
@@ -98,7 +110,10 @@ beforeEach(() => {
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
-	vi.mocked(notifyOp).mockClear();
+	sent = [];
+	tree.getState().setSender((f) => sent.push(f));
+	tree.getState().setWatchAll(true);
+	mountSpace();
 	vi.mocked(confirm).mockClear();
 	vi.mocked(openAddPlane).mockClear();
 	window.history.replaceState(null, "", `/c/@${PLANE}`);
@@ -108,7 +123,10 @@ afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
 	document.body.innerHTML = "";
-	tree.getState().remove(VIEWER);
+	tree.getState().remove(SHELL);
+	tree.getState().remove(SPACE);
+	tree.getState().setSender(null);
+	tree.getState().setWatchAll(false);
 	window.history.replaceState(null, "", "/");
 });
 
@@ -116,32 +134,25 @@ describe("the plane's ⋯ menu", () => {
 	const open = (onOpenChange = () => {}) =>
 		draw(
 			<>
-				<PlaneMenu
-					stagePath={VIEWER}
-					planeId={PLANE}
-					place="solo"
-					open
-					onOpenChange={onOpenChange}
-				/>
+				<PlaneMenu shell={SHELL} planeId={PLANE} place="solo" open onOpenChange={onOpenChange} />
 				<PlaneDialog />
 			</>,
 		);
 
 	it("is desktop's plane menu in the sheet: head, facts, run, links, opens, actions, edits", () => {
-		land(HEAD);
+		plane();
 		open();
-		// Asked for as it opened, on the pane's own node.
-		expect(notifyOp).toHaveBeenCalledWith(PANE, "plane.info", {});
-		land({
-			op: "set_plane_info",
-			info: {
-				plane_id: PLANE,
-				label: "Jobs",
-				cells: 3,
-				children: 2,
-				created_at: 10,
-				run: { id: "" },
-			},
+		// Asked SpaceRef as it opened, with the slot whose run.
+		expect(events().map(([, p]) => p)).toEqual([
+			expect.objectContaining({ event: "info", id: PLANE, parent: "space", slot: PLANE }),
+		]);
+		answer({
+			plane_id: PLANE,
+			label: "Jobs",
+			cells: 3,
+			children: 2,
+			created_at: 10,
+			run: { id: "" },
 		});
 		expect(details().map((d) => d.split(":")[0])).toEqual([
 			"Spec",
@@ -150,7 +161,7 @@ describe("the plane's ⋯ menu", () => {
 			"Edited",
 			"Created",
 		]);
-		expect(sheet()?.textContent).toContain("Not running in this pane");
+		expect(sheet()?.textContent).toContain("Not running here");
 		expect(rows()).toEqual([
 			`${PLANE}Copy`,
 			"Copy permalink",
@@ -164,7 +175,7 @@ describe("the plane's ⋯ menu", () => {
 	});
 
 	it("has no desktop rows, no Close, no view flags and no key hints", () => {
-		land(HEAD);
+		plane();
 		open();
 		const text = rows().join("|");
 		expect(text).not.toContain("Open to the side");
@@ -175,51 +186,42 @@ describe("the plane's ⋯ menu", () => {
 	});
 
 	it("offers no delete on a system plane", () => {
-		land({ ...HEAD, system: true });
+		plane({ system: true });
 		open();
 		expect(rows()).not.toContain("Delete plane");
 	});
 
-	it("offers Edit cells once the plane has cells, entering the mode", () => {
-		land(HEAD);
-		land({ op: "set_order", cells: [{ id: "c1", name: "" }], layout: [] });
-		land({ op: "set_cell", cell: { id: "c1", source: "", draws: true, classes: [] } });
-		open();
-		tap("Edit cells");
-		expect(editingNow()).toBe(PLANE);
-	});
-
-	it("restarts the plane on its own node and closes", () => {
-		land(HEAD);
+	it("restarts its slot through the shell and closes", () => {
+		plane();
 		const onOpenChange = vi.fn();
 		open(onOpenChange);
 		tap("Restart");
-		expect(notifyOp).toHaveBeenCalledWith(PANE, "plane.restart", {});
+		expect(events().at(-1)).toEqual([SHELL, { event: "slot.restart", slot: PLANE }]);
 		expect(onOpenChange).toHaveBeenCalledWith(false);
 	});
 
-	it("adds a plane inside this one, opened in this pane", () => {
-		land(HEAD);
+	it("adds a plane inside this one, opened in this slot", () => {
+		plane();
 		open();
 		tap("Add plane inside");
-		expect(openAddPlane).toHaveBeenCalledWith({ parent: PLANE, pane: PLANE });
+		expect(openAddPlane).toHaveBeenCalledWith({ parent: PLANE, pane: PLANE, tray: false });
 	});
 
-	it("renames in the plane dialog, the pane's ops", () => {
-		land(HEAD);
+	it("renames in the plane dialog", () => {
+		plane();
 		open();
 		tap("Rename…");
 		const input = document.querySelector<HTMLInputElement>(`[data-plane-dialog="${PLANE}"] input`);
 		expect(input?.value).toBe("Jobs");
 	});
 
-	it("asks before a delete, then deletes on the pane's node", async () => {
-		land(HEAD);
+	it("asks before a delete, then sends SpaceRef's remove", async () => {
+		plane();
 		open();
 		tap("Delete plane");
 		expect(confirm).toHaveBeenCalledOnce();
 		await act(async () => {});
-		expect(notifyOp).toHaveBeenCalledWith(PANE, "plane.delete", {});
+		expect(events().at(-1)).toEqual([SPACE, { event: "remove", ids: [PLANE], parent: "space" }]);
 	});
 });
 
@@ -236,7 +238,8 @@ describe("a cell's options", () => {
 	function open(editable: boolean, onDelete = vi.fn()) {
 		draw(
 			<CellMenu
-				panePath={PANE}
+				plane={PLANE}
+				slot={PLANE}
 				cell={cell}
 				editable={editable}
 				onClose={() => {}}
@@ -248,25 +251,21 @@ describe("a cell's options", () => {
 	}
 
 	it("shows desktop's facts and last run over the actions", () => {
-		land(HEAD);
-		land({
-			op: "set_cell_info",
-			info: {
-				cell_id: "c1",
-				name: "welcome",
+		open(true);
+		answer({
+			cell_id: "c1",
+			name: "welcome",
+			version: 2,
+			created_at: 10,
+			run: {
+				id: "r1",
 				version: 2,
-				created_at: 10,
-				run: {
-					id: "r1",
-					version: 2,
-					by: "nav",
-					started_at: 20,
-					ended_at: 21,
-					exit: "ok",
-				},
+				by: "nav",
+				started_at: 20,
+				ended_at: 21,
+				exit: "ok",
 			},
 		});
-		open(true);
 		const labels = details().map((d) => d.split(":")[0]);
 		expect(labels.slice(0, 4)).toEqual(["Name", "Version", "Edited", "Created"]);
 		expect(labels).toContain("Exit");
@@ -281,13 +280,11 @@ describe("a cell's options", () => {
 	});
 
 	it("offers no delete where the plane cannot be written", () => {
-		land(HEAD);
 		open(false);
 		expect(rows()).toEqual(["Restart", "Copy id", "View source"]);
 	});
 
 	it("asks before a delete", async () => {
-		land(HEAD);
 		const onDelete = vi.fn();
 		open(true, onDelete);
 		tap("Delete");

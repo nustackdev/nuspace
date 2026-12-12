@@ -1,16 +1,24 @@
 // A pane body's scroll, driven off its node: follow pins the body to its end
 // as it grows, the user scrolling up pauses it and coming back resumes it,
 // and a one shot command applies once per seq, a replay or a remount moving
-// nothing. Rendered through the real Pane, with jsdom's missing layout faked
-// on the viewport: its heights and scrollTop, and the ResizeObserver.
+// nothing. Rendered through a body wired as the retired pane wired it (the
+// PlaneRef's Scrollbar takes this over), with jsdom's missing layout faked on
+// the viewport: its heights and scrollTop, and the ResizeObserver.
 
-import { TooltipProvider, tree } from "@nustackdev/ui-kit";
-import { act } from "react";
+import { ScrollArea, TooltipProvider, tree } from "@nustackdev/ui-kit";
+import { act, useCallback, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { Pane } from "./Pane";
-import { applyScroll, coerceScroll } from "./scroll";
-import { applyPaneWrite, panePath } from "./state";
+import { applyScroll, coerceScroll, useScroller } from "./scroll";
+import {
+	applyPaneWrite,
+	markScrolled,
+	panePath,
+	usePaneFollow,
+	usePaneHead,
+	usePaneScroll,
+	usePaneScrolled,
+} from "./state";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -96,11 +104,32 @@ const HEAD = {
 	width: "doc",
 };
 
+/** A body scrolled off the node at PATH: ready once its head landed. */
+function Body() {
+	const viewport = useRef<HTMLDivElement | null>(null);
+	const content = useRef<HTMLDivElement | null>(null);
+	const onApplied = useCallback((seq: string) => markScrolled(PATH, seq), []);
+	useScroller({
+		viewport,
+		content,
+		follow: usePaneFollow(PATH),
+		scroll: usePaneScroll(PATH),
+		applied: usePaneScrolled(PATH),
+		ready: usePaneHead(PATH) != null,
+		onApplied,
+	});
+	return (
+		<ScrollArea viewportRef={viewport}>
+			<div ref={content} />
+		</ScrollArea>
+	);
+}
+
 function draw() {
 	act(() => {
 		root.render(
 			<TooltipProvider>
-				<Pane stagePath={VIEWER} paneId="p1" planeId="p1" cellSpecs={[]} focused />
+				<Body />
 			</TooltipProvider>,
 		);
 	});

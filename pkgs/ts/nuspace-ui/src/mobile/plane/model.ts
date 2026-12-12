@@ -2,10 +2,10 @@
 // goes, what the add menu lists. The screen (./MobilePlane.tsx) and its menus
 // only draw them.
 
-import { createToken, onCreated } from "../../plane/create";
 import { slashPackages } from "../../plane/input/slash";
 import type { Notify } from "../../plane/ops";
 import type { CellSpec, LayoutRow } from "../../plane/types";
+import { createToken, onCreated } from "../../space/create";
 
 /**
  * The layout with `cell` added at the end of the plane: after the last cell
@@ -19,7 +19,7 @@ export function appendRows(layout: readonly LayoutRow[], cell: string): LayoutRo
 /**
  * Add a cell made from the Cell named `spec` at the end of the plane, "" for
  * the empty program. `then` gets its id once the server made it
- * (../../plane/create.ts).
+ * (../../space/create.ts).
  */
 export function appendCell(
 	notify: Notify,

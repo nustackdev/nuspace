@@ -60,8 +60,8 @@ import type * as React from "react";
 import { useMemo, useSyncExternalStore } from "react";
 import { dragScroll } from "../../desk/autoscroll";
 import { CHIP_GRAB, dragChipOf } from "../../desk/drag";
-import { paneIdOf } from "../../pane/id";
 import { clearPaneTargets, paneLayout, panePath, paneTargets } from "../../pane/state";
+import { slotIdOf } from "../../slot/id";
 import { type LayoutOp, type Notify, sendOp } from "../ops";
 import type { LayoutRow } from "../types";
 import { dropOp, rowKey, type Side, type Source, type Spot, seatOf } from "./model";
@@ -281,14 +281,14 @@ export type DragFrom = {
 export function aimAt(source: Source, stagePath: Path, x: number, y: number): Aim | null {
 	const el = document.elementFromPoint(x, y);
 	if (!el) return null;
-	const layoutOf = (plane: string) => paneLayout(panePath(stagePath, paneIdOf(plane))) ?? [];
+	const layoutOf = (plane: string) => paneLayout(panePath(stagePath, slotIdOf(plane))) ?? [];
 	const row = el.closest(`[${PLANE_ROW}]`);
 	if (row) {
 		const plane = row.getAttribute(PLANE_ROW) ?? "";
 		if (!plane) return null;
 		const spot: Spot = { kind: "end", plane };
 		if (plane === source.plane) return { spot, op: null, refused: ALREADY_HERE };
-		const targets = paneTargets(panePath(stagePath, paneIdOf(source.plane)));
+		const targets = paneTargets(panePath(stagePath, slotIdOf(source.plane)));
 		if (!targets) return null;
 		if (!targets.some((t) => t.id === plane)) return { spot, op: null, refused: NOT_A_TARGET };
 		const op = dropOp(source, spot, layoutOf(source.plane), []);
@@ -333,7 +333,7 @@ export function startDrag(e: React.PointerEvent, source: Source, from: DragFrom)
 		const next = aimAt(source, from.stagePath, x, y);
 		if (sameAim(now.aim, next)) return;
 		const layout = next
-			? (paneLayout(panePath(from.stagePath, paneIdOf(next.spot.plane))) ?? [])
+			? (paneLayout(panePath(from.stagePath, slotIdOf(next.spot.plane))) ?? [])
 			: [];
 		set({ source, aim: next, mark: next?.op ? markOf(next.spot, layout) : null });
 	};
@@ -347,7 +347,7 @@ export function startDrag(e: React.PointerEvent, source: Source, from: DragFrom)
 			// Over the panes and the sidebar, which stack above the page.
 			chip.style.zIndex = "50";
 			document.body.append(chip);
-			clearPaneTargets(panePath(from.stagePath, paneIdOf(source.plane)));
+			clearPaneTargets(panePath(from.stagePath, slotIdOf(source.plane)));
 			from.notify("cell.targets", {});
 			from.onStart?.();
 		}

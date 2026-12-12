@@ -26,7 +26,7 @@
 // id's shape, an old `/p/` url): a url not found. A permalink shows at once;
 // "/" waits for the roles, a desk url for the desks and a path url for its
 // answer (`pending`). Not found is never sent elsewhere: it stays on its url
-// and says so (../pane/NotFound.tsx).
+// and says so (../slot/NotFound.tsx).
 //
 // ## Path urls
 //
@@ -78,7 +78,7 @@ import {
 import { useSyncExternalStore } from "react";
 import type { Desk, Item, Landed, Link, Params } from "../desk/model";
 import * as M from "../desk/model";
-import { planeOfPane } from "../pane/id";
+import { planeOfSlot } from "../slot/id";
 
 export type { Link, Params } from "../desk/model";
 
@@ -443,7 +443,7 @@ export function currentRoute(): Route {
 	return snapshot().route;
 }
 
-/** The planes the stage shows, in order: what `planes.open` reports. Callable outside a render. */
+/** The planes the stage shows, in order: what `slots.open` reports. Callable outside a render. */
 export function currentRoutes(): string[] {
 	return snapshot().routes;
 }
@@ -754,7 +754,7 @@ export function planeLinkOf(href: string): Link | null {
 export function paneOf(el: Element | null | undefined): string {
 	const pane = el?.closest?.("[data-pane]");
 	if (!pane || pane.closest("[data-slot=tray]")) return "";
-	return planeOfPane(pane.getAttribute("data-pane") ?? "");
+	return planeOfSlot(pane.getAttribute("data-pane") ?? "");
 }
 
 /**

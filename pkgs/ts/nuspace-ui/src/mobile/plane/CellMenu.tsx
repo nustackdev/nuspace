@@ -14,7 +14,6 @@
 // top: bound to a history mark, so back, a swipe or its AppBar's back leave
 // it. Only the plane on screen mounts it: every screen with the mark opens.
 
-import type { Path } from "@nustackdev/ui-core";
 import {
 	Code,
 	copyText,
@@ -27,8 +26,8 @@ import {
 } from "@nustackdev/ui-kit";
 import { AppBar, AppBarBack, Screen, ScreenContent } from "@nustackdev/ui-kit/touch";
 import { Code as CodeIcon, Copy, RotateCw, Trash2 } from "lucide-react";
+import { CellInfoBlock } from "../../cellframe/InfoBlock";
 import { mobileSourceBody } from "../../design";
-import { CellInfoBlock } from "../../plane/cell/InfoBlock";
 import type { Cell } from "../../plane/types";
 import { confirmCellDelete } from "../remove";
 
@@ -36,7 +35,8 @@ import { confirmCellDelete } from "../remove";
 export const SOURCE_MARK = "source";
 
 export function CellMenu({
-	panePath,
+	plane,
+	slot,
 	cell,
 	editable,
 	onClose,
@@ -44,8 +44,9 @@ export function CellMenu({
 	onSource,
 	onDelete,
 }: {
-	/** The pane node the cell's facts land on. */
-	panePath: Path;
+	/** The plane the cell is in, and the slot whose run its facts are about. */
+	plane: string;
+	slot: string;
 	/** The cell pressed, as it is now; undefined while none is, or once it is gone. */
 	cell: Cell | undefined;
 	/** The plane can be written: Delete is offered. */
@@ -71,8 +72,7 @@ export function CellMenu({
 				{cell ? (
 					<>
 						<CellInfoBlock
-							panePath={panePath}
-							cellId={cell.id}
+							info={{ id: cell.id, parent: plane, slot }}
 							state={cell.status.state}
 							error={cell.status.error ?? null}
 						/>
