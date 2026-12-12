@@ -110,6 +110,7 @@ function draw() {
 function mount(...writes: Record<string, unknown>[]) {
 	land(HEAD);
 	land({ op: "set_order", cells: [], layout: [] });
+	land({ op: "set_loaded", cells: [] });
 	draw();
 	fakeLayout(viewport());
 	for (const w of writes) land(w);

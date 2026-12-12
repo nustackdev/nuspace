@@ -31,6 +31,7 @@ import { readEditor } from "./state";
 import type { Sugar } from "./sugar";
 import {
 	type ActivePlane,
+	bareCell,
 	type Cell,
 	type CellSpec,
 	emptyLayout,
@@ -120,10 +121,8 @@ export function render(
 
 export function cell(id: string, classes: string[] = ["prose"], error: string | null = null): Cell {
 	return {
-		id,
-		name: id,
-		source: "",
-		draws: null,
+		...bareCell(id, id),
+		loaded: true,
 		classes,
 		status: { cell_id: id, state: error ? "failed" : "running", error },
 	};

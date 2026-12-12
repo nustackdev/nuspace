@@ -3,12 +3,13 @@
 // content track, its grip in the left gutter, and its + in the right gutter
 // (./Gutter.tsx).
 //
-// There is no cell kind to branch on. Each cell renders the subtree at its
-// own address -- the ui refs its program mounted, which arrive as ordinary
-// nodes -- through `NodeView`, inside the same `docCell`, with the same
-// controls: drag with the cell's menu, add below, and the source. Every cell
-// compiles, runs, is supervised and reports status identically. See
-// ./address.ts for where that address is.
+// There is no cell kind to branch on. A loaded cell (one the plane's prog
+// drives in this pane) renders the subtree at its own address -- the ui
+// refs its program mounted, which arrive as ordinary nodes -- through
+// `NodeView`, inside the same `docCell`, with the same controls: drag with
+// the cell's menu, add below, and the source. A cell not loaded is a bare
+// row by name, with the same grip and menu: nothing is shown on its behalf.
+// See ./address.ts for where that address is.
 //
 // `editable` is the plane's setting. Off, the cell is read-only: its menu
 // cannot delete, there is nothing to add or drag, and the source opens in a
@@ -27,7 +28,7 @@
 // out of the editor.
 
 import type { Path } from "@nustackdev/ui-core";
-import { Badge } from "@nustackdev/ui-kit";
+import { Badge, Text } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import {
 	docCell,
@@ -39,14 +40,14 @@ import {
 } from "../../design";
 import { LAYOUT_ROW, type Mark } from "../layout/drag";
 import type { FocusReq } from "../state";
-import type { Cell as CellValue, ExitDir } from "../types";
+import type { CellSpec, Cell as CellValue, ExitDir } from "../types";
 import { LeftGutter, type MoveTo, RightGutter } from "./Gutter";
 import { ProgramCell } from "./Program";
 
 export function Cell({
 	cell,
+	spec,
 	uiPath,
-	panePath,
 	editable,
 	hidden,
 	selected,
@@ -66,7 +67,6 @@ export function Cell({
 	onRestart,
 	onTransfer,
 	moveTo,
-	onAskInfo,
 	onPress,
 	onSelect,
 	onFocusConsumed,
@@ -76,10 +76,10 @@ export function Cell({
 	onCaret,
 }: {
 	cell: CellValue;
+	/** The installed spec it was made from, for its menu's label and icon. */
+	spec?: CellSpec;
 	/** Where this cell's own refs live in the tree. */
 	uiPath: Path;
-	/** The pane node it is drawn on: its menu's info lands there. */
-	panePath: Path;
 	editable: boolean;
 	/** Drawn but not shown: an input line stands in for it, or it is leaving (../state.ts). */
 	hidden?: boolean;
@@ -110,8 +110,6 @@ export function Cell({
 	onTransfer: () => void;
 	/** Its menu's "Move to": the area it is in, and a move to another. Left out, none. */
 	moveTo?: MoveTo;
-	/** Ask for this cell's info, as its menu opens. */
-	onAskInfo: () => void;
 	/** A press anywhere in the row: the plane may start a range select from it. */
 	onPress?: (e: React.PointerEvent) => void;
 	onSelect: () => void;
@@ -152,10 +150,8 @@ export function Cell({
 		>
 			<LeftGutter
 				editable={editable}
-				cellId={cell.id}
-				panePath={panePath}
-				state={cell.status.state}
-				error={cell.status.error}
+				cell={cell}
+				spec={spec}
 				editing={editing}
 				onSetEditing={onSetEditing}
 				onDrag={onDrag}
@@ -166,7 +162,6 @@ export function Cell({
 				onTransfer={onTransfer}
 				moveTo={moveTo}
 				onSelect={onSelect}
-				onAskInfo={onAskInfo}
 			/>
 			<div className={docCell({ selected })} data-cell-body="">
 				{drop?.kind === "above" ? <span className={`${docDropIndicator} top-0`} /> : null}
@@ -177,21 +172,27 @@ export function Cell({
 						<Badge className={docDropSideHint(drop.kind)}>{drop.hint}</Badge>
 					</>
 				) : null}
-				<ProgramCell
-					source={cell.source}
-					draws={cell.draws}
-					uiPath={uiPath}
-					status={cell.status}
-					editing={editing}
-					focusReq={focusReq}
-					onFocusConsumed={onFocusConsumed}
-					onDrawn={onDrawn}
-					onCommit={onCommit}
-					onExit={onExit}
-					onSelectSelf={onSelect}
-					onSetEditing={onSetEditing}
-					readOnly={!editable}
-				/>
+				{cell.loaded ? (
+					<ProgramCell
+						source={cell.source}
+						draws={cell.draws}
+						uiPath={uiPath}
+						status={cell.status}
+						editing={editing}
+						focusReq={focusReq}
+						onFocusConsumed={onFocusConsumed}
+						onDrawn={onDrawn}
+						onCommit={onCommit}
+						onExit={onExit}
+						onSelectSelf={onSelect}
+						onSetEditing={onSetEditing}
+						readOnly={!editable}
+					/>
+				) : (
+					<Text tone="muted" size="sm" className="truncate" data-cell-bare="">
+						{cell.name}
+					</Text>
+				)}
 			</div>
 			{editable ? <RightGutter onPlus={onPlus} /> : null}
 		</div>

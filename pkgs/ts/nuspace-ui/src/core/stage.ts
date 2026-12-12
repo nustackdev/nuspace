@@ -1,7 +1,7 @@
 // The ViewerRef node: what every pane shares, and what goes when a pane closes.
 //
 // Each open pane is its own PaneRef node under `<viewer>/panes/<pane id>`
-// (../pane/state.ts): its head, cells, statuses, trail and editor state. The
+// (../pane/state.ts): its head, order, loaded cells, trail and editor state. The
 // viewer keeps only what all panes share: the `/` menu's entries
 // (`cell_specs`, seeded at boot) and the cell ui root,
 // `<viewer>/cells/<pane id>/<cell id>`, where every cell's refs autovivify

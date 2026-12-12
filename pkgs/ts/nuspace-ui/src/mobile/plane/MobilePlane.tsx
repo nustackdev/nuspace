@@ -50,7 +50,6 @@ import { paneIdOf } from "../../pane/id";
 import { GoHome, NotFoundBody } from "../../pane/NotFound";
 import { useScroller } from "../../pane/scroll";
 import {
-	clearPaneCellInfo,
 	markScrolled,
 	panePath,
 	usePaneAbsent,
@@ -211,11 +210,7 @@ export function MobilePlane({
 				uiPath={cellUiPath(stagePath, pane, cell.id)}
 				pressed={pressed?.id === cell.id}
 				editing={editing}
-				onOptions={() => {
-					setPressed({ id: cell.id, step: "actions" });
-					clearPaneCellInfo(path);
-					notify("cell.info", { cell_id: cell.id });
-				}}
+				onOptions={() => setPressed({ id: cell.id, step: "actions" })}
 			/>
 		));
 	const laidOut = !!head && !!cells && !inspected && !absent;
@@ -282,8 +277,8 @@ export function MobilePlane({
 			{left.length ? <MobileRail side="left">{drawCells(left)}</MobileRail> : null}
 			{right.length ? <MobileRail side="right">{drawCells(right)}</MobileRail> : null}
 			<CellSheet
-				panePath={path}
 				cell={pressed ? byId.get(pressed.id) : undefined}
+				spec={cellSpecs.find((s) => s.name === (pressed ? byId.get(pressed.id)?.spec : ""))}
 				pressed={pressed}
 				editable={editable}
 				onPressed={setPressed}

@@ -10,21 +10,24 @@
 //   set_order   which cells show, in order, with their names, and the layout
 //               drawing them (../plane/types.ts `coerceLayout`). Drops what
 //               is kept of a cell it no longer lists
-//   set_cell    one cell's contents: source, draws, classes
-//   set_cell_status one cell's state, kept by cell id and folded into the cells
+//   set_loaded  which cells the plane's prog drives in the pane's run. The
+//               rest of the order are bare rows by name. Drops what is kept
+//               of a cell that left
+//   set_cell    one loaded cell's node row: source, fabrics, classes, ...
+//   set_cell_status one loaded cell's state and run info, kept by cell id and
+//               folded into the cells (shown in its info, nowhere else)
 //   set_trail   the planes above, top first
 //   set_targets the answer to a `cell.targets` ask: where a cell can go
 //               (../plane/transfer.ts). Null while asked and not answered
-//   set_cell_info the answer to a `cell.info` ask: what one cell is and how
-//               it last ran (../plane/info.ts). Null while asked
-//   set_plane_info the same for `plane.info`, about the pane's own plane
+//   set_plane_info the pane's plane: its facts, counts and run, kept live
 //   set_absent  why there is nothing to draw. Stands in for the head
 //   set_follow  whether the body follows its end (./scroll.ts)
 //   scroll      one shot: the body to its top, end or a cell. A command
 //               whose seq is the one held already is a replay, dropped
 //
-// So a rename reships the head and never a cell's source, and a cell edit
-// reships that one cell and never the head.
+// So a rename reships the head and never a cell's source, a cell edit
+// reships that one cell and never the head, and a cell the plane's prog does
+// not drive costs nothing but its name.
 //
 // The pane's editor state (caret, selection, the slash menu, ...) is the
 // node's LOCAL slot (../plane/state.ts), so one pane's keystroke touches no
@@ -39,11 +42,12 @@ import type { Path, Props } from "@nustackdev/ui-core";
 import { getNode } from "@nustackdev/ui-core";
 import { nodeAt, tree, useTree } from "@nustackdev/ui-kit";
 import { LOCAL, localOf } from "../core/local";
-import { type CellInfo, coerceCellInfo, coercePlaneInfo, type PlaneInfo } from "../plane/info";
+import { coercePlaneInfo, type PlaneInfo } from "../plane/info";
 import { type EditorState, EMPTY_EDITOR, pruneEditor } from "../plane/state";
 import { coerceTargets, type Target } from "../plane/transfer";
 import {
 	type AbsentReason,
+	bareCell,
 	type Cell,
 	type CellStatus,
 	type Crumb,
@@ -76,14 +80,18 @@ export function paneIdAt(path: Path): PaneId {
 // -- The write handler's body ------------------------------------------------
 //
 // The wire halves are kept as they land: `order` (ids and names, the one
-// authority on which cells show), `byId` (each cell's contents), `statuses`
-// (each cell's state) and `rawLayout`. `cells` and `layout`, what every
-// reader takes, are derived from them after each of those writes. Any order
-// is fine: a cell's contents or status may land before the order lists it
-// (kept, not drawn), and the order drops what it no longer lists.
+// authority on which cells show), `loaded` (which of them the plane's prog
+// drives), `byId` (each loaded cell's row), `statuses` (each loaded cell's
+// state and run) and `rawLayout`. `cells` and `layout`, what every reader
+// takes, are derived from them after each of those writes. Any order is
+// fine: a row or a status may land before the order or the loaded set lists
+// it (kept, not drawn), and the loaded set drops what it no longer lists.
 
-/** A cell's contents as `set_cell` ships them: everything but its name and status. */
-type CellBody = Omit<Cell, "name" | "status">;
+/** A loaded cell's row as `set_cell` ships it: everything but its name, status and run. */
+type CellBody = Omit<Cell, "name" | "status" | "run" | "loaded">;
+
+/** A loaded cell's status as `set_cell_status` ships it. */
+type Said = Pick<Cell, "status" | "run">;
 
 type OrderEntry = { id: string; name: string };
 
@@ -101,41 +109,69 @@ function coerceOrder(raw: unknown): OrderEntry[] {
 function coerceBody(raw: unknown): CellBody | null {
 	const [c] = coerceCells([raw]);
 	if (!c) return null;
-	const { name: _name, status: _status, ...body } = c;
+	const { name: _name, status: _status, run: _run, loaded: _loaded, ...body } = c;
 	return body;
+}
+
+function coerceSaid(raw: unknown): (Said & { id: string }) | null {
+	const st = coerceStatus(raw);
+	if (!st?.cell_id) return null;
+	const [c] = coerceCells([{ id: st.cell_id, status: raw, run: (raw as { run?: unknown }).run }]);
+	return { id: st.cell_id, status: st, run: c?.run ?? null };
+}
+
+function coerceIds(raw: unknown): string[] {
+	return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === "string") : [];
 }
 
 const IDLE = (id: string): CellStatus => ({ cell_id: id, state: "idle", error: null });
 
+/** Whether two cells draw the same: every field but the object. */
+function same(a: Cell, b: Cell): boolean {
+	return (
+		a.name === b.name &&
+		a.loaded === b.loaded &&
+		a.source === b.source &&
+		a.draws === b.draws &&
+		a.classes === b.classes &&
+		a.spec === b.spec &&
+		a.icon === b.icon &&
+		a.meta === b.meta &&
+		a.version === b.version &&
+		a.modifiedAt === b.modifiedAt &&
+		a.status.state === b.status.state &&
+		a.status.error === b.status.error &&
+		a.run === b.run
+	);
+}
+
 /**
- * `cells` and `layout` again from the kept halves: the ordered ids whose
- * contents landed, each with its name and status. A cell whose inputs did
- * not move keeps its object, so a write to one cell re-renders no other.
- * Before any order lands there are no cells (null to the readers).
+ * `cells` and `layout` again from the kept halves: every ordered id, a
+ * loaded one with its row and status, any other a bare row by name. A cell
+ * whose inputs did not move keeps its object, so a write to one cell
+ * re-renders no other. Before the order and the loaded set land, and the
+ * first time until every loaded cell's row landed, there are no cells (null
+ * to the readers): a plane opening never flashes bare rows for cells about
+ * to draw.
  */
 function derive(props: Props): void {
-	const order = (props.order as OrderEntry[] | undefined) ?? [];
+	const order = props.order as OrderEntry[] | undefined;
+	const loadedIds = props.loaded as string[] | undefined;
+	if (!order || !loadedIds) return;
+	const loaded = new Set(loadedIds);
 	const byId = (props.byId as Record<string, CellBody> | undefined) ?? {};
-	const statuses = (props.statuses as Record<string, CellStatus> | undefined) ?? {};
-	// The first time, nothing is drawn until every listed cell's contents
-	// landed: a plane opening never flashes as empty or half drawn.
-	if (props.cells === undefined && !order.every(({ id }) => byId[id])) return;
+	const statuses = (props.statuses as Record<string, Said> | undefined) ?? {};
+	if (props.cells === undefined && !order.every(({ id }) => !loaded.has(id) || byId[id])) return;
 	const before = new Map(((props.cells as Cell[] | undefined) ?? []).map((c) => [c.id, c]));
 	const cells: Cell[] = [];
 	for (const { id, name } of order) {
-		const body = byId[id];
-		if (!body) continue;
-		const status = statuses[id] ?? IDLE(id);
+		const body = loaded.has(id) ? byId[id] : undefined;
+		const said = statuses[id];
+		const now: Cell = body
+			? { ...body, name, loaded: true, status: said?.status ?? IDLE(id), run: said?.run ?? null }
+			: bareCell(id, name);
 		const was = before.get(id);
-		const same =
-			was &&
-			was.name === name &&
-			was.source === body.source &&
-			was.draws === body.draws &&
-			was.classes === body.classes &&
-			was.status.state === status.state &&
-			was.status.error === status.error;
-		cells.push(same ? was : { ...body, name, status });
+		cells.push(was && same(was, now) ? was : now);
 	}
 	props.cells = cells;
 	props.layout = coerceLayout(props.rawLayout, cells);
@@ -164,10 +200,18 @@ export function applyPaneWrite(props: Props, payload: unknown): void {
 		const live = new Set(order.map((c) => c.id));
 		props.order = order;
 		props.rawLayout = p.layout;
-		props.byId = only(props.byId as Record<string, CellBody> | undefined, live);
-		props.statuses = only(props.statuses as Record<string, CellStatus> | undefined, live);
 		derive(props);
 		props[LOCAL] = pruneEditor(localOf<EditorState>(props, EMPTY_EDITOR), live);
+		return;
+	}
+
+	if (op === "set_loaded") {
+		const ids = coerceIds(p.cells);
+		const live = new Set(ids);
+		props.loaded = ids;
+		props.byId = only(props.byId as Record<string, CellBody> | undefined, live);
+		props.statuses = only(props.statuses as Record<string, Said> | undefined, live);
+		derive(props);
 		return;
 	}
 
@@ -183,10 +227,10 @@ export function applyPaneWrite(props: Props, payload: unknown): void {
 	}
 
 	if (op === "set_cell_status") {
-		const st = coerceStatus(p.status);
-		if (!st?.cell_id) return;
-		const kept = (props.statuses as Record<string, CellStatus> | undefined) ?? {};
-		props.statuses = { ...kept, [st.cell_id]: st };
+		const said = coerceSaid(p.status);
+		if (!said) return;
+		const kept = (props.statuses as Record<string, Said> | undefined) ?? {};
+		props.statuses = { ...kept, [said.id]: { status: said.status, run: said.run } };
 		derive(props);
 		return;
 	}
@@ -207,11 +251,6 @@ export function applyPaneWrite(props: Props, payload: unknown): void {
 
 	if (op === "set_targets") {
 		props.targets = coerceTargets(p.planes);
-		return;
-	}
-
-	if (op === "set_cell_info") {
-		props.cellInfo = coerceCellInfo(p.info);
 		return;
 	}
 
@@ -265,14 +304,9 @@ export function clearPaneTargets(path: Path): void {
 	if (nodeAt(path)) tree.getState().setProps(path, { targets: null });
 }
 
-/** Forget the last answer to `cell.info`, locally, as a new ask goes out: loading until it lands. */
-export function clearPaneCellInfo(path: Path): void {
-	if (nodeAt(path)) tree.getState().setProps(path, { cellInfo: null });
-}
-
 /**
- * Forget the last answer to `plane.info`, locally, as a new ask goes out:
- * loading until it lands. On a pane's node, or the sidebar's.
+ * Forget the last answer to the sidebar's `plane.info`, locally, as a new
+ * ask goes out: loading until it lands. A pane's info is shipped unasked.
  */
 export function clearPanePlaneInfo(path: Path): void {
 	if (nodeAt(path)) tree.getState().setProps(path, { planeInfo: null });
@@ -292,7 +326,7 @@ export function usePaneHead(path: Path): PaneHead | null {
 	return usePaneProp<PaneHead>(path, "head") ?? null;
 }
 
-/** The pane's cells with their statuses, in order. Null until they land. */
+/** The pane's cells in order, loaded or bare. Null until they land. */
 export function usePaneCells(path: Path): Cell[] | null {
 	return usePaneProp<Cell[]>(path, "cells") ?? null;
 }
@@ -324,19 +358,7 @@ export function usePaneTargets(path: Path): Target[] | null {
 	return usePaneProp<Target[]>(path, "targets") ?? null;
 }
 
-/**
- * The answer to the last `cell.info` ask, when it is about `cellId`. Null
- * while none has landed since, and for an answer about another cell: a late
- * one for a menu closed since never shows under the next.
- */
-export function useCellInfo(path: Path, cellId: string): CellInfo | null {
-	return useTree((s) => {
-		const info = getNode(s.root, path)?.props.cellInfo as CellInfo | null | undefined;
-		return info?.cellId === cellId ? info : null;
-	});
-}
-
-/** The answer to the last `plane.info` ask, on a pane's node or the sidebar's. Null while none has landed since. */
+/** The plane's info on a pane's node (shipped with it), or the sidebar's last answer. Null until it lands. */
 export function usePlaneInfo(path: Path): PlaneInfo | null {
 	return usePaneProp<PlaneInfo>(path, "planeInfo") ?? null;
 }

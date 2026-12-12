@@ -251,7 +251,7 @@ export function Pane({
 		icon: head?.meta.icon,
 		names,
 		params: () => paneParams(at, planeId, paneId),
-		info: { path, ask: () => notify("plane.info", {}) },
+		info: { path },
 		viewer: head?.viewer,
 		landed,
 		close,

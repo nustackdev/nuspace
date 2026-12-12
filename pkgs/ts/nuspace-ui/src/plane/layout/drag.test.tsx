@@ -534,8 +534,8 @@ describe("a drag off a cell's grip", () => {
 			grip.dispatchEvent(at("pointerdown", 0, 0));
 			window.dispatchEvent(at("pointerup", 1, 1));
 		});
-		// Only the menu's ask for the cell's info: no layout write, no transfer.
-		expect(notify.mock.calls).toEqual([["cell.info", { cell_id: "b" }]]);
+		// The menu asks nothing (the cell's facts are loaded): no layout write, no transfer.
+		expect(notify.mock.calls).toEqual([]);
 		expect(grip.getAttribute("data-menu")).toBe("open");
 	});
 

@@ -61,7 +61,7 @@ import {
 	docTail,
 	type PlaneWidth,
 } from "../design";
-import { clearPaneCellInfo, clearPaneTargets, paneIdAt, usePaneTargets } from "../pane/state";
+import { clearPaneTargets, paneIdAt, usePaneTargets } from "../pane/state";
 import { deletedCells } from "../refs/toast";
 import type { FocusRequest, PlaneApi, PlaneHandle, PlaneModel } from "./api";
 import { cellUiPath } from "./cell/address";
@@ -369,6 +369,7 @@ export function Plane({
 
 	// One cell's row, and the input line under it when one is open there.
 	const byId = new Map(cells.map((c) => [c.id, c]));
+	const specsByName = new Map(cellSpecs.map((s) => [s.name, s]));
 	const above = linesAbove(layout);
 	const renderCell = (id: string, alone?: boolean) => {
 		const cell = byId.get(id);
@@ -394,8 +395,8 @@ export function Plane({
 			<>
 				<Cell
 					cell={cell}
+					spec={cell.spec ? specsByName.get(cell.spec) : undefined}
 					uiPath={cellUiPath(stagePath, paneId, cell.id)}
-					panePath={panePath}
 					editable={editable}
 					hidden={fed || editor.ghost?.replace === cell.id || editor.leaving.includes(cell.id)}
 					selected={selected}
@@ -428,10 +429,6 @@ export function Plane({
 								}
 							: undefined
 					}
-					onAskInfo={() => {
-						clearPaneCellInfo(panePath);
-						notify("cell.info", { cell_id: cell.id });
-					}}
 					// A text selection dragged out of what a document draws
 					// becomes a cell selection. The grip has its own drag.
 					onPress={

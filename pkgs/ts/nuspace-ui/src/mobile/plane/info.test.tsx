@@ -11,7 +11,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { notifyOp } from "../../core/wire";
 import { applyPaneWrite, panePath } from "../../pane/state";
-import type { Cell } from "../../plane/types";
+import { coerceCells } from "../../plane/types";
 import { openAddPlane } from "../../sidebar/add";
 import { CellSheet } from "./CellSheet";
 import { PlaneInfoSheet } from "./PlaneInfoSheet";
@@ -229,37 +229,22 @@ describe("the plane's facts", () => {
 
 describe("the cell's facts", () => {
 	const sheet = "[data-cell-sheet]";
-	const cell: Cell = {
-		id: "c1",
-		name: "welcome",
-		source: "",
-		draws: true,
-		classes: [],
-		status: { state: "idle", error: null },
-	} as unknown as Cell;
+	const [cell] = coerceCells([
+		{
+			id: "c1",
+			name: "welcome",
+			fabrics: ["ui"],
+			version: 2,
+			created_at: 10,
+			status: { cell_id: "c1", state: "idle", error: "" },
+			run: { id: "r1", version: 2, by: "nav", started_at: 20, ended_at: 21, exit: "ok" },
+		},
+	]);
 
-	it("shows desktop's facts and last run over the actions", () => {
+	it("shows desktop's facts and last run over the actions, read off the loaded cell", () => {
 		land(HEAD);
-		land({
-			op: "set_cell_info",
-			info: {
-				cell_id: "c1",
-				name: "welcome",
-				version: 2,
-				created_at: 10,
-				run: {
-					id: "r1",
-					version: 2,
-					by: "nav",
-					started_at: 20,
-					ended_at: 21,
-					exit: "ok",
-				},
-			},
-		});
 		draw(
 			<CellSheet
-				panePath={panePath(VIEWER, PLANE)}
 				cell={cell}
 				pressed={{ id: "c1", step: "actions" }}
 				editable

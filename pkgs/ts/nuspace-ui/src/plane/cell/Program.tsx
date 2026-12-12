@@ -1,40 +1,26 @@
-// A program cell's interior: live Nu output, its diagnostic, and its source.
+// A loaded cell's interior: what its program draws, and its source when open.
 //
 // Per cell, never per plane. v0 had one code/display toggle for the whole
 // document, which meant editing anything restarted everything. Here each
 // cell flips independently, its neighbours keep running, and a save restarts
 // exactly one cell. That is most of the DX win in this task.
 //
-// There is no chrome in here. Status, the cell id and the code toggle live
-// in the gutter (see ./Gutter.tsx), where every cell gets them, so what is
-// left below is purely what the program produced. A cell that draws nothing
-// keeps one quiet line, a "No view" chip, on any plane, so it is never an
-// invisible gap; an error or an open editor stands in for it.
+// The cell decides what it displays: its view, its own error, drawn by its
+// run through the tab session. Nothing here speaks for it. Its status shows
+// in its info (./InfoBlock.tsx) and nowhere else, and its source only when
+// the user opens the editor, never as a fallback.
 //
+// Two small sugars stay, read off the cell's row. A cell that draws nothing
+// keeps one quiet line, a "No view" chip, so it is never an invisible gap.
 // A cell whose view has not arrived yet is not the same as one that draws
-// nothing. The server says per cell whether its program holds ui refs at all
-// (`draws`). One that does not gets the chip at once. One that does (or an
-// older cell that never said) waits: nothing for `VIEW_LOADER_DELAY_MS`, so a
+// nothing: one whose row says it draws (`"ui"` among its fabrics, or an
+// older cell that never said) waits, nothing for `VIEW_LOADER_DELAY_MS` so a
 // quick view never flashes a placeholder, then a skeleton until the view
-// lands. The wait happens once: a cell that drew and then cleared its view
-// gets the chip, never the skeleton again. An error stands in for either.
-//
-// The chrome still consumes the fixed status contract:
-//
-//   { cell_id, state, error }
-//
-// How those six states *look* is not decided here -- `../../design` owns the
-// vocabulary (hue, silhouette, label, payload well) so the editor never picks
-// a token at the call site. `invalid` and `failed` stay distinguishable
-// without color: a triangle that never compiled versus a diamond that ran and
-// died.
+// lands. One that failed (it draws nothing more; its error is in its info),
+// or drew and then cleared its view, gets the chip; the wait happens once.
 
 import type { Path } from "@nustackdev/ui-core";
 import {
-	Alert,
-	AlertDescription,
-	AlertIcon,
-	AlertTitle,
 	Badge,
 	NodeView,
 	Skeleton,
@@ -45,7 +31,6 @@ import {
 } from "@nustackdev/ui-kit";
 import { useCallback, useEffect, useRef } from "react";
 import {
-	CELL_STATUS,
 	docProgram,
 	docProgramFields,
 	docProgramHeadless,
@@ -53,10 +38,9 @@ import {
 	docProgramLoading,
 	docProgramLoadingLine,
 	docProgramLoadingLineShort,
-	docStatusTrace,
 } from "../../design";
 import type { FocusReq } from "../state";
-import type { CellState, CellStatus, ExitDir } from "../types";
+import { type CellStatus, type ExitDir, isBad } from "../types";
 import { useCellHasUi } from "./address";
 import { SourceEditor } from "./Code";
 
@@ -65,10 +49,11 @@ export const VIEW_LOADER_DELAY_MS = 1000;
 
 export type ProgramProps = {
 	source: string;
-	/** Whether the program draws, per the server. Null: it never said. */
+	/** Whether the program draws, off its row's fabrics. Null: it never said. */
 	draws: boolean | null;
 	/** Where this cell's own refs live in the tree. See ./address.ts. */
 	uiPath: Path;
+	/** A failed cell is not waited for: it draws nothing more. */
 	status: CellStatus | null;
 	editing: boolean;
 	focusReq: FocusReq | null;
@@ -104,13 +89,12 @@ export function ProgramCell(props: ProgramProps) {
 	} = props;
 
 	const hasUi = useCellHasUi(uiPath);
-	const state: CellState = status?.state ?? "idle";
-	const token = CELL_STATUS[state];
+	const dead = status ? isBad(status.state) : false;
 	// Once a view has shown, an empty cell cleared it: no waiting again.
 	const drewOnce = useRef(false);
 	if (hasUi) drewOnce.current = true;
 	// No view mounted, nothing else in its place, and one may still come.
-	const waiting = !hasUi && !drewOnce.current && !editing && !status?.error && draws !== false;
+	const waiting = !hasUi && !drewOnce.current && !editing && !dead && draws !== false;
 	const loader = useAfter(waiting, VIEW_LOADER_DELAY_MS);
 
 	// Once, when the view arrives: the callback changes every render.
@@ -131,19 +115,6 @@ export function ProgramCell(props: ProgramProps) {
 
 	return (
 		<div className={docProgram}>
-			{/* A diagnostic and a traceback are both inline messages with a tone,
-			    an icon and a title, which is the kit's `Alert` exactly. The only
-			    document-specific part is that the body is preformatted text. */}
-			{status?.error ? (
-				<Alert tone={token.tone}>
-					<AlertIcon />
-					<div className="min-w-0 flex-1">
-						<AlertTitle>{state === "invalid" ? "Does not compile" : "Ran and died"}</AlertTitle>
-						<AlertDescription className={docStatusTrace}>{status.error}</AlertDescription>
-					</div>
-				</Alert>
-			) : null}
-
 			{editing ? (
 				<SourceEditor
 					source={source}
@@ -168,7 +139,7 @@ export function ProgramCell(props: ProgramProps) {
 						<Skeleton shape="text" className={docProgramLoadingLineShort} />
 					</div>
 				) : null
-			) : !editing && !status?.error ? (
+			) : !editing ? (
 				<div className={docProgramHeadless}>
 					<Tooltip>
 						<TooltipTrigger asChild>

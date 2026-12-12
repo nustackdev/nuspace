@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Undriven cells show as names; status lives only in the cell's info popover
 - Cells removed from a plane unload from its panes; loaded rows carry their meta
 - Panes load only the cells the plane's prog drives; the rest show as names
 - Tests cover drag aiming across areas, edge zones, rails and area drawing

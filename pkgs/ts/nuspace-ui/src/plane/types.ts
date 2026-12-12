@@ -1,5 +1,6 @@
 // Plane wire types + coercion: what a pane's writes carry (`set_head`,
-// `set_order` with its layout, `set_cell`, `set_cell_status`, `set_trail`, `set_absent`).
+// `set_order` with its layout, `set_loaded`, `set_cell`, `set_cell_status`,
+// `set_trail`, `set_absent`).
 //
 // msgpack payloads arrive untyped, so every field is narrowed here and nowhere
 // else. Everything downstream can assume these shapes.
@@ -13,6 +14,7 @@
 // web that order is membership only: the layout beside it is how they draw.
 
 import { PLANE_WIDTHS, type PlaneWidth } from "../design";
+import { coerceRun, type RunInfo } from "./info";
 
 /** Which way the caret leaves an editor across a cell boundary. */
 export type ExitDir = "up" | "down";
@@ -26,21 +28,41 @@ export type CellStatus = {
 	error: string | null;
 };
 
+/**
+ * One cell of the pane's plane. `loaded` when the plane's prog drives it in
+ * the pane's run: then everything below is its node row and its exec, as
+ * the server shipped them, kept live. A cell not loaded is a bare row by
+ * name: every other field is empty, and nothing is shown on its behalf.
+ */
 export type Cell = {
 	id: string;
 	/** Its name in its plane: required, unique among the plane's. */
 	name: string;
-	/** The Nu program this cell stores. */
+	/** The plane's prog drives it in this pane: its row and status are here. */
+	loaded: boolean;
+	/** The Nu program this cell stores. "" for a cell not loaded. */
 	source: string;
-	/** Whether its program draws, as the server worked out from the source.
-	 *  Null when it never said (an older cell): it may draw. */
+	/** Whether its program draws (`"ui"` among its row's fabrics). Null when
+	 *  it never said (an older cell, or not loaded): it may draw. */
 	draws: boolean | null;
-	/** The protocols it keeps, read Nu side off the spec it was made from:
-	 *  `["prose"]`. Empty for a cell made from no spec. The only thing a
-	 *  sugar (./sugar) binds to. */
+	/** The protocols it keeps, its node's classes: `["prose"]`. The only
+	 *  thing a sugar (./sugar) binds to. */
 	classes: string[];
-	/** Never null. Every cell compiles, runs and is supervised. */
+	/** The spec it was made from, "" for none. */
+	spec: string;
+	/** Its icon, "" for none (the gricon of its id). */
+	icon: string;
+	/** Its node's meta, free for programs: rides along, nothing here reads it. */
+	meta: Record<string, unknown>;
+	/** Counts its source writes. */
+	version: number;
+	/** Epoch ms, null for never. */
+	createdAt: number | null;
+	modifiedAt: number | null;
+	/** Its state in this pane's run: shown in its info, nowhere else. Idle when not loaded. */
 	status: CellStatus;
+	/** Its exec in this pane's run, null for none: its info's "Last run". */
+	run: RunInfo | null;
 };
 
 // A cell carries no field list. The refs its program mounts arrive as
@@ -189,6 +211,41 @@ export function coerceStatus(raw: unknown): CellStatus | null {
 	};
 }
 
+/** Epoch seconds to epoch ms, null for none. */
+function ms(v: unknown): number | null {
+	return typeof v === "number" && Number.isFinite(v) && v > 0 ? v * 1000 : null;
+}
+
+/** Whether a row's fabrics say it draws, null when it never said. */
+function drawsOf(r: Record<string, unknown>): boolean | null {
+	if (typeof r.draws === "boolean") return r.draws;
+	return Array.isArray(r.fabrics) ? r.fabrics.includes("ui") : null;
+}
+
+/** A bare row: a cell of the order the pane has not loaded. */
+export function bareCell(id: string, name: string): Cell {
+	return {
+		id,
+		name,
+		loaded: false,
+		source: "",
+		draws: null,
+		classes: [],
+		spec: "",
+		icon: "",
+		meta: {},
+		version: 0,
+		createdAt: null,
+		modifiedAt: null,
+		status: { cell_id: id, state: "idle", error: null },
+		run: null,
+	};
+}
+
+/**
+ * Wire cells: a `set_cell` row (`fabrics`, `version`, epoch seconds), or a
+ * whole cell as a test hands one. `loaded` unless it says otherwise.
+ */
 export function coerceCells(raw: unknown): Cell[] {
 	if (!Array.isArray(raw)) return [];
 	const out: Cell[] = [];
@@ -200,14 +257,25 @@ export function coerceCells(raw: unknown): Cell[] {
 		out.push({
 			id,
 			name: typeof r.name === "string" ? r.name : "",
+			loaded: r.loaded !== false,
 			source: String(r.source ?? ""),
-			draws: typeof r.draws === "boolean" ? r.draws : null,
+			draws: drawsOf(r),
 			classes: Array.isArray(r.classes) ? r.classes.map(String) : [],
+			spec: typeof r.spec === "string" ? r.spec : "",
+			icon: typeof r.icon === "string" ? r.icon : "",
+			meta:
+				r.meta && typeof r.meta === "object" && !Array.isArray(r.meta)
+					? (r.meta as Record<string, unknown>)
+					: {},
+			version: typeof r.version === "number" ? r.version : 0,
+			createdAt: ms(r.created_at),
+			modifiedAt: ms(r.modified_at),
 			status: coerceStatus(r.status) ?? {
 				cell_id: id,
 				state: "idle",
 				error: null,
 			},
+			run: r.run && typeof r.run === "object" ? coerceRun(r.run) : null,
 		});
 	}
 	return out;

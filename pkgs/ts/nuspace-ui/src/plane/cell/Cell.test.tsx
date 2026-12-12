@@ -9,7 +9,7 @@ import { TooltipProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CellState } from "../types";
+import { bareCell, type CellState } from "../types";
 import { Cell } from "./Cell";
 import { VIEW_LOADER_DELAY_MS } from "./Program";
 
@@ -32,15 +32,12 @@ function render(
 			<TooltipProvider>
 				<Cell
 					cell={{
-						id: "c1",
-						name: "c1",
-						source: "",
+						...bareCell("c1", "c1"),
+						loaded: true,
 						draws,
-						classes: [],
 						status: { cell_id: "c1", state, error },
 					}}
 					uiPath={["viewer", "cells", "p1", "c1"]}
-					panePath={["viewer", "panes", "p1"]}
 					editable={editable}
 					selected={selection.selected ?? false}
 					selectedStrong={(selection.selected ?? false) && (selection.multi ?? false)}
@@ -55,7 +52,6 @@ function render(
 					onDelete={noop}
 					onRestart={noop}
 					onTransfer={noop}
-					onAskInfo={noop}
 					onSelect={noop}
 					onFocusConsumed={noop}
 					onCommit={noop}
@@ -93,10 +89,46 @@ describe("a cell with no view", () => {
 		expect(host.querySelector("[data-cell] > :not([data-cell-body])")).not.toBeNull();
 	});
 
-	it.each([true, false])("gives way to an error, editable=%s", (editable) => {
+	it.each([true, false])("shows no core error, the chip still, editable=%s", (editable) => {
 		render(editable, "failed", "boom");
-		expect(body()).toContain("boom");
-		expect(body()).not.toContain("No view");
+		expect(body()).not.toContain("boom");
+		expect(body()).toBe("No view");
+	});
+});
+
+describe("a cell not loaded", () => {
+	it("is a bare row by name: no view, no chip, no skeleton", () => {
+		act(() => {
+			root.render(
+				<TooltipProvider>
+					<Cell
+						cell={bareCell("c1", "older")}
+						uiPath={["viewer", "cells", "p1", "c1"]}
+						editable
+						selected={false}
+						selectedStrong={false}
+						editing={false}
+						focusReq={null}
+						dragging={false}
+						setEl={() => {}}
+						onPointerIn={() => {}}
+						onSetEditing={() => {}}
+						onDrag={() => {}}
+						onPlus={() => {}}
+						onDelete={() => {}}
+						onRestart={() => {}}
+						onTransfer={() => {}}
+						onSelect={() => {}}
+						onFocusConsumed={() => {}}
+						onCommit={() => {}}
+						onExit={() => {}}
+					/>
+				</TooltipProvider>,
+			);
+		});
+		expect(body()).toBe("older");
+		expect(host.querySelector("[data-cell-bare]")).not.toBeNull();
+		expect(loading()).toBe(false);
 	});
 });
 
@@ -165,14 +197,17 @@ describe("a cell whose view is on the way", () => {
 		expect(loading()).toBe(false);
 	});
 
-	it.each([true, false])("gives way to an error, editable=%s", (editable) => {
-		render(editable, "running", "", true);
-		wait(VIEW_LOADER_DELAY_MS);
-		render(editable, "failed", "boom", true);
-		expect(loading()).toBe(false);
-		expect(body()).toContain("boom");
-		expect(body()).not.toContain("No view");
-	});
+	it.each([true, false])(
+		"stops waiting once it failed: the chip, never its error, editable=%s",
+		(editable) => {
+			render(editable, "running", "", true);
+			wait(VIEW_LOADER_DELAY_MS);
+			render(editable, "failed", "boom", true);
+			expect(loading()).toBe(false);
+			expect(body()).not.toContain("boom");
+			expect(body()).toBe("No view");
+		},
+	);
 
 	it("shows the chip, not the skeleton, once a drawn view is cleared", () => {
 		const out = ["viewer", "cells", "p1", "c1", "out"];
