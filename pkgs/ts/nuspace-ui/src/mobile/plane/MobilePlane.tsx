@@ -5,6 +5,11 @@
 // gutters, no grips, no strips, no `/` menu, no box select: the phone reads
 // and uses a plane, it does not lay one out.
 //
+// The layout's areas keep their places: top and bottom stuck to the
+// screen's top and bottom while body scrolls between, the left and right
+// rails each a drawer off a tab at the screen's edge (./MobileRail.tsx).
+// A cell's options move it to another area ("Move to", no drag).
+//
 // It reads the same PaneRef node desktop's pane does (../../pane/state.ts)
 // and sends the same ops on it, so nothing about the server changes. A cell
 // shows what it draws (./MobileCell.tsx), and its touches are its own. A
@@ -32,12 +37,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePlaneLooks } from "../../core/looks";
 import { leavePlanes } from "../../core/router";
 import { notifyOp } from "../../core/wire";
-import { mobilePlaneBody, mobilePlaneEmpty, mobilePlaneScroll, mobileScreen } from "../../design";
+import {
+	mobileAreaBottom,
+	mobileAreaTop,
+	mobilePlaneBody,
+	mobilePlaneEmpty,
+	mobilePlaneFill,
+	mobilePlaneScroll,
+	mobileScreen,
+} from "../../design";
 import { paneIdOf } from "../../pane/id";
 import { GoHome, NotFoundBody } from "../../pane/NotFound";
 import { useScroller } from "../../pane/scroll";
 import {
-	clearPaneCellInfo,
 	markScrolled,
 	panePath,
 	usePaneAbsent,
@@ -51,9 +63,9 @@ import {
 import { ABSENT_TEXT, TITLE_FALLBACK } from "../../pane/titles";
 import { ViewerSkeleton } from "../../pane/ViewerSkeleton";
 import { cellUiPath } from "../../plane/cell/address";
-import { inReadingOrder, plainLayout } from "../../plane/layout/model";
+import { areaCells, areaOf, inReadingOrder, movedTo, plainLayout } from "../../plane/layout/model";
 import type { Notify, Ops } from "../../plane/ops";
-import type { CellSpec } from "../../plane/types";
+import type { Area, Cell, CellSpec } from "../../plane/types";
 import { deletedCells } from "../../refs/toast";
 import { closeTrayPane } from "../../tray/store";
 import { Inspector } from "../../viewer/Inspector";
@@ -62,6 +74,7 @@ import { AddCellSheet } from "./AddCellSheet";
 import { type CellPressed, CellSheet, SourceScreen } from "./CellSheet";
 import { doneEditing, useEditing } from "./editing";
 import { MobileCell } from "./MobileCell";
+import { MobileRail } from "./MobileRail";
 import { appendCell } from "./model";
 import { PlaneInfoSheet } from "./PlaneInfoSheet";
 
@@ -184,6 +197,28 @@ export function MobilePlane({
 
 	const title = head?.title || TITLE_FALLBACK;
 
+	// The cells shown in one area, in its reading order.
+	const shownIn = (area: Area): Cell[] => {
+		const live = new Map((cells ?? []).map((c) => [c.id, c]));
+		return areaCells(layout[area]).flatMap((id) => live.get(id) ?? []);
+	};
+	const drawCells = (list: Cell[]) =>
+		list.map((cell) => (
+			<MobileCell
+				key={cell.id}
+				cell={cell}
+				uiPath={cellUiPath(stagePath, pane, cell.id)}
+				pressed={pressed?.id === cell.id}
+				editing={editing}
+				onOptions={() => setPressed({ id: cell.id, step: "actions" })}
+			/>
+		));
+	const laidOut = !!head && !!cells && !inspected && !absent;
+	const top = laidOut ? shownIn("top") : [];
+	const bottom = laidOut ? shownIn("bottom") : [];
+	const left = laidOut ? shownIn("left") : [];
+	const right = laidOut ? shownIn("right") : [];
+
 	return (
 		<section
 			className={`${mobileScreen} flex-col`}
@@ -204,7 +239,10 @@ export function MobilePlane({
 				/>
 			) : null}
 			<div ref={viewport} className={mobilePlaneScroll}>
-				<div ref={content} className={mobilePlaneBody}>
+				<div
+					ref={content}
+					className={bottom.length ? `${mobilePlaneBody} ${mobilePlaneFill}` : mobilePlaneBody}
+				>
 					{absent ? (
 						<NotFoundBody text={ABSENT_TEXT[absent]} action={<GoHome />} />
 					) : !head || !cells ? (
@@ -216,37 +254,47 @@ export function MobilePlane({
 						/>
 					) : (
 						<>
-							{cells.map((cell) => (
-								<MobileCell
-									key={cell.id}
-									cell={cell}
-									uiPath={cellUiPath(stagePath, pane, cell.id)}
-									pressed={pressed?.id === cell.id}
-									editing={editing}
-									onOptions={() => {
-										setPressed({ id: cell.id, step: "actions" });
-										clearPaneCellInfo(path);
-										notify("cell.info", { cell_id: cell.id });
-									}}
-								/>
-							))}
+							{top.length ? (
+								<div className={mobileAreaTop} data-layout-area="top">
+									{drawCells(top)}
+								</div>
+							) : null}
+							{drawCells(shownIn("body"))}
 							{cells.length === 0 ? (
 								<p className={mobilePlaneEmpty}>
 									{editable ? "No cells yet. Tap + to add one." : "No cells on this plane."}
 								</p>
 							) : null}
+							{bottom.length ? (
+								<div className={mobileAreaBottom} data-layout-area="bottom">
+									{drawCells(bottom)}
+								</div>
+							) : null}
 						</>
 					)}
 				</div>
 			</div>
+			{left.length ? <MobileRail side="left">{drawCells(left)}</MobileRail> : null}
+			{right.length ? <MobileRail side="right">{drawCells(right)}</MobileRail> : null}
 			<CellSheet
-				panePath={path}
 				cell={pressed ? byId.get(pressed.id) : undefined}
+				spec={cellSpecs.find((s) => s.name === (pressed ? byId.get(pressed.id)?.spec : ""))}
 				pressed={pressed}
 				editable={editable}
 				onPressed={setPressed}
 				onRestart={(id) => notify("cell.restart", { cell_id: id })}
 				onSource={setSource}
+				onMove={
+					editable
+						? {
+								from: (id) => areaOf(layout, id) ?? "body",
+								to: (id, area) => {
+									const next = movedTo(layout, id, area);
+									if (next) notify("layout.set", { layout: next });
+								},
+							}
+						: undefined
+				}
 				onDelete={onDelete}
 			/>
 			<SourceScreen

@@ -1,16 +1,16 @@
 // The inspector: the viewer for a plane without UI. Dumb and read-only: the
-// plane's info, its prog and a card per cell. No run status, no editing, no
-// run or stop, and it runs nothing: the server starts no run for its pane
-// (only web-viewer panes own one), so there is nothing here to follow.
+// plane's info, its prog and a card per cell by name. No run status, no
+// editing, no run or stop, and it runs nothing: the server starts no run for
+// its pane (only web-viewer panes own one), so its plane's prog drives no
+// cell here and none loads. Each card is a bare row: the cell's name, and
+// its classes and source only if it were loaded.
 //
 // Its data rides the pane's node like any pane's: the head (title and icon,
-// which the pane's header shows, not this), `set_order` and `set_cell` (each
-// cell's name, classes and source) and `set_plane_info`, which the server
-// pushes to an inspector pane on open and when its prog, classes or entries
-// change (../plane/info.ts). The pushed info counts no cells: the cell count
-// is the cards this pane holds. The pane's `...` menu clears that info as it
-// asks again; the last one is held meanwhile, so the body does not blink back
-// to its skeleton.
+// which the pane's header shows, not this), `set_order` (each cell's name)
+// and `set_plane_info`, which the server ships on open and when the plane's
+// node or entries change (../plane/info.ts), its cell count among it. The
+// last one landed for this plane is held, so the body never blinks back to
+// its skeleton.
 //
 // It edits nothing, nor does its pane's header: a plane's name, icon and
 // cells are edited where the web viewer draws it. A plane flips to the web
@@ -94,10 +94,7 @@ export function Inspector({
 	);
 }
 
-/**
- * The pane's plane info, the last one landed for `planeId` held through a
- * clear (the menu's ask), so the body keeps it until the answer replaces it.
- */
+/** The pane's plane info, the last one landed for `planeId` held, so the body keeps it until the next replaces it. */
 function useHeldInfo(panePath: Path, planeId: string): PlaneInfo | null {
 	const info = usePlaneInfo(panePath);
 	const held = useRef<PlaneInfo | null>(null);
@@ -197,8 +194,17 @@ function FactsLoading() {
 	);
 }
 
-/** One cell: its name and classes over its source, read-only. */
+/** One cell: its name, and when loaded its classes over its source, read-only. */
 function CellCard({ cell }: { cell: Cell }) {
+	if (!cell.loaded) {
+		return (
+			<Card size="sm" variant="outline" data-cell={cell.id}>
+				<CardHeader className="pb-(--card-pad)">
+					<span className="truncate font-mono text-sm text-text-primary">{cell.name}</span>
+				</CardHeader>
+			</Card>
+		);
+	}
 	return (
 		<Card size="sm" variant="outline" data-cell={cell.id}>
 			<CardHeader>

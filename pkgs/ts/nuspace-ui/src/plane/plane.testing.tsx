@@ -29,7 +29,15 @@ import { readingOrder } from "./layout/model";
 import { Plane } from "./Plane";
 import { readEditor } from "./state";
 import type { Sugar } from "./sugar";
-import type { ActivePlane, Cell, CellSpec, LayoutRow } from "./types";
+import {
+	type ActivePlane,
+	bareCell,
+	type Cell,
+	type CellSpec,
+	emptyLayout,
+	type Layout,
+	type LayoutRow,
+} from "./types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // The slash menu's popover sizes itself with a ResizeObserver, which jsdom
@@ -79,8 +87,8 @@ export function render(
 		sugars?: Sugar[];
 		title?: boolean;
 		focused?: boolean;
-		/** How the cells draw; left out, one per row. */
-		layout?: LayoutRow[];
+		/** How the cells draw; left out, one per row. Plain rows are body. */
+		layout?: LayoutRow[] | Layout;
 	} = {},
 ) {
 	const plane: ActivePlane = {
@@ -88,7 +96,7 @@ export function render(
 		title: "",
 		meta: { editable, width: "doc", key: "" },
 		cells,
-		layout,
+		layout: Array.isArray(layout) ? inBody(layout) : layout,
 	};
 	act(() => {
 		root.render(
@@ -113,10 +121,8 @@ export function render(
 
 export function cell(id: string, classes: string[] = ["prose"], error: string | null = null): Cell {
 	return {
-		id,
-		name: id,
-		source: "",
-		draws: null,
+		...bareCell(id, id),
+		loaded: true,
 		classes,
 		status: { cell_id: id, state: error ? "failed" : "running", error },
 	};
@@ -264,7 +270,7 @@ export const lines = () => [
 	...host.querySelectorAll<HTMLInputElement>("input[aria-label='New cell']"),
 ];
 export const endLine = () => lines().at(-1) as HTMLInputElement;
-export const planeRoot = () => endLine().parentElement?.parentElement as HTMLElement;
+export const planeRoot = () => endLine().closest("[data-layout-plane]") as HTMLElement;
 export const row = (id: string) =>
 	host.querySelector<HTMLElement>(`[data-cell="${id}"]`) as HTMLElement;
 export const menu = () => document.querySelector("[role='listbox'][aria-label='Insert a cell']");
@@ -276,8 +282,13 @@ export const ops = () => notify.mock.calls.map(([op, args]) => [op, args.cell_id
  * cell before it in reading order (`after`), or the one after it when it
  * comes first (`before`): what a test of where a create lands checks.
  */
+/** A layout of `rows` all in body: what a test of one area writes. */
+export function inBody(rows: LayoutRow[]): Layout {
+	return { ...emptyLayout(), body: rows };
+}
+
 export function createdAt(args: Record<string, unknown>): Record<string, unknown> {
-	const order = readingOrder((args.rows as LayoutRow[] | undefined) ?? []);
+	const order = readingOrder((args.layout as Layout | undefined) ?? emptyLayout());
 	const at = order.indexOf(String(args.token));
 	if (at > 0) return { ...args, after: order[at - 1] };
 	if (at === 0 && order.length > 1) return { ...args, before: order[1] };

@@ -115,7 +115,7 @@ export function useStructure(
 				}
 				then?.(id);
 			});
-			notify("cell.create", { token, name: spec, rows: withNewCell(layout, token, at.after) });
+			notify("cell.create", { token, name: spec, layout: withNewCell(layout, token, at.after) });
 		},
 		[land, layout, notify, rekey, request],
 	);
@@ -186,8 +186,8 @@ export function useStructure(
 
 	const reorder = useCallback(
 		(ids: string[]) => {
-			const rows = rowsInOrder(layout, ids);
-			if (rows) notify("layout.set", { rows });
+			const next = rowsInOrder(layout, ids);
+			if (next) notify("layout.set", { layout: next });
 		},
 		[layout, notify],
 	);
@@ -195,8 +195,8 @@ export function useStructure(
 	/** The rows holding the selected cells one row up or down, as a block. */
 	const moveSelected = useCallback(
 		(dir: -1 | 1) => {
-			const rows = stepRows(layout, read().selected, dir);
-			if (rows) notify("layout.set", { rows });
+			const next = stepRows(layout, read().selected, dir);
+			if (next) notify("layout.set", { layout: next });
 		},
 		[layout, read, notify],
 	);

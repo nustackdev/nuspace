@@ -45,7 +45,6 @@ import { RESTART, RestartIcon } from "../../menu/openRows";
 import { paneIdOf } from "../../pane/id";
 import { PlaneInfoBlock } from "../../pane/PlaneInfoBlock";
 import {
-	clearPanePlaneInfo,
 	panePath,
 	patchPaneMeta,
 	patchPaneTitle,
@@ -80,13 +79,10 @@ export function PlaneInfoSheet({
 	const cells = usePaneCells(path);
 	const [step, setStep] = useState<Step>("info");
 
-	// Asked for as it opens, from the info step.
+	// The info ships with the pane, kept live: each open starts at the info step.
 	useEffect(() => {
-		if (!open) return;
-		setStep("info");
-		clearPanePlaneInfo(path);
-		notifyOp<Ops, "plane.info">(path, "plane.info", {});
-	}, [open, path]);
+		if (open) setStep("info");
+	}, [open]);
 
 	const title = head?.title || TITLE_FALLBACK;
 	const icon = head?.meta.icon;

@@ -61,10 +61,17 @@ function land(payload: Record<string, unknown>) {
 	});
 }
 
-/** The pane's cells as the server ships them: the order, then each cell's contents. */
-function landCells(cells: { id: string; name: string }[]) {
+/**
+ * The pane's cells as the server ships them: the order, then the loaded set,
+ * then each loaded cell's row. An inspector pane runs nothing, so its server
+ * loads none (`loaded` false, a bare row); one marked loaded here is drawn
+ * whole, as a web pane's would be.
+ */
+function landCells(cells: { id: string; name: string; loaded?: boolean }[]) {
 	land({ op: "set_order", cells: cells.map(({ id, name }) => ({ id, name })), layout: [] });
-	for (const { name: _name, ...cell } of cells) land({ op: "set_cell", cell });
+	const loaded = cells.filter((c) => c.loaded !== false);
+	land({ op: "set_loaded", cells: loaded.map((c) => c.id) });
+	for (const { name: _name, loaded: _loaded, ...cell } of loaded) land({ op: "set_cell", cell });
 }
 
 function head(viewer: "web" | "inspector") {
@@ -147,6 +154,18 @@ describe("viewerFor", () => {
 });
 
 describe("the inspector", () => {
+	it("draws the cells its server loads none of as cards by name, no source", () => {
+		head("inspector");
+		landCells(CELLS.map((c) => ({ ...c, loaded: false })));
+		land({ op: "set_plane_info", info: INFO });
+		draw();
+		const text = inspector()?.textContent ?? "";
+		expect(text).toContain("poll-feed");
+		expect(text).not.toContain("nu.print(1)");
+		expect(text).not.toContain("Empty");
+		expect(inspector()?.querySelectorAll("[data-cell]").length).toBe(2);
+	});
+
 	it("draws a plane without ui read-only: info, prog and cells", () => {
 		head("inspector");
 		landCells(CELLS);

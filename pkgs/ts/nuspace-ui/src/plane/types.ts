@@ -1,5 +1,6 @@
 // Plane wire types + coercion: what a pane's writes carry (`set_head`,
-// `set_order` with its layout, `set_cell`, `set_cell_status`, `set_trail`, `set_absent`).
+// `set_order` with its layout, `set_loaded`, `set_cell`, `set_cell_status`,
+// `set_trail`, `set_absent`).
 //
 // msgpack payloads arrive untyped, so every field is narrowed here and nowhere
 // else. Everything downstream can assume these shapes.
@@ -13,6 +14,7 @@
 // web that order is membership only: the layout beside it is how they draw.
 
 import { PLANE_WIDTHS, type PlaneWidth } from "../design";
+import { coerceRun, type RunInfo } from "./info";
 
 /** Which way the caret leaves an editor across a cell boundary. */
 export type ExitDir = "up" | "down";
@@ -26,21 +28,41 @@ export type CellStatus = {
 	error: string | null;
 };
 
+/**
+ * One cell of the pane's plane. `loaded` when the plane's prog drives it in
+ * the pane's run: then everything below is its node row and its exec, as
+ * the server shipped them, kept live. A cell not loaded is a bare row by
+ * name: every other field is empty, and nothing is shown on its behalf.
+ */
 export type Cell = {
 	id: string;
 	/** Its name in its plane: required, unique among the plane's. */
 	name: string;
-	/** The Nu program this cell stores. */
+	/** The plane's prog drives it in this pane: its row and status are here. */
+	loaded: boolean;
+	/** The Nu program this cell stores. "" for a cell not loaded. */
 	source: string;
-	/** Whether its program draws, as the server worked out from the source.
-	 *  Null when it never said (an older cell): it may draw. */
+	/** Whether its program draws (`"ui"` among its row's fabrics). Null when
+	 *  it never said (an older cell, or not loaded): it may draw. */
 	draws: boolean | null;
-	/** The protocols it keeps, read Nu side off the spec it was made from:
-	 *  `["prose"]`. Empty for a cell made from no spec. The only thing a
-	 *  sugar (./sugar) binds to. */
+	/** The protocols it keeps, its node's classes: `["prose"]`. The only
+	 *  thing a sugar (./sugar) binds to. */
 	classes: string[];
-	/** Never null. Every cell compiles, runs and is supervised. */
+	/** The spec it was made from, "" for none. */
+	spec: string;
+	/** Its icon, "" for none (the gricon of its id). */
+	icon: string;
+	/** Its node's meta, free for programs: rides along, nothing here reads it. */
+	meta: Record<string, unknown>;
+	/** Counts its source writes. */
+	version: number;
+	/** Epoch ms, null for never. */
+	createdAt: number | null;
+	modifiedAt: number | null;
+	/** Its state in this pane's run: shown in its info, nowhere else. Idle when not loaded. */
 	status: CellStatus;
+	/** Its exec in this pane's run, null for none: its info's "Last run". */
+	run: RunInfo | null;
 };
 
 // A cell carries no field list. The refs its program mounts arrive as
@@ -102,8 +124,8 @@ export type ActivePlane = {
 	title: string;
 	meta: PlaneMeta;
 	cells: Cell[];
-	/** How the cells are drawn (`coerceLayout`). Left out, one cell per row, in `cells` order. */
-	layout?: LayoutRow[];
+	/** How the cells are drawn (`coerceLayout`). Left out, one cell per row in body, in `cells` order. */
+	layout?: Layout;
 	/** A protected plane: no cell is dropped onto it from another. */
 	system?: boolean;
 	/** Which viewer draws it. Left out, the web viewer. */
@@ -189,6 +211,41 @@ export function coerceStatus(raw: unknown): CellStatus | null {
 	};
 }
 
+/** Epoch seconds to epoch ms, null for none. */
+function ms(v: unknown): number | null {
+	return typeof v === "number" && Number.isFinite(v) && v > 0 ? v * 1000 : null;
+}
+
+/** Whether a row's fabrics say it draws, null when it never said. */
+function drawsOf(r: Record<string, unknown>): boolean | null {
+	if (typeof r.draws === "boolean") return r.draws;
+	return Array.isArray(r.fabrics) ? r.fabrics.includes("ui") : null;
+}
+
+/** A bare row: a cell of the order the pane has not loaded. */
+export function bareCell(id: string, name: string): Cell {
+	return {
+		id,
+		name,
+		loaded: false,
+		source: "",
+		draws: null,
+		classes: [],
+		spec: "",
+		icon: "",
+		meta: {},
+		version: 0,
+		createdAt: null,
+		modifiedAt: null,
+		status: { cell_id: id, state: "idle", error: null },
+		run: null,
+	};
+}
+
+/**
+ * Wire cells: a `set_cell` row (`fabrics`, `version`, epoch seconds), or a
+ * whole cell as a test hands one. `loaded` unless it says otherwise.
+ */
 export function coerceCells(raw: unknown): Cell[] {
 	if (!Array.isArray(raw)) return [];
 	const out: Cell[] = [];
@@ -200,14 +257,25 @@ export function coerceCells(raw: unknown): Cell[] {
 		out.push({
 			id,
 			name: typeof r.name === "string" ? r.name : "",
+			loaded: r.loaded !== false,
 			source: String(r.source ?? ""),
-			draws: typeof r.draws === "boolean" ? r.draws : null,
+			draws: drawsOf(r),
 			classes: Array.isArray(r.classes) ? r.classes.map(String) : [],
+			spec: typeof r.spec === "string" ? r.spec : "",
+			icon: typeof r.icon === "string" ? r.icon : "",
+			meta:
+				r.meta && typeof r.meta === "object" && !Array.isArray(r.meta)
+					? (r.meta as Record<string, unknown>)
+					: {},
+			version: typeof r.version === "number" ? r.version : 0,
+			createdAt: ms(r.created_at),
+			modifiedAt: ms(r.modified_at),
 			status: coerceStatus(r.status) ?? {
 				cell_id: id,
 				state: "idle",
 				error: null,
 			},
+			run: r.run && typeof r.run === "object" ? coerceRun(r.run) : null,
 		});
 	}
 	return out;
@@ -216,11 +284,27 @@ export function coerceCells(raw: unknown): Cell[] {
 // -- Layout ------------------------------------------------------------------
 //
 // How a web plane arranges its cells, as `set_order` ships it beside them
-// (`nuspace/web/ops/layout`): rows top to bottom, each one cell alone or a strip
-// of columns side by side at their shares, the cells of a column stacked.
-// Reconciled on the server against the same cells, so every cell sits in
-// exactly one row. No ids: a row is named by its first cell. The pure logic
-// over it is ./layout/model.ts.
+// (`nuspace/web/ops/layout`): five areas, each rows top to bottom. `body` is
+// the scrolling middle, `top` and `bottom` stick to the pane's edges while it
+// scrolls, `left` and `right` are rails beside it. A row is one cell alone or
+// a strip of columns side by side at their shares, the cells of a column
+// stacked; a rail holds cell rows only. Reconciled on the server against the
+// same cells, so every cell sits in exactly one row of one area. No ids: a
+// row is named by its first cell. The pure logic over it is ./layout/model.ts.
+
+/** One of a pane's five layout areas. */
+export type Area = "top" | "left" | "body" | "right" | "bottom";
+
+/** Every area, in reading order: what the keyboard walks and the reconcile reads. */
+export const AREAS: readonly Area[] = ["top", "left", "body", "right", "bottom"];
+
+/** The rails beside body: one column of cell rows, never a strip. */
+export const RAILS: readonly Area[] = ["left", "right"];
+
+/** Whether `area` is a rail (cell rows only). */
+export function isRail(area: Area): boolean {
+	return area === "left" || area === "right";
+}
 
 /** One column of a strip: its cells top to bottom, and its share of the strip's width. */
 export type LayoutColumn = { cells: string[]; share: number };
@@ -233,49 +317,128 @@ export type StripRow = { kind: "strip"; columns: LayoutColumn[] };
 
 export type LayoutRow = CellRow | StripRow;
 
-function coerceColumns(raw: unknown, live: Set<string>, seen: Set<string>): LayoutColumn[] {
-	if (!Array.isArray(raw)) return [];
-	const out: LayoutColumn[] = [];
-	for (const c of raw) {
-		if (!c || typeof c !== "object") continue;
-		const r = c as Record<string, unknown>;
-		const cells = (Array.isArray(r.cells) ? r.cells : [])
-			.map(String)
-			.filter((id) => live.has(id) && !seen.has(id));
-		for (const id of cells) seen.add(id);
-		const share = typeof r.share === "number" && r.share > 0 ? r.share : 0;
-		if (cells.length && share) out.push({ cells, share });
+/** A plane's layout: every area's rows. Every key is there (an empty area is `[]`). */
+export type Layout = Record<Area, LayoutRow[]>;
+
+/** A layout with no rows in any area. */
+export function emptyLayout(): Layout {
+	return { top: [], left: [], body: [], right: [], bottom: [] };
+}
+
+// The shape check and the reconcile below mirror the server's
+// (`nuspace/web/ops/layout/model.py`) step for step, so both read any value
+// the same way: the shared case table (./layout/cases.json) runs on both.
+
+/** How far a strip's shares may be off 1, for floats added up. The server's `SHARE_SLACK`. */
+const SHARE_SLACK = 1e-3;
+
+function isDict(v: unknown): v is Record<string, unknown> {
+	return !!v && typeof v === "object" && !Array.isArray(v);
+}
+
+function hasKeys(r: Record<string, unknown>, keys: readonly string[]): boolean {
+	const held = Object.keys(r);
+	return held.length === keys.length && keys.every((k) => k in r);
+}
+
+function isFraction(v: unknown): v is number {
+	return typeof v === "number" && Number.isFinite(v) && v > 0 && v <= 1;
+}
+
+function isColumn(c: unknown): c is LayoutColumn {
+	if (!isDict(c) || !hasKeys(c, ["cells", "share"])) return false;
+	const cells = c.cells;
+	if (!Array.isArray(cells) || cells.length === 0) return false;
+	if (!cells.every((id) => typeof id === "string" && id !== "")) return false;
+	return isFraction(c.share);
+}
+
+/** Whether `row` is on the shape: a cell row, or a strip of columns whose shares sum to 1. */
+function isRow(row: unknown): row is LayoutRow {
+	if (!isDict(row)) return false;
+	if (row.kind === "cell") {
+		return hasKeys(row, ["kind", "cell"]) && typeof row.cell === "string" && row.cell !== "";
 	}
-	const total = out.reduce((a, c) => a + c.share, 0);
-	return out.map((c) => ({ ...c, share: c.share / total }));
+	if (row.kind === "strip") {
+		if (!hasKeys(row, ["kind", "columns"])) return false;
+		const columns = row.columns;
+		if (!Array.isArray(columns) || columns.length === 0 || !columns.every(isColumn)) return false;
+		const total = columns.reduce((a: number, c: LayoutColumn) => a + c.share, 0);
+		return Math.abs(total - 1) <= SHARE_SLACK;
+	}
+	return false;
 }
 
 /**
- * A wire layout, kept to `cells`: what names no live cell, or one an earlier
- * row holds, is dropped; a strip left with one cell reads as a cell row. A
- * cell no row holds goes last on its own. That never happens with a server
- * that ships the layout reconciled; with none (an older one, a test) every
- * cell is its own row, in `cells` order.
+ * A row on the shape kept to `live` cells not `seen`, `seen` taking them,
+ * by the strip rules: an empty column goes, the rest rescale to sum 1 (only
+ * when one went), a strip left with one cell reads as a cell row, an empty
+ * one goes (null).
  */
-export function coerceLayout(raw: unknown, cells: readonly { id: string }[]): LayoutRow[] {
+function keptRow(row: LayoutRow, live: Set<string>, seen: Set<string>): LayoutRow | null {
+	if (row.kind === "cell") {
+		if (!live.has(row.cell) || seen.has(row.cell)) return null;
+		seen.add(row.cell);
+		return { kind: "cell", cell: row.cell };
+	}
+	let columns: LayoutColumn[] = [];
+	for (const column of row.columns) {
+		const kept: string[] = [];
+		for (const id of column.cells) {
+			if (live.has(id) && !seen.has(id)) {
+				seen.add(id);
+				kept.push(id);
+			}
+		}
+		if (kept.length) columns.push({ cells: kept, share: column.share });
+	}
+	if (columns.length !== row.columns.length) {
+		const total = columns.reduce((a, c) => a + c.share, 0);
+		columns = columns.map((c) => ({ ...c, share: c.share / total }));
+	}
+	const held = columns.flatMap((c) => c.cells);
+	if (held.length === 0) return null;
+	if (held.length === 1) return { kind: "cell", cell: held[0] };
+	return { kind: "strip", columns };
+}
+
+/**
+ * A wire layout, kept to `cells`, the same reconcile the server runs:
+ *
+ * - a plain list of rows (an older value) reads as body;
+ * - one pass over the areas in reading order (`AREAS`), one `seen` set: a
+ *   cell not in `cells` is dropped (then the strip rules), a cell in two
+ *   places stays with the first in reading order;
+ * - an area that is not a list is dropped whole, a row off the shape is
+ *   dropped, a strip in a rail is dropped: their cells then go last;
+ * - a cell no area holds goes last in body, its own row, in `cells` order.
+ *
+ * That last never happens with a server that ships the layout reconciled;
+ * with none (an older one, a test) every cell is its own row in body, in
+ * `cells` order.
+ */
+export function coerceLayout(raw: unknown, cells: readonly { id: string }[]): Layout {
 	const live = new Set(cells.map((c) => c.id));
 	const seen = new Set<string>();
-	const out: LayoutRow[] = [];
-	for (const e of Array.isArray(raw) ? raw : []) {
-		if (!e || typeof e !== "object") continue;
-		const r = e as Record<string, unknown>;
-		if (r.kind === "cell") {
-			const cell = typeof r.cell === "string" ? r.cell : "";
-			if (!live.has(cell) || seen.has(cell)) continue;
-			seen.add(cell);
-			out.push({ kind: "cell", cell });
-		} else if (r.kind === "strip") {
-			const columns = coerceColumns(r.columns, live, seen);
-			const held = columns.flatMap((c) => c.cells);
-			if (held.length === 1) out.push({ kind: "cell", cell: held[0] });
-			else if (held.length > 1) out.push({ kind: "strip", columns });
+	const areas: Record<string, unknown> = Array.isArray(raw)
+		? { body: raw }
+		: isDict(raw)
+			? raw
+			: {};
+	const out = emptyLayout();
+	for (const area of AREAS) {
+		const rows = areas[area];
+		if (!Array.isArray(rows)) continue;
+		for (const row of rows) {
+			if (!isRow(row) || (isRail(area) && row.kind !== "cell")) continue;
+			const kept = keptRow(row, live, seen);
+			if (kept) out[area].push(kept);
 		}
 	}
-	for (const c of cells) if (!seen.has(c.id)) out.push({ kind: "cell", cell: c.id });
+	for (const c of cells) {
+		if (seen.has(c.id)) continue;
+		seen.add(c.id);
+		out.body.push({ kind: "cell", cell: c.id });
+	}
 	return out;
 }

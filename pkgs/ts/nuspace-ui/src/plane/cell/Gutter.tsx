@@ -2,11 +2,13 @@
 // (a + b + a, tokens.css "Plane grid").
 //
 // Left, the grip (`LeftGutter`): it drags and, clicked, opens the cell's
-// menu. The menu opens on the cell's facts (./InfoBlock.tsx), asked for as
-// it opens, then its id, a row that copies, then what to do: insert a line
-// above or below, the source, restart, move the cell to another plane
-// (../transfer.ts), delete. A broken cell says so in its body. A read-only
-// plane has no place to change, so its gutter keeps only the menu.
+// menu. The menu opens on the cell's facts and status (./InfoBlock.tsx),
+// the one place a status shows, then its id, a row that copies, then what to
+// do: insert a line above or below, the source (a loaded cell only: a bare
+// row holds none), restart, move the cell to another plane (../transfer.ts)
+// or to another area of its plane's layout ("Move to": top, bottom, a rail,
+// body, the one it is in left out), delete. A read-only plane has no place
+// to change, so its gutter keeps only the menu.
 //
 // Right, the add (`RightGutter`): a + that opens a line below the cell, the
 // grip's twin, on the same first line. A read-only plane has none.
@@ -20,13 +22,15 @@
 // Every glyph carries a tooltip and a label. A bare glyph in a margin is not
 // self-explanatory, and `title` is not an affordance, it is a delay.
 
-import type { Path } from "@nustackdev/ui-core";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuSeparator,
 	DropdownMenuShortcut,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 	IconButton,
 	Tooltip,
@@ -42,6 +46,7 @@ import {
 	Ellipsis,
 	GripVertical,
 	Hash,
+	LayoutPanelLeft,
 	Plus,
 	RotateCw,
 	Trash2,
@@ -50,16 +55,18 @@ import type * as React from "react";
 import { useRef, useState } from "react";
 import { useCopyRow } from "../../core/clipboard";
 import { docDragHandle, docGutterControls, docGutterLane } from "../../design";
-import type { CellState } from "../types";
+import { AREA_ICON, AREA_LABEL, MOVE_AREAS } from "../layout/names";
+import type { Area, Cell, CellSpec } from "../types";
 import { CellInfoBlock } from "./InfoBlock";
+
+/** A cell's "Move to": the area it is in, and the move to another. */
+export type MoveTo = { from: Area; to: (area: Area) => void };
 
 /** The left gutter: the grip, with the cell's menu. */
 export function LeftGutter({
 	editable,
-	cellId,
-	panePath,
-	state,
-	error,
+	cell,
+	spec,
 	editing,
 	onSetEditing,
 	onDrag,
@@ -68,17 +75,15 @@ export function LeftGutter({
 	onDelete,
 	onRestart,
 	onTransfer,
+	moveTo,
 	onSelect,
-	onAskInfo,
 }: {
 	/** The plane's setting. Off, only the menu remains, and it cannot delete or move. */
 	editable: boolean;
-	cellId: string;
-	/** The pane node the cell's info lands on. */
-	panePath: Path;
-	/** Its live status, which heads the menu. */
-	state: CellState;
-	error: string | null;
+	/** The cell as the pane holds it: its facts and status head the menu. */
+	cell: Cell;
+	/** The installed spec it was made from, for its label and icon. */
+	spec?: CellSpec;
 	editing: boolean;
 	onSetEditing: (on: boolean) => void;
 	/** A press on the grip. `onClick` runs when it never becomes a drag. */
@@ -92,10 +97,10 @@ export function LeftGutter({
 	onRestart: () => void;
 	/** Open the plane picker for this cell. */
 	onTransfer: () => void;
+	/** "Move to" another area of the layout. Left out, not offered. */
+	moveTo?: MoveTo;
 	/** Select the cell and hand the plane the keyboard. */
 	onSelect: () => void;
-	/** Ask for the cell's info: the menu is opening. */
-	onAskInfo: () => void;
 }) {
 	// Controlled, so a press that turns into a drag never opens it
 	// (../useCellDrag.ts).
@@ -110,13 +115,13 @@ export function LeftGutter({
 		if (open) {
 			sent.current = false;
 			onSelect();
-			onAskInfo();
 		}
 		setMenu(open);
 	};
 
 	// The bare cell id, not the `cells.<pane>.<id>` mount prefix: the id is what every
 	// op on the wire is keyed by. See ./address.ts for the prefix.
+	const cellId = cell.id;
 	const copy = useCopyRow(cellId);
 
 	const label = editable ? "Drag to reorder, click for options" : "Cell options";
@@ -153,7 +158,7 @@ export function LeftGutter({
 							if (!sent.current) onSelect();
 						}}
 					>
-						<CellInfoBlock panePath={panePath} cellId={cellId} state={state} error={error} />
+						<CellInfoBlock cell={cell} spec={spec} />
 						<DropdownMenuSeparator />
 						<DropdownMenuItem onSelect={copy.onSelect} aria-label="Copy cell ID">
 							{copy.copied ? <Check /> : <Hash />}
@@ -186,15 +191,17 @@ export function LeftGutter({
 								<DropdownMenuSeparator />
 							</>
 						) : null}
-						<DropdownMenuItem
-							onSelect={() => {
-								sent.current = true;
-								onSetEditing(!editing);
-							}}
-						>
-							<Code />
-							{editing ? "Hide source" : "Show source"}
-						</DropdownMenuItem>
+						{cell.loaded ? (
+							<DropdownMenuItem
+								onSelect={() => {
+									sent.current = true;
+									onSetEditing(!editing);
+								}}
+							>
+								<Code />
+								{editing ? "Hide source" : "Show source"}
+							</DropdownMenuItem>
+						) : null}
 						<DropdownMenuItem onSelect={onRestart}>
 							<RotateCw />
 							Restart cell
@@ -202,6 +209,22 @@ export function LeftGutter({
 						{editable ? (
 							<>
 								<DropdownMenuSeparator />
+								{moveTo ? (
+									<DropdownMenuSub>
+										<DropdownMenuSubTrigger>
+											<LayoutPanelLeft />
+											Move to
+										</DropdownMenuSubTrigger>
+										<DropdownMenuSubContent>
+											{MOVE_AREAS.filter((a) => a !== moveTo.from).map((a) => (
+												<DropdownMenuItem key={a} data-move-to={a} onSelect={() => moveTo.to(a)}>
+													{AREA_ICON[a]}
+													{AREA_LABEL[a]}
+												</DropdownMenuItem>
+											))}
+										</DropdownMenuSubContent>
+									</DropdownMenuSub>
+								) : null}
 								<DropdownMenuItem
 									onSelect={() => {
 										sent.current = true;

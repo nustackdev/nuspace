@@ -28,8 +28,8 @@ The sdk, what a program calls, is the ops (:mod:`.ops`), flat here::
 - ``web.desks``: the desks (:mod:`.ops.desks`): their shape, rules and ops
   (``web.desks.add_plane``, ...); their drawing is :mod:`.ui.desks`.
 - ``web.layout``: how a web plane arranges its cells (:mod:`.ops.layout`),
-  rows of cells and strips, read and written whole (``web.layout.get``,
-  ``web.layout.set``).
+  five pane areas of rows of cells and strips, read and written whole
+  (``web.layout.get``, ``web.layout.set``).
 - :mod:`.tab`: what runs in kernel carriers, for a cell drawing on a tab:
   the ``.web`` selector, the worker's half of the session pipe, the cell's
   own pane. Never imports the server.

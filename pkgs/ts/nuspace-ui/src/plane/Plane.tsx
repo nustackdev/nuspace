@@ -32,15 +32,27 @@
 // Strip.tsx). A row has no id: React keys it, and a drag reads it, by its
 // first cell. Every row is the same `Cell` either way. The core reads the
 // cells in the layout's reading order, so the caret and the selection walk
-// what is drawn. A cell's markdown editor is found through
+// what is drawn.
+//
+// The layout has five areas, each drawn only when it has rows: top and
+// bottom stuck to the pane's top and bottom, the body scrolling between,
+// left and right rails beside it (./layout/Rail.tsx). Reading order runs
+// top, left, body, right, bottom. A cell's menu moves it to another area
+// ("Move to", ./layout/model.ts `movedTo`). The input lines live in the
+// body: a plane starts there, and its end line is the body's. A cell's markdown editor is found through
 // the kit by the cell's address and talks back only in intents, so
 // nothing here reads an editor's DOM or moves its caret from outside.
 
 import type { Path } from "@nustackdev/ui-core";
 import { markdownAt, pathKey } from "@nustackdev/ui-kit";
 import type * as React from "react";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import {
+	docAreaBody,
+	docAreaBottom,
+	docAreaMiddle,
+	docAreas,
+	docAreaTop,
 	docBoxSelect,
 	docColumn,
 	docContentTrack,
@@ -49,7 +61,7 @@ import {
 	docTail,
 	type PlaneWidth,
 } from "../design";
-import { clearPaneCellInfo, clearPaneTargets, paneIdAt, usePaneTargets } from "../pane/state";
+import { clearPaneTargets, paneIdAt, usePaneTargets } from "../pane/state";
 import { deletedCells } from "../refs/toast";
 import type { FocusRequest, PlaneApi, PlaneHandle, PlaneModel } from "./api";
 import { cellUiPath } from "./cell/address";
@@ -65,6 +77,7 @@ import { useGhosts } from "./input/useGhosts";
 import { useSlash } from "./input/useSlash";
 import { defaultSpecOf, type InputIntent, inputHint, type Router, router } from "./intents";
 import {
+	LAYOUT_AREA,
 	LAYOUT_PLANE,
 	LAYOUT_TAKES,
 	type Mark,
@@ -72,7 +85,17 @@ import {
 	useDragged,
 	useDragMark,
 } from "./layout/drag";
-import { inReadingOrder, linesAbove, plainLayout, resized, rowKey } from "./layout/model";
+import {
+	areaOf,
+	inReadingOrder,
+	linesAbove,
+	movedTo,
+	plainLayout,
+	resized,
+	rowKey,
+} from "./layout/model";
+import { Rail } from "./layout/Rail";
+import { NarrowPane } from "./layout/rails";
 import { Strip } from "./layout/Strip";
 import type { Notify } from "./ops";
 import { useBoxSelect } from "./selection/useBoxSelect";
@@ -81,7 +104,7 @@ import { type EditorPatch, type InputLine, patchEditor, readEditor, useEditorSta
 import { useStructure } from "./structure/useStructure";
 import { sugars as SUGARS, type Sugar } from "./sugar";
 import { targetsFrom } from "./transfer";
-import { type ActivePlane, type CellSpec, isBad } from "./types";
+import { type ActivePlane, type Area, type CellSpec, isBad } from "./types";
 
 const NO_CELL_SPECS: CellSpec[] = [];
 
@@ -132,6 +155,12 @@ export function Plane({
 	const paneId = paneIdAt(panePath);
 
 	const rootRef = useRef<HTMLDivElement | null>(null);
+	// The stuck areas' heights: a rail is as tall as what they leave.
+	const [topEl, setTopEl] = useState<HTMLElement | null>(null);
+	const [bottomEl, setBottomEl] = useState<HTMLElement | null>(null);
+	const topHeight = useHeight(topEl);
+	const bottomHeight = useHeight(bottomEl);
+	const narrow = useContext(NarrowPane);
 	const elRefs = useRef(new Map<string, HTMLElement>());
 	const endGhost = useRef<HTMLInputElement | null>(null);
 	const plusGhost = useRef<HTMLInputElement | null>(null);
@@ -340,6 +369,7 @@ export function Plane({
 
 	// One cell's row, and the input line under it when one is open there.
 	const byId = new Map(cells.map((c) => [c.id, c]));
+	const specsByName = new Map(cellSpecs.map((s) => [s.name, s]));
 	const above = linesAbove(layout);
 	const renderCell = (id: string, alone?: boolean) => {
 		const cell = byId.get(id);
@@ -365,8 +395,8 @@ export function Plane({
 			<>
 				<Cell
 					cell={cell}
+					spec={cell.spec ? specsByName.get(cell.spec) : undefined}
 					uiPath={cellUiPath(stagePath, paneId, cell.id)}
-					panePath={panePath}
 					editable={editable}
 					hidden={fed || editor.ghost?.replace === cell.id || editor.leaving.includes(cell.id)}
 					selected={selected}
@@ -388,10 +418,17 @@ export function Plane({
 					}}
 					onRestart={() => notify("cell.restart", { cell_id: cell.id })}
 					onTransfer={() => openTransfer(cell.id)}
-					onAskInfo={() => {
-						clearPaneCellInfo(panePath);
-						notify("cell.info", { cell_id: cell.id });
-					}}
+					moveTo={
+						editable
+							? {
+									from: areaOf(layout, cell.id) ?? "body",
+									to: (area) => {
+										const next = movedTo(layout, cell.id, area);
+										if (next) notify("layout.set", { layout: next });
+									},
+								}
+							: undefined
+					}
 					// A text selection dragged out of what a document draws
 					// becomes a cell selection. The grip has its own drag.
 					onPress={
@@ -437,22 +474,10 @@ export function Plane({
 		);
 	};
 
-	return (
-		// biome-ignore lint/a11y/noStaticElementInteractions: the plane is the keyboard owner in cell-selection mode
-		<div
-			ref={rootRef}
-			tabIndex={-1}
-			onKeyDown={onCellKeys}
-			className={`${docColumn(width)} outline-none`}
-			{...{ [LAYOUT_PLANE]: planeId }}
-			{...(editable && !plane.system ? { [LAYOUT_TAKES]: "" } : {})}
-		>
-			{editable && editor.ghost?.after === null ? (
-				<div className={docRow}>
-					<Ghost {...ghostProps(null, true)} />
-				</div>
-			) : null}
-			{layout.map((row) =>
+	// One area's rows, and the drop line under its last one.
+	const rowsOf = (area: Area) => (
+		<>
+			{layout[area].map((row) =>
 				row.kind === "cell" ? (
 					<Fragment key={row.cell}>{renderCell(row.cell, true)}</Fragment>
 				) : (
@@ -463,42 +488,98 @@ export function Plane({
 						dropAbove={mark?.kind === "strip" && mark.row === rowKey(row)}
 						renderCell={(id) => renderCell(id)}
 						onResize={(shares) => {
-							const rows = resized(layout, rowKey(row), shares);
-							if (rows) notify("layout.set", { rows });
+							const next = resized(layout, rowKey(row), shares);
+							if (next) notify("layout.set", { layout: next });
 						}}
 					/>
 				),
 			)}
-			{mark?.kind === "end" ? (
+			{mark?.kind === "end" && mark.area === area ? (
 				<div className={docRow}>
 					<div className={`${docContentTrack} relative h-0`}>
 						<span className={docDropIndicator} />
 					</div>
 				</div>
 			) : null}
-			{/* The permanent ghost is how an empty Plane is written on without
-			    hunting for a control, so it goes with the rest of the authoring
-			    affordances. */}
-			{/* Not while a stand-in holds the last cell's place: one line there, not two. */}
-			{editable && !(lastId && editor.ghost?.replace === lastId) ? (
-				<div className={docRow}>
-					<Ghost {...ghostProps(lastId, false)} hinted={cells.length === 0} />
+		</>
+	);
+	const has = (area: Area) => layout[area].length > 0;
+	const area = (name: Area) => ({ [LAYOUT_AREA]: name });
+	// What a rail is as tall as: the stuck areas' heights, the frame's air where there is none.
+	const heights = {
+		"--area-top-h": has("top") && topHeight ? `${topHeight}px` : "var(--spacing-doc-pad-y)",
+		"--area-bottom-h":
+			has("bottom") && bottomHeight
+				? `${bottomHeight}px`
+				: "calc(var(--spacing-doc-pad-y) + var(--tray-bottom, 0px))",
+	} as React.CSSProperties;
+
+	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: the plane is the keyboard owner in cell-selection mode
+		<div
+			ref={rootRef}
+			tabIndex={-1}
+			onKeyDown={onCellKeys}
+			className={docAreas}
+			style={heights}
+			{...{ [LAYOUT_PLANE]: planeId }}
+			{...(editable && !plane.system ? { [LAYOUT_TAKES]: "" } : {})}
+		>
+			{has("top") ? (
+				<div ref={setTopEl} className={docAreaTop} {...area("top")}>
+					<div className={docColumn(width)}>{rowsOf("top")}</div>
 				</div>
 			) : null}
-			{/* The run-off under the last cell, on every plane, editable or not.
-			    Clicking it aims at the ghost when there is one. It spans all three
-			    tracks: the whole width under the plane is somewhere to click. */}
-			{/* biome-ignore lint/a11y/noStaticElementInteractions: the run-off under a document is a click target, not a control -- the keyboard reaches the same ghost by arrowing down */}
-			<div
-				className={docTail(editable)}
-				onMouseDown={(e) => {
-					// mousedown and not click, and preventDefault: the caret has to
-					// land in the ghost, not in the empty div that was clicked.
-					if (!editable || e.button !== 0) return;
-					e.preventDefault();
-					endGhost.current?.focus();
-				}}
-			/>
+			<div className={docAreaMiddle}>
+				{has("left") ? (
+					<Rail plane={planeId} side="left" narrow={narrow}>
+						{rowsOf("left")}
+					</Rail>
+				) : null}
+				<div className={docAreaBody(has("top"))} {...area("body")}>
+					<div className={docColumn(width)}>
+						{editable && editor.ghost?.after === null ? (
+							<div className={docRow}>
+								<Ghost {...ghostProps(null, true)} />
+							</div>
+						) : null}
+						{rowsOf("body")}
+						{/* The permanent ghost is how an empty Plane is written on without
+						    hunting for a control, so it goes with the rest of the authoring
+						    affordances. */}
+						{/* Not while a stand-in holds the last cell's place: one line there, not two. */}
+						{editable && !(lastId && editor.ghost?.replace === lastId) ? (
+							<div className={docRow}>
+								<Ghost {...ghostProps(lastId, false)} hinted={cells.length === 0} />
+							</div>
+						) : null}
+						{/* The run-off under the last cell, on every plane, editable or not.
+						    Clicking it aims at the ghost when there is one. It spans all three
+						    tracks: the whole width under the plane is somewhere to click. */}
+						{/* biome-ignore lint/a11y/noStaticElementInteractions: the run-off under a document is a click target, not a control -- the keyboard reaches the same ghost by arrowing down */}
+						<div
+							className={docTail(editable)}
+							onMouseDown={(e) => {
+								// mousedown and not click, and preventDefault: the caret has to
+								// land in the ghost, not in the empty div that was clicked.
+								if (!editable || e.button !== 0) return;
+								e.preventDefault();
+								endGhost.current?.focus();
+							}}
+						/>
+					</div>
+				</div>
+				{has("right") ? (
+					<Rail plane={planeId} side="right" narrow={narrow}>
+						{rowsOf("right")}
+					</Rail>
+				) : null}
+			</div>
+			{has("bottom") ? (
+				<div ref={setBottomEl} className={docAreaBottom} {...area("bottom")}>
+					<div className={docColumn(width)}>{rowsOf("bottom")}</div>
+				</div>
+			) : null}
 
 			{box ? <div className={docBoxSelect} style={box} /> : null}
 
@@ -533,4 +614,22 @@ export function Plane({
 /** The part of a drag's mark that is drawn on cell `id`, null for none. */
 function markOn(mark: Mark | null, id: string): Mark | null {
 	return mark && "cell" in mark && mark.cell === id ? mark : null;
+}
+
+/** The height of `el` as it resizes, null while there is none. */
+function useHeight(el: HTMLElement | null): number | null {
+	const [height, setHeight] = useState<number | null>(null);
+	useEffect(() => {
+		if (!el) {
+			setHeight(null);
+			return;
+		}
+		if (typeof ResizeObserver === "undefined") return;
+		const read = () => setHeight(el.offsetHeight);
+		read();
+		const watch = new ResizeObserver(read);
+		watch.observe(el);
+		return () => watch.disconnect();
+	}, [el]);
+	return height;
 }

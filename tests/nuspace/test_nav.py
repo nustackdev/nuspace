@@ -566,7 +566,7 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
         await _until(lambda: tab.shipped("a", "set_order"))
         tab.notify(
             ("viewer", "panes", "a", "ops", "cell.create"),
-            {"token": "t1", "name": "", "rows": []},
+            {"token": "t1", "name": "", "layout": {}},
         )
         # The cell's id is the add's: the plane's one child.
         (c1,) = await k.until(lambda: k.read(nuspace.plane.children(p)), bool, SLOW)

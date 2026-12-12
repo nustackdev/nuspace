@@ -4,14 +4,16 @@
 import { describe, expect, it, vi } from "vitest";
 import { created } from "../../plane/create";
 import { inReadingOrder } from "../../plane/layout/model";
-import type { CellSpec, LayoutRow } from "../../plane/types";
+import { type CellSpec, emptyLayout, type Layout, type LayoutRow } from "../../plane/types";
 import { addCellGroups, appendCell, appendRows, cellActions, planeInfoActions } from "./model";
+
+const inBody = (rows: LayoutRow[]): Layout => ({ ...emptyLayout(), body: rows });
 
 const spec = (name: string, label = name): CellSpec => ({ name, label });
 
 describe("cellActions", () => {
 	it("offers delete only where the plane can be written", () => {
-		expect(cellActions(true)).toEqual(["restart", "copy", "source", "delete"]);
+		expect(cellActions(true)).toEqual(["restart", "copy", "source", "move", "delete"]);
 		expect(cellActions(false)).toEqual(["restart", "copy", "source"]);
 	});
 });
@@ -40,23 +42,23 @@ describe("appendRows", () => {
 	};
 
 	it("adds the cell as its own last row, after a strip too", () => {
-		const rows = appendRows([{ kind: "cell", cell: "a" }, strip], "n");
-		expect(rows).toEqual([{ kind: "cell", cell: "a" }, strip, { kind: "cell", cell: "n" }]);
+		const rows = appendRows(inBody([{ kind: "cell", cell: "a" }, strip]), "n");
+		expect(rows).toEqual(inBody([{ kind: "cell", cell: "a" }, strip, { kind: "cell", cell: "n" }]));
 		expect(
 			inReadingOrder([{ id: "n" }, { id: "d" }, { id: "a" }, { id: "b" }, { id: "c" }], rows),
 		).toEqual(["a", "b", "c", "d", "n"].map((id) => ({ id })));
 	});
 
 	it("starts an empty plane", () => {
-		expect(appendRows([], "n")).toEqual([{ kind: "cell", cell: "n" }]);
+		expect(appendRows(inBody([]), "n")).toEqual(inBody([{ kind: "cell", cell: "n" }]));
 	});
 });
 
 describe("appendCell", () => {
 	it("sends one create with its token last, and hears the made id once", () => {
-		const sent: { op: string; args: { token: string; name: string; rows: LayoutRow[] } }[] = [];
+		const sent: { op: string; args: { token: string; name: string; layout: Layout } }[] = [];
 		const notify = ((op: string, args: never) => sent.push({ op, args })) as never;
-		const layout: LayoutRow[] = [{ kind: "cell", cell: "a" }];
+		const layout = inBody([{ kind: "cell", cell: "a" }]);
 		const then = vi.fn();
 		appendCell(notify, layout, "nuverse.prose", then);
 		expect(sent).toHaveLength(1);
@@ -65,10 +67,10 @@ describe("appendCell", () => {
 		expect(sent[0].args).toEqual({
 			token,
 			name: "nuverse.prose",
-			rows: [
+			layout: inBody([
 				{ kind: "cell", cell: "a" },
 				{ kind: "cell", cell: token },
-			],
+			]),
 		});
 		created(token, "brave-otter-a1b2c3", "brave-otter-a1b2c3");
 		created(token, "brave-otter-a1b2c3", "brave-otter-a1b2c3");

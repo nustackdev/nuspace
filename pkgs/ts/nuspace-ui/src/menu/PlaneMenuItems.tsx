@@ -45,10 +45,10 @@
 // Rename... and Change icon... open the plane dialog (./PlaneDialog.tsx),
 // on the name or on the picker, with the place's way to write them.
 //
-// The facts and the run are asked for as the list mounts, which is as its
-// menu opens: each open asks again (../plane/info.ts). A pane asks its own
-// node, which answers with the run too; a tree row asks the sidebar, which
-// answers with the facts alone. Until the answer lands they are skeletons.
+// A pane's facts and run ship with the pane and stay live (../plane/info.ts).
+// A tree row's are asked for as the list mounts, which is as its menu
+// opens: each open asks the sidebar again, which answers with the facts
+// alone. Until they land they are skeletons.
 
 import type { Path } from "@nustackdev/ui-core";
 import { DropdownMenuDetail, DropdownMenuDetails } from "@nustackdev/ui-kit";
@@ -122,7 +122,8 @@ export type PlaneMenuProps = {
 	params?: () => Params;
 	/**
 	 * Where the plane's info lands (`path`, the facts, and on a pane its run)
-	 * and how to ask for it (`ask`), as the menu opens. Left out for none.
+	 * and how to ask for it (`ask`), as the menu opens. A pane's info is
+	 * shipped with it and never asked. Left out for none.
 	 */
 	info?: PlaneInfoAsk;
 	/** Which viewer draws the plane (`VIEWER_ROWS`). Left out where the place does not know. */
@@ -143,8 +144,8 @@ export type PlaneMenuProps = {
 	onDialogDone?: () => void;
 };
 
-/** Where a plane's info lands, and how a menu opening asks for it. */
-export type PlaneInfoAsk = { path: Path; ask: () => void };
+/** Where a plane's info lands, and how a menu opening asks for it: no `ask` for one shipped unasked. */
+export type PlaneInfoAsk = { path: Path; ask?: () => void };
 
 /** A plane's path link: its path url with `params`, absolute. */
 export function pathLink(names: readonly string[], params: Params = {}): string {
@@ -284,7 +285,7 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 
 	return (
 		<>
-			{a.info && landed ? <AskInfo info={a.info} /> : null}
+			{a.info?.ask && landed ? <AskInfo path={a.info.path} ask={a.info.ask} /> : null}
 			{groups.map((g, i) => (
 				// biome-ignore lint/suspicious/noArrayIndexKey: the groups are fixed, in a fixed order.
 				<Fragment key={i}>
@@ -297,11 +298,11 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 }
 
 /** Ask for the plane's info, once per mount: the menu is opening. Loading until it lands. */
-function AskInfo({ info }: { info: PlaneInfoAsk }) {
+function AskInfo({ path, ask }: { path: Path; ask: () => void }) {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: once per open, as it opened.
 	useEffect(() => {
-		clearPanePlaneInfo(info.path);
-		info.ask();
+		clearPanePlaneInfo(path);
+		ask();
 	}, []);
 	return null;
 }

@@ -1,18 +1,16 @@
-// What a cell or a plane is and how it runs, for its menu.
+// What a plane is and how it runs, and the run info a cell and a plane share.
 //
-// Asked for when the menu opens, and only then: a cell's menu sends
-// `cell.info` with the cell's id, a pane's plane menu sends `plane.info`, and
-// the server answers once with `set_cell_info` or `set_plane_info` on the
-// pane's node (../pane/state.ts). A Planes tree row's menu sends the
-// sidebar's `plane.info` with the plane's id, answered on the sidebar's node
-// with the facts alone: no prog, no classes, no run (../sidebar/state.ts).
-// Nothing keeps either live, and each open asks again.
+// A pane's plane info ships with the pane and stays live (`set_plane_info`
+// on the pane's node, ../pane/state.ts). A loaded cell's facts and run ride
+// its own writes (`set_cell`, `set_cell_status`, ./types.ts). A Planes tree
+// row's menu sends the sidebar's `plane.info` with the plane's id, answered
+// once on the sidebar's node with the facts alone: no prog, no classes, no
+// run (../sidebar/state.ts).
 //
-// A cell's run is its newest cell run in the plane run this pane follows,
-// the one its status is read off; a plane's is that plane run. A run's `id`
-// is "" when there is none. Times arrive as epoch seconds, 0 for never, and
-// are kept as epoch ms, null for never, the way the kit's RelativeTime takes
-// them.
+// A cell's run is its exec in the plane run this pane follows; a plane's is
+// that plane run. A run's `id` is "" when there is none. Times arrive as
+// epoch seconds, 0 for never, and are kept as epoch ms, null for never, the
+// way the kit's RelativeTime takes them.
 
 import type { CellState } from "./types";
 
@@ -32,22 +30,6 @@ export type RunInfo = {
 	error: string;
 };
 
-export type CellInfo = {
-	cellId: string;
-	/** Its name in the pane's plane. */
-	name: string;
-	/** The spec it was made from, "" for none. */
-	spec: string;
-	/** That spec's label and icon as installed, "" for none. */
-	label: string;
-	icon: string;
-	/** Counts source writes. */
-	version: number;
-	createdAt: number | null;
-	modifiedAt: number | null;
-	run: RunInfo;
-};
-
 export type PlaneInfo = {
 	planeId: string;
 	/** The PlaneSpec it was made from, "" for none. */
@@ -58,7 +40,7 @@ export type PlaneInfo = {
 	prog: string;
 	/** Its classes. For the inspector. */
 	classes: string[];
-	/** How many cells it holds (0 in the inspector's pushed info, which counts its cards instead), and how many planes sit inside it. */
+	/** How many cells it holds, and how many planes sit inside it. */
 	cells: number;
 	children: number;
 	createdAt: number | null;
@@ -87,7 +69,7 @@ function record(raw: unknown): Record<string, unknown> {
 		: {};
 }
 
-function coerceRun(raw: unknown): RunInfo {
+export function coerceRun(raw: unknown): RunInfo {
 	const run = record(raw);
 	return {
 		id: str(run, "id"),
@@ -98,24 +80,6 @@ function coerceRun(raw: unknown): RunInfo {
 		endedAt: stamp(run, "ended_at"),
 		exit: str(run, "exit"),
 		error: str(run, "error"),
-	};
-}
-
-/** A wire answer about a cell, or null for one that names no cell. */
-export function coerceCellInfo(raw: unknown): CellInfo | null {
-	const r = record(raw);
-	const cellId = str(r, "cell_id");
-	if (!cellId) return null;
-	return {
-		cellId,
-		name: str(r, "name"),
-		spec: str(r, "spec"),
-		label: str(r, "label"),
-		icon: str(r, "icon"),
-		version: int(r, "version"),
-		createdAt: stamp(r, "created_at"),
-		modifiedAt: stamp(r, "modified_at"),
-		run: coerceRun(r.run),
 	};
 }
 

@@ -6,17 +6,18 @@
 import { createToken, onCreated } from "../../plane/create";
 import { slashPackages } from "../../plane/input/slash";
 import type { Notify } from "../../plane/ops";
-import type { CellSpec, LayoutRow } from "../../plane/types";
+import type { CellSpec, Layout } from "../../plane/types";
 
 /** What a cell's options sheet offers, in sheet order. */
-export type CellAction = "restart" | "copy" | "source" | "delete";
+export type CellAction = "restart" | "copy" | "source" | "move" | "delete";
 
 /**
  * The actions on a cell: restart, copy its id and view its source on every
- * plane, delete only where the plane can be written, as on desktop's menu.
+ * plane; "Move to" another area of the layout and delete only where the
+ * plane can be written, as on desktop's menu.
  */
 export function cellActions(editable: boolean): CellAction[] {
-	return editable ? ["restart", "copy", "source", "delete"] : ["restart", "copy", "source"];
+	return editable ? ["restart", "copy", "source", "move", "delete"] : ["restart", "copy", "source"];
 }
 
 /** What a plane's ⋯ sheet offers, in sheet order. */
@@ -54,8 +55,8 @@ export function planeInfoGroup(action: PlaneInfoAction): "actions" | "edits" {
  * in reading order, a row of its own. Under a strip it is its own row too,
  * never tucked into the strip's last column.
  */
-export function appendRows(layout: readonly LayoutRow[], cell: string): LayoutRow[] {
-	return [...layout, { kind: "cell", cell }];
+export function appendRows(layout: Layout, cell: string): Layout {
+	return { ...layout, body: [...layout.body, { kind: "cell", cell }] };
 }
 
 /**
@@ -65,13 +66,13 @@ export function appendRows(layout: readonly LayoutRow[], cell: string): LayoutRo
  */
 export function appendCell(
 	notify: Notify,
-	layout: readonly LayoutRow[],
+	layout: Layout,
 	spec: string,
 	then: (id: string) => void = () => {},
 ): void {
 	const token = createToken();
 	onCreated(token, then);
-	notify("cell.create", { token, name: spec, rows: appendRows(layout, token) });
+	notify("cell.create", { token, name: spec, layout: appendRows(layout, token) });
 }
 
 /** One block of the + sheet: a package's title (none for the top rows), then its sections. */

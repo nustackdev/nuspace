@@ -1,0 +1,991 @@
+[
+	{
+		"name": "nothing shipped: every cell its own row in body, in cells order",
+		"raw": null,
+		"cells": ["a", "b"],
+		"want": {
+			"top": [],
+			"left": [],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				},
+				{
+					"kind": "cell",
+					"cell": "b"
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "an older plain list reads as body",
+		"raw": [
+			{
+				"kind": "strip",
+				"columns": [
+					{
+						"cells": ["b"],
+						"share": 0.5
+					},
+					{
+						"cells": ["a"],
+						"share": 0.5
+					}
+				]
+			},
+			{
+				"kind": "cell",
+				"cell": "c"
+			}
+		],
+		"cells": ["a", "b", "c"],
+		"want": {
+			"top": [],
+			"left": [],
+			"body": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["b"],
+							"share": 0.5
+						},
+						{
+							"cells": ["a"],
+							"share": 0.5
+						}
+					]
+				},
+				{
+					"kind": "cell",
+					"cell": "c"
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "an empty dict: every cell last in body",
+		"raw": {},
+		"cells": ["a", "b"],
+		"want": {
+			"top": [],
+			"left": [],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				},
+				{
+					"kind": "cell",
+					"cell": "b"
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "every area kept as it is",
+		"raw": {
+			"top": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["a"],
+							"share": 0.5
+						},
+						{
+							"cells": ["b"],
+							"share": 0.5
+						}
+					]
+				}
+			],
+			"left": [
+				{
+					"kind": "cell",
+					"cell": "c"
+				}
+			],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "d"
+				}
+			],
+			"right": [
+				{
+					"kind": "cell",
+					"cell": "e"
+				}
+			],
+			"bottom": [
+				{
+					"kind": "cell",
+					"cell": "f"
+				}
+			]
+		},
+		"cells": ["a", "b", "c", "d", "e", "f"],
+		"want": {
+			"top": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["a"],
+							"share": 0.5
+						},
+						{
+							"cells": ["b"],
+							"share": 0.5
+						}
+					]
+				}
+			],
+			"left": [
+				{
+					"kind": "cell",
+					"cell": "c"
+				}
+			],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "d"
+				}
+			],
+			"right": [
+				{
+					"kind": "cell",
+					"cell": "e"
+				}
+			],
+			"bottom": [
+				{
+					"kind": "cell",
+					"cell": "f"
+				}
+			]
+		}
+	},
+	{
+		"name": "a cell in two areas stays with the first in reading order",
+		"raw": {
+			"bottom": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				}
+			],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				},
+				{
+					"kind": "cell",
+					"cell": "b"
+				}
+			],
+			"left": [
+				{
+					"kind": "cell",
+					"cell": "b"
+				},
+				{
+					"kind": "cell",
+					"cell": "c"
+				}
+			],
+			"top": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["c"],
+							"share": 0.5
+						},
+						{
+							"cells": ["d"],
+							"share": 0.5
+						}
+					]
+				}
+			]
+		},
+		"cells": ["a", "b", "c", "d"],
+		"want": {
+			"top": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["c"],
+							"share": 0.5
+						},
+						{
+							"cells": ["d"],
+							"share": 0.5
+						}
+					]
+				}
+			],
+			"left": [
+				{
+					"kind": "cell",
+					"cell": "b"
+				}
+			],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "a cell no area holds goes last in body, in cells order",
+		"raw": {
+			"top": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				}
+			],
+			"right": [
+				{
+					"kind": "cell",
+					"cell": "b"
+				}
+			]
+		},
+		"cells": ["d", "b", "c", "a"],
+		"want": {
+			"top": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				}
+			],
+			"left": [],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "d"
+				},
+				{
+					"kind": "cell",
+					"cell": "c"
+				}
+			],
+			"right": [
+				{
+					"kind": "cell",
+					"cell": "b"
+				}
+			],
+			"bottom": []
+		}
+	},
+	{
+		"name": "a cell not on the plane is dropped in any area",
+		"raw": {
+			"top": [
+				{
+					"kind": "cell",
+					"cell": "gone"
+				}
+			],
+			"left": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				},
+				{
+					"kind": "cell",
+					"cell": "gone2"
+				}
+			],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "b"
+				}
+			]
+		},
+		"cells": ["a", "b"],
+		"want": {
+			"top": [],
+			"left": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				}
+			],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "b"
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "an area that is not a list goes whole, its cells last in body",
+		"raw": {
+			"top": "nope",
+			"left": {
+				"kind": "cell",
+				"cell": "a"
+			},
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "b"
+				}
+			]
+		},
+		"cells": ["a", "b"],
+		"want": {
+			"top": [],
+			"left": [],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "b"
+				},
+				{
+					"kind": "cell",
+					"cell": "a"
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "an unknown area is ignored, its cells last in body",
+		"raw": {
+			"middle": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				}
+			],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "b"
+				}
+			]
+		},
+		"cells": ["a", "b"],
+		"want": {
+			"top": [],
+			"left": [],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "b"
+				},
+				{
+					"kind": "cell",
+					"cell": "a"
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "a strip in a rail goes, its cells last in body",
+		"raw": {
+			"left": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				},
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["b"],
+							"share": 0.5
+						},
+						{
+							"cells": ["c"],
+							"share": 0.5
+						}
+					]
+				}
+			],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "d"
+				}
+			]
+		},
+		"cells": ["a", "b", "c", "d"],
+		"want": {
+			"top": [],
+			"left": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				}
+			],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "d"
+				},
+				{
+					"kind": "cell",
+					"cell": "b"
+				},
+				{
+					"kind": "cell",
+					"cell": "c"
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "a strip in a rail goes, a later area holding its cell keeps it",
+		"raw": {
+			"left": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["b"],
+							"share": 0.5
+						},
+						{
+							"cells": ["c"],
+							"share": 0.5
+						}
+					]
+				}
+			],
+			"right": [
+				{
+					"kind": "cell",
+					"cell": "b"
+				}
+			]
+		},
+		"cells": ["b", "c"],
+		"want": {
+			"top": [],
+			"left": [],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "c"
+				}
+			],
+			"right": [
+				{
+					"kind": "cell",
+					"cell": "b"
+				}
+			],
+			"bottom": []
+		}
+	},
+	{
+		"name": "a strip losing a column rescales the rest",
+		"raw": {
+			"body": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["a"],
+							"share": 0.25
+						},
+						{
+							"cells": ["gone"],
+							"share": 0.5
+						},
+						{
+							"cells": ["b"],
+							"share": 0.25
+						}
+					]
+				}
+			]
+		},
+		"cells": ["a", "b"],
+		"want": {
+			"top": [],
+			"left": [],
+			"body": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["a"],
+							"share": 0.5
+						},
+						{
+							"cells": ["b"],
+							"share": 0.5
+						}
+					]
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "a strip losing a column keeps the ratio of the rest",
+		"raw": {
+			"top": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["a"],
+							"share": 0.2
+						},
+						{
+							"cells": ["gone"],
+							"share": 0.2
+						},
+						{
+							"cells": ["b"],
+							"share": 0.6
+						}
+					]
+				}
+			]
+		},
+		"cells": ["a", "b"],
+		"want": {
+			"top": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["a"],
+							"share": 0.25
+						},
+						{
+							"cells": ["b"],
+							"share": 0.7499999999999999
+						}
+					]
+				}
+			],
+			"left": [],
+			"body": [],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "a strip left with one cell reads as a cell row",
+		"raw": {
+			"bottom": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["a", "gone"],
+							"share": 0.5
+						},
+						{
+							"cells": ["gone2"],
+							"share": 0.5
+						}
+					]
+				}
+			]
+		},
+		"cells": ["a"],
+		"want": {
+			"top": [],
+			"left": [],
+			"body": [],
+			"right": [],
+			"bottom": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				}
+			]
+		}
+	},
+	{
+		"name": "a strip with every cell gone goes",
+		"raw": {
+			"body": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["x"],
+							"share": 0.5
+						},
+						{
+							"cells": ["y"],
+							"share": 0.5
+						}
+					]
+				},
+				{
+					"kind": "cell",
+					"cell": "a"
+				}
+			]
+		},
+		"cells": ["a"],
+		"want": {
+			"top": [],
+			"left": [],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "a cell twice in one strip stays once",
+		"raw": {
+			"body": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["a", "a"],
+							"share": 0.5
+						},
+						{
+							"cells": ["b"],
+							"share": 0.5
+						}
+					]
+				}
+			]
+		},
+		"cells": ["a", "b"],
+		"want": {
+			"top": [],
+			"left": [],
+			"body": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["a"],
+							"share": 0.5
+						},
+						{
+							"cells": ["b"],
+							"share": 0.5
+						}
+					]
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "shares within the slack are kept as sent",
+		"raw": {
+			"body": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["a"],
+							"share": 0.3333
+						},
+						{
+							"cells": ["b"],
+							"share": 0.3333
+						},
+						{
+							"cells": ["c"],
+							"share": 0.3334
+						}
+					]
+				}
+			]
+		},
+		"cells": ["a", "b", "c"],
+		"want": {
+			"top": [],
+			"left": [],
+			"body": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["a"],
+							"share": 0.3333
+						},
+						{
+							"cells": ["b"],
+							"share": 0.3333
+						},
+						{
+							"cells": ["c"],
+							"share": 0.3334
+						}
+					]
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "a one column strip of two cells stays a strip",
+		"raw": {
+			"body": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["a", "b"],
+							"share": 1
+						}
+					]
+				}
+			]
+		},
+		"cells": ["a", "b"],
+		"want": {
+			"top": [],
+			"left": [],
+			"body": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["a", "b"],
+							"share": 1
+						}
+					]
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "rows off the shape are dropped, their cells last in body",
+		"raw": {
+			"top": [
+				{
+					"kind": "x",
+					"cell": "a"
+				},
+				{
+					"kind": "cell",
+					"cell": "b",
+					"id": "x"
+				},
+				{
+					"kind": "cell",
+					"cell": ""
+				},
+				"c",
+				{
+					"kind": "cell",
+					"cell": "d"
+				}
+			]
+		},
+		"cells": ["a", "b", "c", "d"],
+		"want": {
+			"top": [
+				{
+					"kind": "cell",
+					"cell": "d"
+				}
+			],
+			"left": [],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				},
+				{
+					"kind": "cell",
+					"cell": "b"
+				},
+				{
+					"kind": "cell",
+					"cell": "c"
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "strips off the shape are dropped",
+		"raw": {
+			"body": [
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["a"],
+							"share": 0.5
+						},
+						{
+							"cells": ["b"],
+							"share": 0.4
+						}
+					]
+				},
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["c"],
+							"share": 0
+						},
+						{
+							"cells": ["d"],
+							"share": 1
+						}
+					]
+				},
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": [],
+							"share": 1
+						}
+					]
+				},
+				{
+					"kind": "strip",
+					"columns": []
+				},
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["e"],
+							"share": true
+						}
+					]
+				},
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["f", ""],
+							"share": 1
+						}
+					]
+				},
+				{
+					"kind": "strip",
+					"columns": [
+						{
+							"cells": ["g"]
+						}
+					]
+				},
+				{
+					"kind": "cell",
+					"cell": "h"
+				}
+			]
+		},
+		"cells": ["a", "b", "c", "d", "e", "f", "g", "h"],
+		"want": {
+			"top": [],
+			"left": [],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "h"
+				},
+				{
+					"kind": "cell",
+					"cell": "a"
+				},
+				{
+					"kind": "cell",
+					"cell": "b"
+				},
+				{
+					"kind": "cell",
+					"cell": "c"
+				},
+				{
+					"kind": "cell",
+					"cell": "d"
+				},
+				{
+					"kind": "cell",
+					"cell": "e"
+				},
+				{
+					"kind": "cell",
+					"cell": "f"
+				},
+				{
+					"kind": "cell",
+					"cell": "g"
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	},
+	{
+		"name": "cells listed twice land once",
+		"raw": {
+			"body": []
+		},
+		"cells": ["a", "b", "a"],
+		"want": {
+			"top": [],
+			"left": [],
+			"body": [
+				{
+					"kind": "cell",
+					"cell": "a"
+				},
+				{
+					"kind": "cell",
+					"cell": "b"
+				}
+			],
+			"right": [],
+			"bottom": []
+		}
+	}
+]

@@ -11,6 +11,21 @@ separately here.
 
 ## Unreleased
 
+- Opening a plane no longer flashes cell names before their views arrive
+- Bench a plane whose prog drives 20 cells, to check pane cost stays flat
+- Undriven cells show as names; status lives only in the cell's info popover
+- Cells removed from a plane unload from its panes; loaded rows carry their meta
+- Panes load only the cells the plane's prog drives; the rest show as names
+- Tests cover drag aiming across areas, edge zones, rails and area drawing
+- Side rails give way to the body and their edge always takes a resize
+- On the phone, top and bottom stay stuck and side rails open as drawers
+- The phone's cell sheet moves a cell to another area of its plane
+- Planes draw top, bottom and side rails; cells drag and move between them
+- Read transfer layouts safely in the area model tests so the linter passes
+- Test every layout area and each move between them in the browser model
+- Run one shared case table on server and browser so both reconcile layouts alike
+- Store pane layouts as five areas; old list layouts still read as body
+- Give the browser layout five pane areas: top, bottom, two rails, and body
 - Plane links in content drag like sidebar rows; the tray holds five planes
 - Drop a node's version slot; old spaces keep a stray key nothing reads
 - Stamp only what an op writes, so no write travels to a parent

@@ -7,21 +7,22 @@
 - **Writes**, host to browser, on a pane's own path, tagged with an ``op``
   key, each with what one watch changes: ``set_head`` (how the pane heads
   its plane), ``set_order`` (which cells show, in order, their names and
-  the layout drawing them), ``set_cell`` (one cell's contents),
-  ``set_cell_status`` (one cell's state), ``set_trail`` and
-  ``set_absent``. ``set_absent`` stands in for the head when the pane has
-  no plane to draw, and a later ``set_head`` clears it. Any order is fine:
-  the browser keeps each beside the others.
-- **Layout**, the pane's plane's arrangement of its cells
-  (:mod:`nuspace.web.ops.layout`): shipped reconciled with the order, written
-  whole as ``rows`` by ``layout.set``, ``layout.transfer`` (the target's
-  rows) and ``cell.create`` (the rows with the new cell in place).
+  the layout drawing them), ``set_plane_info`` (the plane's info and its
+  run), ``set_loaded`` (which cells the plane's prog drives here),
+  ``set_cell`` (one loaded cell's row), ``set_cell_status`` (one loaded
+  cell's status and run info), ``set_trail`` and ``set_absent``.
+  ``set_absent`` stands in for the head when the pane has no plane to
+  draw, and a later ``set_head`` clears it. Any order is fine: the browser
+  keeps each beside the others. A cell in the order and not loaded is a
+  bare row by name: nothing of it ships.
+- **Layout**, the pane's plane's arrangement of its cells in five areas
+  (:mod:`nuspace.web.ops.layout`): shipped reconciled with the order, every
+  area there, written whole as ``layout`` by ``layout.set``,
+  ``layout.transfer`` (the target's layout) and ``cell.create`` (the layout
+  with the new cell in place).
 - **Targets**, one ask and one answer on a pane's path: ``cell.targets``
   asks for the planes a cell can be transferred to, ``set_targets``
   answers once. Nothing watches them after.
-- **Cell info**, the same: ``cell.info`` asks for what one cell is and how
-  it last ran in the pane's run, ``set_cell_info`` answers once with it.
-  ``plane.info`` and ``set_plane_info`` do it for the pane's own plane.
 - **The ``/`` menu**, on the viewer's path: ``set_cell_specs`` replaces
   its entries, as the tab opens and after every rescan. The browser takes
   any write to the viewer but ``set_resolved`` as props.
@@ -62,13 +63,11 @@ __all__ = [
     "STATE_RUNNING",
     "STATE_STARTING",
     "STATE_STOPPED",
-    "on_cell_info",
     "on_create_cell",
     "on_delete_cell",
     "on_delete_plane",
     "on_move_cell",
     "on_open",
-    "on_plane_info",
     "on_rename_plane",
     "on_resolve",
     "on_restart_cell",
@@ -83,11 +82,11 @@ __all__ = [
     "scroll",
     "set_absent",
     "set_cell",
-    "set_cell_info",
     "set_cell_specs",
     "set_cell_status",
     "set_follow",
     "set_head",
+    "set_loaded",
     "set_order",
     "set_plane_info",
     "set_resolved",
@@ -167,24 +166,34 @@ def set_head(
     )
 
 
-def set_order(pane: Ref, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
+def set_order(pane: Ref, cells: ListArg[dict], layout: DictArg) -> Nu:
     """Replace which cells the pane shows, in order, each ``{id, name}``, and the layout drawing them.
 
     The one authority on membership: a cell not listed is not drawn, and
     what the browser keeps of it (contents, status, editor state) is
-    dropped. ``layout`` is the rows, top to bottom, reconciled with the
-    cells (:func:`nuspace.web.ops.layout.get`): each ``{kind: "cell", cell}``
-    or ``{kind: "strip", columns: [{cells, share}]}``, read in the same
-    commit as the cells, so the two always agree.
+    dropped. ``layout`` is every area, all five keys (``top``, ``left``,
+    ``body``, ``right``, ``bottom``), each rows top to bottom, reconciled
+    with the cells (:func:`nuspace.web.ops.layout.get`): each ``{kind:
+    "cell", cell}`` or ``{kind: "strip", columns: [{cells, share}]}``, read
+    in the same commit as the cells, so the two always agree.
     """
     return write(pane, "set_order", cells=cells, layout=layout)
 
 
-def set_cell(pane: Ref, cell: DictArg) -> Nu:
-    """Replace one cell's contents: ``{id, source, draws, classes}``.
+def set_loaded(pane: Ref, cells: ListArg[str]) -> Nu:
+    """Replace which cells the pane has loaded: the ids the plane's prog drives in its run.
 
-    Its name rides :func:`set_order`. One for a cell the order does not
-    list (yet, or any more) is kept by the browser and not drawn.
+    The rest of the order are bare rows by name. The browser drops what it
+    keeps of a cell that left (its row, its status).
+    """
+    return write(pane, "set_loaded", cells=cells)
+
+
+def set_cell(pane: Ref, cell: DictArg) -> Nu:
+    """Replace one loaded cell's row: its whole node row (:func:`~nuspace.web.ui.viewer.feed.cell_row`).
+
+    Its name rides :func:`set_order`. One for a cell not listed or not
+    loaded (yet, or any more) is kept by the browser and not drawn.
     """
     return write(pane, "set_cell", cell=cell)
 
@@ -200,7 +209,11 @@ def set_absent(pane: Ref, reason: StrArg) -> Nu:
 
 
 def set_cell_status(pane: Ref, status: DictArg) -> Nu:
-    """Say what one of the pane's cells is doing: ``{cell_id, state, error}``."""
+    """Say what one loaded cell is doing: ``{cell_id, state, error, run}``.
+
+    See :func:`~nuspace.web.ui.viewer.feed.cell_status`. Shown in the
+    cell's info, nowhere else.
+    """
     return write(pane, "set_cell_status", status=status)
 
 
@@ -218,19 +231,11 @@ def set_targets(pane: Ref, planes: ListArg[dict]) -> Nu:
     return write(pane, "set_targets", planes=planes)
 
 
-def set_cell_info(pane: Ref, info: DictArg) -> Nu:
-    """Answer a ``cell.info``: one cell's info, its ``cell_id`` among it, so a late answer is told apart.
-
-    See :func:`nuspace.web.ui.viewer.feed.cell_info` for its fields. Sent once per ask.
-    """
-    return write(pane, "set_cell_info", info=info)
-
-
 def set_plane_info(pane: Ref, info: DictArg) -> Nu:
-    """Answer a ``plane.info``: the pane's plane's info. Also the inspector's feed.
+    """Replace the pane's plane's info, its run among it.
 
-    See :func:`nuspace.web.ui.viewer.feed.plane_info` for its fields. Sent once
-    per ask, and pushed on every change to an inspector pane.
+    See :func:`nuspace.web.ui.viewer.feed.plane_info` for its fields.
+    Shipped on open and on every change, whichever viewer draws the pane.
     """
     return write(pane, "set_plane_info", info=info)
 
@@ -328,10 +333,10 @@ def on_restart_plane(pane: Ref) -> Changed:
 
 
 def on_create_cell(pane: Ref) -> Changed:
-    """``{token, name, rows}``. ``token`` is the browser's, never an id.
+    """``{token, name, layout}``. ``token`` is the browser's, never an id.
 
     ``name`` names a CellSpec, whose install makes the cell (``""`` or
-    unknown: the starter program). ``rows`` is the plane's layout with the
+    unknown: the starter program). ``layout`` is the plane's layout with the
     token where the new cell sits: the cell is added first, then the layout
     set with the token read as its id. What was made comes back on the
     tab's toast ref as ``created`` under the token.
@@ -359,32 +364,22 @@ def on_targets(pane: Ref) -> Changed:
     return event(pane, "cell.targets")
 
 
-def on_plane_info(pane: Ref) -> Changed:
-    """``{}``. Asks for what the pane's plane is and how it runs here, answered with :func:`set_plane_info`."""
-    return event(pane, "plane.info")
-
-
-def on_cell_info(pane: Ref) -> Changed:
-    """``{cell_id}``. Asks for what the cell is and how it last ran, answered with :func:`set_cell_info`."""
-    return event(pane, "cell.info")
-
-
 def on_transfer_cell(pane: Ref) -> Changed:
     """``{cell_id, plane_id, before?, after?}``. Transfers one cell to another plane, neither anchor its end."""
     return event(pane, "cell.transfer")
 
 
 def on_set_layout(pane: Ref) -> Changed:
-    """``{rows}``. The plane's layout written whole: every reorder, strip, column, resize on a web plane."""
+    """``{layout}``. The plane's layout written whole, every area: every reorder, strip, resize, move between areas."""
     return event(pane, "layout.set")
 
 
 def on_transfer_layout(pane: Ref) -> Changed:
-    """``{cell_id, plane_id, rows}``. A cell to another plane, then that plane's layout as ``rows``.
+    """``{cell_id, plane_id, layout}``. A cell to another plane, then that plane's ``layout``.
 
-    ``rows`` are the target's, the cell already in place. Two commits,
+    ``layout`` is the target's, the cell already in place. Two commits,
     ``cell.transfer`` then the target's view (``web.set_view(layout=)``): a
-    set that fails leaves the cell transferred, drawn last.
+    set that fails leaves the cell transferred, drawn last in body.
     """
     return event(pane, "layout.transfer")
 

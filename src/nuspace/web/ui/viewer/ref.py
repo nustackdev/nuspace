@@ -109,12 +109,16 @@ class PaneRef(SpaceRef):
             viewer=viewer,
         )
 
-    def set_order(self, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
+    def set_order(self, cells: ListArg[dict], layout: DictArg) -> Nu:
         """Replace which cells the pane shows, in order, with their names, and the layout drawing them."""
         return interactions.set_order(self, cells, layout)
 
+    def set_loaded(self, cells: ListArg[str]) -> Nu:
+        """Replace which cells the pane has loaded."""
+        return interactions.set_loaded(self, cells)
+
     def set_cell(self, cell: DictArg) -> Nu:
-        """Replace one cell's contents."""
+        """Replace one loaded cell's row."""
         return interactions.set_cell(self, cell)
 
     def set_absent(self, reason: StrArg) -> Nu:
@@ -122,19 +126,15 @@ class PaneRef(SpaceRef):
         return interactions.set_absent(self, reason)
 
     def set_cell_status(self, status: DictArg) -> Nu:
-        """Say what one cell is doing."""
+        """Say what one loaded cell is doing."""
         return interactions.set_cell_status(self, status)
 
     def set_targets(self, planes: ListArg[dict]) -> Nu:
         """Answer a ``cell.targets`` ask with the planes a cell can be transferred to."""
         return interactions.set_targets(self, planes)
 
-    def set_cell_info(self, info: DictArg) -> Nu:
-        """Answer a ``cell.info`` ask with one cell's info."""
-        return interactions.set_cell_info(self, info)
-
     def set_plane_info(self, info: DictArg) -> Nu:
-        """Answer a ``plane.info`` ask with the pane's plane's info."""
+        """Replace the pane's plane's info."""
         return interactions.set_plane_info(self, info)
 
     def set_trail(self, trail: ListArg[dict]) -> Nu:

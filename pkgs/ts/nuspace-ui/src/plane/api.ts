@@ -26,7 +26,7 @@ import type * as React from "react";
 import type { TitleIntent } from "./intents";
 import type { Notify } from "./ops";
 import type { EditorPatch, EditorState } from "./state";
-import type { Cell, LayoutRow } from "./types";
+import type { Cell, Layout } from "./types";
 
 /** Where a new cell goes: after that cell, at the top when null. */
 export type Place = { after: string | null };
@@ -132,7 +132,7 @@ export type PlaneModel = {
 	/** In the layout's reading order (./layout/model.ts): what the keyboard walks. */
 	cells: Cell[];
 	/** How the cells are drawn. */
-	layout: LayoutRow[];
+	layout: Layout;
 	editor: EditorState;
 	/** Patch this pane's editor state. Stable per plane. */
 	patch: (p: EditorPatch) => void;

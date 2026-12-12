@@ -3,9 +3,11 @@
 // cell's options sheet (./CellSheet.tsx).
 //
 // The inside follows desktop's (../../plane/cell/Program.tsx) minus the
-// editor: the error in place of the view, the view once it lands, a skeleton
-// if it is slow, a "No view" chip for a cell that draws nothing. No tooltip on
-// the chip: a phone has no hover.
+// editor: the view once it lands, a skeleton if it is slow, a "No view" chip
+// for a cell that draws nothing. The cell shows its own error through its
+// view; its status is in its options sheet. No tooltip on the chip: a phone
+// has no hover. A cell the plane's prog does not drive here is a bare row by
+// name.
 //
 // Browsing, a cell takes no gesture of its own: a touch is its content's, and
 // a long-press is the phone's (select, copy, look up). Editing cells
@@ -13,20 +15,10 @@
 // opens its options, its outline saying so.
 
 import type { Path } from "@nustackdev/ui-core";
-import {
-	Alert,
-	AlertDescription,
-	AlertIcon,
-	AlertTitle,
-	Badge,
-	NodeView,
-	Skeleton,
-	useAfter,
-} from "@nustackdev/ui-kit";
+import { Badge, NodeView, Skeleton, useAfter } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { useRef } from "react";
 import {
-	CELL_STATUS,
 	docProgram,
 	docProgramFields,
 	docProgramHeadless,
@@ -34,12 +26,11 @@ import {
 	docProgramLoading,
 	docProgramLoadingLine,
 	docProgramLoadingLineShort,
-	docStatusTrace,
 	mobileCell,
 } from "../../design";
 import { useCellHasUi } from "../../plane/cell/address";
-import { VIEW_LOADER_DELAY_MS } from "../../plane/cell/Program";
-import type { Cell } from "../../plane/types";
+import { BareName, VIEW_LOADER_DELAY_MS } from "../../plane/cell/Program";
+import { type Cell, isBad } from "../../plane/types";
 
 export function MobileCell({
 	cell,
@@ -87,30 +78,20 @@ export function MobileCell({
 	);
 }
 
-/** What the program produced: its error, its view, or a note that it has none. */
+/** What the program produced: its view, or a note that it has none. A bare row for a cell not loaded. */
 function CellOutput({ cell, uiPath }: { cell: Cell; uiPath: Path }) {
 	const { status, draws } = cell;
 	const hasUi = useCellHasUi(uiPath);
-	const token = CELL_STATUS[status.state];
 	// Once a view has shown, an empty cell cleared it: no waiting again.
 	const drewOnce = useRef(false);
 	if (hasUi) drewOnce.current = true;
-	const waiting = !hasUi && !drewOnce.current && !status.error && draws !== false;
+	const waiting =
+		cell.loaded && !hasUi && !drewOnce.current && !isBad(status.state) && draws !== false;
 	const loader = useAfter(waiting, VIEW_LOADER_DELAY_MS);
 
+	if (!cell.loaded) return <BareName name={cell.name} />;
 	return (
 		<div className={docProgram}>
-			{status.error ? (
-				<Alert tone={token.tone}>
-					<AlertIcon />
-					<div className="min-w-0 flex-1">
-						<AlertTitle>
-							{status.state === "invalid" ? "Does not compile" : "Ran and died"}
-						</AlertTitle>
-						<AlertDescription className={docStatusTrace}>{status.error}</AlertDescription>
-					</div>
-				</Alert>
-			) : null}
 			{hasUi ? (
 				<div className={docProgramFields} data-cell-ui="">
 					<NodeView path={uiPath} />
@@ -122,13 +103,13 @@ function CellOutput({ cell, uiPath }: { cell: Cell; uiPath: Path }) {
 						<Skeleton shape="text" className={docProgramLoadingLineShort} />
 					</div>
 				) : null
-			) : !status.error ? (
+			) : (
 				<div className={docProgramHeadless}>
 					<Badge variant="dashed" size="sm" className={docProgramHeadlessChip}>
 						No view
 					</Badge>
 				</div>
-			) : null}
+			)}
 		</div>
 	);
 }

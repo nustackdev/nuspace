@@ -25,12 +25,13 @@
 //
 // ## The layout
 //
-// A web plane draws its cells from its layout (./types.ts `LayoutRow`), and
-// every change to it sends the whole new rows, never `cell.move`: a drop
-// (./layout/model.ts `dropOp`), a key, a resize, a create. The server
-// reconciles what it gets with the plane's cells before it stores it.
+// A web plane draws its cells from its layout (./types.ts `Layout`, every
+// area), and every change to it sends the whole new layout, never
+// `cell.move`: a drop (./layout/model.ts `dropOp`), a key, a resize, a move
+// between areas, a create. The server reconciles what it gets with the
+// plane's cells before it stores it.
 
-import type { LayoutRow } from "./types";
+import type { Layout } from "./types";
 
 /** The viewer's ops. */
 export type ViewerOps = {
@@ -75,7 +76,7 @@ export type Ops = {
 		name: string;
 		/** The plane's layout with the token where the new cell sits. The
 		 *  cell is added first, then the layout set with its id for the token. */
-		rows: LayoutRow[];
+		layout: Layout;
 	};
 	/** Replaces the stored program. Nothing else about the cell moves. A cell
 	 *  id is unique across the space, so it is the whole address. */
@@ -88,12 +89,6 @@ export type Ops = {
 	/** Ask for the planes a cell can be transferred to: answered once with
 	 *  `set_targets` on this pane's node (./transfer.ts). */
 	"cell.targets": Record<string, never>;
-	/** Ask what the cell is and how it last ran in this pane's run: answered
-	 *  once with `set_cell_info` on this pane's node (./info.ts). */
-	"cell.info": { cell_id: string };
-	/** Ask what this pane's plane is and how it runs here: answered once
-	 *  with `set_plane_info` on this pane's node (./info.ts). */
-	"plane.info": Record<string, never>;
 	/** One cell to another plane, editable and not this one (./transfer.ts):
 	 *  before or after a cell there, neither for its end. It leaves this pane
 	 *  when the cells ship again. */
@@ -103,12 +98,13 @@ export type Ops = {
 	"cell.restart": { cell_id: string };
 	/** Run this pane's plane again: its run stopped, a new one made. */
 	"plane.restart": Record<string, never>;
-	/** The plane's layout, whole: every reorder, strip, column and resize. */
-	"layout.set": { rows: LayoutRow[] };
-	/** One cell to another plane, then that plane's layout as `rows`, the
-	 *  cell in place there. Two commits: a failed set leaves it transferred,
-	 *  drawn last there. */
-	"layout.transfer": { cell_id: string; plane_id: string; rows: LayoutRow[] };
+	/** The plane's layout, whole, every area: every reorder, strip, column,
+	 *  resize and move between areas. */
+	"layout.set": { layout: Layout };
+	/** One cell to another plane, then that plane's layout, the cell in
+	 *  place there. Two commits: a failed set leaves it transferred, drawn
+	 *  last in body there. */
+	"layout.transfer": { cell_id: string; plane_id: string; layout: Layout };
 };
 
 /** What a drop or a key sends: a layout write, or a plain transfer onto a sidebar row. */

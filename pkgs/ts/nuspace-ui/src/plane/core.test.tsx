@@ -23,6 +23,7 @@ import {
 	endLine,
 	fakeDoc,
 	handle,
+	inBody,
 	leaves,
 	lines,
 	menu,
@@ -167,7 +168,7 @@ describe("the input line, with no sugar", () => {
 		const [op, args] = notify.mock.calls.at(-1) ?? [];
 		expect(op).toBe("cell.create");
 		const id = args.token as string;
-		expect(args.rows).toEqual([
+		expect(args.layout.body).toEqual([
 			{ kind: "cell", cell: "a" },
 			{
 				kind: "strip",
@@ -187,7 +188,7 @@ describe("the input line, with no sugar", () => {
 		const [op, args] = notify.mock.calls.at(-1) ?? [];
 		expect(op).toBe("cell.create");
 		expect(args).not.toHaveProperty("cell_id");
-		expect(args.rows).toEqual([
+		expect(args.layout.body).toEqual([
 			{ kind: "cell", cell: "a" },
 			{ kind: "cell", cell: args.token },
 		]);
@@ -399,11 +400,11 @@ describe("cell selection", () => {
 		expect(notify.mock.calls.at(-1)).toEqual([
 			"layout.set",
 			{
-				rows: [
+				layout: inBody([
 					{ kind: "cell", cell: "b" },
 					{ kind: "cell", cell: "c" },
 					{ kind: "cell", cell: "a" },
-				],
+				]),
 			},
 		]);
 		press(plane, "Escape");
