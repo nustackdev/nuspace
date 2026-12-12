@@ -15,7 +15,7 @@
 // opens its options, its outline saying so.
 
 import type { Path } from "@nustackdev/ui-core";
-import { Badge, NodeView, Skeleton, Text, useAfter } from "@nustackdev/ui-kit";
+import { Badge, NodeView, Skeleton, useAfter } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { useRef } from "react";
 import {
@@ -29,7 +29,7 @@ import {
 	mobileCell,
 } from "../../design";
 import { useCellHasUi } from "../../plane/cell/address";
-import { VIEW_LOADER_DELAY_MS } from "../../plane/cell/Program";
+import { BareName, VIEW_LOADER_DELAY_MS } from "../../plane/cell/Program";
 import { type Cell, isBad } from "../../plane/types";
 
 export function MobileCell({
@@ -89,13 +89,7 @@ function CellOutput({ cell, uiPath }: { cell: Cell; uiPath: Path }) {
 		cell.loaded && !hasUi && !drewOnce.current && !isBad(status.state) && draws !== false;
 	const loader = useAfter(waiting, VIEW_LOADER_DELAY_MS);
 
-	if (!cell.loaded) {
-		return (
-			<Text tone="muted" size="sm" className="truncate" data-cell-bare="">
-				{cell.name}
-			</Text>
-		);
-	}
+	if (!cell.loaded) return <BareName name={cell.name} />;
 	return (
 		<div className={docProgram}>
 			{hasUi ? (

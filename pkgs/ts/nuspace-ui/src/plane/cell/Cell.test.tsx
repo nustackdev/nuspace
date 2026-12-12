@@ -97,7 +97,8 @@ describe("a cell with no view", () => {
 });
 
 describe("a cell not loaded", () => {
-	it("is a bare row by name: no view, no chip, no skeleton", () => {
+	it("is a bare row by name, once it stayed bare a moment: no view, no chip, no skeleton", () => {
+		vi.useFakeTimers();
 		act(() => {
 			root.render(
 				<TooltipProvider>
@@ -126,8 +127,10 @@ describe("a cell not loaded", () => {
 				</TooltipProvider>,
 			);
 		});
-		expect(body()).toBe("older");
 		expect(host.querySelector("[data-cell-bare]")).not.toBeNull();
+		expect(body()).toBe("");
+		act(() => vi.advanceTimersByTime(VIEW_LOADER_DELAY_MS));
+		expect(body()).toBe("older");
 		expect(loading()).toBe(false);
 	});
 });

@@ -9,6 +9,8 @@
 // `NodeView`, inside the same `docCell`, with the same controls: drag with
 // the cell's menu, add below, and the source. A cell not loaded is a bare
 // row by name, with the same grip and menu: nothing is shown on its behalf.
+// Its name waits `VIEW_LOADER_DELAY_MS` as a view does, so a plane opening,
+// whose cells load as its run comes up, never flashes their names.
 // See ./address.ts for where that address is.
 //
 // `editable` is the plane's setting. Off, the cell is read-only: its menu
@@ -28,7 +30,7 @@
 // out of the editor.
 
 import type { Path } from "@nustackdev/ui-core";
-import { Badge, Text } from "@nustackdev/ui-kit";
+import { Badge } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import {
 	docCell,
@@ -42,7 +44,7 @@ import { LAYOUT_ROW, type Mark } from "../layout/drag";
 import type { FocusReq } from "../state";
 import type { CellSpec, Cell as CellValue, ExitDir } from "../types";
 import { LeftGutter, type MoveTo, RightGutter } from "./Gutter";
-import { ProgramCell } from "./Program";
+import { BareName, ProgramCell } from "./Program";
 
 export function Cell({
 	cell,
@@ -189,9 +191,7 @@ export function Cell({
 						readOnly={!editable}
 					/>
 				) : (
-					<Text tone="muted" size="sm" className="truncate" data-cell-bare="">
-						{cell.name}
-					</Text>
+					<BareName name={cell.name} />
 				)}
 			</div>
 			{editable ? <RightGutter onPlus={onPlus} /> : null}

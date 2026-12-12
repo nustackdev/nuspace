@@ -24,6 +24,7 @@ import {
 	Badge,
 	NodeView,
 	Skeleton,
+	Text,
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
@@ -152,5 +153,15 @@ export function ProgramCell(props: ProgramProps) {
 				</div>
 			) : null}
 		</div>
+	);
+}
+
+/** A bare row's name, once it has stayed bare a moment: a cell about to load never flashes it. */
+export function BareName({ name }: { name: string }) {
+	const shown = useAfter(true, VIEW_LOADER_DELAY_MS);
+	return (
+		<Text tone="muted" size="sm" className="truncate" data-cell-bare="">
+			{shown ? name : null}
+		</Text>
 	);
 }

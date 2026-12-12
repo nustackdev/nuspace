@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Opening a plane no longer flashes cell names before their views arrive
 - Bench a plane whose prog drives 20 cells, to check pane cost stays flat
 - Undriven cells show as names; status lives only in the cell's info popover
 - Cells removed from a plane unload from its panes; loaded rows carry their meta
