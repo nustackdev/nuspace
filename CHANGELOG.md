@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- The browser draws a plane from its program's props, with drag, resize and fallbacks
 - The browser keeps one space store and asks only for cells it shows
 - A plane's program draws its own UI, keeping layout and width in its state
 - Open planes live in slots; tabs get one device-fed store shaped like the space

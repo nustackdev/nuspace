@@ -37,12 +37,14 @@
 
 import type { Path } from "@nustackdev/ui-core";
 import { ScrollArea } from "@nustackdev/ui-kit";
-import { type ReactNode, useCallback, useMemo } from "react";
+import { type ReactNode, useCallback, useMemo, useRef } from "react";
 import { focusPane } from "../core/router";
 import { paneBody, paneBodyInset, paneBodyScroll, paneBodyViewport, shellPane } from "../design";
 import type { SlotAt } from "../desk/drag";
 import { DESKTOP_MOVES } from "../desk/open";
+import type { PlaneHandle } from "../plane/api";
 import { useSlotPath } from "./address";
+import { type SlotHost, SlotHostContext } from "./host";
 import type { SlotId } from "./id";
 import { SlotBody, type SlotHead, useLeaveWhenAbsent, useSlotHead } from "./SlotBody";
 import { SlotHeader } from "./SlotHeader";
@@ -83,6 +85,10 @@ export function Slot({
 	}, [deskId, itemId, plane]);
 	// The stage's scroller: solo or a plane item, clear of the tray's side panel.
 	const inset = at.kind === "solo" || at.kind === "plane";
+	// What the PlaneRef drives in the slot: its scroller, a press in its body.
+	const viewport = useRef<HTMLDivElement | null>(null);
+	const handle = useRef<PlaneHandle | null>(null);
+	const host = useMemo<SlotHost>(() => ({ focused, active: true, viewport, handle }), [focused]);
 
 	return (
 		<section
@@ -106,9 +112,19 @@ export function Slot({
 					menu={menu}
 				/>
 			)}
-			<ScrollArea className={paneBodyScroll} viewportClassName={paneBodyViewport}>
-				<div className={inset ? paneBodyInset : paneBody}>
-					<SlotBody shell={shell} slot={slot} plane={plane} close={head.close} />
+			<ScrollArea
+				className={paneBodyScroll}
+				viewportClassName={paneBodyViewport}
+				viewportRef={viewport}
+			>
+				{/* A press off the cells starts a box selection over them. */}
+				<div
+					className={inset ? paneBodyInset : paneBody}
+					onPointerDown={(e) => handle.current?.press(e)}
+				>
+					<SlotHostContext.Provider value={host}>
+						<SlotBody shell={shell} slot={slot} plane={plane} close={head.close} />
+					</SlotHostContext.Provider>
 				</div>
 			</ScrollArea>
 		</section>

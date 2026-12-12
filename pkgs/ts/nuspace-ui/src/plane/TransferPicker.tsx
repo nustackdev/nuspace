@@ -1,10 +1,10 @@
-// The "Move to plane" picker: the planes a cell can go to (../transfer.ts),
+// The "Move to plane" picker: the planes a cell can go to (./transfer.ts),
 // searchable, and picking one transfers the cell to its end. The list is
 // asked for as it opens: a kit spinner stands in until the answer lands.
 //
-// A kit `CommandPalette`, as the Add plane popup (../../sidebar/AddPlane.tsx):
+// A kit `CommandPalette`, as the Add plane popup (../sidebar/AddPlane.tsx):
 // the dialog, the arrows, Enter and Escape are its own. The rows are ranked
-// here like every registry menu (../../menu/rank.ts), by title, and by id
+// here like every registry menu (../menu/rank.ts), by title, and by id
 // past that, so a plane is found by either.
 
 import {
@@ -17,11 +17,11 @@ import {
 	Spinner,
 } from "@nustackdev/ui-kit";
 import { useMemo, useRef, useState } from "react";
-import { menuItem } from "../../design";
-import { NodeIcon } from "../../icon/NodeIcon";
-import { MenuEntry, MenuKeys } from "../../menu/Entry";
-import { menuItems } from "../../menu/rank";
-import type { Target } from "../transfer";
+import { menuItem } from "../design";
+import { NodeIcon } from "../icon/NodeIcon";
+import { MenuEntry, MenuKeys } from "../menu/Entry";
+import { menuItems } from "../menu/rank";
+import type { Target } from "./transfer";
 
 export function TransferPicker({
 	open,

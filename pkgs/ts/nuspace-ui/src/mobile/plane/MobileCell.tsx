@@ -1,11 +1,8 @@
-// One cell on the phone: what its program draws, and nothing else. No
-// gutter, no grip, no source editor: the source opens read-only from the
-// cell's options (./CellMenu.tsx).
-//
-// The inside follows desktop's (../../plane/cell/Program.tsx) minus the
-// editor: the error in place of the view, the view once it lands, a skeleton
-// if it is slow, a "No view" chip for a cell that draws nothing. No tooltip on
-// the chip: a phone has no hover.
+// One cell on the phone: its bare CellFrame (../../cellframe/CellFrame.tsx),
+// what its program draws and nothing else. No gutter, no grip, no source
+// editor: the source opens read-only from the cell's options (./CellMenu.tsx).
+// The frame keeps its status, its error in place, its own skeleton and its
+// "No view" line, as on desktop.
 //
 // Browsing, a cell takes no gesture of its own: a touch is its content's, and
 // a long-press is the phone's (select, copy, look up). Editing cells
@@ -13,44 +10,25 @@
 // opens its options, its outline saying so.
 
 import type { Path } from "@nustackdev/ui-core";
-import {
-	Alert,
-	AlertDescription,
-	AlertIcon,
-	AlertTitle,
-	Badge,
-	NodeView,
-	Skeleton,
-	useAfter,
-} from "@nustackdev/ui-kit";
 import type * as React from "react";
-import { useRef } from "react";
-import { VIEW_LOADER_DELAY_MS } from "../../cellframe/Program";
-import {
-	CELL_STATUS,
-	docProgram,
-	docProgramFields,
-	docProgramHeadless,
-	docProgramHeadlessChip,
-	docProgramLoading,
-	docProgramLoadingLine,
-	docProgramLoadingLineShort,
-	docStatusTrace,
-	mobileCell,
-} from "../../design";
+import { CellFrame } from "../../cellframe/CellFrame";
+import { mobileCell } from "../../design";
 import type { Cell } from "../../plane/types";
-import { useDrew as useCellHasUi } from "../../slot/address";
 
 export function MobileCell({
+	shell,
+	slot,
+	plane,
 	cell,
-	uiPath,
 	pressed,
 	editing,
 	onOptions,
 }: {
+	/** The ShellRef node, the slot and the plane its frame draws in. */
+	shell: Path;
+	slot: string;
+	plane: string;
 	cell: Cell;
-	/** Where this cell's own refs live in the tree. */
-	uiPath: Path;
 	/** Its options menu is open. */
 	pressed: boolean;
 	/** The plane's cells are being edited: a tap opens its options. */
@@ -75,60 +53,14 @@ export function MobileCell({
 		: {};
 	return (
 		<div
-			data-cell={cell.id}
+			data-cell-options={cell.id}
 			data-editing={editing ? "" : undefined}
 			className={mobileCell(pressed, editing)}
 			{...button}
 		>
 			<div inert={editing}>
-				<CellOutput cell={cell} uiPath={uiPath} />
+				<CellFrame shell={shell} slot={slot} plane={plane} id={cell.id} frame="bare" />
 			</div>
-		</div>
-	);
-}
-
-/** What the program produced: its error, its view, or a note that it has none. */
-function CellOutput({ cell, uiPath }: { cell: Cell; uiPath: Path }) {
-	const { status, draws } = cell;
-	const hasUi = useCellHasUi(uiPath);
-	const token = CELL_STATUS[status.state];
-	// Once a view has shown, an empty cell cleared it: no waiting again.
-	const drewOnce = useRef(false);
-	if (hasUi) drewOnce.current = true;
-	const waiting = !hasUi && !drewOnce.current && !status.error && draws !== false;
-	const loader = useAfter(waiting, VIEW_LOADER_DELAY_MS);
-
-	return (
-		<div className={docProgram}>
-			{status.error ? (
-				<Alert tone={token.tone}>
-					<AlertIcon />
-					<div className="min-w-0 flex-1">
-						<AlertTitle>
-							{status.state === "invalid" ? "Does not compile" : "Ran and died"}
-						</AlertTitle>
-						<AlertDescription className={docStatusTrace}>{status.error}</AlertDescription>
-					</div>
-				</Alert>
-			) : null}
-			{hasUi ? (
-				<div className={docProgramFields} data-cell-ui="">
-					<NodeView path={uiPath} />
-				</div>
-			) : waiting ? (
-				loader ? (
-					<div className={docProgramLoading} aria-busy="true" data-view-loading="">
-						<Skeleton shape="text" className={docProgramLoadingLine} />
-						<Skeleton shape="text" className={docProgramLoadingLineShort} />
-					</div>
-				) : null
-			) : !status.error ? (
-				<div className={docProgramHeadless}>
-					<Badge variant="dashed" size="sm" className={docProgramHeadlessChip}>
-						No view
-					</Badge>
-				</div>
-			) : null}
 		</div>
 	);
 }

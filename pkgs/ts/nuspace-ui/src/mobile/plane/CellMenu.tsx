@@ -3,12 +3,12 @@
 // phone, and the source screen.
 //
 // The menu: the cell's facts and its last run, desktop's cell menu head
-// (../../plane/cell/InfoBlock.tsx), read-only, then Restart, Copy id, View
+// (../../cellframe/InfoBlock.tsx), read-only, then Restart, Copy id, View
 // source, Delete (no delete where the plane cannot be written). Key editing
 // stays on desktop. Delete asks first (../remove.ts), then toasts desktop's
-// Undo. Copy id says so in a toast. The ops are desktop's, on the pane's own
-// node (../../plane/ops.ts); the facts are asked for by the tap that opens
-// it (./MobilePlane.tsx), as desktop's menu asks as it opens.
+// Undo. Copy id says so in a toast. The writes are desktop's, through the
+// PlaneRef's phone face (../../plane/phone/PhonePlane.tsx); the facts are
+// SpaceRef `info`, asked as the menu opens, as desktop's are.
 //
 // View source opens the source read-only on a kit Screen, a level pushed on
 // top: bound to a history mark, so back, a swipe or its AppBar's back leave

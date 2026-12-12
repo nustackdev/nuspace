@@ -3,12 +3,16 @@
 // An editor is a fake `MarkdownHandle` registered with the kit at the cell's
 // address, as a MarkdownRef would: the plane never sees an editor's DOM,
 // only the handle and the intents it reports, which a test says by hand
-// (`say`). Everything else is the real plane: its local state, its
-// input lines, its menu, the ops it sends (`notify`).
+// (`say`). Everything else is the real plane: its editor state on its Slot
+// node, its CellFrames fed off the space store, its input lines, its menu,
+// and the events it sends. Every event the socket would carry (SpaceRef's
+// core ops, the PlaneRef's own) is heard by `notify` as `(event, fields)`,
+// SpaceRef's `shown` left out.
 //
 // Import it from a test file and the setup and teardown come with it.
 
 import type { Path } from "@nustackdev/ui-core";
+import { OPS, type TreeFrame } from "@nustackdev/ui-core";
 import {
 	type IntentListener,
 	type MarkdownHandle,
@@ -18,18 +22,22 @@ import {
 	registerMarkdown,
 	TooltipProvider,
 	tree,
+	unbatch,
 } from "@nustackdev/ui-kit";
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, vi } from "vitest";
 import { applyToastWrite } from "../refs/toast";
+import { slotPath, uiPath } from "../slot/address";
+import { mountSpace, spaceOp } from "../space/testing";
 import type { PlaneHandle } from "./api";
 import type { TitleIntent } from "./intents";
-import { readingOrder } from "./layout/model";
+import { plainLayout, readingOrder } from "./layout/model";
 import { Plane } from "./Plane";
 import { readEditor } from "./state";
 import type { Sugar } from "./sugar";
-import type { ActivePlane, Cell, CellSpec, LayoutRow } from "./types";
+import type { Cell, CellSpec, LayoutRow } from "./types";
+import { type Arrangement, planeWrites } from "./writes";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // The slash menu's popover sizes itself with a ResizeObserver, which jsdom
@@ -43,9 +51,14 @@ Element.prototype.scrollIntoView = () => {};
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
 Range.prototype.getBoundingClientRect = () => new DOMRect();
 
-export const VIEWER = ["viewer"];
-/** The pane the plane under test is drawn in: its editor state lives here. */
-export const PANE = ["viewer", "panes", "p1"];
+/** The ShellRef node the plane's slot hangs under. */
+export const SHELL = ["shell"];
+/** The slot the plane under test is drawn in; in v0 its id is the plane's. */
+export const SLOT_ID = "p1";
+/** The Slot node: the plane's editor state lives here. */
+export const SLOT = slotPath(SHELL, SLOT_ID);
+/** The PlaneRef node the plane's events go out on. */
+export const PLANE = uiPath(SHELL, SLOT_ID, "p1");
 
 /** A prose spec, installed but no class default. */
 export const PLAIN: CellSpec[] = [
@@ -64,6 +77,24 @@ export const notify = vi.fn();
 export const onTitle = vi.fn();
 export const handle: { current: PlaneHandle | null } = { current: null };
 
+/** Feed `cells` to the space store as the device would: each node, and its status in the slot's run. */
+export function feed(cells: Cell[]) {
+	act(() => {
+		spaceOp("set_nodes", {
+			nodes: cells.map((c) => ({
+				id: c.id,
+				kind: "cell",
+				name: c.name,
+				parent: "p1",
+				classes: c.classes,
+				source: c.source,
+				draws: c.draws,
+			})),
+		});
+		for (const c of cells) spaceOp("set_status", { slot: SLOT_ID, id: c.id, ...c.status });
+	});
+}
+
 export function render(
 	cells: Cell[],
 	{
@@ -73,6 +104,7 @@ export function render(
 		title = true,
 		focused = false,
 		layout,
+		arrangement = "layout",
 	}: {
 		specs?: CellSpec[];
 		editable?: boolean;
@@ -81,26 +113,26 @@ export function render(
 		focused?: boolean;
 		/** How the cells draw; left out, one per row. */
 		layout?: LayoutRow[];
+		/** Which arrangement the prog names: Layout unless a test says List. */
+		arrangement?: Arrangement;
 	} = {},
 ) {
-	const plane: ActivePlane = {
-		plane_id: "p1",
-		title: "",
-		meta: { editable, width: "doc", key: "" },
-		cells,
-		layout,
-	};
+	feed(cells);
+	const rows = layout ?? plainLayout(cells);
 	act(() => {
 		root.render(
 			<TooltipProvider>
 				<Plane
-					stagePath={VIEWER}
-					panePath={PANE}
-					plane={plane}
+					shell={SHELL}
+					slot={SLOT_ID}
+					planeId="p1"
+					ids={readingOrder(rows)}
+					layout={rows}
 					cellSpecs={specs}
 					editable={editable}
+					arrange={editable && arrangement !== null}
 					width="doc"
-					notify={notify}
+					writes={planeWrites(PLANE, "p1", arrangement)}
 					handleRef={handle}
 					onTitle={title ? onTitle : undefined}
 					focused={focused}
@@ -205,7 +237,7 @@ export function registerEditable(path: Path, handle: MarkdownHandle): () => void
 export function mountDoc<D extends ReturnType<typeof fakeDoc>>(id: string, given?: D): D {
 	const d = given ?? (fakeDoc() as D);
 	act(() => {
-		leaves.push(registerEditable([...VIEWER, "ui", "p1", id, "text"], d.doc));
+		leaves.push(registerEditable([...uiPath(SHELL, SLOT_ID, id), "text"], d.doc));
 	});
 	return d;
 }
@@ -232,14 +264,14 @@ export const drawReadOnly = (id: string) => draw(id, "TestPresent");
 /** What cell `id` draws goes away, editor and all. */
 export function undraw(id: string) {
 	act(() => {
-		tree.getState().remove([...VIEWER, "ui", "p1", id, "view"]);
+		tree.getState().remove([...uiPath(SHELL, SLOT_ID, id), "view"]);
 	});
 }
 
 /** The program's first write: a view node of `type` under the cell. */
 export async function draw(id: string, type: string) {
 	await act(async () => {
-		tree.getState().write([["viewer"], ["ui"], ["p1"], [id], ["view", type]], {});
+		tree.getState().write([[SHELL[0]], ["ui"], [SLOT_ID], [id], ["view", type]], {});
 	});
 }
 
@@ -268,16 +300,17 @@ export const planeRoot = () => endLine().parentElement?.parentElement as HTMLEle
 export const row = (id: string) =>
 	host.querySelector<HTMLElement>(`[data-cell="${id}"]`) as HTMLElement;
 export const menu = () => document.querySelector("[role='listbox'][aria-label='Insert a cell']");
-export const selected = () => readEditor(PANE).selected;
-export const ops = () => notify.mock.calls.map(([op, args]) => [op, args.cell_id ?? args.cell_ids]);
+export const selected = () => readEditor(SLOT).selected;
+/** Every event sent, as `[event, what it names]`: the ids of a remove, the id of anything else. */
+export const ops = () => notify.mock.calls.map(([op, args]) => [op, args.ids ?? args.id]);
 
 /**
- * A `cell.create`'s args with where its rows put the new cell, read as the
- * cell before it in reading order (`after`), or the one after it when it
- * comes first (`before`): what a test of where a create lands checks.
+ * An `add`'s fields with where its rows put the new cell, read as the cell
+ * before it in reading order (`after`), or the one after it when it comes
+ * first (`before`): what a test of where a create lands checks.
  */
 export function createdAt(args: Record<string, unknown>): Record<string, unknown> {
-	const order = readingOrder((args.rows as LayoutRow[] | undefined) ?? []);
+	const order = readingOrder((args.at as LayoutRow[] | undefined) ?? []);
 	const at = order.indexOf(String(args.token));
 	if (at > 0) return { ...args, after: order[at - 1] };
 	if (at === 0 && order.length > 1) return { ...args, before: order[1] };
@@ -300,8 +333,20 @@ export const title = (i: TitleIntent) => {
 	return acted;
 };
 
+/** Every notify the socket would carry, to `notify`, SpaceRef's `shown` left out. */
+function hear(frame: TreeFrame) {
+	for (const f of unbatch([frame])) {
+		if (f.op !== OPS.notify) continue;
+		const { event, ...fields } = f.payload as Record<string, unknown>;
+		if (event !== "shown") notify(event, fields);
+	}
+}
+
 beforeEach(() => {
-	tree.getState().write([["viewer"], ["panes"], ["p1", "PaneRef"]], {});
+	mountSpace();
+	tree.getState().write([[SHELL[0]], ["slots"], [SLOT_ID, "SlotRef"]], {});
+	tree.getState().setSender(hear);
+	tree.getState().setWatchAll(true);
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
@@ -315,5 +360,8 @@ afterEach(() => {
 		root.unmount();
 	});
 	host.remove();
-	tree.getState().remove(VIEWER);
+	tree.getState().remove(SHELL);
+	tree.getState().remove(["space"]);
+	tree.getState().setSender(null);
+	tree.getState().setWatchAll(false);
 });

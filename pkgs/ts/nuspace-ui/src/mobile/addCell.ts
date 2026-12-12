@@ -1,4 +1,4 @@
-// Where the plane header's + sends its tap (./plane/MobilePlane.tsx): a
+// Where the slot header's + sends its tap (./MobileSlot.tsx): a
 // request to add a cell to the plane on screen. A module store like
 // ../sidebar/add.ts, so the + asks without holding the menu, and the menu
 // that answers sits with the plane the cell goes to.

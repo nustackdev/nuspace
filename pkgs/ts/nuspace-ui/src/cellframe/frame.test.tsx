@@ -1,17 +1,19 @@
-// A program cell that draws nothing, rendered in jsdom: one quiet "No view"
-// line on an editable plane and a read-only one alike, and an error stands
-// in for it. A cell that draws but whose view has
-// not arrived waits quietly, then shows a skeleton; one that drew and cleared
-// its view shows the chip.
+// A full CellFrame's row and a program that draws nothing, rendered in
+// jsdom: one quiet "No view" line on an editable plane and a read-only one
+// alike, and an error stands in for it. A cell that draws but whose view has
+// not arrived waits quietly, then shows a skeleton; one that drew and
+// cleared its view shows the chip. The gutters: the grip left, the add
+// right, only the menu on a read-only plane.
 
 import { OPS } from "@nustackdev/ui-core";
 import { TooltipProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { VIEW_LOADER_DELAY_MS } from "../../cellframe/Program";
-import type { CellState } from "../types";
-import { Cell } from "./Cell";
+import type { CellState } from "../plane/types";
+import { mountSpace, spaceOp } from "../space/testing";
+import { CellFrame } from "./CellFrame";
+import { VIEW_LOADER_DELAY_MS } from "./Program";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -28,37 +30,25 @@ function render(
 ) {
 	const noop = () => {};
 	act(() => {
+		spaceOp("set_nodes", {
+			nodes: [{ id: "c1", kind: "cell", name: "c1", parent: "p1", source: "", draws }],
+		});
+		spaceOp("set_status", { slot: "p1", id: "c1", state, error });
 		root.render(
 			<TooltipProvider>
-				<Cell
-					cell={{
-						id: "c1",
-						name: "c1",
-						source: "",
-						draws,
-						classes: [],
-						status: { cell_id: "c1", state, error },
-					}}
-					uiPath={["viewer", "ui", "p1", "c1"]}
-					info={{ id: "c1", parent: "p1", slot: "p1" }}
+				<CellFrame
+					shell={["shell"]}
+					slot="p1"
+					plane="p1"
+					id="c1"
 					editable={editable}
 					selected={selection.selected ?? false}
 					selectedStrong={(selection.selected ?? false) && (selection.multi ?? false)}
 					editing={editing}
-					focusReq={null}
-					dragging={false}
-					setEl={noop}
-					onPointerIn={noop}
 					onSetEditing={noop}
 					onDrag={noop}
 					onPlus={noop}
-					onDelete={noop}
-					onRestart={noop}
 					onTransfer={noop}
-					onSelect={noop}
-					onFocusConsumed={noop}
-					onCommit={noop}
-					onExit={noop}
 				/>
 			</TooltipProvider>,
 		);
@@ -69,6 +59,7 @@ const body = () => host.querySelector("[data-cell-body]")?.textContent ?? "";
 const loading = () => host.querySelector("[data-view-loading]") !== null;
 
 beforeEach(() => {
+	mountSpace();
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
@@ -77,6 +68,8 @@ beforeEach(() => {
 afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
+	tree.getState().remove(["space"]);
+	tree.getState().remove(["shell"]);
 	vi.useRealTimers();
 });
 
@@ -174,7 +167,7 @@ describe("a cell whose view is on the way", () => {
 	});
 
 	it("shows the chip, not the skeleton, once a drawn view is cleared", () => {
-		const out = ["viewer", "ui", "p1", "c1", "out"];
+		const out = ["shell", "ui", "p1", "c1", "out"];
 		render(true, "running", "", true);
 		act(() => tree.getState().dispatch({ op: OPS.write, ref: out, payload: { value: "hi" } }));
 		expect(body()).not.toContain("No view");

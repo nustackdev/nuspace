@@ -7,13 +7,14 @@ import type { TreeFrame } from "@nustackdev/ui-core";
 import { flushOutbox, TooltipProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentRoute, currentRoutes, setDesks, setRoles } from "../core/router";
 import type { SlotAt } from "../desk/drag";
 import { SPACE } from "../space/store";
 import { mountSpace, spaceOp } from "../space/testing";
 import { slotPath, uiPath } from "./address";
 import { FALLBACK_TEXT, OPEN_IN_EXPLORER } from "./Fallback";
+import { SILENT_AFTER } from "./PlaneBody";
 import { Slot } from "./Slot";
 import { applySlotOp } from "./state";
 import { ABSENT_TEXT } from "./titles";
@@ -132,6 +133,32 @@ describe("a slot's head", () => {
 });
 
 describe("a plane that cannot draw itself", () => {
+	it("says it draws nothing when no PlaneRef lands in time, until one does", () => {
+		vi.useFakeTimers();
+		try {
+			nodes(plane("p"));
+			draw("p");
+			expect(host.querySelector("[data-viewer-skeleton]")).not.toBeNull();
+			act(() => vi.advanceTimersByTime(SILENT_AFTER - 1));
+			expect(host.querySelector("[data-fallback]")).toBeNull();
+			act(() => vi.advanceTimersByTime(1));
+			expect(host.querySelector('[data-fallback="silent"]')).not.toBeNull();
+			expect(host.textContent).toContain(FALLBACK_TEXT.silent);
+			expect(button(OPEN_IN_EXPLORER)).toBeDefined();
+			act(() => {
+				tree
+					.getState()
+					.write(
+						uiPath(SHELL, "p", "p").map((s, i, all) => [s, i === all.length - 1 ? "Plane" : null]),
+					);
+			});
+			expect(host.querySelector("[data-fallback]")).toBeNull();
+			expect(host.querySelector("[data-viewer-skeleton]")).toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("shows a failed run's error in place, with Open in explorer", () => {
 		nodes(plane("p"));
 		slotOp("p", "set_fallback", { reason: "failed", error: "Traceback: boom" });

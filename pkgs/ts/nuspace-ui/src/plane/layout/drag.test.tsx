@@ -1,28 +1,28 @@
-// Where a drag lands, read off what the panes and the sidebar draw, and what
+// Where a drag lands, read off what its plane and the sidebar draw, and what
 // a drop sends from there. jsdom lays nothing out, so every box is placed by
 // hand (`place`) and `elementFromPoint` answers what the test says is there.
 
-import { tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { panePath } from "../../pane/state";
-import { cell, host, notify, render, VIEWER } from "../plane.testing";
+import { cell, host, notify, render } from "../plane.testing";
 import type { LayoutRow } from "../types";
+import type { Arrangement } from "../writes";
 import {
 	ALREADY_HERE,
 	aimAt,
 	CELL_CHIP,
+	type DragFrom,
 	dragNow,
 	gapAt,
 	LAYOUT_COLUMN,
 	LAYOUT_PLANE,
 	LAYOUT_ROW,
-	LAYOUT_TAKES,
 	markOf,
 	NEW_COLUMN,
 	NOT_A_TARGET,
 	PLANE_ROW,
 	SIDE_BY_SIDE,
+	setDragTargets,
 	spotIn,
 	zoneAt,
 } from "./drag";
@@ -69,7 +69,7 @@ const L: LayoutRow[] = [
 	{ kind: "cell", cell: "e" },
 ];
 
-function planeDom(plane: string, takes = true): HTMLElement {
+function planeDom(plane: string): HTMLElement {
 	const strip = div(
 		{ [LAYOUT_ROW]: "b" },
 		{ left: 0, top: 50, width: 400, height: 100 },
@@ -85,10 +85,8 @@ function planeDom(plane: string, takes = true): HTMLElement {
 			cellRow("d", 200, 200, 55),
 		),
 	);
-	const attrs: Record<string, string> = { [LAYOUT_PLANE]: plane };
-	if (takes) attrs[LAYOUT_TAKES] = "";
 	return div(
-		attrs,
+		{ [LAYOUT_PLANE]: plane },
 		{ left: 0, top: 0, width: 400, height: 220 },
 		cellRow("a", 0, 400, 0, true),
 		strip,
@@ -125,7 +123,7 @@ describe("geometry", () => {
 	});
 });
 
-describe("the spot under the pointer in a pane", () => {
+describe("the spot under the pointer in a plane", () => {
 	const root = planeDom("p");
 
 	it("is a gap above, between and under the items", () => {
@@ -229,42 +227,34 @@ describe("the mark a spot draws", () => {
 		expect(markOf(col(1, 1), L)).toEqual({ kind: "below", cell: "d" });
 	});
 
-	it("is none on a pane for the sidebar's end", () => {
+	it("is none on a plane for the sidebar's end", () => {
 		expect(markOf({ kind: "end", plane: "p" }, L)).toBeNull();
 	});
 });
 
-// -- Across panes and the sidebar -------------------------------------------
+// -- Its own plane and the sidebar ------------------------------------------
 
-const Q: LayoutRow[] = [{ kind: "cell", cell: "x" }];
-
-function seat(plane: string, props: Record<string, unknown>) {
-	const path = panePath(VIEWER, plane);
-	tree.getState().write(path.map((s) => [s, null]));
-	tree.getState().setProps(path, props);
-}
-
-describe("aiming across panes and onto the sidebar", () => {
+describe("aiming within its plane and onto the sidebar", () => {
 	let under: Element | null = null;
 	const was = document.elementFromPoint;
+	const from = (sides = true): DragFrom => ({ layout: () => L, sides, onDrop: () => {} });
 
 	beforeEach(() => {
 		document.elementFromPoint = () => under;
-		seat("p1", { layout: L, targets: [{ id: "p2", title: "Two", icon: "" }] });
-		seat("p2", { layout: Q });
+		setDragTargets([{ id: "p2", title: "Two", icon: "" }]);
 	});
 
 	afterEach(() => {
 		document.elementFromPoint = was;
-		tree.getState().remove(VIEWER);
+		setDragTargets(null);
 		document.body.replaceChildren();
 		under = null;
 	});
 
-	function pane(plane: string, takes = true): HTMLElement {
+	function slot(plane: string): HTMLElement {
 		const section = document.createElement("section");
 		section.dataset.pane = plane;
-		const root = planeDom(plane, takes);
+		const root = planeDom(plane);
 		section.append(root);
 		document.body.append(section);
 		return root;
@@ -280,80 +270,44 @@ describe("aiming across panes and onto the sidebar", () => {
 
 	const a = { kind: "cell" as const, plane: "p1", cell: "a" };
 
-	it("within its own pane, aims at a side and sends the strip it makes", () => {
-		under = pane("p1").querySelector('[data-cell="e"] [data-cell-body]');
-		const aim = aimAt(a, VIEWER, 340, 170);
+	it("within its own plane, aims at a side and sends the strip it makes", () => {
+		under = slot("p1").querySelector('[data-cell="e"] [data-cell-body]');
+		const aim = aimAt(a, from(), 340, 170);
 		expect(aim?.spot).toEqual({ kind: "side", plane: "p1", cell: "e", side: "right" });
-		expect(aim?.op?.op).toBe("layout.set");
+		expect(aim?.op?.kind).toBe("arrange");
 	});
 
-	it("onto another pane, transfers at the gap there with that plane's rows", () => {
-		under = pane("p2").querySelector('[data-cell="a"]');
-		const aim = aimAt(a, VIEWER, 200, 30);
-		expect(aim?.spot).toEqual({ kind: "gap", plane: "p2", index: 1 });
-		expect(aim?.op).toEqual({
-			op: "layout.transfer",
-			args: {
-				cell_id: "a",
-				plane_id: "p2",
-				rows: [
-					{ kind: "cell", cell: "x" },
-					{ kind: "cell", cell: "a" },
-				],
-			},
-		});
+	it("within a List, offers only the gaps: a side quarter reads as above or under", () => {
+		under = slot("p1").querySelector('[data-cell="e"] [data-cell-body]');
+		const aim = aimAt(a, from(false), 340, 170);
+		expect(aim?.spot).toEqual({ kind: "gap", plane: "p1", index: 2 });
 	});
 
-	it("onto another pane beside a cell there, makes a strip with it there", () => {
-		// p2 draws one row: x, on the same boxes as p1's a.
-		const root = pane("p2");
-		root.replaceChildren(cellRow("x", 0, 400, 0, true));
-		under = root.querySelector('[data-cell="x"] [data-cell-body]');
-		const aim = aimAt(a, VIEWER, 60, 10);
-		expect(aim?.spot).toEqual({ kind: "side", plane: "p2", cell: "x", side: "left" });
-		expect(aim?.op).toEqual({
-			op: "layout.transfer",
-			args: {
-				cell_id: "a",
-				plane_id: "p2",
-				rows: [
-					{
-						kind: "strip",
-						columns: [
-							{ cells: ["a"], share: 0.5 },
-							{ cells: ["x"], share: 0.5 },
-						],
-					},
-				],
-			},
-		});
-	});
-
-	it("onto a pane whose plane takes no cell (read-only, system), aims at nothing", () => {
-		under = pane("p2", false).querySelector('[data-cell="a"]');
-		expect(aimAt(a, VIEWER, 200, 10)).toBeNull();
+	it("onto another open plane, aims at nothing: no cross-plane drop", () => {
+		under = slot("p2").querySelector('[data-cell="a"]');
+		expect(aimAt(a, from(), 200, 30)).toBeNull();
 	});
 
 	it("onto a sidebar row of a target, transfers to that plane's end", () => {
 		under = sidebarRow("p2");
-		expect(aimAt(a, VIEWER, 10, 10)).toEqual({
+		expect(aimAt(a, from(), 10, 10)).toEqual({
 			spot: { kind: "end", plane: "p2" },
-			op: { op: "cell.transfer", args: { cell_id: "a", plane_id: "p2" } },
+			op: { kind: "transfer", to: "p2" },
 			refused: null,
 		});
 	});
 
 	it("onto its own plane's row, or one not a target, is refused and sends nothing", () => {
 		under = sidebarRow("p1");
-		expect(aimAt(a, VIEWER, 10, 10)).toMatchObject({ op: null, refused: ALREADY_HERE });
+		expect(aimAt(a, from(), 10, 10)).toMatchObject({ op: null, refused: ALREADY_HERE });
 		under = sidebarRow("p9");
-		expect(aimAt(a, VIEWER, 10, 10)).toMatchObject({ op: null, refused: NOT_A_TARGET });
+		expect(aimAt(a, from(), 10, 10)).toMatchObject({ op: null, refused: NOT_A_TARGET });
 	});
 
 	it("onto a sidebar row before the targets are answered, aims at nothing yet", () => {
-		seat("p1", { layout: L, targets: null });
+		setDragTargets(null);
 		under = sidebarRow("p2");
-		expect(aimAt(a, VIEWER, 10, 10)).toBeNull();
+		expect(aimAt(a, from(), 10, 10)).toBeNull();
 	});
 });
 
@@ -373,10 +327,19 @@ describe("a drag off a cell's grip", () => {
 	const at = (type: string, x: number, y: number) =>
 		new MouseEvent(type, { bubbles: true, button: 0, clientX: x, clientY: y });
 
-	function drawn(layout: LayoutRow[]) {
-		seat("p1", { layout });
-		render([cell("a"), cell("b"), cell("c")], { layout });
+	function drawn(layout: LayoutRow[], arrangement: Arrangement = "layout") {
+		render([cell("a"), cell("b"), cell("c")], { layout, arrangement });
 		host.dataset.pane = "p1";
+	}
+
+	/** Lay a, b, c out one under another, 50 apart, each cell's box inset. */
+	function layRows() {
+		for (const [i, id] of ["a", "b", "c"].entries()) {
+			const row = host.querySelector(`[data-cell="${id}"]`) as HTMLElement;
+			place(row, { left: 0, top: 50 * i, width: 400, height: 40 });
+			const body = row.querySelector("[data-cell-body]") as HTMLElement;
+			place(body, { left: 50, top: 50 * i, width: 300, height: 40 });
+		}
 	}
 
 	it("draws a strip's columns, each with its cells", () => {
@@ -400,7 +363,7 @@ describe("a drag off a cell's grip", () => {
 		expect(host.querySelector(`[data-cell="b"]`)?.hasAttribute(LAYOUT_ROW)).toBe(false);
 	});
 
-	it("asks for targets as it starts, marks the drop, and sends the op on release", () => {
+	it("asks for targets as it starts, marks the drop, and sends the rows on release", () => {
 		const layout: LayoutRow[] = [
 			{ kind: "cell", cell: "a" },
 			{ kind: "cell", cell: "b" },
@@ -425,7 +388,7 @@ describe("a drag off a cell's grip", () => {
 		act(() => {
 			window.dispatchEvent(at("pointermove", 330, 10));
 		});
-		expect(notify.mock.calls[0]).toEqual(["cell.targets", {}]);
+		expect(notify.mock.calls[0]).toEqual(["targets", { token: expect.any(String) }]);
 		// The chip rides under the pointer, saying what is dragged.
 		const chip = () => document.querySelector<HTMLElement>("[data-drag-chip]");
 		expect(chip()?.textContent).toBe(CELL_CHIP);
@@ -435,9 +398,9 @@ describe("a drag off a cell's grip", () => {
 			window.dispatchEvent(at("pointerup", 330, 10));
 		});
 		expect(notify.mock.calls.at(-1)).toEqual([
-			"layout.set",
+			"layout",
 			{
-				rows: [
+				layout: [
 					{
 						kind: "strip",
 						columns: [
@@ -453,6 +416,29 @@ describe("a drag off a cell's grip", () => {
 		expect(chip()).toBeNull();
 	});
 
+	it("in a List, a drop at a gap sends one SpaceRef move anchored on its neighbour", () => {
+		const plain: LayoutRow[] = ["a", "b", "c"].map((id) => ({ kind: "cell", cell: id }));
+		drawn(plain, "list");
+		layRows();
+		notify.mockClear();
+		const row = (id: string) => host.querySelector(`[data-cell="${id}"]`) as HTMLElement;
+		const grip = row("c").querySelector("[data-cell-grip]") as HTMLElement;
+		act(() => {
+			grip.dispatchEvent(at("pointerdown", 0, 110));
+		});
+		// a's right quarter: no side in a List, its top half is the gap above it.
+		under = row("a").querySelector("[data-cell-body]");
+		act(() => {
+			window.dispatchEvent(at("pointermove", 330, 10));
+		});
+		expect(row("a").textContent).not.toContain(SIDE_BY_SIDE);
+		act(() => {
+			window.dispatchEvent(at("pointerup", 330, 10));
+		});
+		expect(notify.mock.calls.at(-1)).toEqual(["move", { id: "c", parent: "p1", before: "a" }]);
+		expect(notify.mock.calls.filter(([op]) => op === "layout")).toEqual([]);
+	});
+
 	it("a press that never travels opens the cell's menu and moves nothing", () => {
 		drawn([
 			{ kind: "cell", cell: "a" },
@@ -465,8 +451,8 @@ describe("a drag off a cell's grip", () => {
 			grip.dispatchEvent(at("pointerdown", 0, 0));
 			window.dispatchEvent(at("pointerup", 1, 1));
 		});
-		// No layout write, no transfer: the menu's info ask is SpaceRef's.
-		expect(notify.mock.calls).toEqual([]);
+		// No layout write, no transfer: only the menu's info ask.
+		expect(notify.mock.calls.filter(([op]) => op !== "info")).toEqual([]);
 		expect(grip.getAttribute("data-menu")).toBe("open");
 	});
 

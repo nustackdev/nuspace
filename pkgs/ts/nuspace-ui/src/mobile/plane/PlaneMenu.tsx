@@ -10,7 +10,9 @@
 // (../../menu/PlaneDialog.tsx, mounted by ../App.tsx), a bottom sheet too.
 // Delete asks first (../remove.ts), then toasts an Undo; the screen then
 // leaves for home, as it does for any plane that goes. Add plane inside opens
-// the add menu for a child (../sidebar/AddPlaneMenu.tsx).
+// the add menu for a child (../sidebar/AddPlaneMenu.tsx). Edit cells, where
+// the PlaneRef draws cells, enters the mode where a tap on a cell opens its
+// options (./editing.ts).
 
 import type { Path } from "@nustackdev/ui-core";
 import { DropdownMenu, DropdownMenuContent } from "@nustackdev/ui-kit";
@@ -18,11 +20,13 @@ import { planeMenu } from "../../design";
 import type { SlotAt } from "../../desk/drag";
 import { type Place, PlaneMenuItems, type PlaneMenuProps } from "../../menu/PlaneMenuItems";
 import { dropdownTouchParts } from "../../menu/parts";
+import { usePlaneOffers } from "../../plane/phone/PhonePlane";
 import { slotIdOf } from "../../slot/id";
 import { deleteFromSlot, useSlotMenu } from "../../slot/menu";
 import { TITLE_FALLBACK } from "../../slot/titles";
 import { spaceNode } from "../../space/store";
 import { confirmPlaneDelete } from "../remove";
+import { editCells } from "./editing";
 
 export function PlaneMenu({
 	shell,
@@ -61,7 +65,9 @@ function atOf(place: Place): SlotAt {
 
 /** The slot's plane menu with the phone's policy. */
 function usePhoneMenu(shell: Path, planeId: string, place: Place): PlaneMenuProps {
-	const menu = useSlotMenu({ shell, at: atOf(place), slot: slotIdOf(planeId), plane: planeId });
+	const slot = slotIdOf(planeId);
+	const menu = useSlotMenu({ shell, at: atOf(place), slot, plane: planeId });
+	const offers = usePlaneOffers(shell, slot, planeId);
 	const remove = menu.remove
 		? () => {
 				const node = spaceNode(planeId);
@@ -71,5 +77,6 @@ function usePhoneMenu(shell: Path, planeId: string, place: Place): PlaneMenuProp
 				});
 			}
 		: null;
-	return { ...menu, place, close: undefined, view: undefined, remove };
+	const edit = offers.cells && menu.viewer === "plane" ? () => editCells(planeId) : undefined;
+	return { ...menu, place, close: undefined, view: undefined, remove, editCells: edit };
 }

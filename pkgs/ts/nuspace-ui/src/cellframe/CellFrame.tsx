@@ -22,9 +22,15 @@
 // `frame` is the prog's: `full` draws the row with its gutters, `bare` the
 // cell's body alone, no gutter, no chrome (a chat's bubbles, the phone).
 //
-// The editor's own wiring (caret, selection, the source a plane opens) is
-// the PlaneRef's to hand in; left out, the frame keeps its source toggle to
-// itself.
+// The editor's own wiring (caret, selection, the source a plane opens, a
+// press in the row, the drop marks of a drag) is the PlaneRef's to hand in
+// (../plane/Plane.tsx); left out, the frame keeps its source toggle to
+// itself and its delete is a plain SpaceRef remove.
+//
+// Nothing here knows what the cell draws. A press inside it is reported
+// (`onPress`) and the plane decides what a drag from there means; the keys
+// of what it draws are that editor's own. Where the caret is, it does say
+// (`onCaret`): in what the cell draws, elsewhere in its row, or gone from it.
 
 import type { Path } from "@nustackdev/ui-core";
 import { pathKey, Skeleton, StatusDot } from "@nustackdev/ui-kit";
@@ -41,6 +47,7 @@ import {
 	docProgramLoadingLine,
 	docProgramLoadingLineShort,
 } from "../design";
+import { LAYOUT_ROW } from "../plane/layout/attrs";
 import type { FocusReq } from "../plane/state";
 import type { CellStatus, ExitDir } from "../plane/types";
 import { deletedCells } from "../refs/toast";
@@ -86,6 +93,24 @@ export type CellFrameProps = {
 	dragging?: boolean;
 	/** Drawn over the cell's box: the arrangement's drop marks. */
 	marks?: ReactNode;
+	/** Part of a multi-cell selection. */
+	selectedStrong?: boolean;
+	/** Drawn but not shown: an input line stands in for it, or it is leaving. */
+	hidden?: boolean;
+	/** It is alone on its row: the row a drag reads, named by this cell. */
+	alone?: boolean;
+	setEl?: (el: HTMLElement | null) => void;
+	/** A plain primary-button press landed inside the cell. */
+	onPointerIn?: () => void;
+	/** A press anywhere in the row: the plane may start a range select from it. */
+	onPress?: (e: React.PointerEvent) => void;
+	/**
+	 * The caret arrived in what the cell draws ("ui") or elsewhere in its
+	 * row, or left it (null); `nowhere` when it left for no other element.
+	 */
+	onCaret?: (where: "ui" | "row" | null, nowhere?: boolean) => void;
+	/** The plane's delete, in place of a plain SpaceRef remove. */
+	onDelete?: () => void;
 };
 
 const IDLE = (id: string): CellStatus => ({ cell_id: id, state: "idle", error: null });
@@ -141,16 +166,37 @@ export function CellFrame(props: CellFrameProps) {
 		);
 	}
 
-	const remove = () => {
-		removeNodes([id], plane);
-		deletedCells([id], plane);
-	};
+	const remove =
+		props.onDelete ??
+		(() => {
+			removeNodes([id], plane);
+			deletedCells([id], plane);
+		});
+	const { onCaret, onPointerIn } = props;
 	return (
+		// biome-ignore lint/a11y/noStaticElementInteractions: a mousedown anywhere in a cell hands control to that cell's own editor
 		<div
+			ref={props.setEl}
 			data-cell={id}
 			data-frame="full"
-			data-selected={props.selected ? "" : undefined}
+			{...(props.alone ? { [LAYOUT_ROW]: id } : {})}
+			hidden={props.hidden}
+			data-selected={props.selected && !props.selectedStrong ? "" : undefined}
 			className={docCellRow({ dragging: props.dragging })}
+			onPointerDown={props.onPress}
+			onMouseDown={(e) => {
+				// A plain click inside a cell leaves cell-selection mode;
+				// the cell's own editor takes over from here.
+				if (e.button === 0) onPointerIn?.();
+			}}
+			onFocus={(e) => onCaret?.((e.target as Element).closest?.("[data-cell-ui]") ? "ui" : "row")}
+			onBlur={(e) => {
+				// Within the row, the focus that follows says where it went.
+				// Nowhere at all (the window lost focus, or the row is being
+				// removed and the browser says so first) is told apart.
+				const to = e.relatedTarget as Node | null;
+				if (!e.currentTarget.contains(to)) onCaret?.(null, to === null);
+			}}
 		>
 			<LeftGutter
 				editable={editable}

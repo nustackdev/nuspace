@@ -1,7 +1,7 @@
 // Which cell the caret is in, and the two things that follow from it.
 //
 // A cell's row says when the caret arrives in what the cell draws, elsewhere
-// in the row, or leaves it (../cell/Cell.tsx). That is the row's own focus,
+// in the row, or leaves it (../../cellframe/CellFrame.tsx). That is the row's own focus,
 // heard the way any element hears it; nothing is read out of an editor.
 //
 // Hints. The markdown editor of a cell whose class has a sugar set with

@@ -1,4 +1,4 @@
-// The plane's one surface: what a sugar set acts through, and what the pane
+// The plane's one surface: what a sugar set acts through, and what the slot
 // holds.
 //
 // The plane core is kind-blind. It knows cells in order, the classes each
@@ -8,14 +8,15 @@
 // reaches past it into the core's hooks, and the core never learns what a
 // sugar does with it.
 //
-// Every write to structure is an op (./ops.ts), with the id minted here, so
-// the caret aims at a known cell rather than one guessed from a position.
+// Every write to structure goes to its owner (./writes.ts), a create with a
+// token the server answers with the id it minted, so the caret aims at a
+// known cell rather than one guessed from a position.
 // Focus and selection are local state only: a focus request parks until the
 // cell can take it (./focus/useFocusRouting.ts).
 //
-// `PlaneHandle` is the other direction: what the pane above hands down into
+// `PlaneHandle` is the other direction: what the slot above hands down into
 // the plane, one object instead of a ref per gesture. The title reports its
-// intents through it, and a press anywhere in the pane can start a box
+// intents through it, and a press anywhere in the slot can start a box
 // selection over the cells.
 //
 // `PlaneModel` is what the core's own hooks share. Not part of the surface:
@@ -24,9 +25,9 @@
 import type { FocusAt, MarkdownHandle } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import type { TitleIntent } from "./intents";
-import type { Notify } from "./ops";
 import type { EditorPatch, EditorState } from "./state";
 import type { Cell, LayoutRow } from "./types";
+import type { PlaneWrites } from "./writes";
 
 /** Where a new cell goes: after that cell, at the top when null. */
 export type Place = { after: string | null };
@@ -98,8 +99,6 @@ export interface PlaneApi {
 	 * back as they were. Either, once.
 	 */
 	withdraw(ids: string[]): Withdrawal;
-	/** The whole new order of the plane's cells: its rows moved to match, a strip as one (./layout/model.ts). */
-	reorder(ids: string[]): void;
 
 	// -- focus and selection: local state only
 	/** A focus request, taken up when the cell is ready. */
@@ -114,11 +113,11 @@ export interface PlaneApi {
 	standIn(id: string): void;
 }
 
-/** What the pane holds of the plane under it. */
+/** What the slot holds of the plane under it. */
 export interface PlaneHandle {
-	/** The plane's name reports an intent (Enter in the pane header's name field). True when the plane acted on it. */
+	/** The plane's name reports an intent (Enter in the slot header's name field). True when the plane acted on it. */
 	title(intent: TitleIntent): boolean;
-	/** A press landed in the pane: where a box selection over the cells starts. */
+	/** A press landed in the slot: where a box selection over the cells starts. */
 	press(e: React.PointerEvent): void;
 }
 
@@ -134,11 +133,12 @@ export type PlaneModel = {
 	/** How the cells are drawn. */
 	layout: LayoutRow[];
 	editor: EditorState;
-	/** Patch this pane's editor state. Stable per plane. */
+	/** Patch this slot's editor state. Stable per plane. */
 	patch: (p: EditorPatch) => void;
-	/** This pane's editor state as it is now, for a handler that just patched. */
+	/** This slot's editor state as it is now, for a handler that just patched. */
 	read: () => EditorState;
-	notify: Notify;
+	/** Where its writes go: SpaceRef, or the PlaneRef's own events (./writes.ts). */
+	writes: PlaneWrites;
 	/** A cell's position in `cells`, -1 when it is not there. */
 	index: (id: string) => number;
 	/** The cell's markdown editor's handle, from the kit (`PlaneApi.editor`). */

@@ -1,4 +1,5 @@
-// The structural ops: save a cell's source, create, remove, reorder.
+// The structural writes: create, remove, move. A cell's source is saved by
+// its frame (../../cellframe/CellFrame.tsx).
 //
 // A create round-trips through the server, and so does its id: the browser
 // sends a throwaway token and hears back the id the server minted
@@ -19,22 +20,23 @@
 // now and the delete is sent later, or they come back, for a caller whose
 // delete must wait on something else landing first.
 //
-// The plane is laid out (../layout/model.ts): a reorder sends the whole new
-// rows (`layout.set`), never a cell move, and the keyboard moves the rows
-// holding the selection, a strip as one. A create sends its rows too, the
-// new cell already in place: under a cell of a strip it goes into the
-// column under it, at any depth (`withNewCell`).
+// Every write goes to its owner (../writes.ts). The keyboard moves the rows
+// holding the selection, a strip as one, and the arrangement sends it: a
+// Layout the whole new rows, a List the SpaceRef moves. A create under
+// Layout goes to the prog with the rows, the new cell already in place
+// (under a cell of a strip, into the column under it, at any depth:
+// `withNewCell`); under List it is a SpaceRef create after its cell.
 
 import type { MarkdownHandle } from "@nustackdev/ui-kit";
 import { useCallback, useEffect, useRef } from "react";
 import { createToken, onCreated } from "../../space/create";
 import type { FocusRequest, FocusTarget, Place, PlaneModel } from "../api";
 import type { Ask } from "../focus/useFocusRouting";
-import { rowsInOrder, stepRows, withNewCell } from "../layout/model";
+import { stepRows } from "../layout/model";
 import type { FocusReq, InputLine } from "../state";
 
 export function useStructure(
-	{ cells, layout, patch, read, notify, rootRef, elRefs, index }: PlaneModel,
+	{ cells, layout, patch, read, writes, rootRef, elRefs, index }: PlaneModel,
 	{
 		request,
 		rekey,
@@ -81,13 +83,6 @@ export function useStructure(
 	// biome-ignore lint/correctness/useExhaustiveDependencies: new cells may carry the one waited on
 	useEffect(() => land(), [cells, land]);
 
-	const commitSource = useCallback(
-		(id: string, source: string) => {
-			notify("cell.update", { cell_id: id, source });
-		},
-		[notify],
-	);
-
 	/**
 	 * A cell made from the Cell `spec` at `at` (last when its `after` is
 	 * gone). The server stores the Cell's program; a name no Cell has makes
@@ -115,9 +110,9 @@ export function useStructure(
 				}
 				then?.(id);
 			});
-			notify("cell.create", { token, name: spec, rows: withNewCell(layout, token, at.after) });
+			writes.create(token, spec, at.after, layout);
 		},
-		[land, layout, notify, rekey, request],
+		[land, layout, writes, rekey, request],
 	);
 
 	/** The cells out of sight: hidden, their sources closed, out of the selection. */
@@ -138,10 +133,10 @@ export function useStructure(
 	const send = useCallback(
 		(ids: string[]) => {
 			const gone = new Set(ids);
-			for (const cell_id of ids) notify("cell.delete", { cell_id });
+			writes.remove(ids);
 			drop((r) => gone.has(r.cellId));
 		},
-		[drop, notify],
+		[drop, writes],
 	);
 
 	const remove = useCallback(
@@ -184,22 +179,14 @@ export function useStructure(
 		[hide, patch, send],
 	);
 
-	const reorder = useCallback(
-		(ids: string[]) => {
-			const rows = rowsInOrder(layout, ids);
-			if (rows) notify("layout.set", { rows });
-		},
-		[layout, notify],
-	);
-
 	/** The rows holding the selected cells one row up or down, as a block. */
 	const moveSelected = useCallback(
 		(dir: -1 | 1) => {
 			const rows = stepRows(layout, read().selected, dir);
-			if (rows) notify("layout.set", { rows });
+			if (rows) writes.arrange(layout, rows);
 		},
-		[layout, read, notify],
+		[layout, read, writes],
 	);
 
-	return { commitSource, create, remove, withdraw, reorder, moveSelected };
+	return { create, remove, withdraw, moveSelected };
 }

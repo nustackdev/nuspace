@@ -2,14 +2,15 @@
 // order the keyboard reads, and the new rows a drop, a key, a resize or a
 // create sends.
 //
-// The layout is the server's (`nuspace/web/ops/layout`), shipped reconciled
-// with the cells (../types.ts `LayoutRow`): rows top to bottom, each one
-// cell alone or a strip of columns at their shares, cells stacked in a
-// column. No row carries an id: a row is named by the first cell it holds
-// (`rowKey`), a column by its place in its row. Every change is worked out
-// here as the whole new rows and sent whole (../ops.ts `layout.set`, or
-// `layout.transfer` / `cell.create` with them); the next `set_order` draws
-// what the server made of them, reconciled again there.
+// The layout is the plane's State, painted by its prog as the PlaneRef's
+// `layout` prop, reconciled with its cells (../types.ts `LayoutRow`): rows
+// top to bottom, each one cell alone or a strip of columns at their shares,
+// cells stacked in a column. No row carries an id: a row is named by the
+// first cell it holds (`rowKey`), a column by its place in its row. Every
+// change is worked out here as the whole new rows and sent whole (the
+// PlaneRef's `layout` event, or Edit's `add` with them); the next paint
+// draws what the prog made of them, reconciled again there. A List plane
+// draws the same functions over one row per cell (`plainLayout`).
 //
 // Every function is pure: new rows out, the rows given left as they were.
 //
@@ -24,23 +25,23 @@
 // ## Drops (`dropOp`, `placed`)
 //
 // A drag carries a cell (off its grip), and lands on a spot, read off the
-// pointer as the target pane draws it (./drag.ts):
+// pointer as its own plane draws it (./drag.ts):
 //
 //   gap      between two rows, `index` the row it lands before (the count
 //            of rows for the end)
 //   side     the left or right of a cell: a cell alone becomes a strip with
 //            it, a cell in a strip gets a new column on that side of its own
+//            (Layout only)
 //   column   into a strip's column, `index` among its cells as drawn
-//   end      the end of a plane, from its row in the sidebar
+//   end      the end of another plane, from its row in the sidebar
 //
-// One rule for every spot, on the target's rows: the cell taken out where
-// it was (by the strip rules), then put at the spot. Within the plane that
-// is a `layout.set`; onto another open pane a `layout.transfer` with the
-// target's rows (beside a cell there too); onto a sidebar row a plain
-// `cell.transfer`, the server putting it last there. A drop that changes no
-// cell's place is null: no mark, nothing sent.
+// One rule for every spot: the cell taken out where it was (by the strip
+// rules), then put at the spot, giving the plane's new rows, which its
+// arrangement sends (../writes.ts: Layout the rows, List the moves). Onto a
+// sidebar row it is a transfer, the server putting it last there. A drop
+// that changes no cell's place is null: no mark, nothing sent. A drop on
+// another open plane is not offered.
 
-import type { LayoutOp } from "../ops";
 import type { LayoutColumn, LayoutRow } from "../types";
 
 /** What is being dragged: one cell, off its grip. */
@@ -48,7 +49,7 @@ export type Source = { kind: "cell"; plane: string; cell: string };
 
 export type Side = "left" | "right";
 
-/** Where a drag would land. Indices are as the target pane draws its layout; a row is its key. */
+/** Where a drag would land. Indices are as its plane draws its layout; a row is its key. */
 export type Spot =
 	| { kind: "gap"; plane: string; index: number }
 	| { kind: "side"; plane: string; cell: string; side: Side }
@@ -284,27 +285,19 @@ function intoColumn(
 	return present(rows);
 }
 
+/** What a drop sends: its plane's new rows, or the cell to another plane. */
+export type DropOp = { kind: "arrange"; rows: LayoutRow[] } | { kind: "transfer"; to: string };
+
 /**
  * What a drop of `source` on `spot` sends, or null for one that changes
- * nothing or is not offered. `from` is the source plane's layout, `to` the
- * target's (the same one within a plane).
+ * nothing or is not offered. `layout` is the source plane's.
  */
-export function dropOp(
-	source: Source,
-	spot: Spot,
-	from: readonly LayoutRow[],
-	to: readonly LayoutRow[],
-): LayoutOp | null {
-	const cell = source.cell;
-	if (source.plane !== spot.plane) {
-		const plane_id = spot.plane;
-		if (spot.kind === "end") return { op: "cell.transfer", args: { cell_id: cell, plane_id } };
-		const rows = placed(to, cell, spot);
-		return rows ? { op: "layout.transfer", args: { cell_id: cell, plane_id, rows } } : null;
-	}
-	if (spot.kind === "end" || !seatOf(from, cell)) return null;
-	const rows = placed(from, cell, spot);
-	return rows ? { op: "layout.set", args: { rows } } : null;
+export function dropOp(source: Source, spot: Spot, layout: readonly LayoutRow[]): DropOp | null {
+	if (source.plane !== spot.plane)
+		return spot.kind === "end" ? { kind: "transfer", to: spot.plane } : null;
+	if (spot.kind === "end" || !seatOf(layout, source.cell)) return null;
+	const rows = placed(layout, source.cell, spot);
+	return rows ? { kind: "arrange", rows } : null;
 }
 
 // -- Creating -------------------------------------------------------------------
@@ -362,23 +355,4 @@ export function stepRows(
 	const rest = layout.filter((r) => !picked.includes(r));
 	rest.splice(rest.indexOf(anchor) + (dir < 0 ? 0 : 1), 0, ...picked);
 	return rest;
-}
-
-/**
- * The rows a new cell order asks for: each row where the first of its cells
- * now is. A strip moves as one, wherever its cells were sent. Null when that
- * is the order they have.
- */
-export function rowsInOrder(
-	layout: readonly LayoutRow[],
-	cells: readonly string[],
-): LayoutRow[] | null {
-	const at = new Map(cells.map((id, i) => [id, i]));
-	const unsent = Number.MAX_SAFE_INTEGER;
-	const first = (row: LayoutRow) => Math.min(...rowCells(row).map((c) => at.get(c) ?? unsent));
-	const out = layout
-		.map((row, i) => ({ row, key: first(row), i }))
-		.sort((a, b) => a.key - b.key || a.i - b.i)
-		.map((x) => x.row);
-	return out.every((r, i) => r === layout[i]) ? null : out;
 }

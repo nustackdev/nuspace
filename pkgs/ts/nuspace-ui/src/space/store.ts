@@ -235,6 +235,13 @@ export function useSpaceStatus(slot: string, id: string): CellStatus | null {
 	return useTree((s) => (spaceProps(s.root)?.status as Statuses | undefined)?.[slot]?.[id] ?? null);
 }
 
+const NO_STATUS: Record<string, CellStatus> = {};
+
+/** Every status in slot `slot`'s run, by id. Re-renders when any of them moves. */
+export function useSpaceStatuses(slot: string): Record<string, CellStatus> {
+	return useTree((s) => (spaceProps(s.root)?.status as Statuses | undefined)?.[slot] ?? NO_STATUS);
+}
+
 /** The answer to `token`, undefined until it lands (and for no token). */
 export function useAnswer(token: string | null): unknown {
 	return useTree((s) =>

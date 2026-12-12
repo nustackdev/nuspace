@@ -20,7 +20,7 @@
 // screen. The counter follows the finger before the swipe settles (the
 // pager's preview). Only the pane on screen takes an added cell. While its
 // cells are edited (../plane/editing.ts) the pager holds on its pane, no
-// swipe, and the header turns to the mode's (../plane/MobilePlane.tsx
+// swipe, and the header turns to the mode's (../MobileSlot.tsx
 // `EditHeader`).
 
 import type { Path } from "@nustackdev/ui-core";
@@ -30,9 +30,8 @@ import { usePlaneLooks } from "../../core/looks";
 import { focusPane, type Route } from "../../core/router";
 import { mobileDesk } from "../../design";
 import { useSpaceNode } from "../../space/store";
-import { MenuButton, MobileSlot } from "../MobileSlot";
+import { EditHeader, MenuButton, MobileSlot } from "../MobileSlot";
 import { useEditing } from "../plane/editing";
-import { EditHeader } from "../plane/MobilePlane";
 import { PlaneMenu } from "../plane/PlaneMenu";
 import { paneCount, paneIndexOf, panesOf } from "./model";
 

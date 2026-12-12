@@ -1,7 +1,7 @@
 // The + menu: the same cell types as desktop's `/` menu, from the same
 // source (./model.ts `addCellGroups`), in a kit DropdownMenu, which the kit
 // draws as a bottom sheet on the phone. A tap adds that cell at the end of the
-// plane and closes it. The plane header's + opens it (../addCell.ts).
+// plane and closes it. The slot header's + opens it (../../mobile/addCell.ts).
 
 import {
 	DropdownMenu,
@@ -12,8 +12,8 @@ import {
 import { Fragment } from "react";
 import { mobileMenuLabel } from "../../design";
 import { NodeIcon } from "../../icon/NodeIcon";
-import type { CellSpec } from "../../plane/types";
-import { closeAddCell, useAddCellOpen } from "../addCell";
+import { closeAddCell, useAddCellOpen } from "../../mobile/addCell";
+import type { CellSpec } from "../types";
 import { addCellGroups } from "./model";
 
 export function AddCellMenu({

@@ -43,6 +43,8 @@ function copyCells(ids: string[], cells: Cell[], elRefs: PlaneModel["elRefs"]): 
 export function useCellKeys(
 	{ planeId, cells, editor, patch, elRefs }: PlaneModel,
 	editable: boolean,
+	/** The arrangement takes a keyboard move (Cmd/Ctrl+Up/Down). */
+	arrange: boolean,
 	{
 		focusCell,
 		enterCell,
@@ -96,6 +98,12 @@ export function useCellKeys(
 				copyCells(sel, cells, elRefs);
 				return;
 			}
+			const vertical = e.key === "ArrowUp" || e.key === "ArrowDown";
+			if (vertical && (e.metaKey || e.ctrlKey) && arrange) {
+				e.preventDefault();
+				moveSelected(e.key === "ArrowUp" ? -1 : 1);
+				return;
+			}
 			if (!editable) return;
 			if (e.key === "Enter") {
 				e.preventDefault();
@@ -117,10 +125,7 @@ export function useCellKeys(
 			if (e.key === "ArrowUp" || e.key === "ArrowDown") {
 				e.preventDefault();
 				const dir = e.key === "ArrowUp" ? -1 : 1;
-				if (e.metaKey || e.ctrlKey) {
-					moveSelected(dir);
-					return;
-				}
+				if (e.metaKey || e.ctrlKey) return;
 				if (e.shiftKey) {
 					const anchor = editor.anchor ?? sel[0];
 					const a = ids.indexOf(anchor);
@@ -148,6 +153,7 @@ export function useCellKeys(
 			editor.column,
 			editor.selected,
 			editable,
+			arrange,
 			elRefs,
 			enterCell,
 			focusCell,
