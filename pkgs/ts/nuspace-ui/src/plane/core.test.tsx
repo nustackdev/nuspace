@@ -268,7 +268,7 @@ describe("the input line, with no sugar", () => {
 });
 
 describe("opening a plane", () => {
-	it("puts the caret in the end line of an empty plane in the focused pane (open_empty_focuses_line)", () => {
+	it("puts the caret in the end line of an empty plane in the focused slot (open_empty_focuses_line)", () => {
 		render([], { focused: true });
 		expect(document.activeElement).toBe(endLine());
 	});
@@ -278,7 +278,7 @@ describe("opening a plane", () => {
 		expect(document.activeElement).toBe(document.body);
 	});
 
-	it("leaves it alone in a pane that is not the focused one (open_unfocused_keeps_focus)", () => {
+	it("leaves it alone in a slot that is not the focused one (open_unfocused_keeps_focus)", () => {
 		render([]);
 		expect(document.activeElement).toBe(document.body);
 	});
@@ -840,7 +840,7 @@ describe("one request pulls", () => {
 });
 
 describe("the plane handle", () => {
-	it("starts a box selection from a press in the pane", () => {
+	it("starts a box selection from a press in the slot", () => {
 		render([cell("a"), cell("b"), cell("c")]);
 		["a", "b", "c"].forEach((id, i) => {
 			row(id).getBoundingClientRect = () => new DOMRect(0, i * 40, 600, 40);

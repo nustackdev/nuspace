@@ -86,7 +86,7 @@ export function Strip({
 							// biome-ignore lint/suspicious/noArrayIndexKey: a column is its place in the strip; its cells move between them.
 							key={`handle-${k}`}
 							className={docStripHandle}
-							// Not a press for the pane's box selection.
+							// Not a press for the slot's box selection.
 							onPointerDown={(e) => e.stopPropagation()}
 						/>
 					) : null,

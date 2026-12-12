@@ -67,7 +67,7 @@ export function useCaret(
 		const id = at.current;
 		if (!id || cells.some((c) => c.id === id)) return;
 		at.current = null;
-		// Another plane in this pane: the caret was not removed, the plane was swapped.
+		// Another plane in this slot: the caret was not removed, the plane was swapped.
 		if (before.planeId !== planeId) return;
 		// The page's own focus, not an editor's: somewhere in this plane still, it stays.
 		const now = window.document.activeElement;

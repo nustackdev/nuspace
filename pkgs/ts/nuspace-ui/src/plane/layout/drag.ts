@@ -346,7 +346,7 @@ export function startDrag(e: React.PointerEvent, source: Source, from: DragFrom)
 			body.cursor = "grabbing";
 			set({ source, aim: null, mark: null });
 			chip = dragChipOf(null, CELL_CHIP);
-			// Over the panes and the sidebar, which stack above the page.
+			// Over the slots and the sidebar, which stack above the page.
 			chip.style.zIndex = "50";
 			document.body.append(chip);
 			askTargets();

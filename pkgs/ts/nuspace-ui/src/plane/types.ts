@@ -1,18 +1,11 @@
-// Plane wire types + coercion: what a pane's writes carry (`set_head`,
-// `set_order` with its layout, `set_cell`, `set_cell_status`, `set_trail`, `set_absent`).
-//
-// msgpack payloads arrive untyped, so every field is narrowed here and nowhere
-// else. Everything downstream can assume these shapes.
+// The plane editor's types: a cell as the editor reads it (./cells.ts builds
+// it off the space store), its status, the `/` menu's entries, and the
+// layout the PlaneRef's `layout` prop carries, with its coercion (./ref.ts
+// reads the props through it).
 //
 // A cell carries its classes, the protocols it keeps, read off its node. The
 // core only routes by them (./intents.ts); what a class means is the sugar
 // layer's (./sugar), the one place that knows any.
-//
-// Cell order is list position in the Plane's `cells` on the server, so cells
-// arrive already in order and carry no `order` field to renormalise. On the
-// web that order is membership only: the layout beside it is how they draw.
-
-import { PLANE_WIDTHS, type PlaneWidth } from "../design";
 
 /** Which way the caret leaves an editor across a cell boundary. */
 export type ExitDir = "up" | "down";
@@ -48,95 +41,8 @@ export type Cell = {
 // from the write stream -- see ../slot/address.ts, which is the one file that knows
 // where that address is.
 
-/**
- * The Plane's own settings, as the pane's `set_head` ships them. Open-ended: the
- * named keys are the ones the browser reads today, and anything else the
- * server adds rides along untouched so a `plane.web` flags merge never drops it.
- */
-export type PlaneMeta = Record<string, unknown> & {
-	/** Whether the Plane's own Cells can be authored from in here. The
-	 *  Plane's call, never the Viewer's. */
-	editable: boolean;
-	/** How wide the plane runs in its pane, at most: doc, board or full. */
-	width: PlaneWidth;
-};
-
-/**
- * Which viewer draws a plane, as `set_head` ships it: the web viewer for a
- * plane with ui, the inspector for one without (`Node.fabrics` picks,
- * server side). Retired: the viewer rule is ../slot/viewer.ts.
- */
-export type ViewerKind = "web" | "inspector";
-
-/**
- * How a pane heads its plane, as `set_head` ships it: its title, whether
- * remove refuses it (`system`, so the pane offers no delete), its settings
- * (icon and web flags) and which viewer draws it.
- */
-export type PaneHead = {
-	title: string;
-	system: boolean;
-	meta: PlaneMeta;
-	viewer: ViewerKind;
-};
-
-/** A wire head. Its flat fields fold into `meta`, which keeps them by name. */
-export function coerceHead(raw: unknown): PaneHead {
-	const r =
-		raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-	return {
-		title: String(r.title ?? ""),
-		system: r.system === true,
-		meta: coerceMeta({
-			editable: r.editable,
-			width: r.width,
-			icon: typeof r.icon === "string" ? r.icon : "",
-		}),
-		viewer: r.viewer === "inspector" ? "inspector" : "web",
-	};
-}
-
-/** What a pane's plane draws with: its head and its cells, once both have landed. */
-export type ActivePlane = {
-	plane_id: string;
-	title: string;
-	meta: PlaneMeta;
-	cells: Cell[];
-	/** How the cells are drawn (`coerceLayout`). Left out, one cell per row, in `cells` order. */
-	layout?: LayoutRow[];
-	/** A protected plane: no cell is dropped onto it from another. */
-	system?: boolean;
-	/** Which viewer draws it. Left out, the web viewer. */
-	viewer?: ViewerKind;
-};
-
-/** One step of a pane's trail: a plane above it, by id, title and icon (its `meta.icon`, "" for none). */
+/** One step of a slot's trail: a plane above it, by id, title and icon ("" for none). */
 export type Crumb = { id: string; title: string; icon?: string };
-
-/** A wire trail, top first. Entries with no id are dropped. */
-export function coerceTrail(raw: unknown): Crumb[] {
-	if (!Array.isArray(raw)) return [];
-	const out: Crumb[] = [];
-	for (const e of raw) {
-		if (!e || typeof e !== "object") continue;
-		const r = e as Record<string, unknown>;
-		const id = String(r.id ?? "");
-		if (id) out.push({ id, title: String(r.title ?? ""), icon: String(r.icon ?? "") });
-	}
-	return out;
-}
-
-/**
- * Why an open pane has no Plane to draw, as `set_absent.reason` ships it:
- * no Plane by that id (or a removed one). A plane without ui is never
- * absent: the inspector draws it.
- */
-export type AbsentReason = "missing";
-
-/** A wire reason, or null for one this browser does not know. */
-export function coerceAbsent(raw: unknown): AbsentReason | null {
-	return raw === "missing" ? raw : null;
-}
 
 /** One registered Cell, as the `/` menu offers it. `group` heads its
  *  section, `icon` is spelled as a plane's (../icon/parse.ts). */
@@ -156,71 +62,15 @@ export function isBad(s: CellState): boolean {
 	return s === "invalid" || s === "failed";
 }
 
-export function isLive(s: CellState): boolean {
-	return s === "running" || s === "starting";
-}
-
-// -- Coercion ----------------------------------------------------------------
-
-const STATES: CellState[] = ["invalid", "idle", "starting", "running", "stopped", "failed"];
-
-/**
- * The named flags default to false and the width to doc when absent or
- * unknown, whatever else is there.
- */
-export function coerceMeta(raw: unknown): PlaneMeta {
-	const r =
-		raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
-	return {
-		...r,
-		editable: r.editable === true,
-		width: PLANE_WIDTHS.includes(r.width as PlaneWidth) ? (r.width as PlaneWidth) : "doc",
-	};
-}
-
-export function coerceStatus(raw: unknown): CellStatus | null {
-	if (!raw || typeof raw !== "object") return null;
-	const r = raw as Record<string, unknown>;
-	const state = String(r.state ?? "idle") as CellState;
-	return {
-		cell_id: String(r.cell_id ?? ""),
-		state: STATES.includes(state) ? state : "idle",
-		error: r.error ? String(r.error) : null,
-	};
-}
-
-export function coerceCells(raw: unknown): Cell[] {
-	if (!Array.isArray(raw)) return [];
-	const out: Cell[] = [];
-	for (const b of raw) {
-		if (!b || typeof b !== "object") continue;
-		const r = b as Record<string, unknown>;
-		const id = String(r.id ?? "");
-		if (!id) continue;
-		out.push({
-			id,
-			name: typeof r.name === "string" ? r.name : "",
-			source: String(r.source ?? ""),
-			draws: typeof r.draws === "boolean" ? r.draws : null,
-			classes: Array.isArray(r.classes) ? r.classes.map(String) : [],
-			status: coerceStatus(r.status) ?? {
-				cell_id: id,
-				state: "idle",
-				error: null,
-			},
-		});
-	}
-	return out;
-}
-
 // -- Layout ------------------------------------------------------------------
 //
-// How a web plane arranges its cells, as `set_order` ships it beside them
-// (`nuspace/web/ops/layout`): rows top to bottom, each one cell alone or a strip
-// of columns side by side at their shares, the cells of a column stacked.
-// Reconciled on the server against the same cells, so every cell sits in
-// exactly one row. No ids: a row is named by its first cell. The pure logic
-// over it is ./layout/model.ts.
+// How a Layout plane arranges its cells, as its prog paints the PlaneRef's
+// `layout` prop (`nuspace/web/refs/plane/layout.py` checks the shape): rows
+// top to bottom, each one cell alone or a strip of columns side by side at
+// their shares, the cells of a column stacked. Reconciled by the prog
+// against the same cells, so every cell sits in exactly one row. No ids: a
+// row is named by its first cell. The pure logic over it is
+// ./layout/model.ts.
 
 /** One column of a strip: its cells top to bottom, and its share of the strip's width. */
 export type LayoutColumn = { cells: string[]; share: number };
@@ -253,9 +103,9 @@ function coerceColumns(raw: unknown, live: Set<string>, seen: Set<string>): Layo
 /**
  * A wire layout, kept to `cells`: what names no live cell, or one an earlier
  * row holds, is dropped; a strip left with one cell reads as a cell row. A
- * cell no row holds goes last on its own. That never happens with a server
- * that ships the layout reconciled; with none (an older one, a test) every
- * cell is its own row, in `cells` order.
+ * cell no row holds goes last on its own. That never happens with a prog
+ * that paints the layout reconciled; with none (a test) every cell is its
+ * own row, in `cells` order.
  */
 export function coerceLayout(raw: unknown, cells: readonly { id: string }[]): LayoutRow[] {
 	const live = new Set(cells.map((c) => c.id));
