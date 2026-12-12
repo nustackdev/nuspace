@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- The phone's cell sheet moves a cell to another area of its plane
 - Planes draw top, bottom and side rails; cells drag and move between them
 - Give the browser layout five pane areas: top, bottom, two rails, and body
 - Plane links in content drag like sidebar rows; the tray holds five planes

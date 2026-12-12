@@ -9,14 +9,15 @@ import type { Notify } from "../../plane/ops";
 import type { CellSpec, Layout } from "../../plane/types";
 
 /** What a cell's options sheet offers, in sheet order. */
-export type CellAction = "restart" | "copy" | "source" | "delete";
+export type CellAction = "restart" | "copy" | "source" | "move" | "delete";
 
 /**
  * The actions on a cell: restart, copy its id and view its source on every
- * plane, delete only where the plane can be written, as on desktop's menu.
+ * plane; "Move to" another area of the layout and delete only where the
+ * plane can be written, as on desktop's menu.
  */
 export function cellActions(editable: boolean): CellAction[] {
-	return editable ? ["restart", "copy", "source", "delete"] : ["restart", "copy", "source"];
+	return editable ? ["restart", "copy", "source", "move", "delete"] : ["restart", "copy", "source"];
 }
 
 /** What a plane's ⋯ sheet offers, in sheet order. */

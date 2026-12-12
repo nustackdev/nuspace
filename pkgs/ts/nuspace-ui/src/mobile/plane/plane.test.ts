@@ -13,7 +13,7 @@ const spec = (name: string, label = name): CellSpec => ({ name, label });
 
 describe("cellActions", () => {
 	it("offers delete only where the plane can be written", () => {
-		expect(cellActions(true)).toEqual(["restart", "copy", "source", "delete"]);
+		expect(cellActions(true)).toEqual(["restart", "copy", "source", "move", "delete"]);
 		expect(cellActions(false)).toEqual(["restart", "copy", "source"]);
 	});
 });
