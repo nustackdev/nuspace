@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Run one shared case table on server and browser so both reconcile layouts alike
 - Store pane layouts as five areas; old list layouts still read as body
 - Give the browser layout five pane areas: top, bottom, two rails, and body
 - Plane links in content drag like sidebar rows; the tray holds five planes
