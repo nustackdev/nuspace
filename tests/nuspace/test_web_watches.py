@@ -7,10 +7,17 @@ watches a node's own slots, a plane's ``Children.modified_at`` or one
 chain to root, never a space-wide pattern, so a write ships what it
 changed where it is shown and nothing anywhere else.
 
+``xa`` follows a run of ``pa`` in which ``c_pa`` has a live exec, so it
+loads ``c_pa``; ``xb`` follows none, so ``c_pb`` is a bare row. No kernel:
+the run and its execs are written by hand, as a prog would write them.
+
 Verifies:
-- a cell edit reships that one cell; a meta write ships nothing at all
+- a cell edit reships that one loaded cell's row; a write to an unloaded
+  cell ships nothing; a meta write reships the loaded row alone
+- an exec begun in the pane's run loads its cell, one asked to end
+  unloads it, the run's end unloads every cell
 - a cell added, moved or renamed in one plane reships that pane's order
-  (and the new cell), never the other pane, the sidebar or the titles
+  (and the plane's counts), never the other pane, the sidebar or the titles
 - a write in a plane no feed shows wakes nothing
 - a reorder of planes reships the branch's order alone; a rename reships
   the trails and one sidebar row, a pane's head only for its own plane
@@ -25,14 +32,16 @@ import asyncio
 
 import pytest
 from _support import fixed
+from _support.made import MADE
 from _support.roles import install_roles
 from _support.session import FakeSession
 
 import nu
 import nuspace
-from nuspace.shapes import ROOT
+from nuspace.shapes import EXIT_INTERRUPTED, EXIT_OK, ROOT
 from nuspace.web.ops.specs import scan
 from nuspace.web.server.driver import ensure_favorites
+from nuspace.web.shapes import Conn
 from nustd.ui.core.session import Session
 
 
@@ -60,6 +69,27 @@ async def _until(check, timeout: float = 5.0) -> None:
 
 async def do(store, term):
     return await store.run(nuspace.atomic(term))
+
+
+async def drive(store, sid: str, pane: str, plane: str, cells=()) -> str:
+    """A run of ``plane`` for the tab's pane, as nav records one, with ``cells`` begun in it: its id."""
+    run = await store.made(
+        nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id(plane), by="nav", into=MADE))
+    )
+    await do(store, nuspace.run.start(run))
+    for c in cells:
+        await begin(store, run, plane, c)
+    await do(store, Conn.connections[sid].panes[pane].run.set(run))
+    return run
+
+
+async def begin(store, run: str, plane: str, cell: str) -> str:
+    """An attempt of ``cell``'s exec in ``run`` begun, as ``cell_body`` begins one: its id."""
+    version = await store.read(nuspace.Space.nodes[cell].prog_version.fallback(0))
+    chain = [ROOT, plane, cell]
+    return await store.made(
+        nuspace.atomic(nuspace.execs.begin(run, cell, chain, version=version, ran="", into=MADE))
+    )
 
 
 def _link(plane: str) -> dict:
@@ -136,6 +166,8 @@ async def tab(store):
             ),
             BOOT_TIMEOUT,
         )
+        session.run = await drive(store, "s1", "xa", "pa", ["c_pa"])
+        await _until(lambda: session.cells("xa")[0]["loaded"], BOOT_TIMEOUT)
         await _quiet(session)
         yield session
     finally:
@@ -151,21 +183,82 @@ async def _after(store, session, term) -> dict[tuple, int]:
     return _shipped(session, since)
 
 
+async def test_only_the_cells_the_prog_drives_load(tab):
+    assert tab.loaded("xa") == ["c_pa"] and tab.loaded("xb") == []
+    assert tab.cells("xb") == [{"id": "c_pb", "loaded": False, "name": "one_pb"}]
+    row = tab.cells("xa")[0]
+    assert row["source"] == "x = 1" and row["name"] == "one_pa" and row["kind"] == "cell"
+    assert tab.statuses("xa")["c_pa"]["state"] == "running"
+    assert tab.statuses("xa")["c_pa"]["run"]["id"] != ""
+    assert "c_pb" not in tab.statuses("xb")
+
+
 async def test_a_cell_edit_reships_that_one_cell(store, tab):
     got = await _after(store, tab, nuspace.cell.set_prog("c_pa", "x = 2"))
     assert got == {("xa", "set_cell"): 1}
     assert tab.cells("xa")[0]["source"] == "x = 2"
 
 
-async def test_a_meta_write_ships_nothing(store, tab):
-    assert await _after(store, tab, nuspace.cell.set_meta("c_pa", {"k": 1})) == {}
-    assert await _after(store, tab, nuspace.cell.set_meta("pa", {"k": 1})) == {}
+async def test_a_write_to_an_unloaded_cell_ships_nothing(store, tab):
+    assert await _after(store, tab, nuspace.cell.set_prog("c_pb", "x = 2")) == {}
+    assert await _after(store, tab, nuspace.cell.set_meta("c_pb", {"k": 1})) == {}
 
 
-async def test_a_cell_added_in_one_plane_reships_its_order_and_the_new_cell_only(store, tab):
+async def test_a_meta_write_reships_the_loaded_row_alone(store, tab):
+    assert await _after(store, tab, nuspace.cell.set_meta("c_pa", {"k": 1})) == {
+        ("xa", "set_cell"): 1
+    }
+    assert await _after(store, tab, nuspace.cell.set_meta("pa", {"k": 1})) == {
+        ("xa", "set_plane_info"): 1
+    }
+
+
+async def test_an_exec_loads_its_cell_and_an_asked_end_unloads_it(store, tab):
+    await do(store, fixed.cell("pa", "y = 1", id="c_new", name="two"))
+    await _quiet(tab)
+    attempt = await begin(store, tab.run, "pa", "c_new")
+    await _quiet(tab)
+    assert set(tab.loaded("xa")) == {"c_pa", "c_new"}
+    assert [c["loaded"] for c in tab.cells("xa")] == [True, True]
+    # Ended on its own: still driven, its view stays.
+    await do(store, nuspace.execs.end(tab.run, "c_new", attempt, EXIT_OK))
+    await _quiet(tab)
+    assert set(tab.loaded("xa")) == {"c_pa", "c_new"}
+    assert tab.statuses("xa")["c_new"]["state"] == "idle"
+    # Asked to end with no restart on its way: the prog let it go.
+    attempt = await begin(store, tab.run, "pa", "c_new")
+    await _quiet(tab)
+    got = await _after(store, tab, nuspace.execs.end(tab.run, "c_new", attempt, EXIT_INTERRUPTED))
+    # Its status arm may hear the same end before it is cancelled: never drawn, pruned.
+    got.pop(("xa", "set_cell_status"), None)
+    assert got == {("xa", "set_loaded"): 1}
+    assert tab.loaded("xa") == ["c_pa"]
+    # Unloaded, its writes ship nothing.
+    assert await _after(store, tab, nuspace.cell.set_icon("c_new", "emoji:🌱")) == {}
+
+
+async def test_an_edit_that_restarts_a_cell_keeps_it_loaded(store, tab):
+    attempt = await store.read(nuspace.Space.execs[tab.run].cells["c_pa"].attempt)
+    await do(store, nuspace.cell.set_prog("c_pa", "x = 3"))
+    # The prog cancels the old attempt (asked) before it begins the new one.
+    await do(store, nuspace.execs.end(tab.run, "c_pa", attempt, EXIT_INTERRUPTED))
+    await _quiet(tab)
+    assert tab.loaded("xa") == ["c_pa"]
+    assert tab.pane("xa", "set_loaded")[-1]["cells"] == ["c_pa"]
+
+
+async def test_the_runs_end_unloads_every_cell(store, tab):
+    await do(store, nuspace.run.end(tab.run, EXIT_INTERRUPTED))
+    await _until(lambda: tab.loaded("xa") == [])
+    await _until(lambda: tab.pane("xa", "set_plane_info")[-1]["info"]["run"]["ended_at"] > 0)
+    assert tab.cells("xa") == [{"id": "c_pa", "loaded": False, "name": "one_pa"}]
+
+
+async def test_a_cell_added_in_one_plane_reships_its_order_and_counts_only(store, tab):
     got = await _after(store, tab, fixed.cell("pa", "y = 1", id="c_new", name="two"))
-    assert got == {("xa", "set_order"): 1, ("xa", "set_cell"): 1}
+    assert got == {("xa", "set_order"): 1, ("xa", "set_plane_info"): 1}
     assert [c["id"] for c in tab.cells("xa")] == ["c_pa", "c_new"]
+    assert tab.pane("xa", "set_plane_info")[-1]["info"]["cells"] == 2
 
 
 async def test_a_cell_moved_or_renamed_reships_the_order_alone(store, tab):

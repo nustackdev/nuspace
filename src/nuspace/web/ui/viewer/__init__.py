@@ -7,14 +7,16 @@
     Everything those nodes say and hear, in the browser's words.
 ``feed``
     One arm per open pane. An event runs one op, a store change ships the
-    head, the cells, the statuses or the trail again.
+    head, the plane's info, the order, the loaded cells or the trail again.
 """
 
 from nuspace.web.ui.viewer.feed import (
     PROGRAM,
     WEB_FLAGS,
-    cell_info,
     cell_row,
+    cell_status,
+    driven,
+    loaded,
     members,
     plane_facts,
     plane_head,
@@ -58,6 +60,7 @@ from nuspace.web.ui.viewer.interactions import (
     set_cell_status,
     set_follow,
     set_head,
+    set_loaded,
     set_order,
     set_resolved,
     set_targets,
@@ -85,8 +88,10 @@ __all__ = [
     "PaneRef",
     "PanesRef",
     "ViewerRef",
-    "cell_info",
     "cell_row",
+    "cell_status",
+    "driven",
+    "loaded",
     "members",
     "on_create_cell",
     "on_delete_cell",
@@ -112,6 +117,7 @@ __all__ = [
     "set_cell_status",
     "set_follow",
     "set_head",
+    "set_loaded",
     "set_order",
     "set_resolved",
     "set_targets",

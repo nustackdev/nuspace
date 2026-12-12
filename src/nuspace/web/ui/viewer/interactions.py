@@ -7,11 +7,14 @@
 - **Writes**, host to browser, on a pane's own path, tagged with an ``op``
   key, each with what one watch changes: ``set_head`` (how the pane heads
   its plane), ``set_order`` (which cells show, in order, their names and
-  the layout drawing them), ``set_cell`` (one cell's contents),
-  ``set_cell_status`` (one cell's state), ``set_trail`` and
-  ``set_absent``. ``set_absent`` stands in for the head when the pane has
-  no plane to draw, and a later ``set_head`` clears it. Any order is fine:
-  the browser keeps each beside the others.
+  the layout drawing them), ``set_plane_info`` (the plane's info and its
+  run), ``set_loaded`` (which cells the plane's prog drives here),
+  ``set_cell`` (one loaded cell's row), ``set_cell_status`` (one loaded
+  cell's status and run info), ``set_trail`` and ``set_absent``.
+  ``set_absent`` stands in for the head when the pane has no plane to
+  draw, and a later ``set_head`` clears it. Any order is fine: the browser
+  keeps each beside the others. A cell in the order and not loaded is a
+  bare row by name: nothing of it ships.
 - **Layout**, the pane's plane's arrangement of its cells in five areas
   (:mod:`nuspace.web.ops.layout`): shipped reconciled with the order, every
   area there, written whole as ``layout`` by ``layout.set``,
@@ -20,9 +23,6 @@
 - **Targets**, one ask and one answer on a pane's path: ``cell.targets``
   asks for the planes a cell can be transferred to, ``set_targets``
   answers once. Nothing watches them after.
-- **Cell info**, the same: ``cell.info`` asks for what one cell is and how
-  it last ran in the pane's run, ``set_cell_info`` answers once with it.
-  ``plane.info`` and ``set_plane_info`` do it for the pane's own plane.
 - **The ``/`` menu**, on the viewer's path: ``set_cell_specs`` replaces
   its entries, as the tab opens and after every rescan. The browser takes
   any write to the viewer but ``set_resolved`` as props.
@@ -63,13 +63,11 @@ __all__ = [
     "STATE_RUNNING",
     "STATE_STARTING",
     "STATE_STOPPED",
-    "on_cell_info",
     "on_create_cell",
     "on_delete_cell",
     "on_delete_plane",
     "on_move_cell",
     "on_open",
-    "on_plane_info",
     "on_rename_plane",
     "on_resolve",
     "on_restart_cell",
@@ -84,11 +82,11 @@ __all__ = [
     "scroll",
     "set_absent",
     "set_cell",
-    "set_cell_info",
     "set_cell_specs",
     "set_cell_status",
     "set_follow",
     "set_head",
+    "set_loaded",
     "set_order",
     "set_plane_info",
     "set_resolved",
@@ -182,11 +180,20 @@ def set_order(pane: Ref, cells: ListArg[dict], layout: DictArg) -> Nu:
     return write(pane, "set_order", cells=cells, layout=layout)
 
 
-def set_cell(pane: Ref, cell: DictArg) -> Nu:
-    """Replace one cell's contents: ``{id, source, draws, classes}``.
+def set_loaded(pane: Ref, cells: ListArg[str]) -> Nu:
+    """Replace which cells the pane has loaded: the ids the plane's prog drives in its run.
 
-    Its name rides :func:`set_order`. One for a cell the order does not
-    list (yet, or any more) is kept by the browser and not drawn.
+    The rest of the order are bare rows by name. The browser drops what it
+    keeps of a cell that left (its row, its status).
+    """
+    return write(pane, "set_loaded", cells=cells)
+
+
+def set_cell(pane: Ref, cell: DictArg) -> Nu:
+    """Replace one loaded cell's row: its whole node row (:func:`~nuspace.web.ui.viewer.feed.cell_row`).
+
+    Its name rides :func:`set_order`. One for a cell not listed or not
+    loaded (yet, or any more) is kept by the browser and not drawn.
     """
     return write(pane, "set_cell", cell=cell)
 
@@ -202,7 +209,11 @@ def set_absent(pane: Ref, reason: StrArg) -> Nu:
 
 
 def set_cell_status(pane: Ref, status: DictArg) -> Nu:
-    """Say what one of the pane's cells is doing: ``{cell_id, state, error}``."""
+    """Say what one loaded cell is doing: ``{cell_id, state, error, run}``.
+
+    See :func:`~nuspace.web.ui.viewer.feed.cell_status`. Shown in the
+    cell's info, nowhere else.
+    """
     return write(pane, "set_cell_status", status=status)
 
 
@@ -220,19 +231,11 @@ def set_targets(pane: Ref, planes: ListArg[dict]) -> Nu:
     return write(pane, "set_targets", planes=planes)
 
 
-def set_cell_info(pane: Ref, info: DictArg) -> Nu:
-    """Answer a ``cell.info``: one cell's info, its ``cell_id`` among it, so a late answer is told apart.
-
-    See :func:`nuspace.web.ui.viewer.feed.cell_info` for its fields. Sent once per ask.
-    """
-    return write(pane, "set_cell_info", info=info)
-
-
 def set_plane_info(pane: Ref, info: DictArg) -> Nu:
-    """Answer a ``plane.info``: the pane's plane's info. Also the inspector's feed.
+    """Replace the pane's plane's info, its run among it.
 
-    See :func:`nuspace.web.ui.viewer.feed.plane_info` for its fields. Sent once
-    per ask, and pushed on every change to an inspector pane.
+    See :func:`nuspace.web.ui.viewer.feed.plane_info` for its fields.
+    Shipped on open and on every change, whichever viewer draws the pane.
     """
     return write(pane, "set_plane_info", info=info)
 
@@ -359,16 +362,6 @@ def on_move_cell(pane: Ref) -> Changed:
 def on_targets(pane: Ref) -> Changed:
     """``{}``. Asks for the planes a cell can be transferred to, answered with :func:`set_targets`."""
     return event(pane, "cell.targets")
-
-
-def on_plane_info(pane: Ref) -> Changed:
-    """``{}``. Asks for what the pane's plane is and how it runs here, answered with :func:`set_plane_info`."""
-    return event(pane, "plane.info")
-
-
-def on_cell_info(pane: Ref) -> Changed:
-    """``{cell_id}``. Asks for what the cell is and how it last ran, answered with :func:`set_cell_info`."""
-    return event(pane, "cell.info")
 
 
 def on_transfer_cell(pane: Ref) -> Changed:

@@ -13,6 +13,7 @@ PANE_OPS = (
     "set_head",
     "set_trail",
     "set_order",
+    "set_loaded",
     "set_cell",
     "set_cell_status",
     "set_plane_info",
@@ -64,21 +65,34 @@ class FakeSession(WsSession):
             if tuple(f.ref) == at and isinstance(f.payload, dict) and "op" in f.payload
         ]
 
-    def cells(self, pane: str) -> list[dict]:
-        """The pane's cells as the browser draws them: the order's, with their contents landed.
+    def loaded(self, pane: str) -> list[str] | None:
+        """The ids the pane's last ``set_loaded`` named, ``None`` before one."""
+        got = self.pane(pane, "set_loaded")
+        return list(got[-1]["cells"]) if got else None
 
-        Each ``{id, name, source, draws, classes}``, in order.
+    def cells(self, pane: str) -> list[dict]:
+        """The pane's cells as the browser draws them: every cell of the order, loaded or a bare row.
+
+        Each ``{id, name, loaded}``, in order; a loaded one (named by the last
+        ``set_loaded``, its row landed) with its row's fields too.
         """
         order: list[dict] = []
+        loaded: set[str] = set()
         bodies: dict[str, dict] = {}
         for w in self._pane_writes(pane):
             if w["op"] == "set_order":
                 order = w["cells"]
-                listed = {c["id"] for c in order}
-                bodies = {k: v for k, v in bodies.items() if k in listed}
+            elif w["op"] == "set_loaded":
+                loaded = set(w["cells"])
+                bodies = {k: v for k, v in bodies.items() if k in loaded}
             elif w["op"] == "set_cell":
                 bodies[w["cell"]["id"]] = w["cell"]
-        return [{**bodies[c["id"]], "name": c["name"]} for c in order if c["id"] in bodies]
+        out = []
+        for c in order:
+            body = bodies.get(c["id"]) if c["id"] in loaded else None
+            row = {**body, "loaded": True} if body else {"id": c["id"], "loaded": False}
+            out.append({**row, "name": c["name"]})
+        return out
 
     def layout(self, pane: str) -> dict[str, list[dict]] | None:
         """The layout the pane's last ``set_order`` shipped, every area, ``None`` before one."""

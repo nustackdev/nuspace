@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Panes load only the cells the plane's prog drives; the rest show as names
 - Tests cover drag aiming across areas, edge zones, rails and area drawing
 - Side rails give way to the body and their edge always takes a resize
 - On the phone, top and bottom stay stuck and side rails open as drawers
