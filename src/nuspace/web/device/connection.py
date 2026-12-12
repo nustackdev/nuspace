@@ -46,8 +46,8 @@ from ..drivers.sidebar import sidebar_feed
 from ..drivers.space import space_feed
 from ..drivers.tray import tray_feed
 from ..refs.shell import Shell
+from ..refs.slot import slot_ui
 from ..shapes import Conn, Web
-from ..tab.rooting import slot_ui
 
 
 if TYPE_CHECKING:

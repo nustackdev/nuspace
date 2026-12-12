@@ -1,13 +1,12 @@
-"""The web device's two stores: Web (plane views, recents, desks, roles) and Conn (browser tabs).
+"""The web device's two stores: Web (recents, desks, roles) and Conn (browser tabs).
 
 Each its own root and tag, its own store (where it lives is the
 assembly's call), so a space opened without the web device carries no
 web data. Core never reads
-them; they name node and run ids only::
+them; they name node and run ids only. How a plane shows is no device
+data: its width, lock and layout are its prog's to keep::
 
     Web                                  persistent
-      views[plane_id]                    View: editable, width, layout
-        layout                           [row], a cell or a strip, top to bottom
       recents                            [cell chain], most recent first, capped
       desks[desk_id]                     Desk, in sidebar order
         name                             the desk's name
@@ -38,14 +37,11 @@ __all__ = [
     "VIEWERS",
     "VIEWER_EXPLORER",
     "VIEWER_PLANE",
-    "WIDTH",
-    "WIDTHS",
     "Conn",
     "Created",
     "Desk",
     "Slot",
     "Tab",
-    "View",
     "Web",
 ]
 
@@ -67,14 +63,6 @@ RECENTS_CAP = 50
 #: section's rows, ``/`` (home) and Cmd+K (search) resolve through them.
 ROLES = ("home", "settings", "search")
 
-#: How wide a plane's content runs in its slot, ``View.width``: the most it
-#: takes, never more than the slot. ``doc`` is the reading measure, ``board``
-#: a dashboard's, ``full`` the whole slot. The browser draws them.
-WIDTHS = ("doc", "board", "full")
-
-#: The width of a plane with none set.
-WIDTH = "doc"
-
 #: The viewer for a plane that draws itself: its prog drives its PlaneRef. Its slots own a run.
 VIEWER_PLANE = "plane"
 
@@ -83,28 +71,6 @@ VIEWER_EXPLORER = "explorer"
 
 #: Which viewer draws a plane in a slot (``web.viewer_of``). The browser's contract.
 VIEWERS = (VIEWER_PLANE, VIEWER_EXPLORER)
-
-
-class View(nu.Shape):
-    """How a plane shows on the web: its row at ``Web.views[id]``, written by ``web.set_view``.
-
-    Not an "on the web" flag: every plane shows, and one with no row shows
-    with the defaults. ``editable`` (its cells can be edited) defaults to
-    true, false for a system plane; ``width`` (one of :data:`WIDTHS`) to
-    :data:`WIDTH`. Readers go through ``web.view`` for the defaults.
-
-    ``layout`` is how the plane draws its cells: one plain list of rows,
-    read and written whole, each ``{kind: "cell", cell}`` or ``{kind:
-    "strip", columns: [{cells, share}]}``. ``Plane.cells`` stays which cells
-    are on the plane; the layout only arranges them. Internal: only
-    ``web.layout.get`` and ``web.layout.set`` read or write it, and both
-    reconcile it with the cells (:mod:`nuspace.web.ops.layout`). Missing, the
-    plane draws each cell on its own row.
-    """
-
-    editable = nustd.kv.BoolRef.slot()
-    width = nustd.kv.StrRef.slot()
-    layout = nustd.kv.PrimitiveListRef.slot()
 
 
 class Desk(nu.Shape):
@@ -124,8 +90,7 @@ class Desk(nu.Shape):
 class Web(nu.Shape):
     """The root of the Web store, and its tag.
 
-    ``views`` is how each plane shows, by plane id, for the planes that
-    set one. ``recents`` is cell chains (lists of ids from root, what a
+    ``recents`` is cell chains (lists of ids from root, what a
     ``Cell`` holds), most recent first, at most :data:`RECENTS_CAP`, a
     small list: a rename moves the shown path, a move falls back to the id.
     A removed plane keeps its entries; readers skip it.
@@ -138,7 +103,6 @@ class Web(nu.Shape):
     system planes; set and changed, never removed.
     """
 
-    views = nustd.kv.DictRef.slot(View)
     recents = nustd.kv.PrimitiveListRef.slot()
     desks = nustd.kv.OrderedDictRef.slot(Desk)
     desks_seeded = nustd.kv.BoolRef.slot()

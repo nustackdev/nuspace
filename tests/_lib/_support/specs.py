@@ -8,13 +8,14 @@ here and opens the space with ``extensions=["testing"]``.
 
 from __future__ import annotations
 
+from nuverse.plane import Kept, state_of
+
 import nu
 import nuspace
 from nu.lang import UNSET
 from nuspace.ops.node import free_name
 from nuspace.shapes import ROOT, Space
 from nuspace.specs import CellSpec, EntitySpec, PlaneSpec, registered_name
-from nuspace.web import ops as web
 
 from .entities import Note, Plain
 
@@ -123,9 +124,8 @@ def plane_install(
                 adds = adds >> nuspace.cell.add(nu.Str(pid), src, name=n)
             steps = nuspace.atomic(adds)
             if shown:
-                steps = steps >> nuspace.atomic(
-                    web.set_view(nu.Str(pid), editable=True, width="doc")
-                )
+                held = state_of(Kept, nu.Str(pid))
+                steps = steps >> nuspace.atomic(held.editable.set(True) >> held.width.set("doc"))
             if id_into is not UNSET:
                 steps = steps >> nuspace.atomic(id_into.set(nu.Str(pid)))
             return steps

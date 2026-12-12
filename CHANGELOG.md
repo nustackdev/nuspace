@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A plane's program draws its own UI, keeping layout and width in its state
 - Open planes live in slots; tabs get one device-fed store shaped like the space
 - Web code splits into protocols, device drivers, shared ops, the device and tab code
 - Rename the marker for mounted web refs, freeing the space name for core ops

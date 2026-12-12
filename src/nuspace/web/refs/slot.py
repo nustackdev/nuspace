@@ -24,7 +24,9 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
+import nustd.ui
 from nuspace.web.refs._base import MountedRef, write
+from nustd.ui.core import SectionRef
 
 from .explorer import set_explorer
 
@@ -41,12 +43,14 @@ __all__ = [
     "FALLBACK_PROTOCOL",
     "FALLBACK_SILENT",
     "SLOTS",
+    "UI",
     "SlotRef",
     "SlotsRef",
     "clear_fallback",
     "set_fallback",
     "set_slot",
     "slot_ref",
+    "slot_ui",
 ]
 
 
@@ -54,13 +58,18 @@ __all__ = [
 #: The browser's spelling is ``slot/address.ts``.
 SLOTS = "slots"
 
+#: The segment what slots draw sits under, beside the Slot nodes:
+#: ``shell/ui/<slot>/<id>``. The browser's spelling is ``slot/address.ts``.
+UI = "ui"
+
 #: No plane by that id, or a removed one.
 FALLBACK_ABSENT = "absent"
 
 #: The slot's run ended failed: the error shows in place.
 FALLBACK_FAILED = "failed"
 
-#: The run is live and its prog draws nothing (an older prog).
+#: The run is live and no PlaneRef came: its prog draws nothing (an older
+#: prog). The browser's own to say: whether a PlaneRef landed is its tree's.
 FALLBACK_SILENT = "silent"
 
 #: The PlaneRef speaks a protocol this browser cannot read. The browser's own to say.
@@ -121,3 +130,16 @@ def slot_ref(shell: Ref, slot: StrArg) -> SlotRef:
         slot: The slot id, any ``StrArg``.
     """
     return SlotRef(slot, parent_ref=SlotsRef(SLOTS, parent_ref=shell))
+
+
+def slot_ui(shell: Ref, slot: StrArg) -> SectionRef:
+    """Everything one slot draws under ``shell``, as one ref: ``shell/ui/<slot>``.
+
+    The plane's PlaneRef sits at ``<plane>`` in it, each cell's ui at
+    ``<cell>``. Erasing it takes the slot's drawing off screen in one frame.
+    """
+    return SectionRef(
+        slot,
+        section_cls=nustd.ui.Column,
+        parent_ref=SectionRef(UI, section_cls=nustd.ui.Column, parent_ref=shell),
+    )

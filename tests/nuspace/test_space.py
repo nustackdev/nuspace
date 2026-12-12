@@ -39,6 +39,8 @@ from _support.kernel import ASYNC, _Hold
 from _support.kernel_selectors import Tagged
 from _support.made import MADE, MADE_STORE
 from _support.specs import cell_install, plane_install
+from nuverse.plane import Kept as PlaneKept
+from nuverse.plane import state_of
 
 import nu
 import nuspace
@@ -984,8 +986,8 @@ async def test_the_plane_opened_on_is_the_newest_of_its_spec_or_a_new_one(store)
     assert await store.read(nu.list(ids.keys())) == [first, second]
 
 
-async def test_a_plane_made_through_open_lands_its_web_row(tmp_path):
-    """No web runs, but open binds web's stores: making a spec's plane writes its web row."""
+async def test_a_plane_made_through_open_lands_its_kept_props(tmp_path):
+    """No web runs: making a spec's plane writes its width into its own State."""
     root = tmp_path / "space"
     await nu.arun(local.init(root))
     spec = PlaneSpec("nudemos.board", "Board", install=plane_install(ASYNC, (("count", "1"),)))
@@ -993,8 +995,7 @@ async def test_a_plane_made_through_open_lands_its_web_row(tmp_path):
     made = Space.indexes.by_spec[registered_name(spec)].ids
     planes = await _aread(root, nu.list(made.keys()))
     assert len(planes) == 1
-    assert planes[0] in await _aread(root, nu.list(Web.views.keys()))
-    assert await _aread(root, Web.views[planes[0]].width) == "doc"
+    assert await _aread(root, state_of(PlaneKept, planes[0]).width) == "doc"
 
 
 @pytest.mark.parametrize("open_browser", [True, False])

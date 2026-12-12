@@ -14,21 +14,20 @@ The sdk, what a program calls, is the ops (:mod:`.ops`), flat here::
 
 - :func:`init`, :func:`driver`: web's init, once per space, and its whole
   life as one term, for an assembly to run (:mod:`.device.driver`).
-- :mod:`.shapes`: :class:`Web` (plane views and their layouts, recents, desks, roles) and :class:`Conn`
+- :mod:`.shapes`: :class:`Web` (recents, desks, roles) and :class:`Conn`
   (browser tabs, their slots and sidebar folds); :mod:`.stores`: their
   init terms and Conn's reset.
-- :mod:`.ops`: the ops over them, all but the desks' and the layout's, one
+- :mod:`.ops`: the ops over them, all but the desks', one
   module a store; the specs listing (:mod:`.ops.specs`), URLs
   (:mod:`.ops.urls`), what the device reads (:mod:`.ops.info`) and the
   core ops SpaceRef runs (:mod:`.ops.space`) beside them.
 - ``web.desks``: the desks (:mod:`.ops.desks`): their shape, rules and ops
   (``web.desks.add_plane``, ...); their drawing is :mod:`.refs.desks`.
-- ``web.layout``: how a web plane arranges its cells (:mod:`.ops.layout`),
-  rows of cells and strips, read and written whole (``web.layout.get``,
-  ``web.layout.set``).
 - :mod:`.refs`: the nodes a tab draws, protocol only: the shell and its
-  slots, SpaceRef, the sidebar, the desks, the toaster, the tray. Imports
-  no op, no driver, no device.
+  slots, SpaceRef, the PlaneRef a plane's prog draws itself through
+  (:mod:`.refs.plane`, wire only: what the prog keeps is its own), the
+  sidebar, the desks, the toaster, the tray. Imports no op, no driver,
+  no device.
 - :mod:`.drivers`: the device's driver piece per ref, the feeds writing
   those nodes and the arms hearing them.
 - :mod:`.tab`: what runs in kernel carriers, for a cell drawing on a tab:
@@ -56,7 +55,6 @@ if TYPE_CHECKING:
         desks,
         expand,
         href,
-        layout,
         link,
         on_params,
         open_tab,
@@ -71,10 +69,8 @@ if TYPE_CHECKING:
         set_shown,
         set_slot_params,
         set_slots,
-        set_view,
         slot_id,
         tray,
-        view,
         viewer_of,
         visit,
     )
@@ -85,11 +81,9 @@ if TYPE_CHECKING:
         VIEWER_EXPLORER,
         VIEWER_PLANE,
         VIEWERS,
-        WIDTHS,
         Conn,
         Slot,
         Tab,
-        View,
         Web,
     )
     from .stores import CONN_STORE, WEB_STORE
@@ -103,11 +97,9 @@ __all__ = [
     "VIEWER_EXPLORER",
     "VIEWER_PLANE",
     "WEB_STORE",
-    "WIDTHS",
     "Conn",
     "Slot",
     "Tab",
-    "View",
     "Web",
     "close_tab",
     "collapse",
@@ -116,7 +108,6 @@ __all__ = [
     "expand",
     "href",
     "init",
-    "layout",
     "link",
     "on_params",
     "open_tab",
@@ -131,11 +122,9 @@ __all__ = [
     "set_shown",
     "set_slot_params",
     "set_slots",
-    "set_view",
     "slot_id",
     "tray",
     "url",
-    "view",
     "viewer_of",
     "visit",
 ]
@@ -163,10 +152,8 @@ _PUBLIC = {
     "set_shown": ".ops",
     "set_slot_params": ".ops",
     "set_slots": ".ops",
-    "set_view": ".ops",
     "slot_id": ".ops",
     "tray": ".ops",
-    "view": ".ops",
     "viewer_of": ".ops",
     "visit": ".ops",
     "url": ".ops.urls",
@@ -175,18 +162,16 @@ _PUBLIC = {
     "VIEWER_EXPLORER": ".shapes",
     "VIEWER_PLANE": ".shapes",
     "VIEWERS": ".shapes",
-    "WIDTHS": ".shapes",
     "Conn": ".shapes",
     "Slot": ".shapes",
     "Tab": ".shapes",
-    "View": ".shapes",
     "Web": ".shapes",
     "CONN_STORE": ".stores",
     "WEB_STORE": ".stores",
 }
 
 #: The public names that are modules of their own.
-_MODULES = {"desks": ".ops.desks", "layout": ".ops.layout"}
+_MODULES = {"desks": ".ops.desks"}
 
 #: The subpackages, reachable as attributes like any imported one.
 _SUBMODULES = frozenset(

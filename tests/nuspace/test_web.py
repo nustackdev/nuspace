@@ -64,11 +64,12 @@ from nuspace.web.ops.info import (
 )
 from nuspace.web.ops.space import PROGRAM
 from nuspace.web.ops.specs import registry, scan
+from nuspace.web.refs import plane as refs_plane
 from nuspace.web.refs.shell import Shell
 from nuspace.web.shapes import Web
 from nuspace.web.tab import selectors as web_selectors
 from nuspace.web.tab.rooting import CellRoot
-from nuspace.web.tab.selectors import OnTab
+from nuspace.web.tab.selectors import OffTab, OnTab
 from nustd.ui.core.session import Session
 from nustd.ws_server import SessionId
 from nustd.ws_server.fabric import _Connection
@@ -158,6 +159,36 @@ async def test_the_web_selector_roots_the_ui_under_the_slot_its_env_names(monkey
         assert session.erased("shell", "ui", slot, "c1")
         drawn = [tuple(f.ref) for f in session.frames if f.op != "remove"]
         assert drawn == [("shell", "ui", slot, "c1", "t")]
+
+
+async def test_the_slots_plane_draws_its_planeref_unrooted_and_unerased(monkeypatch):
+    """The plane named in the env gets the session alone: ``here()`` lands at ``shell/ui/<slot>/<plane>``."""
+    monkeypatch.setattr(web_selectors, "piped_session", lambda _at, _sid, body, **_: body)
+    env = {"web": {"sid": "tab-7", "slot": "left", "plane": "p1"}}
+    (on_tab,) = OnTab("127.0.0.1:9")(Cell.from_entry([ROOT, "p1"]), env)
+    painted = refs_plane.here().set_caps(["list", "edit"])
+    bare = nustd.ui.TextRef("t").set("hi")
+    session = FakeSession()
+    term = nu.let(Here, on_tab(painted >> bare), cell=[ROOT, "p1"], run="", env=env)
+    await nu.arun(term, nu.Context().bind(Session, session))
+    assert not any(f.op == "remove" for f in session.frames)
+    first, second = session.frames
+    assert tuple(first.ref) == ("shell", "ui", "left", "p1")
+    assert first.payload == {"protocol": 1, "caps": ["list", "edit"]}
+    assert first.chain[-1][1] == "Plane"
+    # Not rerooted: a plane's bare ref is its own business, at the path it names.
+    assert tuple(second.ref) == ("t",)
+
+
+async def test_every_node_on_a_tab_runs_with_the_tabs_session_hidden():
+    """``*``: a node in a run on a tab finds no session unless its own entry binds one."""
+    env = {"web": {"sid": "tab-7", "slot": "left", "plane": "p1"}}
+    assert OffTab()(CELL, {}) == ()
+    (off,) = OffTab()(CELL, env)
+    session = FakeSession()
+    with pytest.raises(LookupError):
+        await nu.arun(off(nustd.ui.TextRef("t").set("hi")), nu.Context().bind(Session, session))
+    assert session.frames == []
 
 
 def test_worker_unpickling_imports_no_web_server(tmp_path):
@@ -331,8 +362,8 @@ async def test_a_node_row_names_it_by_its_entry_and_a_frame_adds_its_source(stor
     assert "source" not in await store.read(node_row("c2", "p1"))
 
 
-async def test_a_slot_falls_back_absent_failed_or_silent(store):
-    """Absent for no plane, whatever the viewer; failed and silent only for a slot the plane draws."""
+async def test_a_slot_falls_back_absent_or_failed_and_never_silent(store):
+    """Absent for no plane, whatever the viewer; failed only for a slot the plane draws. Silent is the browser's."""
     await plane(store, "p1", classes=["web"])
     await plane(store, "off")
     await plane(store, "gone", classes=["web"])
@@ -355,13 +386,10 @@ async def test_a_slot_falls_back_absent_failed_or_silent(store):
     # No run yet: nothing to say. The explorer slot never says more than absent.
     assert await said("a") == ("", "")
     assert await said("b") == ("", "")
-    # A live run whose plane's prog draws nothing: silent.
+    # A live run, its prog drawing or not: whether a PlaneRef came is the browser's to say.
     run = await run_of(store, "p1", by="nav")
     await do(store, slots["a"].run.set(run))
     await do(store, nuspace.run.start(run))
-    assert await said("a") == ("silent", "")
-    # Its prog draws: nothing to say.
-    await do(store, Space.nodes["p1"].fabrics.set(["ui"]))
     assert await said("a") == ("", "")
     # The run ended failed: the error in place.
     await do(store, nuspace.run.end(run, EXIT_FAILED, "boom"))

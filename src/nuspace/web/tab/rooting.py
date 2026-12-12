@@ -24,6 +24,7 @@ import nustd.ui
 from nustd.ui.core import Ref, SectionRef
 
 from ..refs._base import MountedRef
+from ..refs.slot import UI, slot_ui
 
 
 if TYPE_CHECKING:
@@ -31,12 +32,6 @@ if TYPE_CHECKING:
 
 
 __all__ = ["UI", "CellRoot", "cell_ui", "rooted", "slot_ui"]
-
-
-#: The segment what slots draw sits under, one level below the shell:
-#: ``shell/ui/<slot>/<id>``. The browser's spelling (``pkgs/ts/nuspace-ui/src/slot/address.ts``):
-#: moving it here without moving it there breaks drawing.
-UI = "ui"
 
 
 def rooted(ref: StructuredRef) -> bool:
@@ -47,18 +42,6 @@ def rooted(ref: StructuredRef) -> bool:
     loud, which is how one cell reaches another's ui.
     """
     return not isinstance(ref, Ref) or isinstance(ref, MountedRef)
-
-
-def slot_ui(shell: Ref, slot: nu.StrArg) -> SectionRef:
-    """Everything one slot draws under ``shell``, as one ref: ``shell/ui/<slot>``.
-
-    Erasing it takes the slot's drawing off screen in one frame.
-    """
-    return SectionRef(
-        slot,
-        section_cls=nustd.ui.Column,
-        parent_ref=SectionRef(UI, section_cls=nustd.ui.Column, parent_ref=shell),
-    )
 
 
 def cell_ui(shell: Ref, slot: nu.StrArg, cell: nu.StrArg) -> SectionRef:

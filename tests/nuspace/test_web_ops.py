@@ -43,56 +43,6 @@ async def plane(store, pid, *, parent=ROOT, **kw):
     return pid
 
 
-# --- Views -------------------------------------------------------------------------------
-
-
-async def test_set_view_writes_the_view_row_with_its_flags(store):
-    await plane(store, "p1")
-    await do(store, web.set_view("p1", editable=True, width="board"))
-    row = await store.read(web.Web.views["p1"].extract())
-    assert row == {"editable": True, "width": "board"}
-
-
-async def test_set_view_raises_for_a_missing_removed_or_cell(store):
-    with pytest.raises(Missing):
-        await do(store, web.set_view("nope", width="board"))
-    await plane(store, "p2")
-    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("p2")))
-    with pytest.raises(Removed):
-        await do(store, web.set_view("p2", width="board"))
-    await plane(store, "p3")
-    await do(store, fixed.cell("p3", "x = 1", id="c1", fabrics=[]))
-    with pytest.raises(Refused):
-        await do(store, web.set_view("c1", width="board"))
-
-
-async def test_set_view_changes_only_the_flags_given(store):
-    await plane(store, "p1")
-    await do(store, web.set_view("p1", editable=False))
-    await do(store, web.set_view("p1", width="full"))
-    row = await store.read(web.Web.views["p1"].extract())
-    assert row == {"editable": False, "width": "full"}
-    with pytest.raises(Missing):
-        await do(store, web.set_view("p9", editable=True))
-
-
-async def test_a_width_is_doc_board_or_full(store):
-    await plane(store, "p1")
-    with pytest.raises(Refused):
-        await do(store, web.set_view("p1", width="wide"))
-    assert await store.read(web.view("p1")) == {"editable": True, "width": "doc"}
-    await do(store, web.set_view("p1", width="board"))
-    with pytest.raises(Refused):
-        await do(store, web.set_view("p1", width="wide"))
-    assert await store.read(web.Web.views["p1"].width) == "board"
-
-
-async def test_view_defaults_editable_off_for_a_system_plane(store):
-    await plane(store, "sys", system=True)
-    assert await store.read(web.view("sys")) == {"editable": False, "width": "doc"}
-    assert await store.read(web.view("ghost")) == {"editable": True, "width": "doc"}
-
-
 # --- Recents ------------------------------------------------------------------------------
 
 

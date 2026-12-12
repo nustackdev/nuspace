@@ -1,4 +1,4 @@
-"""The web device's own selector, ``.web``: a cell drawing on the tab its run was asked from.
+"""The web device's own selectors: ``.web``, a node drawing on the tab its run was asked from, and ``*``, every other node kept off it.
 
 Declared as data, importable without starting the device: the kernel and
 every carrier import this module, never the web server. An assembly hands
@@ -7,27 +7,47 @@ answer and where uploads land, and puts the result first in the kernel's
 selector map (``nuspace.selector.ordered``), so a web started later needs no
 kernel restart.
 
-:class:`OnTab` is the ``.web`` entry: for a cell of class ``web`` whose run
-has ``env["web"] = {"sid": ..., "slot": ..., "plane": ...}`` (nav asks for it on every
-plane viewer slot's run), it gives the one transform that, where the prog
-loads (``nuspace.load``), makes::
+A run on a tab has ``env["web"] = {"sid": ..., "slot": ..., "plane": ...}``
+(nav asks for it on every plane viewer slot's run, and a plane hands its
+env to its children). Three kinds of node load in one:
 
-    piped_session(address, sid, uploads)    the address, a term the assembly gives    the socket proxy to the tab
-      the cell's ui node erased                 what its last run drew goes
-      the program, its bare ui refs landed      CellRoot, under the cell's
-        under the cell's node in the slot       node at ``shell/ui/<slot>/<cell>``
+**The slot's plane** (the node running is ``env["web"]["plane"]``):
+:class:`OnTab` gives it the tab's session and nothing more::
+
+    piped_session(address, sid, uploads)    the socket proxy to the tab
+      the plane's prog, as it is            its PlaneRef rooted on the shell
+
+A plane draws itself through its PlaneRef (``nuspace.web.refs.plane.here``),
+at ``shell/ui/<slot>/<plane>``: a mounted ref, so nothing reroots it, and
+nothing is erased, since only the device erases a slot's drawing. A web
+that does not answer fails the plane's run, which the slot's fallback shows
+in place: runs are tab bound (nav stops them with their slot), and a prog
+keeps a ui failure off its cells by running its ui apart from its
+``supervise``.
+
+**A cell of class web** in the run: its own session, what it drew last
+erased, its bare ui chains landed under its own node in the slot::
+
+    piped_session(address, sid, uploads)
+      the cell's ui node erased              what its last run drew goes
+      the program, its bare ui refs landed   CellRoot, at ``shell/ui/<slot>/<cell>``
 
 Rooted under the slot, so one plane in two slots of a tab is two runs
 drawing in two places, never over each other.
 
-No ``web`` namespace in the env (a run from ``/.init``, an agent, a test):
-no transform, the cell runs headless. A plane carries the class too (it
-draws itself, ``nuspace.web.viewer_of``), but the entry draws cells
-only: the slot's own plane, named in the env (``env["web"]["plane"]``, nav
-puts it there), loads its serving prog as it is, so a web that does not
-answer fails the cells that draw and never the plane's run. The address is asked at every load, so
-a web restarted on another port is found by the next one; asking it raises
-when no web says where it is, and that fails the cell loading.
+**Any other node** in the run: :class:`OffTab`, the ``*`` entry, runs it
+with the tab's session hidden (``nu.Without(Session)``). A child placed in
+the plane's own process inherits the plane's context, session included, and
+its bare ui chains, never rerooted, would land at the tab's root paths. It
+also sits around the two above, so each draws only through the session its
+own entry binds.
+
+The env is read where the prog runs (``Here.env``), never baked into the
+transform, so one built prog serves every tab and slot. No ``web``
+namespace in the env (a run from ``/.init``, an agent, a test): no
+transform, the node runs headless. The address is asked at every load, so a
+web restarted on another port is found by the next one; asking it raises
+when no web says where it is, and that fails the node loading.
 
 Safe for a worker to import.
 """
@@ -39,6 +59,8 @@ from typing import TYPE_CHECKING
 
 import nu
 from nu.lang import UNSET, Unset
+from nuspace.selector import EVERY
+from nustd.ui.core.session import Session
 
 from ..refs.shell import Shell
 from ..shapes import CLASS
@@ -51,7 +73,7 @@ if TYPE_CHECKING:
     from nuspace.selector import Entry
 
 
-__all__ = ["CLASS", "NAMESPACE", "SELECTOR", "OnTab", "selectors"]
+__all__ = ["CLASS", "NAMESPACE", "SELECTOR", "OffTab", "OnTab", "selectors"]
 
 
 #: The selector the web device's entry is declared under: cells of class ``web``.
@@ -61,12 +83,25 @@ SELECTOR = f".{CLASS}"
 NAMESPACE = "web"
 
 
+def _on_tab(env: Mapping[str, object]) -> bool:
+    """Whether a run's env names a tab: a ``web`` namespace with a sid."""
+    web = env.get(NAMESPACE)
+    return isinstance(web, Mapping) and bool(web.get("sid"))
+
+
+def _env(field: str) -> nu.Str:
+    """One field of the running node's ``env["web"]``, ``""`` when missing. Read where it runs."""
+    from nuspace.kernel.here import Here
+
+    return nu.Str(nu.Dict(nu.Dict(Here.env).get_item(NAMESPACE, {})).get_item(field, ""))
+
+
 class OnTab:
-    """``(cell, env) -> transforms``: the program inside tab ``env["web"]["sid"]``, its ui under the cell in slot ``env["web"]["slot"]``.
+    """``(cell, env) -> transforms``: the node on tab ``env["web"]["sid"]``, the plane as it is, a cell rooted in its slot.
 
     Args:
         address: Where web serves its tab sessions, ``host:port``: a term,
-            read when the cell's piped session opens. The assembly says how
+            read when the node's piped session opens. The assembly says how
             (local keeps it with its infra).
         uploads: The upload area's root, where the tab's posted files land.
             Not given, no upload view is bound.
@@ -84,39 +119,61 @@ class OnTab:
         self.around = around
 
     def __call__(self, cell: Cell, env: Mapping[str, object]) -> tuple[nu.Transform, ...]:
-        """The one transform drawing the running cell on the tab, or none when the run has no tab.
+        """The one transform drawing the running node on the tab, or none when the run has no tab.
 
         The node is :func:`~nuspace.kernel.here.here_id`, read where the
         program runs, never ``cell``: that resolves only against Space.
         """
-        from nuspace.kernel.here import here_id
-
-        web = env.get(NAMESPACE)
-        if not isinstance(web, Mapping) or not web.get("sid"):
+        if not _on_tab(env):
             return ()
-        node, slot, sid = here_id(), str(web.get("slot") or ""), str(web["sid"])
-        plane = str(web.get("plane") or "")
         address, uploads, around = self.address, self.uploads, self.around
 
         def on_tab(term: nu.Nu) -> nu.Nu:
-            rooted = CellRoot(Shell.shell, slot, node)(term)
+            from nuspace.kernel.here import here_id
+
+            node, slot = here_id(), _env("slot")
             erase = cell_ui(Shell.shell, slot, node).erase()
-            piped = piped_session(address, sid, erase >> rooted, uploads=uploads)
-            drawn = piped if around is UNSET else nu.With(around, body=piped)
-            # The slot's own plane, the run's serving prog: drawn by its own PlaneRef, not wrapped here.
-            return drawn if not plane else nu.If(node == plane, term, drawn)
+            rooted = CellRoot(Shell.shell, slot, node)(term)
+            body = nu.IfDo(node == _env("plane"), term, erase >> rooted)
+            piped = piped_session(address, _env("sid"), body, uploads=uploads)
+            return piped if around is UNSET else nu.With(around, body=piped)
 
         return (on_tab,)
+
+
+class OffTab:
+    """``(cell, env) -> transforms``: the node with the tab's session hidden, for any node in a run on a tab.
+
+    The ``*`` entry: a node of class web gets its own session from
+    :class:`OnTab` inside it, any other runs headless even where its
+    parent's run draws.
+    """
+
+    __slots__ = ()
+
+    def __call__(self, cell: Cell, env: Mapping[str, object]) -> tuple[nu.Transform, ...]:
+        """The one transform hiding the session, or none when the run has no tab."""
+        if not _on_tab(env):
+            return ()
+        return (_off_tab,)
+
+
+def _off_tab(term: nu.Nu) -> nu.Nu:
+    """``term`` with no ui Session bound: its ui writes raise rather than reach a tab."""
+    return nu.Without(Session, term)
 
 
 def selectors(
     address: nu.StrArg, uploads: str | Unset = UNSET, around: nu.Nu | Unset = UNSET
 ) -> dict[str, Entry]:
-    """The web device's selector map, for the kernel's: ``{".web": OnTab(address, uploads, around)}``.
+    """The web device's selector map, for the kernel's: ``{".web": OnTab(...), "*": OffTab()}``.
+
+    In that order, so for a node of class web the session :class:`OnTab`
+    binds sits inside the one :class:`OffTab` hides.
 
     Args:
         address: Where web serves its tab sessions, a term read when a cell's session opens.
         uploads: The upload area's root. Not given, no upload view is bound.
         around: The bracket reading ``address`` needs. Not given, none.
     """
-    return {SELECTOR: OnTab(address, uploads, around)}
+    return {SELECTOR: OnTab(address, uploads, around), EVERY: OffTab()}

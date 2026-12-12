@@ -1,8 +1,8 @@
-"""The ops over Web: how each plane shows, what was opened lately and which plane fills each role.
+"""The ops over Web: which viewer draws a plane, what was opened lately and which plane fills each role.
 
-The desk ops are :mod:`nuspace.web.ops.desks.ops`; the layout ops
-:mod:`nuspace.web.ops.layout.ops`. Every op is a bare term the caller brackets,
-as the core ops are: ``nuspace.atomic(...)`` in code without flows. Each
+The desk ops are :mod:`nuspace.web.ops.desks.ops`. How a plane shows (its
+width, its lock, its layout) is its prog's to keep, never Web's. Every op is
+a bare term the caller brackets, as the core ops are: ``nuspace.atomic(...)`` in code without flows. Each
 writes Web and may read Space to check a plane. Writes raise when they cannot
 do what they say (:mod:`nuspace.errors`); reads that may find nothing give
 NULL or a default.
@@ -15,7 +15,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-from nu.lang import UNSET, Unset
 from nuspace.errors import Refused
 from nuspace.ops.run import chain_term
 from nuspace.shapes.space import Space
@@ -28,8 +27,6 @@ from ..shapes import (
     ROLES,
     VIEWER_EXPLORER,
     VIEWER_PLANE,
-    WIDTH,
-    WIDTHS,
     Web,
 )
 
@@ -40,8 +37,6 @@ if TYPE_CHECKING:
 
 __all__ = [
     "set_role",
-    "set_view",
-    "view",
     "viewer_of",
     "visit",
 ]
@@ -58,71 +53,7 @@ def _plane_live(plane: nu.StrArg) -> nu.Nu:
     return a_plane(plane)
 
 
-# --- Views -------------------------------------------------------------------------------
-
-
-def view(plane: nu.StrArg) -> nu.Dict:
-    """How a plane shows: ``{editable, width}``, its ``Web.views`` row over the defaults. A read.
-
-    ``editable`` defaults to true, false for a system plane; ``width`` to
-    :data:`~nuspace.web.shapes.WIDTH`. Never raises: a plane with no node
-    reads the defaults of a plane that is not system. Cost: O(1), 3 reads.
-    """
-    row = Web.views[plane]
-    system = nu.Bool(Space.nodes[plane].system.fallback(False))
-    return nu.Dict.of(
-        editable=row.editable.fallback(system.not_()),
-        width=row.width.fallback(WIDTH),
-    )
-
-
-def set_view(
-    plane: nu.StrArg,
-    *,
-    layout: nu.ListArg[dict] | Unset = UNSET,
-    editable: nu.BoolArg | Unset = UNSET,
-    width: nu.StrArg | Unset = UNSET,
-) -> nu.Nu:
-    """Set how a plane shows on the web, only what is given: its ``Web.views`` row.
-
-    Every plane shows on the web; this changes how. ``layout`` is written
-    as ``web.layout.set`` writes it: checked on the shape, reconciled with
-    the plane's cells. Cost: O(1) for the flags, O(rows + cells) with a
-    layout.
-
-    Args:
-        plane: The plane.
-        layout: Its cells' arrangement, rows of cells and strips.
-        editable: Its cells can be edited in the browser.
-        width: How wide its content runs in a pane, at most: ``doc``,
-            ``board`` or ``full`` (:data:`~nuspace.web.shapes.WIDTHS`).
-
-    Raises:
-        Missing: No plane with that id.
-        Removed: It is removed.
-        Refused: It is a cell, not a width, or ``rows`` off the shape.
-    """
-    row = Web.views[plane]
-    term = _plane_live(plane)
-    if editable is not UNSET:
-        term = term >> row.editable.set(editable)
-    if width is not UNSET:
-        term = term >> _width_ok(width) >> row.width.set(width)
-    if layout is not UNSET:
-        from .layout.ops import set as set_layout  # layout reads this module's shapes
-
-        term = term >> set_layout(plane, layout)
-    return term
-
-
-def _width_ok(width: nu.StrArg) -> nu.Nu:
-    """``width`` is one of :data:`~nuspace.web.shapes.WIDTHS`.
-
-    Raises:
-        Refused: It is not.
-    """
-    known = nu.List.of(*WIDTHS).contains(width)
-    return nu.Ensure(known, "a width is ", ", ".join(WIDTHS), ", not ", width, exc_cls=Refused)
+# --- Viewers -----------------------------------------------------------------------------
 
 
 def viewer_of(plane: nu.StrArg, viewer: nu.StrArg = "") -> nu.Str:

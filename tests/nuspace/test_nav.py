@@ -1,10 +1,13 @@
 """nav with the real kernel: a run per open plane viewer slot, started on open or restart, stopped on close.
 
 One space for the module: the kernel up with its carriers, the web
-device's stores beside the core ones, and nav running in the host as the
-web device runs it. Cells run headless (no ``web`` class, so no selector
-wraps them), except where a test gives one the class of a web entry with no web,
-and a cell added from a tab, which gets ``web`` and draws on that tab.
+device's stores beside the core ones, nav running in the host as the web
+device runs it, and a web that answers every tab (a session pipe over tabs
+with no socket), since a plane on a tab draws on it and fails with no web.
+Cells run headless (no ``web`` class: the ``*`` entry hides the plane's
+session from them), except where a test gives one the class of a web entry
+with no web, and a cell added from a tab, which gets ``web`` and draws on
+that tab.
 Every test opens its own tab and planes and polls the store until nav and
 the kernel have acted.
 """
@@ -58,7 +61,7 @@ from nuspace.web.device.sessions import SessionPipe
 from nuspace.web.ops.space import PROGRAM
 from nuspace.web.ops.specs import scan
 from nuspace.web.stores import CONN_STORE, WEB_STORE
-from nuspace.web.tab.selectors import OnTab
+from nuspace.web.tab.selectors import OffTab, OnTab
 from nustd.redis import client
 from nustd.redis.server.resources import socket_path_at
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
@@ -81,6 +84,23 @@ FOREVER = prog("return nu.ForeverDo(nu.Delay(0.05))")
 PANE_OF = prog(
     "import nuspace.web as web",
     "return nu.print(web.slot_id()) >> nu.ForeverDo(nu.Delay(0.05))",
+)
+
+#: A plane that draws itself: its PlaneRef's first paint, then every child once, here.
+DRAWS_ITSELF = """
+import nu
+from _support.once import once
+from nuspace.web.refs import plane
+
+
+def out():
+    return plane.here().set_caps(["list"]) >> once()
+"""
+
+#: A cell that draws a bare ui ref, with no ``web`` class to root it on a tab.
+DRAWS_BARE = prog(
+    "import nustd.ui",
+    'return nustd.ui.TextRef("leak").set("hi")',
 )
 
 #: What the module's kernel calls its carriers.
@@ -106,13 +126,65 @@ _URL = f"unix://{socket_path_at(Path(_DATA).resolve() / REDIS_DIR)}"
 #: and through local's key in the space's redis with no key set (the real ``.web``).
 SELECTORS = ordered(
     [
-        {".web": OnTab(address(), around=client.connect(ADDRESS, _URL))},
+        {".web": OnTab(address(), around=client.connect(ADDRESS, _URL)), "*": OffTab()},
         {".deadweb": OnTab(_DEAD)},
     ]
 )
 
 #: A client to the module space's redis, standing in for local's web.
 _WEB = client.RedisRef("test.nav.web")
+
+
+class _Tab(WsSession):
+    """A browser tab with no socket: frames sent are kept, notifies are fired by hand."""
+
+    def __init__(self) -> None:
+        super().__init__(ws=None)
+        self.frames: list[Frame] = []
+
+    async def send(self, frame: Frame) -> None:
+        self.frames.append(frame)
+
+    def notify(self, path: tuple[str, ...], payload: dict) -> None:
+        self._dispatch(Frame(OP_NOTIFY, ref=path, payload=payload))
+
+    def shipped(self, slot: str, op: str) -> bool:
+        """Whether ``op`` went out on the slot's own node: its feed is up."""
+        at = ("shell", "slots", slot)
+        return any(
+            tuple(f.ref) == at and isinstance(f.payload, dict) and f.payload.get("op") == op
+            for f in self.frames
+        )
+
+    def drawn(self, *under: str) -> list[Frame]:
+        """The writes on a path under ``under``."""
+        return [f for f in self.frames if tuple(f.ref[: len(under)]) == under and f.op == "write"]
+
+
+class _Book:
+    """The ws server's book, for the session pipe: a tab for every sid, the ones a test holds by name."""
+
+    def __init__(self) -> None:
+        self.tabs: dict[str, _Tab] = {}
+        self.anyone = _Tab()
+        #: Where the pipe listens, once the module's space is up.
+        self.at = ""
+
+    def session(self, sid: str) -> _Tab:
+        return self.tabs.get(sid, self.anyone)
+
+
+#: The module's web: every tab answers.
+_BOOK = _Book()
+
+
+async def _say_web(at: str) -> None:
+    """Where local's web says its tabs answer: the ``.web`` entry reads it at every load."""
+    await nu.arun(client.connect(_WEB, _URL, body=_WEB.set(ADDRESS_KEY, at)))
+
+
+async def _no_web() -> None:
+    await nu.arun(client.connect(_WEB, _URL, body=_WEB.delete(ADDRESS_KEY)))
 
 
 @pytest_asyncio.fixture(loop_scope="module", scope="module")
@@ -132,8 +204,14 @@ async def space():
     if task in finished:
         task.result()
     k = Kernel(await waiting, done, task, data, owned=True)
+    pipe = SessionPipe("127.0.0.1:0")
+    pipe._web = _BOOK
+    pipe._server = await asyncio.start_server(pipe._serve, "127.0.0.1", 0)
+    _BOOK.at = f"127.0.0.1:{pipe._server.sockets[0].getsockname()[1]}"
+    await _say_web(_BOOK.at)
     yield k
     await k.close()
+    await pipe.acleanup()
 
 
 async def web_plane(k: Kernel, *progs: str, classes: tuple[str, ...] = ()) -> tuple[str, list[str]]:
@@ -499,53 +577,41 @@ async def test_an_arm_whose_slot_has_no_row_starts_nothing_and_says_nothing(spac
 
 
 @module_loop
-@pytest.mark.parametrize(
-    ("cls", "said"),
-    [("deadweb", f"No web answers at {_DEAD}"), ("web", "No web runs on this space")],
-    ids=["web-gone", "no-address"],
-)
-async def test_a_tab_cell_run_with_no_web_fails_and_the_kernel_goes_on(space, cls, said):
+async def test_a_tab_cell_run_with_no_web_fails_and_the_kernel_goes_on(space):
+    """A cell whose web is gone fails in its run on a tab; the plane drawing on a live web goes on."""
     k = space
-    # The entry under test, by class: the real ``.web`` and a dead one.
-    p, (c,) = await web_plane(k, SET_42, classes=(cls,))
-    sid = f"nw-{cls}"
-    await k.do(web.open_tab(sid))
-    await open_slots(k, sid, a=p)
-    run = await slot_run(k, sid, "a")
+    p, (c,) = await web_plane(k, SET_42, classes=("deadweb",))
+    await k.do(web.open_tab("nw-cell"))
+    await open_slots(k, "nw-cell", a=p)
+    run = await slot_run(k, "nw-cell", "a")
     assert (await ended(k, run))["exit"] == EXIT_FAILED
     row = await k.read(Space.execs[run].cells[c].extract())
     assert row["exit"] == EXIT_FAILED
-    assert said in row["error"]
-    await k.do(web.close_tab(sid))
+    assert f"No web answers at {_DEAD}" in row["error"]
+    await k.do(web.close_tab("nw-cell"))
     # The kernel is untouched: the next run, on no tab, runs bare.
     again = await k.start(p)
     assert (await ended(k, again))["exit"] == "ok"
 
 
-class _Tab(WsSession):
-    """A browser tab with no socket: frames sent are kept, notifies are fired by hand."""
-
-    def __init__(self) -> None:
-        super().__init__(ws=None)
-        self.frames: list[Frame] = []
-
-    async def send(self, frame: Frame) -> None:
-        self.frames.append(frame)
-
-    def notify(self, path: tuple[str, ...], payload: dict) -> None:
-        self._dispatch(Frame(OP_NOTIFY, ref=path, payload=payload))
-
-    def shipped(self, slot: str, op: str) -> bool:
-        """Whether ``op`` went out on the slot's own node: its feed is up."""
-        at = ("shell", "slots", slot)
-        return any(
-            tuple(f.ref) == at and isinstance(f.payload, dict) and f.payload.get("op") == op
-            for f in self.frames
-        )
-
-    def drawn(self, *under: str) -> list[Frame]:
-        """The writes on a path under ``under``."""
-        return [f for f in self.frames if tuple(f.ref[: len(under)]) == under and f.op == "write"]
+@module_loop
+async def test_a_plane_on_a_tab_with_no_web_fails_its_run_and_the_kernel_goes_on(space):
+    """The plane draws on its tab, so no web is its own run failing, said in place by its slot."""
+    k = space
+    p, _ = await web_plane(k, SET_42)
+    await _no_web()
+    try:
+        await k.do(web.open_tab("nw-plane"))
+        await open_slots(k, "nw-plane", a=p)
+        run = await slot_run(k, "nw-plane", "a")
+        row = await ended(k, run)
+        assert row["exit"] == EXIT_FAILED
+        assert "No web runs on this space" in row["error"]
+        await k.do(web.close_tab("nw-plane"))
+    finally:
+        await _say_web(_BOOK.at)
+    again = await k.start(p)
+    assert (await ended(k, again))["exit"] == "ok"
 
 
 async def _until(check: Callable[[], object], timeout: float = SLOW) -> None:
@@ -556,16 +622,6 @@ async def _until(check: Callable[[], object], timeout: float = SLOW) -> None:
         await asyncio.sleep(0.05)
 
 
-class _Book:
-    """The ws server's book, for the session pipe: live tabs by sid."""
-
-    def __init__(self, **tabs: _Tab) -> None:
-        self.tabs = tabs
-
-    def session(self, sid: str) -> _Tab | None:
-        return self.tabs.get(sid)
-
-
 @module_loop
 async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space):
     """The web's add-cell path tags the cell ``web``: the slot's run wraps it in the tab's session."""
@@ -573,12 +629,7 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
 
     k = space
     tab = _Tab()
-    pipe = SessionPipe("127.0.0.1:0")
-    pipe._web = _Book(dr1=tab)
-    pipe._server = await asyncio.start_server(pipe._serve, "127.0.0.1", 0)
-    port = pipe._server.sockets[0].getsockname()[1]
-    # Where local's web says its tabs answer: the ``.web`` entry reads it at every load.
-    await nu.arun(client.connect(_WEB, _URL, body=_WEB.set(ADDRESS_KEY, f"127.0.0.1:{port}")))
+    _BOOK.tabs["dr1"] = tab
     task = asyncio.create_task(
         nu.arun(scan(["testing"]) >> connection(nu.Str("dr1")), k.ctx.bind(Session, tab))
     )
@@ -606,8 +657,7 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
-        await nu.arun(client.connect(_WEB, _URL, body=_WEB.delete(ADDRESS_KEY)))
-        await pipe.acleanup()
+        del _BOOK.tabs["dr1"]
 
 
 @module_loop
@@ -630,6 +680,34 @@ async def test_an_empty_serve_plane_runs_a_cell_someone_else_adds(space):
     await open_slots(k, "e1")
     assert (await ended(k, run))["exit"] == "interrupted"
     await k.do(web.close_tab("e1"))
+
+
+@module_loop
+async def test_a_plane_draws_its_planeref_and_its_plain_child_stays_headless(space):
+    """The plane's prog draws at ``shell/ui/<slot>/<plane>``; a child with no ``web`` in its process finds no session."""
+    k = space
+    tab = _Tab()
+    _BOOK.tabs["hd1"] = tab
+    try:
+        p = await k.made(nuspace.plane.add(ROOT, DRAWS_ITSELF, classes=["web"], id_into=MADE))
+        c = await k.made(nuspace.cell.add(p, DRAWS_BARE, fabrics=["ui"], id_into=MADE))
+        await k.do(web.open_tab("hd1"))
+        await open_slots(k, "hd1", a=p)
+        run = await slot_run(k, "hd1", "a")
+        await ended(k, run)
+        (painted,) = tab.drawn("shell", "ui", "a", p)
+        assert tuple(painted.ref) == ("shell", "ui", "a", p)
+        assert painted.payload == {"protocol": 1, "caps": ["list"]}
+        assert painted.chain[-1][1] == "Plane"
+        # The child drew nothing anywhere: its bare write had no session to reach.
+        row = await k.read(Space.execs[run].cells[c].extract())
+        assert row["exit"] == EXIT_FAILED
+        assert "Session" in row["error"]
+        assert [f for f in tab.frames if "leak" in tuple(f.ref)] == []
+        assert [f for f in _BOOK.anyone.frames if "leak" in tuple(f.ref)] == []
+        await k.do(web.close_tab("hd1"))
+    finally:
+        del _BOOK.tabs["hd1"]
 
 
 @module_loop

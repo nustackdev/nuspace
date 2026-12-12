@@ -1,7 +1,8 @@
 """Strips: columns side by side, each with members and a ``share``, and the checks and rules on them.
 
-Used by the plane layout (:mod:`nuspace.web.ops.layout`, a column's cells at
-a share of the strip) and the desks (:mod:`nuspace.web.ops.desks`, a column's
+Used by the plane layout (its shape check in :mod:`nuspace.web.refs.plane.layout`,
+its rules in nuverse's ``plane.layout``: a column's cells at a share of the
+strip) and the desks (:mod:`nuspace.web.ops.desks`, a column's
 panes each at a share of the column). Generic over what a column holds.
 
 Safe for a worker to import: nothing here pulls in a server.

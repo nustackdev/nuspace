@@ -1,6 +1,6 @@
 """``nuspace.web.ops``: the ops over the web device's stores, one module a store, and what the device reads.
 
-- :mod:`.web`: over Web, how each plane shows, the recents and the roles
+- :mod:`.web`: over Web, which viewer draws a plane, the recents and the roles
   (the desk ops are :mod:`nuspace.web.ops.desks.ops`).
 - :mod:`.slots`: over Conn, the open tabs and their slots.
 - :mod:`.tray`: one tab's tray, asked through Conn.
@@ -33,7 +33,7 @@ from .slots import (
     set_slots,
 )
 from .tray import Tray, tray
-from .web import set_role, set_view, view, viewer_of, visit
+from .web import set_role, viewer_of, visit
 
 
 __all__ = [
@@ -57,10 +57,8 @@ __all__ = [
     "set_shown",
     "set_slot_params",
     "set_slots",
-    "set_view",
     "slot_id",
     "tray",
-    "view",
     "viewer_of",
     "visit",
 ]

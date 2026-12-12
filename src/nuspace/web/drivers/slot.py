@@ -13,9 +13,10 @@ does, through its PlaneRef. It holds no plane logic.
   slot opened). Each ships only when it differs from the last.
 - **fallback**: why the slot shows no plane body (``set_fallback``), or
   none: ``absent`` for no plane or a removed one; for a slot the plane draws,
-  ``failed`` when its run ended failed, with the error, ``silent`` while its
-  run is live and its prog draws nothing (an older prog). Followed as the
-  slot's run changes. ``protocol`` is the browser's to say.
+  ``failed`` when its run ended failed, with the error. Followed as the
+  slot's run changes. ``silent`` (the run is live and no PlaneRef came) and
+  ``protocol`` are the browser's to say: whether a PlaneRef landed, and
+  what it speaks, is its tree's, and worker frames pass the device untouched.
 - **explorer**: :mod:`.explorer`, while the explorer draws the slot.
 - **frames**: :mod:`.cellframe`, one arm per id the browser shows.
 
@@ -37,7 +38,7 @@ from nuspace.utils.watch import follow_chain
 
 from ..ops import viewer_of
 from ..ops.info import chain_or_none, node_row, trail
-from ..refs.slot import FALLBACK_ABSENT, FALLBACK_FAILED, FALLBACK_SILENT, slot_ref
+from ..refs.slot import FALLBACK_ABSENT, FALLBACK_FAILED, slot_ref
 from ..shapes import VIEWER_PLANE, Conn
 from .cellframe import cellframes
 from .explorer import explorer_feed
@@ -66,11 +67,10 @@ def fallback_of(sid: nu.StrArg, slot: nu.StrArg, plane: nu.StrArg) -> nu.Dict:
     ``absent`` for no plane by that id or a removed one, whatever the
     viewer. For a slot the plane draws (:func:`~nuspace.web.ops.viewer_of`):
     ``failed`` when the slot's run ended failed (or its kernel died under
-    it), with the run's error; ``silent`` while the run is live and the
-    plane's prog draws nothing (no ``ui`` among its fabrics). An explorer
-    slot runs nothing and draws whatever the plane holds. Cost: O(depth).
+    it), with the run's error. An explorer slot runs nothing and draws
+    whatever the plane holds. Never ``silent``: the browser says it, from
+    its own tree. Cost: O(depth).
     """
-    row = Space.nodes[plane]
     held = Conn.connections[sid].slots[slot]
     run = nu.Str(held.run.fallback(""))
     pr = Space.runs[run]
@@ -78,17 +78,11 @@ def fallback_of(sid: nu.StrArg, slot: nu.StrArg, plane: nu.StrArg) -> nu.Dict:
     exit_ = nu.Str(pr.exit.fallback(""))
     ended = nu.Bool(nu.If(known, pr.ended_at.exists(), False))
     failed = ended.and_((exit_ == EXIT_FAILED).or_(exit_ == EXIT_LOST))
-    live = known.and_(ended.not_())
-    draws = nu.List(row.fabrics.fallback([])).contains("ui")
     drawn = viewer_of(plane, held.viewer.fallback("")) == VIEWER_PLANE
     reason = nu.If(
         _there(plane).not_(),
         FALLBACK_ABSENT,
-        nu.If(
-            drawn.not_(),
-            "",
-            nu.If(failed, FALLBACK_FAILED, nu.If(live.and_(draws.not_()), FALLBACK_SILENT, "")),
-        ),
+        nu.If(drawn.and_(failed), FALLBACK_FAILED, ""),
     )
     error = nu.If(nu.Str(reason) == FALLBACK_FAILED, pr.error.fallback(""), "")
     return nu.Dict.of(reason=reason, error=error)
@@ -169,7 +163,6 @@ def _fallback(arms: Arms, node: SlotRef, sid: nu.StrArg, slot: nu.Str, plane: nu
             also = nu.OnAny(
                 row.kind.on_change(),
                 row.classes.on_change(),
-                row.prog_version.on_change(),
                 Space.runs[run].ended_at.on_change(),
             )
             return follow_chain(chain_or_none(plane), body, also=also)

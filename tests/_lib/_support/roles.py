@@ -7,6 +7,8 @@ per role, with a view, and the role naming it.
 
 from __future__ import annotations
 
+from nuverse.plane import Kept, state_of
+
 import nu
 import nuspace
 from _support import fixed
@@ -35,6 +37,8 @@ def install_roles() -> nu.Nu:
         made = nuspace.atomic(
             fixed.plane(ROOT, PROG, id=pid, name=name, system=True, origin="system")
         )
-        shown = nuspace.atomic(web.set_view(pid, editable=True) >> web.set_role(role, pid))
+        shown = nuspace.atomic(state_of(Kept, pid).editable.set(True)) >> nuspace.atomic(
+            web.set_role(role, pid)
+        )
         steps.append(nu.IfDo(nuspace.atomic(unset), made >> shown))
     return nu.Sequential(*steps)

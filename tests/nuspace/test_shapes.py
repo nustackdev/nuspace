@@ -44,7 +44,7 @@ from nuspace.shapes import (
 )
 from nuspace.shapes.stores import SPACE_STORE, STATE_STORE
 from nuspace.space.local.layout import STORES as PLACES
-from nuspace.web.shapes import RECENTS_CAP, Conn, Desk, Slot, Tab, View, Web
+from nuspace.web.shapes import RECENTS_CAP, Conn, Desk, Slot, Tab, Web
 from nuspace.web.stores import CONN_STORE, WEB_STORE
 
 
@@ -138,9 +138,8 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
     assert slots(RunExecs) == {"cells", "live", "failed", "asked_at"}
     assert slots(RunIndexes) == {"history", "live", "live_by_node"}
     assert slots(State) == {"nodes", "entities"}
-    assert slots(Web) == {"views", "recents", "desks", "desks_seeded", "roles"}
+    assert slots(Web) == {"recents", "desks", "desks_seeded", "roles"}
     assert slots(Desk) == {"name", "entries"}
-    assert slots(View) == {"editable", "width", "layout"}
     assert slots(Tab) == {"order", "slots", "expanded", "created", "tray"}
     assert slots(Slot) == {"plane", "params", "run", "restart", "opened", "viewer", "shown"}
 
@@ -154,7 +153,6 @@ def test_every_collection_gets_the_view_that_fits_how_it_is_read():
         "by_name": (Space.indexes.by_name["p"].ids, kv.DictRef),
         "runs": (Space.runs, kv.DictRef),
         "execs": (Space.execs["r"].cells, kv.DictRef),
-        "web views": (Web.views, kv.DictRef),
         "roles": (Web.roles, kv.DictRef),
         "slots": (Conn.connections["s"].slots, kv.DictRef),
         # uncapped user-ordered lists
@@ -224,7 +222,6 @@ async def test_a_fresh_space_gets_its_format_and_every_fixed_container(store):
         nu.Not(LIVE_BY_NODE),
         nu.Not(State.nodes),
         nu.Not(State.entities),
-        nu.Not(Web.views),
         nu.Not(Web.recents),
         nu.Not(Web.desks),
         nu.Not(Conn.connections),
