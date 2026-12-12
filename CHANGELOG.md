@@ -16,6 +16,9 @@ separately here.
 - On the phone, top and bottom stay stuck and side rails open as drawers
 - The phone's cell sheet moves a cell to another area of its plane
 - Planes draw top, bottom and side rails; cells drag and move between them
+- Read transfer layouts safely in the area model tests so the linter passes
+- Test every layout area and each move between them in the browser model
+- Run one shared case table on server and browser so both reconcile layouts alike
 - Store pane layouts as five areas; old list layouts still read as body
 - Give the browser layout five pane areas: top, bottom, two rails, and body
 - Plane links in content drag like sidebar rows; the tray holds five planes

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import asyncio
 import copy
+import json
+from pathlib import Path
 
 import pytest
 from _support import fixed
@@ -278,6 +280,15 @@ def test_swapped_reads_a_token_as_the_id_in_every_area():
     # A plain list stays a list.
     assert swapped([cell("t"), cell("a")], "t", "c9") == [cell("c9"), cell("a")]
     assert swapped("odd", "t", "c9") == "odd"
+
+
+#: The case table the browser's ``coerceLayout`` runs too (``plane/layout/cases.test.ts``).
+CASES = Path(__file__).parents[2] / "pkgs/ts/nuspace-ui/src/plane/layout/cases.json"
+
+
+@pytest.mark.parametrize("case", json.loads(CASES.read_text()), ids=lambda c: c["name"])
+def test_the_shared_cases_reconcile_as_the_browser_does(case):
+    assert reconcile(case["raw"], case["cells"]) == case["want"]
 
 
 # --- get and set -------------------------------------------------------------------------
