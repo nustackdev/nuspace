@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Store pane layouts as five areas; old list layouts still read as body
 - Give the browser layout five pane areas: top, bottom, two rails, and body
 - Plane links in content drag like sidebar rows; the tray holds five planes
 - Drop a node's version slot; old spaces keep a stray key nothing reads
