@@ -87,9 +87,14 @@ export const paneHeaderActions = cn(
 /**
  * The body: the kit's `ScrollArea`, vertical only, under the header and
  * filling the rest of the pane. The whole shell scrolls on the kit's overlay
- * bars: the strip's row sideways, each pane's body up and down.
+ * bars: the strip's row sideways, each pane's body up and down. A size
+ * container, so what the plane draws reads the height it shows (`100cqh`):
+ * its rails are that tall (./document.ts `docRail`), its tail a part of it.
  */
-export const paneBodyScroll = "min-h-0 flex-1";
+export const paneBodyScroll = "min-h-0 flex-1 [container-type:size]";
+
+/** What the body sits in with the drop zones over it (./document.ts `docZones`). */
+export const paneBodyFrame = "relative flex min-h-0 flex-1 flex-col";
 
 /**
  * The body's viewport. Vertical only is contained: a wheel that reaches the

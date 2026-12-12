@@ -14,7 +14,7 @@
 // looser, but the air comes from the 14px/1.45 prose line box, not from
 // padding: a cell is a near-plain box. See tokens.css for the full rule.
 
-import { cn, commandSurfaceClasses } from "@nustackdev/ui-kit";
+import { cn, commandSurfaceClasses, splitHandleClasses } from "@nustackdev/ui-kit";
 
 /* ============================== Plane + column ============================ */
 
@@ -331,6 +331,134 @@ export const docStripDrop = cn(
  */
 export const docBoxSelect = cn(
 	"pointer-events-none fixed z-40 border border-doc-box-line bg-doc-box",
+);
+
+/* ============================== Areas ===================================== */
+//
+// A plane's layout has five areas (../plane/layout/model.ts), each a list of
+// rows drawn like the body's: top and bottom stuck to the pane's top and
+// bottom while body scrolls between, left and right rails beside body, a
+// column of cells each with its own scroll. An empty area takes no space.
+//
+// It all rides the pane body's one scroller (./pane.ts `paneBodyScroll`, a
+// size container, so `100cqh` is the height it shows). Top and bottom are
+// sticky, and reach into the body's frame (`--spacing-doc-pad-y`) so they
+// keep that air stuck as they had it at rest. A rail is sticky under top,
+// as tall as what top and bottom leave: the plane sets their heights on
+// itself (`--area-top-h`, `--area-bottom-h`), the frame's air when absent.
+
+/** The plane's root once it lays out areas: the whole width of the pane, filling its height. */
+export const docAreas = "relative flex w-full min-w-0 flex-1 flex-col outline-none";
+
+/** What a stuck area paints on: the pane's own fill, over the body passing under. */
+const docAreaStuck = "sticky z-[15] bg-nuspace-pane";
+
+/** Top: stuck to the pane's top, the frame's air above its rows, a hairline under them. */
+export const docAreaTop = cn(
+	docAreaStuck,
+	"top-0 -mt-doc-pad-y border-b border-border-subtle pt-doc-pad-y pb-doc-line",
+);
+
+/** Bottom: stuck to the pane's bottom, clear of the tray's bottom panes, a hairline over its rows. */
+export const docAreaBottom = cn(
+	docAreaStuck,
+	"bottom-0 border-t border-border-subtle pt-doc-line",
+	"-mb-[calc(var(--spacing-doc-pad-y)_+_var(--tray-bottom,0px))]",
+	"pb-[calc(var(--spacing-doc-pad-y)_+_var(--tray-bottom,0px))]",
+);
+
+/** Between top and bottom: the rails and the body side by side, rails at the pane's edges. */
+export const docAreaMiddle = "flex min-w-0 flex-1 items-start";
+
+/** The body: the scrolling middle, its column centred in what the rails leave. */
+export function docAreaBody(underTop: boolean): string {
+	return cn("flex min-w-0 flex-1 flex-col self-stretch", underTop && "pt-doc-line");
+}
+
+/**
+ * A rail: sticky under top, as tall as the pane shows between top and
+ * bottom, at its width (set inline). Its cells scroll in it. The hairline on
+ * its body side is its resize handle (`docRailHandle`).
+ */
+export const docRail = cn(
+	"group/rail sticky top-(--area-top-h) flex shrink-0 flex-col",
+	"h-[calc(100cqh_-_var(--area-top-h)_-_var(--area-bottom-h))]",
+);
+
+/** A rail's resize handle, on its body side: the kit's split hairline. */
+export function docRailHandle(side: "left" | "right"): string {
+	return cn(
+		splitHandleClasses("horizontal"),
+		"absolute inset-y-0",
+		side === "left" ? "right-0" : "left-0",
+	);
+}
+
+/**
+ * A rail's head: its fold button at the pane's edge, quiet until the rail is
+ * hovered or the button has the keyboard, like a pane header's actions.
+ */
+export function docRailHead(side: "left" | "right"): string {
+	return cn(
+		"flex h-7 shrink-0 items-center px-1",
+		side === "left" ? "justify-start" : "justify-end",
+		"opacity-0 transition-opacity duration-fast ease-out",
+		"group-hover/rail:opacity-100 focus-within:opacity-100",
+	);
+}
+
+/** A rail's cells, in its own scroll: a column like the body's, the whole rail wide. */
+export const docRailScroll = "min-h-0 flex-1";
+export const docRailColumn = "flex flex-col gap-doc-cell-gap pb-doc-pad-y";
+
+/**
+ * A rail folded to the pane's edge: a narrow strip holding the button that
+ * unfolds it, the hairline on its body side.
+ */
+export function docRailFolded(side: "left" | "right"): string {
+	return cn(
+		"sticky top-(--area-top-h) flex w-8 shrink-0 flex-col items-center",
+		"h-[calc(100cqh_-_var(--area-top-h)_-_var(--area-bottom-h))]",
+		side === "left" ? "border-r" : "border-l",
+		"border-border-subtle",
+	);
+}
+
+/**
+ * The drop zones at the pane's edges, one per area that has no rows to aim
+ * at (empty, or a folded rail), shown only while a cell is dragged. A thin
+ * band at rest, the size of a hit; aimed, the drop region every drop target
+ * draws (./shell.ts `deskDropRegion`) with what it does on a Badge.
+ */
+export const docZones = "pointer-events-none absolute inset-0 z-30";
+
+const ZONE_BAND: Record<"top" | "left" | "right" | "bottom", string> = {
+	top: "inset-x-0 top-0 h-10",
+	bottom: "inset-x-0 bottom-0 h-10",
+	left: "inset-y-0 left-0 w-10",
+	right: "inset-y-0 right-0 w-10",
+};
+
+/** One zone's hit band, on its edge. */
+export function docZone(area: "top" | "left" | "right" | "bottom"): string {
+	return cn("pointer-events-auto absolute flex items-center justify-center", ZONE_BAND[area]);
+}
+
+/** A zone at rest: a dashed edge line on the pane side, saying a drop can land here. */
+export function docZoneIdle(area: "top" | "left" | "right" | "bottom"): string {
+	const line: Record<typeof area, string> = {
+		top: "inset-x-2 top-1 h-0 border-t-2",
+		bottom: "inset-x-2 bottom-1 h-0 border-b-2",
+		left: "inset-y-2 left-1 w-0 border-l-2",
+		right: "inset-y-2 right-1 w-0 border-r-2",
+	};
+	return cn("absolute rounded-full border-dashed border-doc-drop-line/50", line[area]);
+}
+
+/** A zone aimed at: the drop wash and line over its band, its Badge centred. */
+export const docZoneAimed = cn(
+	"absolute inset-0 flex items-center justify-center",
+	"bg-doc-drop ring-[1.5px] ring-doc-drop-line ring-inset",
 );
 
 /* ============================== Cell interior =========================== */

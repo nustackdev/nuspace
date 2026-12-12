@@ -271,7 +271,7 @@ export const lines = () => [
 	...host.querySelectorAll<HTMLInputElement>("input[aria-label='New cell']"),
 ];
 export const endLine = () => lines().at(-1) as HTMLInputElement;
-export const planeRoot = () => endLine().parentElement?.parentElement as HTMLElement;
+export const planeRoot = () => endLine().closest("[data-layout-plane]") as HTMLElement;
 export const row = (id: string) =>
 	host.querySelector<HTMLElement>(`[data-cell="${id}"]`) as HTMLElement;
 export const menu = () => document.querySelector("[role='listbox'][aria-label='Insert a cell']");

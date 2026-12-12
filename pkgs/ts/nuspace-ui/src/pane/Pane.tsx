@@ -57,6 +57,11 @@
 // A pane whose head or cells have not landed yet draws the viewer skeleton,
 // the same one the boot draws, so a switch and a first load look alike.
 //
+// The body holds the plane's layout areas (../plane/Plane.tsx); while a
+// cell is dragged, the drop zones of the areas it has no rows in sit over
+// the body's edges (../plane/layout/Zones.tsx). How wide the body is says
+// whether the plane's rails start folded (../plane/layout/rails.ts).
+//
 // The body's scroll is the node's too: `set_follow` keeps it at its end as
 // it grows, `scroll` moves it once (./scroll.ts). The server or a cell on the
 // pane sends them.
@@ -67,11 +72,20 @@ import { type ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
 import { usePaneNames } from "../core/paths";
 import { focusPane, leavePlanes } from "../core/router";
 import { notifyOp } from "../core/wire";
-import { paneBody, paneBodyInset, paneBodyScroll, paneBodyViewport, shellPane } from "../design";
+import {
+	paneBody,
+	paneBodyFrame,
+	paneBodyInset,
+	paneBodyScroll,
+	paneBodyViewport,
+	shellPane,
+} from "../design";
 import type { PaneAt } from "../desk/drag";
 import type { PlaneEdit } from "../menu/dialog";
 import type { PlaneMenuProps } from "../menu/PlaneMenuItems";
 import type { PlaneHandle } from "../plane/api";
+import { NarrowPane, useNarrow } from "../plane/layout/rails";
+import { Zones } from "../plane/layout/Zones";
 import type { Notify, Ops } from "../plane/ops";
 import type { AbsentReason, ActivePlane, CellSpec, Layout, PaneHead } from "../plane/types";
 import { deletedPlane } from "../refs/toast";
@@ -158,6 +172,7 @@ export function Pane({
 	// The body's scroll, as the node says.
 	const viewport = useRef<HTMLDivElement | null>(null);
 	const content = useRef<HTMLDivElement | null>(null);
+	const narrow = useNarrow(viewport);
 	const onScrolled = useCallback((seq: string) => markScrolled(path, seq), [path]);
 	useScroller({
 		viewport,
@@ -268,45 +283,57 @@ export function Pane({
 					menu={menu}
 				/>
 			)}
-			<ScrollArea
-				className={paneBodyScroll}
-				viewportClassName={paneBodyViewport}
-				viewportRef={viewport}
-			>
-				{/* A press off the cells starts a box selection over them. */}
-				<div
-					ref={content}
-					className={inset ? paneBodyInset : paneBody}
-					onPointerDown={(e) => viewerHandle.current?.press(e)}
-				>
-					{absent ? (
-						<NotFoundBody
-							text={ABSENT_TEXT[absent]}
-							action={
-								close ? (
-									<Button variant="ghost" size="sm" onClick={close}>
-										Close
-									</Button>
-								) : (
-									<GoHome />
-								)
-							}
-						/>
-					) : plane == null ? (
-						<ViewerSkeleton />
-					) : (
-						<Viewer
-							stagePath={stagePath}
-							panePath={path}
-							plane={plane}
-							cellSpecs={cellSpecs}
-							notify={notify}
-							handleRef={viewerHandle}
-							focused={focused}
-						/>
-					)}
-				</div>
-			</ScrollArea>
+			<div className={paneBodyFrame}>
+				<NarrowPane.Provider value={narrow}>
+					<ScrollArea
+						className={paneBodyScroll}
+						viewportClassName={paneBodyViewport}
+						viewportRef={viewport}
+					>
+						{/* A press off the cells starts a box selection over them. */}
+						<div
+							ref={content}
+							className={inset ? paneBodyInset : paneBody}
+							onPointerDown={(e) => viewerHandle.current?.press(e)}
+						>
+							{absent ? (
+								<NotFoundBody
+									text={ABSENT_TEXT[absent]}
+									action={
+										close ? (
+											<Button variant="ghost" size="sm" onClick={close}>
+												Close
+											</Button>
+										) : (
+											<GoHome />
+										)
+									}
+								/>
+							) : plane == null ? (
+								<ViewerSkeleton />
+							) : (
+								<Viewer
+									stagePath={stagePath}
+									panePath={path}
+									plane={plane}
+									cellSpecs={cellSpecs}
+									notify={notify}
+									handleRef={viewerHandle}
+									focused={focused}
+								/>
+							)}
+						</div>
+					</ScrollArea>
+				</NarrowPane.Provider>
+				{plane && !absent && (plane.viewer ?? "web") === "web" ? (
+					<Zones
+						plane={planeId}
+						layout={plane.layout ?? null}
+						takes={plane.meta.editable && !plane.system}
+						narrow={narrow}
+					/>
+				) : null}
+			</div>
 		</section>
 	);
 }

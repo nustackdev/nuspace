@@ -254,6 +254,7 @@ describe("the mark a spot draws", () => {
 		});
 		expect(markOf({ kind: "gap", plane: "p", area: "body", index: 3 }, inBody(L))).toEqual({
 			kind: "end",
+			area: "body",
 		});
 	});
 

@@ -16,6 +16,10 @@
 //                                     drag starts (editable web planes, not
 //                                     system, not removed). Its own plane,
 //                                     or one not offered, rings refused
+//   a pane's edge zone (`LAYOUT_ZONE`) the `area` spot: an area with no rows
+//                                     to aim at (empty, or a folded rail),
+//                                     drawn only while a cell is dragged
+//                                     (./Zones.tsx). Last in that area
 //   a pane (`data-pane`)              a spot in its plane (`spotIn`), read
 //                                     off the rows as drawn, beside a cell
 //                                     too. Another pane takes a cell only
@@ -41,7 +45,10 @@
 //
 // ## Where in a pane
 //
-// Against the rows the plane draws (`LAYOUT_ROW`), top to bottom:
+// First the area under the pointer (`LAYOUT_AREA`: top, a rail, body,
+// bottom), body when it is over none of them (the frame's air). Then,
+// against the rows that area draws (`LAYOUT_ROW`), top to bottom, every
+// index within the area:
 //
 //   between rows, above or under them     the gap there
 //   a cell alone                          its left or right quarter: beside
@@ -53,6 +60,9 @@
 //                                         bottom half: above or under it in
 //                                         its column
 //   a strip's column under its cells      the column's end
+//
+// A rail holds cell rows only, so in a rail nothing is offered beside a
+// cell: its left and right are its top and bottom halves.
 
 import type { Path } from "@nustackdev/ui-core";
 import { CLICK_SLOP } from "@nustackdev/ui-kit";
@@ -63,13 +73,17 @@ import { CHIP_GRAB, dragChipOf } from "../../desk/drag";
 import { paneIdOf } from "../../pane/id";
 import { clearPaneTargets, paneLayout, panePath, paneTargets } from "../../pane/state";
 import { type LayoutOp, type Notify, sendOp } from "../ops";
-import { emptyLayout, type Layout } from "../types";
+import { AREAS, type Area, emptyLayout, isRail, type Layout } from "../types";
 import { dropOp, rowKey, type Side, type Source, type Spot, seatOf } from "./model";
 
 /** On a plane's root: its id. Where a pane's layout is read from. */
 export const LAYOUT_PLANE = "data-layout-plane";
 /** On a plane's root when another plane's cells may land on it: editable, not system. */
 export const LAYOUT_TAKES = "data-layout-takes";
+/** On each area the plane draws (top, a rail, body, bottom): its name. */
+export const LAYOUT_AREA = "data-layout-area";
+/** On each drop zone at a pane's edge, shown while a cell is dragged: its area (./Zones.tsx). */
+export const LAYOUT_ZONE = "data-layout-zone";
 /** On each row the plane draws: its key, its first cell. A cell alone carries it on its own row. */
 export const LAYOUT_ROW = "data-layout-row";
 /** On each column of a strip: its index. */
@@ -120,9 +134,10 @@ function bodyOf(row: Element): Box {
 	return boxOf(row.querySelector("[data-cell-body]") ?? row);
 }
 
-/** The spot in strip `strip` (row `at`) a point picks. */
+/** The spot in strip `strip` (row `at` of `area`) a point picks. */
 function stripSpot(
 	plane: string,
+	area: Area,
 	strip: HTMLElement,
 	at: number,
 	x: number,
@@ -130,9 +145,8 @@ function stripSpot(
 	sides: boolean,
 ): Spot {
 	const box = boxOf(strip);
-	if (y - box.top < STRIP_EDGE) return { kind: "gap", plane, area: "body", index: at };
-	if (box.top + box.height - y < STRIP_EDGE)
-		return { kind: "gap", plane, area: "body", index: at + 1 };
+	if (y - box.top < STRIP_EDGE) return { kind: "gap", plane, area, index: at };
+	if (box.top + box.height - y < STRIP_EDGE) return { kind: "gap", plane, area, index: at + 1 };
 	const row = strip.getAttribute(LAYOUT_ROW) ?? "";
 	const columns = [...strip.querySelectorAll<HTMLElement>(`[${LAYOUT_COLUMN}]`)];
 	// The column under x, else the nearest one.
@@ -153,45 +167,63 @@ function stripSpot(
 	if (hit >= 0) {
 		const zone = zoneAt(bodyOf(rows[hit]), x, y, sides);
 		if (zone === "left" || zone === "right") {
-			return { kind: "side", plane, area: "body", cell: rows[hit].dataset.cell ?? "", side: zone };
+			return { kind: "side", plane, area, cell: rows[hit].dataset.cell ?? "", side: zone };
 		}
-		return {
-			kind: "column",
-			plane,
-			area: "body",
-			row,
-			column,
-			index: zone === "top" ? hit : hit + 1,
-		};
+		return { kind: "column", plane, area, row, column, index: zone === "top" ? hit : hit + 1 };
 	}
-	return { kind: "column", plane, area: "body", row, column, index: gapAt(boxes, y) };
+	return { kind: "column", plane, area, row, column, index: gapAt(boxes, y) };
 }
 
-/** The spot a point picks in the plane drawn at `root`: `sides` offers the left and right of cells. */
+/** The area of the plane at `root` a point is over: the one whose box holds it, else body. */
+function areaAt(root: Element, x: number, y: number): { area: Area; el: Element } {
+	let body: Element = root;
+	for (const el of root.querySelectorAll(`[${LAYOUT_AREA}]`)) {
+		const name = el.getAttribute(LAYOUT_AREA) ?? "";
+		if (!(AREAS as readonly string[]).includes(name)) continue;
+		if (name === "body") body = el;
+		const b = boxOf(el);
+		if (b.width > 0 && x >= b.left && x < b.left + b.width && within(b, y)) {
+			return { area: name as Area, el };
+		}
+	}
+	return { area: "body", el: body };
+}
+
+/**
+ * The spot a point picks in the plane drawn at `root`: in the area under it,
+ * among that area's rows. `sides` offers the left and right of cells, never
+ * in a rail.
+ */
 export function spotIn(root: Element, plane: string, x: number, y: number, sides: boolean): Spot {
-	const rows = [...root.querySelectorAll<HTMLElement>(`[${LAYOUT_ROW}]`)];
+	const { area, el: host } = areaAt(root, x, y);
+	const beside = sides && !isRail(area);
+	const rows = [...host.querySelectorAll<HTMLElement>(`[${LAYOUT_ROW}]`)];
 	const boxes = rows.map(boxOf);
 	const at = boxes.findIndex((b) => within(b, y));
-	if (at < 0) return { kind: "gap", plane, area: "body", index: gapAt(boxes, y) };
+	if (at < 0) return { kind: "gap", plane, area, index: gapAt(boxes, y) };
 	const el = rows[at];
 	if (el.hasAttribute("data-cell")) {
-		const zone = zoneAt(bodyOf(el), x, y, sides);
+		const zone = zoneAt(bodyOf(el), x, y, beside);
 		if (zone === "left" || zone === "right") {
-			return { kind: "side", plane, area: "body", cell: el.dataset.cell ?? "", side: zone };
+			return { kind: "side", plane, area, cell: el.dataset.cell ?? "", side: zone };
 		}
-		return { kind: "gap", plane, area: "body", index: zone === "top" ? at : at + 1 };
+		return { kind: "gap", plane, area, index: zone === "top" ? at : at + 1 };
 	}
-	return stripSpot(plane, el, at, x, y, sides);
+	return stripSpot(plane, area, el, at, x, y, beside);
 }
 
 // -- What a drag shows (pure) -------------------------------------------------
 
-/** How a target pane marks a drop: a line on a cell, above a strip (by its key), or under the last row. */
+/**
+ * How a target pane marks a drop: a line on a cell, above a strip (by its
+ * key), under an area's last row, or an edge zone lit (./Zones.tsx).
+ */
 export type Mark =
 	| { kind: "above" | "below"; cell: string }
 	| { kind: Side; cell: string; hint: string }
 	| { kind: "strip"; row: string }
-	| { kind: "end" };
+	| { kind: "end"; area: Area }
+	| { kind: "area"; area: Area };
 
 /** What a hint beside a cell says. */
 export const SIDE_BY_SIDE = "Side by side";
@@ -199,9 +231,10 @@ export const NEW_COLUMN = "New column";
 
 /** The mark `spot` draws on the pane whose layout is `layout`. Null for none there (the sidebar's end). */
 export function markOf(spot: Spot, layout: Layout): Mark | null {
+	if (spot.kind === "area") return { kind: "area", area: spot.area };
 	if (spot.kind === "gap") {
 		const row = layout[spot.area][spot.index];
-		if (!row) return { kind: "end" };
+		if (!row) return { kind: "end", area: spot.area };
 		return row.kind === "cell"
 			? { kind: "above", cell: row.cell }
 			: { kind: "strip", row: rowKey(row) };
@@ -250,6 +283,11 @@ export function dragNow(): Now | null {
 /** The cell being dragged, "" for none. */
 export function useDragged(): string {
 	return useSyncExternalStore(subscribe, () => (now ? now.source.cell : ""));
+}
+
+/** The plane a cell is being dragged off, "" for none: what shows the edge zones. */
+export function useDragSource(): string {
+	return useSyncExternalStore(subscribe, () => (now ? now.source.plane : ""));
 }
 
 /** The mark a drop on `plane` draws, null for none. */
@@ -307,7 +345,11 @@ export function aimAt(source: Source, stagePath: Path, x: number, y: number): Ai
 	const plane = root?.getAttribute(LAYOUT_PLANE);
 	if (!root || !plane) return null;
 	if (plane !== source.plane && !root.hasAttribute(LAYOUT_TAKES)) return null;
-	const spot = spotIn(root, plane, x, y, true);
+	const zone = el.closest(`[${LAYOUT_ZONE}]`)?.getAttribute(LAYOUT_ZONE);
+	const spot: Spot =
+		zone && (AREAS as readonly string[]).includes(zone)
+			? { kind: "area", plane, area: zone as Area }
+			: spotIn(root, plane, x, y, true);
 	const op = dropOp(source, spot, layoutOf(source.plane), layoutOf(plane));
 	return op ? { spot, op, refused: null } : null;
 }

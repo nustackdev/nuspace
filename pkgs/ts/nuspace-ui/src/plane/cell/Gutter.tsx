@@ -5,7 +5,9 @@
 // menu. The menu opens on the cell's facts (./InfoBlock.tsx), asked for as
 // it opens, then its id, a row that copies, then what to do: insert a line
 // above or below, the source, restart, move the cell to another plane
-// (../transfer.ts), delete. A broken cell says so in its body. A read-only
+// (../transfer.ts) or to another area of its plane's layout ("Move to": top,
+// bottom, a rail, body, the one it is in left out), delete. A broken cell
+// says so in its body. A read-only
 // plane has no place to change, so its gutter keeps only the menu.
 //
 // Right, the add (`RightGutter`): a + that opens a line below the cell, the
@@ -27,6 +29,9 @@ import {
 	DropdownMenuItem,
 	DropdownMenuSeparator,
 	DropdownMenuShortcut,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 	IconButton,
 	Tooltip,
@@ -42,6 +47,7 @@ import {
 	Ellipsis,
 	GripVertical,
 	Hash,
+	LayoutPanelLeft,
 	Plus,
 	RotateCw,
 	Trash2,
@@ -50,8 +56,12 @@ import type * as React from "react";
 import { useRef, useState } from "react";
 import { useCopyRow } from "../../core/clipboard";
 import { docDragHandle, docGutterControls, docGutterLane } from "../../design";
-import type { CellState } from "../types";
+import { AREA_ICON, AREA_LABEL, MOVE_AREAS } from "../layout/names";
+import type { Area, CellState } from "../types";
 import { CellInfoBlock } from "./InfoBlock";
+
+/** A cell's "Move to": the area it is in, and the move to another. */
+export type MoveTo = { from: Area; to: (area: Area) => void };
 
 /** The left gutter: the grip, with the cell's menu. */
 export function LeftGutter({
@@ -68,6 +78,7 @@ export function LeftGutter({
 	onDelete,
 	onRestart,
 	onTransfer,
+	moveTo,
 	onSelect,
 	onAskInfo,
 }: {
@@ -92,6 +103,8 @@ export function LeftGutter({
 	onRestart: () => void;
 	/** Open the plane picker for this cell. */
 	onTransfer: () => void;
+	/** "Move to" another area of the layout. Left out, not offered. */
+	moveTo?: MoveTo;
 	/** Select the cell and hand the plane the keyboard. */
 	onSelect: () => void;
 	/** Ask for the cell's info: the menu is opening. */
@@ -202,6 +215,22 @@ export function LeftGutter({
 						{editable ? (
 							<>
 								<DropdownMenuSeparator />
+								{moveTo ? (
+									<DropdownMenuSub>
+										<DropdownMenuSubTrigger>
+											<LayoutPanelLeft />
+											Move to
+										</DropdownMenuSubTrigger>
+										<DropdownMenuSubContent>
+											{MOVE_AREAS.filter((a) => a !== moveTo.from).map((a) => (
+												<DropdownMenuItem key={a} data-move-to={a} onSelect={() => moveTo.to(a)}>
+													{AREA_ICON[a]}
+													{AREA_LABEL[a]}
+												</DropdownMenuItem>
+											))}
+										</DropdownMenuSubContent>
+									</DropdownMenuSub>
+								) : null}
 								<DropdownMenuItem
 									onSelect={() => {
 										sent.current = true;

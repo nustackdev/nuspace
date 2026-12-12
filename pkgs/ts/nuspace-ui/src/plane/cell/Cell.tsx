@@ -40,7 +40,7 @@ import {
 import { LAYOUT_ROW, type Mark } from "../layout/drag";
 import type { FocusReq } from "../state";
 import type { Cell as CellValue, ExitDir } from "../types";
-import { LeftGutter, RightGutter } from "./Gutter";
+import { LeftGutter, type MoveTo, RightGutter } from "./Gutter";
 import { ProgramCell } from "./Program";
 
 export function Cell({
@@ -65,6 +65,7 @@ export function Cell({
 	onDelete,
 	onRestart,
 	onTransfer,
+	moveTo,
 	onAskInfo,
 	onPress,
 	onSelect,
@@ -107,6 +108,8 @@ export function Cell({
 	onRestart: () => void;
 	/** Open the plane picker for this cell. */
 	onTransfer: () => void;
+	/** Its menu's "Move to": the area it is in, and a move to another. Left out, none. */
+	moveTo?: MoveTo;
 	/** Ask for this cell's info, as its menu opens. */
 	onAskInfo: () => void;
 	/** A press anywhere in the row: the plane may start a range select from it. */
@@ -161,6 +164,7 @@ export function Cell({
 				onDelete={onDelete}
 				onRestart={onRestart}
 				onTransfer={onTransfer}
+				moveTo={moveTo}
 				onSelect={onSelect}
 				onAskInfo={onAskInfo}
 			/>

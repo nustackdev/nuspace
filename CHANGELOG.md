@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Planes draw top, bottom and side rails; cells drag and move between them
 - Give the browser layout five pane areas: top, bottom, two rails, and body
 - Plane links in content drag like sidebar rows; the tray holds five planes
 - Drop a node's version slot; old spaces keep a stray key nothing reads
