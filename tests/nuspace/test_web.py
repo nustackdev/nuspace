@@ -312,11 +312,15 @@ async def test_viewer_head_and_cells(store):
         "classes",
         "system",
         "icon",
+        "meta",
         "spec",
         "version",
         "created_at",
         "modified_at",
     }
+    assert one["meta"] == {}
+    await do(store, nuspace.cell.set_meta("c1", {"k": [1, {"a": 2}]}))
+    assert (await store.read(cell_row("c1")))["meta"] == {"k": [1, {"a": 2}]}
     assert one["id"] == "c1" and one["source"] == "x = 1" and one["kind"] == "cell"
     assert one["fabrics"] == ["ui"] and one["classes"] == [] and one["version"] >= 1
     two = await store.read(cell_row("c2"))
@@ -531,7 +535,7 @@ async def test_a_pane_loads_the_cells_its_runs_prog_drives(store):
     await do(store, fixed.cell("kid", "x = 1", id="k1", fabrics=[]))
 
     async def held(run):
-        return set(await store.read(loaded(run)))
+        return set(await store.read(loaded(run, "p1")))
 
     # No run, or one not started: nothing loads.
     assert await held("") == set()
@@ -562,6 +566,9 @@ async def test_a_pane_loads_the_cells_its_runs_prog_drives(store):
     await do(store, nuspace.execs.stop(run, "c6"))
     await end(store, run, "c6", made["c6"], EXIT_INTERRUPTED)
     assert await held(run) == {"c1", "c2", "c4", "c5"}
+    # Removed from the plane: not loaded, however its exec ended.
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c1")))
+    assert await held(run) == {"c2", "c4", "c5"}
     # The run over: nothing loads.
     await do(store, nuspace.run.end(run, EXIT_OK))
     assert await held(run) == set()

@@ -62,8 +62,8 @@ removed, ships ``set_absent`` ``missing``, in the head's place.
 
 **Loaded cells follow the pane's run.** A pane shows the plane run nav
 keeps for it (``Pane.run``), so two tabs on one plane each see their own.
-One watch on that run's exec list (an exec's start or end, the run's end)
-reads :func:`loaded` and ships it (``set_loaded``, when it moved), and one
+One watch on that run's exec list (an exec's start or end, the run's end,
+and the plane's entries) reads :func:`loaded` and ships it (``set_loaded``, when it moved), and one
 ``ReconcileLatestEach`` over the same read holds an arm per loaded cell:
 its whole node row (``set_cell``, on the node's ``modified_at``, which
 every write to its own slots stamps) and its exec, status and run info
@@ -207,13 +207,12 @@ def members(plane: nu.StrArg) -> nu.List:
 def cell_row(cell: nu.StrArg) -> nu.Dict:
     """One loaded cell's whole node row, as the pane ships it. Bare read.
 
-    ``{id, kind, source, fabrics, classes, system, icon, spec, version,
-    created_at, modified_at}``: every slot of :class:`~nuspace.shapes.Node`
-    but ``meta``, whose values read as store views and never reach the
-    wire (a meta write still reships the row: it stamps ``modified_at``).
-    ``source`` is its prog, so an editor opens on it at once; ``version``
-    its ``prog_version``. Its name is its plane's to say (:func:`members`).
-    Cost: O(1), a read per slot.
+    ``{id, kind, source, fabrics, classes, system, icon, meta, spec,
+    version, created_at, modified_at}``: every slot of
+    :class:`~nuspace.shapes.Node`, ``meta`` as plain data. ``source`` is its
+    prog, so an editor opens on it at once; ``version`` its
+    ``prog_version``. Its name is its plane's to say (:func:`members`).
+    Cost: O(1 + meta), a read per slot.
     """
     row = Space.nodes[cell]
     return nu.Dict.of(
@@ -224,6 +223,7 @@ def cell_row(cell: nu.StrArg) -> nu.Dict:
         classes=row.classes.fallback([]),
         system=row.system.fallback(False),
         icon=row.icon.fallback(""),
+        meta=nu.If(row.meta.exists(), row.meta.extract(), nu.Literal({})),
         spec=row.spec.fallback(""),
         version=row.prog_version.fallback(0),
         created_at=row.created_at.fallback(0.0),
@@ -254,40 +254,47 @@ def _up(run: nu.StrArg) -> nu.Bool:
 _OWN_ENDS = (EXIT_OK, EXIT_FAILED, EXIT_LOST)
 
 
-def driven(run: nu.StrArg, cell: nu.StrArg) -> nu.Bool:
-    """Whether the prog of ``run`` drives ``cell``, a direct child of the run's plane. A read.
+def driven(run: nu.StrArg, plane: nu.StrArg, cell: nu.StrArg) -> nu.Bool:
+    """Whether the prog of ``run`` drives ``cell``, a direct child of the run's ``plane``. A read.
 
-    Its exec in the run, not stopped, and: live; or ended on its own
-    (:data:`_OWN_ENDS`: the prog keeps it and runs it again when it
-    changes); or ended asked while a restart is on its way (its node's
-    ``prog_version`` or its restart token moved past the attempt), so the
-    edit that cancels an attempt never unloads the cell between that end
-    and the next begin. An exec the prog cancelled for good (eg a tail
-    prog's window moving on) or a stop let go of is not driven. Cost: O(1),
-    a few reads.
+    A live entry of ``plane`` with an exec in the run, not stopped, and:
+    live; or ended on its own (:data:`_OWN_ENDS`: the prog keeps it, its
+    view stays, and it runs again when it changes); or ended asked while a
+    restart is on its way (its node's ``prog_version`` or its restart token
+    moved past the attempt), so the edit that cancels an attempt never
+    unloads the cell between that end and the next begin.
+
+    Not driven: an exec the prog cancelled for good, or one a stop let go
+    of. A cell that finished on its own and then left what its prog runs
+    (eg a tail prog's window moving on) leaves nothing in its exec to say
+    so: such a prog stops it (``execs.stop``) as it lets go, and restarts
+    it when it takes it back. Cost: O(1), a few reads.
     """
     ex = Space.execs[run].cells[cell]
+    kids = Space.entries[plane].children
+    listed = nu.Bool(nu.If(kids.contains(cell), kids[cell].removed_at.exists().not_(), False))
     live = nuspace.execs.live(run, cell)
     own = nu.List.of(*_OWN_ENDS).contains(nu.Str(ex.exit.fallback("")))
     edited = ex.version.fallback(0) != Space.nodes[cell].prog_version.fallback(0)
     restarted = ex.ran.fallback("") != ex.token.fallback("")
     going = live.or_(own).or_(edited).or_(restarted)
-    there = nu.Bool(nu.If(ex.started_at.exists(), ex.stopped_at.exists().not_(), False))
-    return nu.Bool(nu.If(there, going, False))
+    began = nu.Bool(nu.If(ex.started_at.exists(), ex.stopped_at.exists().not_(), False))
+    return nu.Bool(nu.If(nu.If(began, listed, False), going, False))
 
 
-def loaded(run: nu.StrArg) -> nu.List:
+def loaded(run: nu.StrArg, plane: nu.StrArg) -> nu.List:
     """The cells a pane on ``run`` loads: those its plane's prog drives in it (:func:`driven`). Bare read.
 
     Read off the run's exec list, its direct children only (an exec under
-    a child plane is no cell of this pane). ``[]`` for no run and for a run
+    a child plane is no cell of this pane), each still a live entry of
+    ``plane``, the run's. ``[]`` for no run and for a run
     that is not up: a stopped, failed or not yet started plane loads
     nothing. Cost: O(the run's execs), a few reads each, never the plane's
     size: a prog driving 20 cells of 1000 reads 20.
     """
     keys = keys_of(Space.execs[run].cells)
     mine = keys.iter().filter(lambda k: nu.Str(k).contains(KEY_SEP).not_())
-    held = mine.filter(lambda k: driven(run, nu.Str(k))).to_list()
+    held = mine.filter(lambda k: driven(run, plane, nu.Str(k))).to_list()
     return nu.List(nu.If(_up(run), held, nu.Literal([])))
 
 
@@ -649,11 +656,13 @@ def _cell(arms: Arms, pane: Ref, run: nu.Str, cell: nu.Str) -> nu.Nu:
     )
 
 
-def _loaded(arms: Arms, pane: Ref, sid: nu.StrArg, pane_id: nu.Str) -> nu.Nu:
+def _loaded(arms: Arms, pane: Ref, sid: nu.StrArg, pane_id: nu.Str, plane: nu.Str) -> nu.Nu:
     """The loaded cells, following the pane's run: the set shipped, and one arm per loaded cell.
 
-    One watch on the run's exec list (any exec's start or end) and its end:
-    each wake reads :func:`loaded` once for the set it ships, distinct, and
+    One watch on the run's exec list (any exec's start or end) and its end,
+    and the plane's entries (a cell removed or transferred out unloads even
+    when its exec finished): each wake reads :func:`loaded` once for the set
+    it ships, distinct, and
     once for the ``ReconcileLatestEach`` holding the cell arms, which
     starts an arm for a cell that loads and cancels one that unloads. No
     run yet, or a new one (a restart), ships the empty set and follows the
@@ -669,16 +678,17 @@ def _loaded(arms: Arms, pane: Ref, sid: nu.StrArg, pane_id: nu.Str) -> nu.Nu:
                 atomic(sheet.on_descendants_change("*", "started_at")),
                 atomic(sheet.on_descendants_change("*", "ended_at")),
                 atomic(Space.runs[run].ended_at.on_change()),
+                atomic(Space.entries[plane].modified_at.on_change()),
             ]
 
         said = arms.distinct(
             "loaded",
             changes(),
-            lambda into: atomic(into.set(loaded(run))),
+            lambda into: atomic(into.set(loaded(run, plane))),
             lambda held: interactions.set_loaded(pane, nu.List(held)),
         )
         each = nu.ReconcileLatestEach(
-            atomic(loaded(run)),
+            atomic(loaded(run, plane)),
             nu.OnAny(*changes()),
             lambda c: arms.kept(_cell(arms, pane, run, nu.Str(c)), "cell"),
         )
@@ -973,7 +983,7 @@ def _pane(
         _chain(arms, pane, plane),
         _planed(arms, pane, sid, pane_id, plane),
         _order(arms, pane, plane),
-        _loaded(arms, pane, sid, pane_id),
+        _loaded(arms, pane, sid, pane_id, plane),
         *_events(arms, pane, sid, pane_id, plane),
         *_layout_events(arms, pane, plane),
     )
