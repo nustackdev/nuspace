@@ -5,6 +5,7 @@ live indexes and ``/.init``, the one plane it seeds (root is core's). An
 assembly runs it when it inits a space, after core's init
 (``nuspace.shapes.stores.init``). :func:`driver`, from reap to close::
 
+    backfill             a space made by an older nuspace gets what it lacks, once
     reap                 what an earlier kernel started and left live, ended lost
     stamp                Space.info.opened_at, this kernel's start
     init.ensure()        /.init, made where missing: seed made it already,
@@ -31,6 +32,7 @@ import nustd.kv
 import nustd.time
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import Space
+from nuspace.shapes.stores import backfill
 
 from . import init
 from .close import close
@@ -57,7 +59,7 @@ def _stamp() -> nu.Nu:
 
 
 def driver() -> nu.Nu:
-    """The kernel, its whole life: reap, stamp, ``/.init``, then the loop, ``finally`` close.
+    """The kernel, its whole life: backfill, reap, stamp, ``/.init``, then the loop, ``finally`` close.
 
     Never returns. Needs the stores bound, the kernel's mp pool and
     :func:`~.dispatch.bound` around it; makes none of them. Cancelled, the
@@ -65,5 +67,10 @@ def driver() -> nu.Nu:
     what is still live, while the stores and the pool are still bound.
     """
     return (
-        reap() >> _stamp() >> init.ensure() >> init.start() >> nu.TryCatch(loop(), finally_=close())
+        atomic(backfill())
+        >> reap()
+        >> _stamp()
+        >> init.ensure()
+        >> init.start()
+        >> nu.TryCatch(loop(), finally_=close())
     )

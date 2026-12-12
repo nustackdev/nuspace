@@ -184,6 +184,22 @@ def _unwanted(run: nu.Str, key: nu.Str) -> nu.Bool:
     )
 
 
+def _asked_change(run: nu.Str, key: nu.Str) -> nu.Nu:
+    """What may ask an exec's attempt to leave: its own interrupt and stop, its run's interrupt and end.
+
+    The four slots ``asked`` reads, never the rows: an output flush, the
+    run's or the exec's own, wakes no body.
+    """
+    row = Space.execs[run].cells[key]
+    rows = Space.runs[run]
+    return nu.OnAny(
+        row.interrupt_at.on_change(),
+        row.stopped_at.on_change(),
+        rows.interrupt_at.on_change(),
+        rows.ended_at.on_change(),
+    )
+
+
 def _exec_body(
     run: nu.Str, cell: nu.Nu, env: nu.Nu, key: nu.Str, version: nu.Nu, ran: nu.Nu
 ) -> nu.Nu:
@@ -199,8 +215,8 @@ def _exec_body(
         .or_(since)
         .or_(rows.ended_at.exists())
     )
-    change = nu.OnAny(atomic(row.on_change()), atomic(rows.on_change()))
-    interrupted = nu.WaitUntil(change, atomic(asked), **_RECHECK)
+    # Level, no re-checks: one per live cell, so a re-check costs per cell, not per run.
+    interrupted = nu.WaitUntil(atomic(_asked_change(run, key)), atomic(asked))
 
     def ending(exit: nu.StrArg, why: nu.StrArg = "") -> nu.Nu:
         return ops.execs.end(run, key, attempt, exit, why)

@@ -12,6 +12,26 @@ separately here.
 ## Unreleased
 
 - Plane links in content drag like sidebar rows; the tray holds five planes
+- Drop a node's version slot; old spaces keep a stray key nothing reads
+- Stamp only what an op writes, so no write travels to a parent
+- Remove plane.on_change; watch a node's own slot or its plane's Children.modified_at
+- Count supervise's per-child wakes in the scopes bench, and run it over redis
+- Read a plane's cells off its child planes index instead of each child's kind
+- Follow a run's chain with one watch for both its moves and removals
+- Stop a removed run from its own chain, not on every removal in the space
+- Wake exec bodies and run waits only on the slots that can end them
+- Wait for a new cell's contents in the live tab test, shipped apart from order
+- Add tests that each web write ships only what it changed; bench pane opens
+- Ship the sidebar per open branch as a diff, never the whole tree
+- Follow each desk plane's chain for titles, never a write elsewhere in the space
+- Feed a pane per cell and along its chain, so an edit reships one cell
+- Narrow nav to a pane's open and its run's end, never its output
+- Pick a plane's viewer by its web class, never by its cells
+- Add follow_chain, a pass whenever a node's chain to root changes
+- Backfill an older space's plane stamps and index at kernel start
+- Index each plane's child planes in sibling order
+- Stamp a plane's children on every write to its entries
+- Add a scopes bench for op costs and wakes per action
 - Dropping a plane on a tray window replaces it; tray drops no longer shift layout
 - Drag planes into the tray or the stage center; menus share one order
 - Opening a plane focuses it if already shown; menus offer the same open spots

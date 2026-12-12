@@ -16,6 +16,7 @@ What the ops share, imported by module, not from here (they read
 - :mod:`.fabrics`: :data:`~.fabrics.GetFabricsList`, the fabrics a built
   term uses.
 - :mod:`.tree`: the walks node ops and places make, up to root and along a chain.
+- :mod:`.watch`: :func:`~.watch.follow_chain`, a pass whenever a chain of ids moves.
 
 Brackets are not here: every caller uses ``nuspace.atomic`` (one commit, or
 one consistent read, on the stores a term touches) or ``nuspace.bracketed``.

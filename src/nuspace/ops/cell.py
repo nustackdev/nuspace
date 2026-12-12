@@ -8,9 +8,11 @@ through; ``Cell.from_id(id)`` is a node's canonical one. An op on the
 node alone (add's plane, set_prog, set_meta, set_icon, set_classes,
 clear_state) takes a node id.
 
-Two versions move: ``prog_version`` only with the prog (what a run records
-and reload compares), a plane's ``version`` with any write to its entries or
-its cells (the one key to watch for a plane's children).
+Every stamp belongs to its Shape: ``prog_version`` moves only with the prog
+(what a run records and reload compares), a node's ``modified_at`` with a
+write to its own slots, a plane's ``Children.modified_at`` with a write to
+its entries (the one key to watch for a plane's children). Nothing travels
+to a parent.
 
 - generic: :func:`move` (reorder in the plane), :func:`transfer` (to
   another plane), :func:`rename`, :func:`remove`, :func:`restore`,
@@ -92,7 +94,7 @@ def add(
     One commit: the node (its prog, the fabrics worked out from it,
     ``prog_version`` 1, classes, meta), its entry in the plane (before or
     after a sibling, else at the end) under its name, the plane's
-    ``modified_at`` stamped and ``version`` +1. A plane run picks the cell
+    ``Children.modified_at`` stamped. A plane run picks the cell
     up. Told to telemetry. Cost: O(depth), about 20 keys.
 
     ``spec="<name>"`` records the name of the spec it belongs to

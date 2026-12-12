@@ -97,7 +97,7 @@ export function Sidebar({ path }: NodeProps) {
 	// The selected nav or tree row: the solo plane's, none on a desk.
 	const selKey = soloPlane(route);
 	const root = rootId(tree);
-	// The tree lands in one `set_tree`; until it does, row-shaped placeholders.
+	// The tree lands a branch at a time, the top level first; until it does, row-shaped placeholders.
 	const loading = !loaded || !root;
 
 	// One ref per op: the op name is the tail of the wire path, not a key in

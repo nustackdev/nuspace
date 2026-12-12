@@ -4,15 +4,17 @@
 // (only web-viewer panes own one), so there is nothing here to follow.
 //
 // Its data rides the pane's node like any pane's: the head (title and icon,
-// which the pane's header shows, not this), `set_cells` (each cell's name,
-// classes and source) and `set_plane_info`, which the server pushes to an
-// inspector pane on open and on every write to the plane (../plane/info.ts). The pane's `...` menu clears that info
-// as it asks again; the last one is held meanwhile, so the body does not
-// blink back to its skeleton.
+// which the pane's header shows, not this), `set_order` and `set_cell` (each
+// cell's name, classes and source) and `set_plane_info`, which the server
+// pushes to an inspector pane on open and when its prog, classes or entries
+// change (../plane/info.ts). The pushed info counts no cells: the cell count
+// is the cards this pane holds. The pane's `...` menu clears that info as it
+// asks again; the last one is held meanwhile, so the body does not blink back
+// to its skeleton.
 //
 // It edits nothing, nor does its pane's header: a plane's name, icon and
 // cells are edited where the web viewer draws it. A plane flips to the web
-// viewer as soon as one of its cells draws (`viewer` in the head).
+// viewer when it is given the `web` class (`viewer` in the head).
 
 import type { Path } from "@nustackdev/ui-core";
 import {
@@ -62,7 +64,9 @@ export function Inspector({
 	return (
 		<div data-viewer="inspector">
 			<div className={inspectorColumn(plane.meta.width)}>
-				<Section title="About">{info ? <Facts info={info} /> : <FactsLoading />}</Section>
+				<Section title="About">
+					{info ? <Facts info={info} cells={plane.cells.length} /> : <FactsLoading />}
+				</Section>
 				<Section title="Prog">
 					{info === null ? (
 						<Skeleton shape="text" className="h-16 w-full" />
@@ -140,7 +144,7 @@ function Classes({ classes }: { classes: string[] }) {
 	);
 }
 
-function Facts({ info }: { info: PlaneInfo }) {
+function Facts({ info, cells }: { info: PlaneInfo; cells: number }) {
 	return (
 		<Table density="compact">
 			<TableBody>
@@ -158,7 +162,7 @@ function Facts({ info }: { info: PlaneInfo }) {
 					{info.classes.length ? <Classes classes={info.classes} /> : "None"}
 				</Fact>
 				<Fact label="Cells" mono>
-					{info.cells}
+					{cells}
 				</Fact>
 				<Fact label="Planes" mono>
 					{info.children}

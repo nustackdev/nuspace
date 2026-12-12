@@ -109,7 +109,7 @@ function draw() {
 /** A pane with its plane drawn, the viewport's layout faked before any effect reads it. */
 function mount(...writes: Record<string, unknown>[]) {
 	land(HEAD);
-	land({ op: "set_cells", cells: [] });
+	land({ op: "set_order", cells: [], layout: [] });
 	draw();
 	fakeLayout(viewport());
 	for (const w of writes) land(w);

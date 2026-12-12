@@ -9,7 +9,7 @@
     tree again.
 """
 
-from nuspace.web.ui.sidebar.feed import create, node, rows, sidebar_feed
+from nuspace.web.ui.sidebar.feed import branch, create, node, sidebar_feed
 from nuspace.web.ui.sidebar.interactions import (
     KIND_PLANE,
     KIND_SPACE,
@@ -23,7 +23,7 @@ from nuspace.web.ui.sidebar.interactions import (
     on_plane_info,
     on_rename_plane,
     on_set_icon,
-    set_tree,
+    set_branch,
 )
 from nuspace.web.ui.sidebar.ref import SidebarRef, registered_entries
 
@@ -34,6 +34,7 @@ __all__ = [
     "KIND_SPACE",
     "ROOT_ID",
     "SidebarRef",
+    "branch",
     "create",
     "node",
     "on_collapse",
@@ -45,7 +46,6 @@ __all__ = [
     "on_rename_plane",
     "on_set_icon",
     "registered_entries",
-    "rows",
-    "set_tree",
+    "set_branch",
     "sidebar_feed",
 ]

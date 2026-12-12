@@ -125,7 +125,8 @@ def _landed(planes: nu.List) -> nu.Nu:
     viewer says it is missing. No second wait for a web row: every plane
     shows on the web, its view is optional.
     """
-    landing = nuspace.Space.nodes.on_children_change()
+    # Each plane's ``kind``: written once, by its add, in the commit that places it.
+    landing = nu.OnAnyEach(planes, lambda p: nuspace.Space.nodes[nu.Str(p)].kind.on_change())
     absent = planes.iter().filter(lambda p: nuspace.cell.exists(Cell.from_id(p)).not_())
     ready = nu.Int(nu.Count(absent)) == 0
     waited = nu.WaitUntil(atomic(landing), atomic(ready), after=(0.05, 0.2, 0.5))

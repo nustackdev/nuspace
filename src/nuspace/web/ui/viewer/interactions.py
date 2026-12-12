@@ -5,13 +5,15 @@
   the viewer. Everything a pane does rides its own path, so no event names
   its plane: the path says it.
 - **Writes**, host to browser, on a pane's own path, tagged with an ``op``
-  key. Five, each with what one watch changes: ``set_head`` (how the pane
-  heads its plane), ``set_cells`` (the cells and the layout drawing them),
-  ``set_status``, ``set_trail`` and ``set_absent``. ``set_absent`` stands in for the head when the pane has
+  key, each with what one watch changes: ``set_head`` (how the pane heads
+  its plane), ``set_order`` (which cells show, in order, their names and
+  the layout drawing them), ``set_cell`` (one cell's contents),
+  ``set_cell_status`` (one cell's state), ``set_trail`` and
+  ``set_absent``. ``set_absent`` stands in for the head when the pane has
   no plane to draw, and a later ``set_head`` clears it. Any order is fine:
   the browser keeps each beside the others.
 - **Layout**, the pane's plane's arrangement of its cells
-  (:mod:`nuspace.web.ops.layout`): shipped reconciled with the cells, written
+  (:mod:`nuspace.web.ops.layout`): shipped reconciled with the order, written
   whole as ``rows`` by ``layout.set``, ``layout.transfer`` (the target's
   rows) and ``cell.create`` (the rows with the new cell in place).
 - **Targets**, one ask and one answer on a pane's path: ``cell.targets``
@@ -80,14 +82,15 @@ __all__ = [
     "on_update_cell",
     "scroll",
     "set_absent",
+    "set_cell",
     "set_cell_info",
     "set_cell_specs",
-    "set_cells",
+    "set_cell_status",
     "set_follow",
     "set_head",
+    "set_order",
     "set_plane_info",
     "set_resolved",
-    "set_status",
     "set_targets",
     "set_trail",
 ]
@@ -164,16 +167,26 @@ def set_head(
     )
 
 
-def set_cells(pane: Ref, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
-    """Replace the pane's cells, in order, each ``{id, name, source, draws, classes}``, and the layout drawing them.
+def set_order(pane: Ref, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
+    """Replace which cells the pane shows, in order, each ``{id, name}``, and the layout drawing them.
 
-    ``layout`` is the rows, top to bottom, reconciled with the cells
-    (:func:`nuspace.web.ops.layout.get`): each ``{kind: "cell", cell}`` or
-    ``{kind: "strip", columns: [{cells, share}]}``. Every cell sits in
-    exactly one row; read in the same commit as the cells, so the two
-    always agree.
+    The one authority on membership: a cell not listed is not drawn, and
+    what the browser keeps of it (contents, status, editor state) is
+    dropped. ``layout`` is the rows, top to bottom, reconciled with the
+    cells (:func:`nuspace.web.ops.layout.get`): each ``{kind: "cell", cell}``
+    or ``{kind: "strip", columns: [{cells, share}]}``, read in the same
+    commit as the cells, so the two always agree.
     """
-    return write(pane, "set_cells", cells=cells, layout=layout)
+    return write(pane, "set_order", cells=cells, layout=layout)
+
+
+def set_cell(pane: Ref, cell: DictArg) -> Nu:
+    """Replace one cell's contents: ``{id, source, draws, classes}``.
+
+    Its name rides :func:`set_order`. One for a cell the order does not
+    list (yet, or any more) is kept by the browser and not drawn.
+    """
+    return write(pane, "set_cell", cell=cell)
 
 
 def set_absent(pane: Ref, reason: StrArg) -> Nu:
@@ -186,9 +199,9 @@ def set_absent(pane: Ref, reason: StrArg) -> Nu:
     return write(pane, "set_absent", reason=reason)
 
 
-def set_status(pane: Ref, statuses: ListArg[dict]) -> Nu:
-    """Say what each of the pane's cells is doing, each ``{cell_id, state, error}``."""
-    return write(pane, "set_status", statuses=statuses)
+def set_cell_status(pane: Ref, status: DictArg) -> Nu:
+    """Say what one of the pane's cells is doing: ``{cell_id, state, error}``."""
+    return write(pane, "set_cell_status", status=status)
 
 
 def set_trail(pane: Ref, trail: ListArg[dict]) -> Nu:

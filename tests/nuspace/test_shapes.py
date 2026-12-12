@@ -88,6 +88,12 @@ def test_a_devices_stores_load_without_the_host():
     assert subprocess.run([sys.executable, "-c", check], check=False).returncode == 0  # noqa: S603
 
 
+def test_a_node_has_no_version_so_a_reader_left_on_it_fails_at_build():
+    # Stamps live on their own Shape: ``prog_version``, ``modified_at``, a plane's ``Children.modified_at``.
+    with pytest.raises(AttributeError, match="no slot 'version'"):
+        _ = Space.nodes["x"].version
+
+
 def test_the_roots_and_records_carry_the_slots_of_the_data_model():
     assert slots(Space) == {
         "info",
@@ -110,14 +116,13 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
         "icon",
         "meta",
         "prog_version",
-        "version",
         "spec",
         "created_at",
         "modified_at",
     }
-    assert slots(Children) == {"children"}
+    assert slots(Children) == {"children", "modified_at"}
     assert slots(Entry) == {"name", "removed_at"}
-    assert slots(Indexes) == {"by_node", "by_name", "by_spec", "planes", "cells"}
+    assert slots(Indexes) == {"by_node", "by_name", "by_spec", "planes", "cells", "child_planes"}
     assert slots(Removal) == {"container", "node"}
     ran = {"exit", "error", "out", "started_at", "interrupt_at", "ended_at"}
     assert slots(Run) == ran | {
@@ -154,6 +159,7 @@ def test_every_collection_gets_the_view_that_fits_how_it_is_read():
         "panes": (Conn.connections["s"].panes, kv.DictRef),
         # uncapped user-ordered lists
         "a plane's entries": (Space.entries["p"].children, kv.OrderedDictRef),
+        "a plane's child planes": (Space.indexes.child_planes["p"].ids, kv.OrderedDictRef),
         "desks": (Web.desks, kv.OrderedDictRef),
         "desk items": (Web.desks["d"].entries, kv.OrderedDictRef),
         "a node's entities": (collection(Note, "c"), kv.OrderedDictRef),
@@ -237,7 +243,6 @@ async def test_the_root_plane_is_made_once_system_with_a_noop_prog_and_no_entry(
         "icon": "",
         "meta": {},
         "prog_version": 1,
-        "version": 0,
         "spec": "",
     }
     assert await store.read(nu.list(Space.nodes.keys())) == [ROOT]

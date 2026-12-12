@@ -70,10 +70,7 @@ class Node(nu.Shape):
     children (mandatory for a plane). ``fabrics`` lists the fabrics the
     prog uses (only ``"ui"`` is detected for now), worked out from the prog
     in the same commit. ``prog_version`` counts prog writes: a run records
-    the one it started with. ``version`` counts child and structural writes
-    under a plane, and every write to a cell bumps its parents' (each of
-    them, for a cell in several planes), so whoever follows a plane's
-    children watches one key.
+    the one it started with.
 
     ``classes`` tag what it is, for selectors. ``system`` protects it: remove
     and transfer refuse it. ``icon`` is ``lucide:<name>``, ``emoji:<char>``,
@@ -81,9 +78,10 @@ class Node(nu.Shape):
     ``meta`` is free for programs; nuspace never reads it.
 
     Lifecycle: ``created_at`` is written once, ``modified_at`` on writes to
-    the node itself and, for a plane, to its entries (a child added,
-    removed, restored, moved, linked or transferred). Removal lives on the
-    entry, never here: a node is never deleted.
+    the node's own slots only: a write to a plane's entries stamps its
+    ``Children.modified_at``, and a rename or transfer writes the entry, not
+    the node. Removal lives on the entry, never here: a node is never
+    deleted.
 
     Its state is in the State store, under its id.
     """
@@ -96,7 +94,6 @@ class Node(nu.Shape):
     icon = nustd.kv.StrRef.slot()
     meta = nustd.kv.DictRef.slot(object)
     prog_version = nustd.kv.IntRef.slot()
-    version = nustd.kv.IntRef.slot()
     spec = nustd.kv.StrRef.slot()
     created_at = nustd.kv.FloatRef.slot()
     modified_at = nustd.kv.FloatRef.slot()
@@ -123,6 +120,14 @@ class Children(nu.Shape):
     ``children`` holds every entry ever placed in the container, live and
     stamped, by node id, ordered by fractional position (FractionalIndexed):
     the "by container" index. A cell and a plane are both children.
+
+    ``modified_at`` is the relation's stamp: any write to these entries (a
+    child added, linked, moved, transferred in or out, renamed, removed,
+    restored) stamps it, a child's own slots never do. So a reader of the
+    plane's membership, order and names watches this one key. Made with the
+    plane; a space made before it has it from its first kernel start
+    (``nuspace.shapes.stores.backfill``), so a reader falls back to ``0.0``.
     """
 
+    modified_at = nustd.kv.FloatRef.slot()
     children = nustd.kv.OrderedDictRef.slot(Entry)

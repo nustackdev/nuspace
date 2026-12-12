@@ -109,17 +109,21 @@ class PaneRef(SpaceRef):
             viewer=viewer,
         )
 
-    def set_cells(self, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
-        """Replace the pane's cells, in order, and the layout drawing them."""
-        return interactions.set_cells(self, cells, layout)
+    def set_order(self, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
+        """Replace which cells the pane shows, in order, with their names, and the layout drawing them."""
+        return interactions.set_order(self, cells, layout)
+
+    def set_cell(self, cell: DictArg) -> Nu:
+        """Replace one cell's contents."""
+        return interactions.set_cell(self, cell)
 
     def set_absent(self, reason: StrArg) -> Nu:
         """Say the pane has nothing to draw: its plane is missing."""
         return interactions.set_absent(self, reason)
 
-    def set_status(self, statuses: ListArg[dict]) -> Nu:
-        """Say what each of the pane's cells is doing."""
-        return interactions.set_status(self, statuses)
+    def set_cell_status(self, status: DictArg) -> Nu:
+        """Say what one cell is doing."""
+        return interactions.set_cell_status(self, status)
 
     def set_targets(self, planes: ListArg[dict]) -> Nu:
         """Answer a ``cell.targets`` ask with the planes a cell can be transferred to."""

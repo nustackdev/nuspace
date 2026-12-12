@@ -66,13 +66,10 @@ async def test_add_writes_the_node_its_entry_and_its_indexes(store):
     )
     assert re.fullmatch(SLUG, p), p
     row = await store.read(nodes[p].extract())
-    assert {
-        k: row[k] for k in ("kind", "icon", "classes", "version", "prog_version", "spec", "fabrics")
-    } == {
+    assert {k: row[k] for k in ("kind", "icon", "classes", "prog_version", "spec", "fabrics")} == {
         "kind": "plane",
         "icon": "lucide:book",
         "classes": ["board"],
-        "version": 0,
         "prog_version": 1,
         "spec": "",
         "fabrics": [],
@@ -272,12 +269,20 @@ async def test_remove_raises_on_missing_removed_root_and_system(store):
 
 
 async def unstamped(store, *ids):
-    """Zero ``modified_at`` on each node, so a test sees which ones an op stamps."""
-    await do(store, nu.Sequential(*(nodes[p].modified_at.set(0.0) for p in ids)))
+    """Zero each node's ``modified_at`` and a plane's ``Children.modified_at``, so a test sees which ones an op stamps."""
+    zero = [nodes[p].modified_at.set(0.0) for p in ids]
+    zero += [nu.IfDo(Space.entries.contains(p), Space.entries[p].modified_at.set(0.0)) for p in ids]
+    await do(store, nu.Sequential(*zero))
 
 
 async def stamped(store, *ids):
+    """Whether each node's own ``modified_at`` moved since :func:`unstamped`."""
     return [await store.read(nodes[p].modified_at) > 0 for p in ids]
+
+
+async def relisted(store, *ids):
+    """Whether each plane's ``Children.modified_at`` moved since :func:`unstamped`."""
+    return [await store.read(Space.entries[p].modified_at) > 0 for p in ids]
 
 
 async def test_move_reorders_among_siblings_and_to_the_end(store):
@@ -293,14 +298,13 @@ async def test_move_reorders_among_siblings_and_to_the_end(store):
     assert await store.read(nu.list(Space.indexes.by_node["a"].ids.keys())) == [ROOT]
 
 
-async def test_move_stamps_the_parent_not_the_plane(store):
+async def test_move_stamps_the_parents_children_and_no_node(store):
     await do(store, plane("a") >> plane("x", parent="a") >> plane("y", parent="a"))
     await unstamped(store, ROOT, "a", "x", "y")
-    at = await store.read(nodes["a"].version)
     await do(store, nuspace.cell.move(nuspace.Cell.from_id("y"), before="x"))
     assert await children(store, "a") == ["y", "x"]
-    assert await stamped(store, ROOT, "a", "x", "y") == [False, True, False, False]
-    assert await store.read(nodes["a"].version) == at + 1
+    assert await stamped(store, ROOT, "a", "x", "y") == [False] * 4
+    assert await relisted(store, ROOT, "a", "x", "y") == [False, True, False, False]
 
 
 async def test_move_is_allowed_for_a_system_plane(store):
@@ -363,11 +367,12 @@ async def test_transfer_reparents_with_both_sides_in_one_commit(store):
     assert await store.read(path_of(chain_of("k"))) == "/kay"
 
 
-async def test_transfer_stamps_the_plane_and_both_parents(store):
+async def test_transfer_stamps_both_parents_children_and_no_node(store):
     await do(store, plane("a") >> plane("b") >> plane("c") >> plane("x", parent="a"))
     await unstamped(store, ROOT, "a", "b", "c", "x")
     await do(store, nuspace.cell.transfer(nuspace.Cell.from_id("x"), "b"))
-    assert await stamped(store, ROOT, "a", "b", "c", "x") == [False, True, True, False, True]
+    assert await stamped(store, ROOT, "a", "b", "c", "x") == [False] * 5
+    assert await relisted(store, ROOT, "a", "b", "c", "x") == [False, True, True, False, False]
 
 
 async def test_transfer_refuses(store):
@@ -423,24 +428,29 @@ async def test_transfer_refuses(store):
     assert await children(store, "d") == ["t"]
 
 
-async def test_rename_icon_classes_and_meta_write_the_node(store):
+async def test_icon_classes_and_meta_stamp_their_node_and_rename_its_entry(store):
     await do(store, plane("a", meta={"x": 1}) >> plane("k", parent="a"))
-    before = await store.read(nodes["k"].modified_at)
-    at = await store.read(nodes["a"].version)
+    await unstamped(store, ROOT, "a", "k")
+    await do(store, nuspace.cell.rename(nuspace.Cell.from_id("k"), "Alpha"))
+    # The name is the entry's: a's children stamped, no node.
+    assert await stamped(store, ROOT, "a", "k") == [False] * 3
+    assert await relisted(store, ROOT, "a", "k") == [False, True, False]
+    await unstamped(store, ROOT, "a", "k")
     await do(
         store,
-        nuspace.cell.rename(nuspace.Cell.from_id("k"), "Alpha")
-        >> nuspace.cell.set_icon("k", "emoji:🌱")
-        >> nuspace.cell.set_classes("k", ["board"])
-        >> nuspace.cell.set_meta("a", {"y": 2}),
+        nuspace.cell.set_icon("k", "emoji:🌱") >> nuspace.cell.set_classes("k", ["board"]),
     )
+    # k's own slots stamp k alone: nothing travels to a.
+    assert await stamped(store, ROOT, "a", "k") == [False, False, True]
+    assert await relisted(store, ROOT, "a", "k") == [False] * 3
+    await unstamped(store, ROOT, "a", "k")
+    await do(store, nuspace.cell.set_meta("a", {"y": 2}))
+    assert await stamped(store, ROOT, "a", "k") == [False, True, False]
+    assert await relisted(store, ROOT, "a", "k") == [False] * 3
     row = await store.read(nodes["k"].extract())
     assert (row["icon"], row["classes"]) == ("emoji:🌱", ["board"])
     assert await store.read(nodes["a"].meta.extract()) == {"x": 1, "y": 2}
     assert await store.read(nuspace.cell.title(nuspace.Cell.from_id("k"))) == "Alpha"
-    assert row["modified_at"] >= before
-    # Each write to k bumped its parent's version.
-    assert await store.read(nodes["a"].version) == at + 3
     with pytest.raises(Refused, match="root"):
         await do(store, nuspace.cell.rename(nuspace.Cell.from_id(ROOT), "top"))
     with pytest.raises(TypeError, match="class"):
@@ -491,7 +501,7 @@ async def test_exists_and_title_read_the_entry(store):
         await store.read(nuspace.cell.title(nuspace.Cell.from_id("nope")))
 
 
-async def test_on_change_fires_on_a_cell_write_and_on_children_change_on_a_child(store):
+async def test_on_children_change_fires_on_a_child(store):
     await do(store, plane("a") >> fixed.cell("a", SRC, id="c1", name="c1"))
 
     async def fired(watch, write):
@@ -499,19 +509,20 @@ async def test_on_change_fires_on_a_cell_write_and_on_children_change_on_a_child
         writer = nu.Delay(0.05) >> nuspace.atomic(write) >> nu.Park()
         await store.run(nu.Timeout(5, nu.Race(nu.ReactOnce(nuspace.atomic(watch)), writer)))
 
-    await fired(nuspace.plane.on_change("a"), nuspace.cell.set_meta("c1", {"x": 1}))
     await fired(nuspace.plane.on_children_change("a"), plane("k", parent="a"))
     assert is_null(await store.read(Space.entries["a"].children["k"].removed_at))
 
 
-async def test_add_and_remove_stamp_the_parent_and_no_bystander(store):
+async def test_add_and_remove_stamp_the_parents_children_and_no_node(store):
     await do(store, plane("a") >> plane("b"))
     await unstamped(store, ROOT, "a", "b")
     await do(store, plane("x", parent="a"))
-    assert await stamped(store, ROOT, "a", "b") == [False, True, False]
-    await unstamped(store, ROOT, "a")
+    assert await stamped(store, ROOT, "a", "b") == [False] * 3
+    assert await relisted(store, ROOT, "a", "b") == [False, True, False]
+    await unstamped(store, ROOT, "a", "b", "x")
     await do(store, nuspace.cell.remove(nuspace.Cell.from_id("x")))
-    assert await stamped(store, ROOT, "a", "b") == [False, True, False]
+    assert await stamped(store, ROOT, "a", "b", "x") == [False] * 4
+    assert await relisted(store, ROOT, "a", "b") == [False, True, False]
 
 
 async def test_restore_brings_back_the_subtree_where_it_was(store):

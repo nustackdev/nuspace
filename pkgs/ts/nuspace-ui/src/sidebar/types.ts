@@ -6,10 +6,11 @@
 // ## The tree is flat
 //
 // The server keeps every Plane in one dict keyed by id, and the hierarchy is
-// data on the row: `parent`, and an ordered `children`. So `set_tree` ships a
-// *list of rows*, not a nested node, and this file rebuilds nothing -- the
-// sidebar walks `children` from the root, which is the one row whose parent is
-// itself.
+// data on the row: `parent`, and an ordered `children`. It ships the tree a
+// branch at a time (`set_branch`: a parent's children in order, and the rows
+// that changed), and `foldBranch` keeps the rows and the branches apart and
+// joins them into one flat dict -- the sidebar walks `children` from the root,
+// which is the one row whose parent is itself.
 //
 // There is no path to a Plane. It is addressed by id at a fixed depth however
 // deep it is nested, so its permalink is /c/@<plane id> and an op carries an id.
@@ -186,6 +187,65 @@ export function coerceTree(raw: unknown): PlaneTree {
 			icon: typeof r.icon === "string" ? r.icon : "",
 			system: r.system === true,
 		};
+	}
+	return out;
+}
+
+/** What the sidebar node keeps of the wire: rows without children, each branch's ids. */
+export type Branches = {
+	rows: PlaneTree;
+	/** A parent's children in order, by the parent's id (`ROOT_ID` for the top level). */
+	branches: Record<string, string[]>;
+};
+
+export const EMPTY_BRANCHES: Branches = { rows: {}, branches: {} };
+
+/**
+ * One `set_branch` folded into what is kept. Its rows are upserted; each id
+ * that left the branch drops its row, unless the row was shipped since under
+ * another parent (a transfer whose new branch landed first).
+ */
+export function foldBranch(kept: Branches, parent: string, ids: string[], raw: unknown): Branches {
+	const rows: PlaneTree = { ...kept.rows, ...coerceTree(raw) };
+	const left = (kept.branches[parent] ?? []).filter((id) => !ids.includes(id));
+	for (const id of left) if (rows[id]?.parent === parent) delete rows[id];
+	return { rows, branches: { ...kept.branches, [parent]: ids } };
+}
+
+/** The flat tree the sidebar walks: each row with its branch's children, the space row on top. */
+export function joinBranches(kept: Branches, before: PlaneTree = EMPTY_TREE): PlaneTree {
+	const out: PlaneTree = {};
+	const top = kept.branches[ROOT_ID];
+	const joined: TreeRow[] = Object.values(kept.rows);
+	if (top) {
+		joined.push({
+			id: ROOT_ID,
+			kind: KIND_SPACE,
+			title: "",
+			name: "",
+			hidden: false,
+			parent: ROOT_ID,
+			children: [],
+			spec: "",
+			icon: "",
+			system: false,
+		});
+	}
+	for (const row of joined) {
+		const children = kept.branches[row.id] ?? [];
+		const was = before[row.id];
+		const same =
+			was &&
+			was.title === row.title &&
+			was.parent === row.parent &&
+			was.icon === row.icon &&
+			was.spec === row.spec &&
+			was.system === row.system &&
+			was.hidden === row.hidden &&
+			was.kind === row.kind &&
+			was.children.length === children.length &&
+			was.children.every((c, i) => c === children[i]);
+		out[row.id] = same ? was : { ...row, children };
 	}
 	return out;
 }

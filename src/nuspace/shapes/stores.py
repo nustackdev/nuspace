@@ -40,6 +40,7 @@ __all__ = [
     "CORE",
     "SPACE_STORE",
     "STATE_STORE",
+    "backfill",
     "init",
     "init_space",
     "init_state",
@@ -82,12 +83,14 @@ def _root() -> nu.Nu:
             >> root.icon.set("")
             >> root.meta.set(nu.Dict.create())
             >> root.prog_version.set(1)
-            >> root.version.set(0)
             >> root.spec.set("")
             >> root.created_at.set(now)
             >> root.modified_at.set(now)
             >> Space.entries[ROOT].children.set(nu.Dict.create())
+            >> Space.entries[ROOT].modified_at.set(now)
             >> Space.indexes.by_name[ROOT].ids.set(nu.Dict.create())
+            >> Space.indexes.child_planes.set(nu.Dict.create())
+            >> Space.indexes.child_planes[ROOT].ids.set(nu.Dict.create())
         )
 
     return nu.IfDo(Space.nodes.contains(ROOT).not_(), nu.let(made, now=nustd.time.time()))
@@ -121,6 +124,76 @@ def init_space(throwaway: nu.BoolArg = False) -> nu.Nu:
         >> Space.run_indexes.history.init(nu.Dict.create())
         >> _root()
     )
+
+
+def _keys(ref: nu.Nu) -> nu.List:
+    """A mapping's keys, ``[]`` when it was never written."""
+    return nu.List(nu.If(ref.exists(), nu.list(ref.keys()), nu.Literal([])))
+
+
+#: The class a plane the web shows in its web viewer carries (``nuspace.web.shapes.CLASS``).
+#: Core never reads it; only :func:`backfill` writes it, for planes made before it picked the viewer.
+_WEB = "web"
+
+
+def _draws(node: nu.StrArg) -> nu.Bool:
+    """Whether a node's prog draws: ``"ui"`` among its ``fabrics``. One read."""
+    return nu.Bool(nu.List(Space.nodes[node].fabrics.fallback([])).contains("ui"))
+
+
+def _tagged(plane: nu.StrArg) -> nu.Nu:
+    """``web`` added to a plane's classes when it lacks it and its prog or one of its live cells draws.
+
+    What the web viewer was picked by before the plane's own class picked
+    it, so a plane that drew keeps drawing. O(its entries).
+    """
+    entries = Space.entries[plane].children
+    classes = nu.List(Space.nodes[plane].classes.fallback([]))
+
+    def drawn(n: nu.ObjectRef) -> nu.Bool:
+        kid = nu.Str(n)
+        live = entries[kid].removed_at.exists().not_()
+        return live.and_(Space.nodes[kid].kind != PLANE).and_(_draws(kid))
+
+    draws = _draws(plane).or_(nu.Int(nu.Count(_keys(entries).iter().filter(drawn))) > 0)
+    return nu.IfDo(
+        classes.contains(_WEB).not_().and_(draws),
+        Space.nodes[plane].classes.set(classes + nu.List.of(_WEB)),
+    )
+
+
+def backfill() -> nu.Nu:
+    """What a Space made before ``Children.modified_at`` and the child planes index lacks, written. Once.
+
+    Gated on ``Space.indexes.child_planes``: a space made since has it from
+    its init, and the backfill writes it last, in the same term, so one
+    filled is never filled again. For root and every plane: its
+    ``Children.modified_at`` where missing (its node's ``modified_at``, which
+    moved on entry writes too), and its child planes index from its entries,
+    in their order, stamped ones included. Every plane but root whose prog or
+    a live cell draws gets the ``web`` class when it lacks it: the web viewer
+    is picked by that class now, not by the cells. A bare term, one commit
+    under ``atomic``. Cost: O(planes + their entries), the first time; one
+    read after.
+    """
+    index = Space.indexes.child_planes
+
+    def plane(p: nu.ObjectRef) -> nu.Nu:
+        pid = nu.Str(p)
+        node = Space.nodes[pid]
+        entries = Space.entries[pid]
+        ids = index[pid].ids
+        stamp = entries.modified_at.init(node.modified_at.fallback(node.created_at.fallback(0.0)))
+
+        def one(n: nu.ObjectRef) -> nu.Nu:
+            return nu.IfDo(Space.nodes[nu.Str(n)].kind == PLANE, ids.set_item(n, True))
+
+        listed = ids.set(nu.Dict.create()) >> nu.ForEachDo(_keys(entries.children), one)
+        return stamp >> listed >> nu.IfDo(pid != ROOT, _tagged(pid))
+
+    planes = nu.List.of(ROOT) + _keys(Space.indexes.planes)
+    fill = nu.ForEachDo(planes, plane) >> index.init(nu.Dict.create())
+    return nu.IfDo(index.exists().not_(), fill)
 
 
 def init_state() -> nu.Nu:
