@@ -272,14 +272,16 @@ def driven(run: nu.StrArg, plane: nu.StrArg, cell: nu.StrArg) -> nu.Bool:
     """
     ex = Space.execs[run].cells[cell]
     kids = Space.entries[plane].children
-    listed = nu.Bool(nu.If(kids.contains(cell), kids[cell].removed_at.exists().not_(), False))
-    live = nuspace.execs.live(run, cell)
+    listed = nu.If(kids.contains(cell), kids[cell].removed_at.exists().not_(), False)
     own = nu.List.of(*_OWN_ENDS).contains(nu.Str(ex.exit.fallback("")))
     edited = ex.version.fallback(0) != Space.nodes[cell].prog_version.fallback(0)
     restarted = ex.ran.fallback("") != ex.token.fallback("")
-    going = live.or_(own).or_(edited).or_(restarted)
-    began = nu.Bool(nu.If(ex.started_at.exists(), ex.stopped_at.exists().not_(), False))
-    return nu.Bool(nu.If(nu.If(began, listed, False), going, False))
+    # Nested, so a live cell reads its few keys and nothing more.
+    going = nu.If(
+        nuspace.execs.live(run, cell), True, nu.If(own, True, nu.If(edited, True, restarted))
+    )
+    held = nu.If(ex.stopped_at.exists(), False, nu.If(listed, going, False))
+    return nu.Bool(nu.If(ex.started_at.exists(), held, False))
 
 
 def loaded(run: nu.StrArg, plane: nu.StrArg) -> nu.List:
