@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Read transfer layouts safely in the area model tests so the linter passes
 - Test every layout area and each move between them in the browser model
 - Run one shared case table on server and browser so both reconcile layouts alike
 - Store pane layouts as five areas; old list layouts still read as body

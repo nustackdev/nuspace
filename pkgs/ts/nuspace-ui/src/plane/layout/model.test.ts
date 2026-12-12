@@ -613,10 +613,7 @@ describe("areas: drops onto another plane", () => {
 	const to = (cell: string, spot: Spot) => dropOp({ kind: "cell", plane: P, cell }, spot, A, BQ);
 
 	it("lands in the target's area, its other areas kept", () => {
-		const got = to("t", areaSpot("bottom", Q));
-		expect(got?.op).toBe("layout.transfer");
-		const layout = (got?.args as { layout: Layout }).layout;
-		expect(every(layout)).toEqual({
+		expect(every(transferLayout(to("t", areaSpot("bottom", Q))))).toEqual({
 			left: ["w"],
 			body: ["x", [["y"], ["z"]]],
 			bottom: ["t"],
@@ -632,7 +629,7 @@ describe("areas: drops onto another plane", () => {
 /** The layout a `layout.transfer` carries. */
 function transferLayout(got: ReturnType<typeof dropOp>): Layout {
 	expect(got?.op).toBe("layout.transfer");
-	return (got?.args as { layout: Layout }).layout;
+	return (got?.args as { layout: Layout } | undefined)?.layout ?? emptyLayout();
 }
 
 describe("areas: Move to", () => {
