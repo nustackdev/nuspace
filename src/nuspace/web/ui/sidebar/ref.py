@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING, ClassVar
 from typing_extensions import Self
 
 from nuspace.web.ui.sidebar import interactions
-from nuspace.web.ui.utils import SpaceRef
+from nuspace.web.ui.utils import MountedRef
 
 
 if TYPE_CHECKING:
@@ -40,7 +40,7 @@ def registered_entries(planes: Iterable[PlaneSpec]) -> list[dict]:
     return entries(planes)
 
 
-class SidebarRef(SpaceRef):
+class SidebarRef(MountedRef):
     """The web planes, as one browser node."""
 
     _wire_type: ClassVar[str] = "SidebarRef"

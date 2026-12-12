@@ -55,7 +55,7 @@ __all__ = [
     "Arms",
     "CellRoot",
     "ChannelRef",
-    "SpaceRef",
+    "MountedRef",
     "cell_ui",
     "cells_ui",
     "event",
@@ -85,7 +85,7 @@ CELLS = "cells"
 PANES = "panes"
 
 
-class SpaceRef(Ref):
+class MountedRef(Ref):
     """Base for every ref nuspace itself mounts on a browser. A mark.
 
     A chain rooted on one of these was put there by nuspace, which is what
@@ -93,7 +93,7 @@ class SpaceRef(Ref):
     """
 
 
-class ChannelRef(SpaceRef):
+class ChannelRef(MountedRef):
     """One wire path under a ref, and nothing else.
 
     Only ever subscribed through: nothing reads or writes one, so the browser
@@ -123,10 +123,10 @@ def rooted(ref: StructuredRef) -> bool:
     """Whether a chain is left where it is by :class:`CellRoot`.
 
     A chain that is not a ui chain named its own root (the store, most of
-    all). A ui chain rooted on a :class:`SpaceRef` named a nuspace region out
+    all). A ui chain rooted on a :class:`MountedRef` named a nuspace region out
     loud, which is how one cell reaches another's ui.
     """
-    return not isinstance(ref, Ref) or isinstance(ref, SpaceRef)
+    return not isinstance(ref, Ref) or isinstance(ref, MountedRef)
 
 
 def cells_ui(viewer: Ref, pane: nu.StrArg) -> SectionRef:

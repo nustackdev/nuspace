@@ -29,7 +29,7 @@ from typing_extensions import Self
 
 import nu
 from nuspace.utils import MintId
-from nuspace.web.ui.utils import PANES, SpaceRef
+from nuspace.web.ui.utils import PANES, MountedRef
 from nuspace.web.ui.viewer import interactions
 
 
@@ -54,7 +54,7 @@ def slash_entries(cells: Iterable[CellSpec]) -> list[dict]:
     return entries(cells)
 
 
-class ViewerRef(SpaceRef):
+class ViewerRef(MountedRef):
     """The desk area: what every pane shares, as one browser node."""
 
     _wire_type: ClassVar[str] = "ViewerRef"
@@ -77,13 +77,13 @@ class ViewerRef(SpaceRef):
         return interactions.set_resolved(self, url, id)
 
 
-class PanesRef(SpaceRef):
+class PanesRef(MountedRef):
     """The level every open pane hangs under. Holds nothing, draws nothing."""
 
     _wire_type: ClassVar[str] = "PanesRef"
 
 
-class PaneRef(SpaceRef):
+class PaneRef(MountedRef):
     """One open plane, as one browser node: its head, cells and layout, statuses and trail."""
 
     _wire_type: ClassVar[str] = "PaneRef"

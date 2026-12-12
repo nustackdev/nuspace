@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
-from nuspace.web.ui.utils import SpaceRef, event, toast
+from nuspace.web.ui.utils import MountedRef, event, toast
 
 
 if TYPE_CHECKING:
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 __all__ = ["ToastRef"]
 
 
-class ToastRef(SpaceRef):
+class ToastRef(MountedRef):
     """Where a tab shows toasts: the ui-kit's toaster, one per tab.
 
     Written by :func:`~nuspace.web.ui.utils.toast` only. Its events are the

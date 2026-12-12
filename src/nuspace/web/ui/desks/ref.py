@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, ClassVar
 
 from nuspace.web.ui.desks import interactions
-from nuspace.web.ui.utils import SpaceRef
+from nuspace.web.ui.utils import MountedRef
 
 
 if TYPE_CHECKING:
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 __all__ = ["DesksRef"]
 
 
-class DesksRef(SpaceRef):
+class DesksRef(MountedRef):
     """The desks and the roles, as one browser node: its writes and what it hears."""
 
     _wire_type: ClassVar[str] = "DesksRef"
