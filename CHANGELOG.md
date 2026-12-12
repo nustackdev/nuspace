@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- On the phone, top and bottom stay stuck and side rails open as drawers
 - The phone's cell sheet moves a cell to another area of its plane
 - Planes draw top, bottom and side rails; cells drag and move between them
 - Store pane layouts as five areas; old list layouts still read as body

@@ -217,6 +217,47 @@ export const mobilePlaneBody = cn(
 	mobileScrollEnd,
 );
 
+/**
+ * The plane's areas on the phone (../plane/layout/model.ts): top and bottom
+ * stuck to the screen's top and bottom while body scrolls between, the
+ * frame's keyline kept, a hairline from body. They reach out to the screen's
+ * sides, so the hairline does, and into the body's top air and end room, so
+ * they keep them stuck as they had them at rest.
+ */
+const mobileAreaStuck = cn(
+	"sticky z-10 flex flex-col gap-doc-cell-gap bg-nuspace-pane border-border-subtle",
+	"-mx-[calc(var(--frame-gutter)-var(--spacing-doc-cell))] px-[calc(var(--frame-gutter)-var(--spacing-doc-cell))]",
+);
+
+export const mobileAreaTop = cn(mobileAreaStuck, "top-0 -mt-4 border-b pt-4 pb-2");
+
+/** Bottom: under body, pushed to the screen's bottom when body is short. */
+export const mobileAreaBottom = cn(mobileAreaStuck, "bottom-0 mt-auto -mb-6 border-t pt-2 pb-6");
+
+/** The body when the plane has a bottom: at least the screen tall, so bottom sits at its foot. */
+export const mobilePlaneFill = "min-h-full";
+
+/**
+ * The tab at the screen's edge that opens a side rail's drawer: a small kit
+ * button, taller than wide, flat on the edge it hangs off, raised over the
+ * cells it sits on.
+ */
+export function mobileRailTab(side: "left" | "right"): string {
+	return cn(
+		"absolute top-1/2 z-20 h-12 w-5 -translate-y-1/2 bg-bg-elevated shadow-raised",
+		side === "left" ? "left-0 rounded-l-none" : "right-0 rounded-r-none",
+	);
+}
+
+/** A side rail's drawer: its cells under a quiet head, scrolled inside. */
+export const mobileRailHead = "px-4 pt-4 pb-2 text-sm font-medium text-text-secondary";
+export const mobileRailBody = cn(
+	"flex min-h-0 flex-1 flex-col gap-doc-cell-gap overflow-y-auto overscroll-contain",
+	// Portalled out of the frame: its keyline, or the phone's usual 16.
+	"px-[calc(var(--frame-gutter,1rem)-var(--spacing-doc-cell))]",
+	mobileScrollEnd,
+);
+
 /** A plane with no cells yet: a muted note pointing at the +. */
 export const mobilePlaneEmpty = "px-doc-cell py-6 text-sm text-text-muted";
 
