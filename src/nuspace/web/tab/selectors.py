@@ -8,22 +8,22 @@ selector map (``nuspace.selector.ordered``), so a web started later needs no
 kernel restart.
 
 :class:`OnTab` is the ``.web`` entry: for a cell of class ``web`` whose run
-has ``env["web"] = {"sid": ..., "pane": ..., "plane": ...}`` (nav asks for it on every
-web-viewer pane's run), it gives the one transform that, where the prog
+has ``env["web"] = {"sid": ..., "slot": ..., "plane": ...}`` (nav asks for it on every
+plane viewer slot's run), it gives the one transform that, where the prog
 loads (``nuspace.load``), makes::
 
     piped_session(address, sid, uploads)    the address, a term the assembly gives    the socket proxy to the tab
       the cell's ui node erased                 what its last run drew goes
       the program, its bare ui refs landed      CellRoot, under the cell's
-        under the cell's node in the pane       node in the pane on the viewer
+        under the cell's node in the slot       node at ``shell/ui/<slot>/<cell>``
 
-Rooted under the pane, so one plane in two panes of a tab is two runs
+Rooted under the slot, so one plane in two slots of a tab is two runs
 drawing in two places, never over each other.
 
 No ``web`` namespace in the env (a run from ``/.init``, an agent, a test):
 no transform, the cell runs headless. A plane carries the class too (it
-picks the web viewer, ``nuspace.web.viewer_of``), but the entry draws cells
-only: the pane's own plane, named in the env (``env["web"]["plane"]``, nav
+draws itself, ``nuspace.web.viewer_of``), but the entry draws cells
+only: the slot's own plane, named in the env (``env["web"]["plane"]``, nav
 puts it there), loads its serving prog as it is, so a web that does not
 answer fails the cells that draw and never the plane's run. The address is asked at every load, so
 a web restarted on another port is found by the next one; asking it raises
@@ -57,12 +57,12 @@ __all__ = ["CLASS", "NAMESPACE", "SELECTOR", "OnTab", "selectors"]
 #: The selector the web device's entry is declared under: cells of class ``web``.
 SELECTOR = f".{CLASS}"
 
-#: The env namespace it reads: ``env["web"] = {"sid": ..., "pane": ...}``.
+#: The env namespace it reads: ``env["web"] = {"sid": ..., "slot": ..., "plane": ...}``.
 NAMESPACE = "web"
 
 
 class OnTab:
-    """``(cell, env) -> transforms``: the program inside tab ``env["web"]["sid"]``, its ui under the cell in pane ``env["web"]["pane"]``.
+    """``(cell, env) -> transforms``: the program inside tab ``env["web"]["sid"]``, its ui under the cell in slot ``env["web"]["slot"]``.
 
     Args:
         address: Where web serves its tab sessions, ``host:port``: a term,
@@ -94,16 +94,16 @@ class OnTab:
         web = env.get(NAMESPACE)
         if not isinstance(web, Mapping) or not web.get("sid"):
             return ()
-        node, pane, sid = here_id(), str(web.get("pane") or ""), str(web["sid"])
+        node, slot, sid = here_id(), str(web.get("slot") or ""), str(web["sid"])
         plane = str(web.get("plane") or "")
         address, uploads, around = self.address, self.uploads, self.around
 
         def on_tab(term: nu.Nu) -> nu.Nu:
-            rooted = CellRoot(Shell.viewer, pane, node)(term)
-            erase = cell_ui(Shell.viewer, pane, node).erase()
+            rooted = CellRoot(Shell.shell, slot, node)(term)
+            erase = cell_ui(Shell.shell, slot, node).erase()
             piped = piped_session(address, sid, erase >> rooted, uploads=uploads)
             drawn = piped if around is UNSET else nu.With(around, body=piped)
-            # The pane's own plane, the run's serving prog: it draws nothing on the tab.
+            # The slot's own plane, the run's serving prog: drawn by its own PlaneRef, not wrapped here.
             return drawn if not plane else nu.If(node == plane, term, drawn)
 
         return (on_tab,)

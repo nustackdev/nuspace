@@ -1,25 +1,23 @@
-"""A tab's session with no socket, for tests and benches that boot a tab's feeds in process."""
+"""A tab's session with no socket, for tests and benches that boot a tab's feeds in process.
+
+Besides keeping the frames, it joins them the way the browser does: the
+space store (``set_nodes``, ``drop_nodes``, ``set_planes``, ``set_status``
+on ``space``), each slot's node (``shell/slots/<slot>``) and the planes tree.
+"""
 
 from __future__ import annotations
 
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 
 
-__all__ = ["PANE_OPS", "FakeSession"]
+__all__ = ["SPACE", "FakeSession"]
 
 
-#: What one pane ships, each from its own watch.
-PANE_OPS = (
-    "set_head",
-    "set_trail",
-    "set_order",
-    "set_cell",
-    "set_cell_status",
-    "set_plane_info",
-)
+#: Where the SpaceRef node sits.
+SPACE = ("space",)
 
-#: What the tab ships outside its panes, counted beside them.
-TAB_OPS = ("set_branch", "set_titles")
+#: Where the ShellRef node sits.
+SHELL = ("shell",)
 
 
 class FakeSession(WsSession):
@@ -35,6 +33,28 @@ class FakeSession(WsSession):
     def notify(self, path: tuple[str, ...], payload: dict) -> None:
         self._dispatch(Frame(OP_NOTIFY, ref=path, payload=payload))
 
+    # --- Sending ----------------------------------------------------------------
+
+    def space_event(self, event: str, **fields: object) -> None:
+        """One SpaceRef event, as the browser emits it."""
+        self.notify(SPACE, {"event": event, **fields})
+
+    def shell_event(self, event: str, **fields: object) -> None:
+        """One ShellRef event, as the browser emits it."""
+        self.notify(SHELL, {"event": event, **fields})
+
+    def open_slots(self, *planes: str, params: dict | None = None, **slots: str) -> None:
+        """``slots.open``: slot ``x<plane>`` per plane given, then any ``slot=plane`` pairs, left to right."""
+        shown = {f"x{p}": p for p in planes} | slots
+        given = params or {}
+        listed = [
+            {"slot": s, "plane": p, "params": given.get(s, {}), "viewer": ""}
+            for s, p in shown.items()
+        ]
+        self.shell_event("slots.open", slots=listed)
+
+    # --- What went out ------------------------------------------------------------
+
     def writes(self, op: str, at: tuple[str, ...] | None = None) -> list[dict]:
         return [
             f.payload
@@ -44,70 +64,83 @@ class FakeSession(WsSession):
             and (at is None or tuple(f.ref) == at)
         ]
 
-    def pane(self, pane: str, op: str) -> list[dict]:
-        return self.writes(op, ("viewer", "panes", pane))
+    def slot(self, slot: str, op: str) -> list[dict]:
+        """The writes of ``op`` on slot ``slot``'s node."""
+        return self.writes(op, ("shell", "slots", slot))
 
-    def counts(self, pane: str) -> dict[str, int]:
-        """How many times each of the pane's feeds shipped, and the tab's sidebar and desk titles."""
-        got = {op: len(self.pane(pane, op)) for op in PANE_OPS}
-        for op in TAB_OPS:
-            got[op] = len(self.writes(op))
-        return got
+    def answers(self) -> dict[str, object]:
+        """Every SpaceRef answer by its token."""
+        return {
+            f.payload["token"]: f.payload["value"]
+            for f in self.frames
+            if f.op == "answer" and tuple(f.ref) == SPACE
+        }
 
-    # --- What the browser holds, from the writes so far --------------------------
+    # --- What the browser holds, from the writes so far -----------------------------
 
-    def _pane_writes(self, pane: str) -> list[dict]:
-        at = ("viewer", "panes", pane)
+    def nodes(self) -> dict[str, dict]:
+        """The space store's nodes by id: upserts merged, drops applied."""
+        out: dict[str, dict] = {}
+        for w in self.writes_on(SPACE):
+            if w["op"] == "set_nodes":
+                for row in w["nodes"]:
+                    out[row["id"]] = {**out.get(row["id"], {}), **row}
+            elif w["op"] == "drop_nodes":
+                for i in w["ids"]:
+                    out.pop(i, None)
+        return out
+
+    def dropped(self) -> set[str]:
+        """Every id a ``drop_nodes`` named and no later ``set_nodes`` brought back."""
+        gone: set[str] = set()
+        for w in self.writes_on(SPACE):
+            if w["op"] == "drop_nodes":
+                gone |= set(w["ids"])
+            elif w["op"] == "set_nodes":
+                gone -= {r["id"] for r in w["nodes"]}
+        return gone
+
+    def planes(self) -> dict[str, list[str]]:
+        """Every parent's child planes, as the last ``set_planes`` for it said."""
+        return {w["parent"]: list(w["ids"]) for w in self.writes("set_planes", SPACE)}
+
+    def statuses(self, slot: str) -> dict[str, dict]:
+        """One slot's statuses by id, the latest per id."""
+        return {w["id"]: w for w in self.writes("set_status", SPACE) if w["slot"] == slot}
+
+    def held(self, slot: str) -> dict:
+        """What slot ``slot``'s node holds: ``plane``, ``trail``, ``fallback``, ``explorer``."""
+        out: dict = {"fallback": None}
+        for w in self.writes_on(("shell", "slots", slot)):
+            if w["op"] == "set_slot":
+                out["plane"], out["trail"] = w["plane"], w["trail"]
+            elif w["op"] == "set_fallback":
+                out["fallback"] = (
+                    None if "fallback" in w else {"reason": w["reason"], "error": w["error"]}
+                )
+            elif w["op"] == "set_explorer":
+                out["explorer"] = w["info"]
+        return out
+
+    def tree(self) -> dict[str, dict]:
+        """The planes tree as the browser joins it: every listed plane with its branch's ``children``.
+
+        The space row (``space``) is there once its branch shipped.
+        """
+        nodes, planes = self.nodes(), self.planes()
+        out: dict[str, dict] = {}
+        if "space" in planes:
+            out["space"] = {"id": "space", "kind": "space", "children": planes["space"]}
+        for ids in planes.values():
+            for i in ids:
+                if i in nodes:
+                    out[i] = {**nodes[i], "children": planes.get(i, [])}
+        return out
+
+    def writes_on(self, at: tuple[str, ...]) -> list[dict]:
+        """Every tagged write on ``at``, in order."""
         return [
             f.payload
             for f in self.frames
             if tuple(f.ref) == at and isinstance(f.payload, dict) and "op" in f.payload
         ]
-
-    def cells(self, pane: str) -> list[dict]:
-        """The pane's cells as the browser draws them: the order's, with their contents landed.
-
-        Each ``{id, name, source, draws, classes}``, in order.
-        """
-        order: list[dict] = []
-        bodies: dict[str, dict] = {}
-        for w in self._pane_writes(pane):
-            if w["op"] == "set_order":
-                order = w["cells"]
-                listed = {c["id"] for c in order}
-                bodies = {k: v for k, v in bodies.items() if k in listed}
-            elif w["op"] == "set_cell":
-                bodies[w["cell"]["id"]] = w["cell"]
-        return [{**bodies[c["id"]], "name": c["name"]} for c in order if c["id"] in bodies]
-
-    def layout(self, pane: str) -> list[dict] | None:
-        """The layout the pane's last ``set_order`` shipped, ``None`` before one."""
-        got = self.pane(pane, "set_order")
-        return got[-1]["layout"] if got else None
-
-    def statuses(self, pane: str) -> dict[str, dict]:
-        """The pane's statuses by cell, as the browser keeps them: the latest per cell."""
-        out: dict[str, dict] = {}
-        for w in self.pane(pane, "set_cell_status"):
-            out[w["status"]["cell_id"]] = w["status"]
-        return out
-
-    def tree(self) -> dict[str, dict]:
-        """The sidebar's rows by id, each with its branch's ``children``, as the browser joins ``set_branch`` writes.
-
-        The space row (``space``) is there once its branch shipped.
-        """
-        rows: dict[str, dict] = {}
-        branches: dict[str, list[str]] = {}
-        for w in self.writes("set_branch", ("sidebar",)):
-            parent, ids = w["parent"], list(w["ids"])
-            for row in w["rows"]:
-                rows[row["id"]] = row
-            for i in branches.get(parent, []):
-                if i not in ids and rows.get(i, {}).get("parent") == parent:
-                    del rows[i]
-            branches[parent] = ids
-        out = {k: {**r, "children": branches.get(k, [])} for k, r in rows.items()}
-        if "space" in branches:
-            out = {"space": {"id": "space", "kind": "space", "children": branches["space"]}, **out}
-        return out

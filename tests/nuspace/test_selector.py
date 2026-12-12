@@ -151,7 +151,7 @@ def test_the_web_entry_gives_nothing_for_a_run_with_no_tab(env):
 
 def test_the_web_entry_builds_a_fresh_transform_at_every_load():
     entry = OnTab(address(), "/tmp/up", around=client.connect(ADDRESS, "unix:///tmp/r.sock"))
-    env = {"web": {"sid": "tab-7", "pane": "x"}}
+    env = {"web": {"sid": "tab-7", "slot": "x"}}
     (first,) = entry(CELL, env)
     assert isinstance(first(nu.Literal(1)), nu.With)
     (second,) = entry(CELL, env)

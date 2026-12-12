@@ -22,13 +22,12 @@ from .entities import Note, Plain
 #: The prog a text-like test cell runs.
 TEXT_SRC = "def out():\n    return prose()\n"
 
-#: A cell that appends a line every second while its pane follows the end:
-#: the pane's scroll, driven from a cell (``nuspace.web.pane()``). Add it from
-#: the ``/`` menu (``Tail``) in a space run with ``NUSPACE_TESTING=1``.
+#: A cell that appends a line every second, for a plane that follows its
+#: end (its prog's Scrollbar). Add it from the ``/`` menu (``Tail``) in a
+#: space run with ``NUSPACE_TESTING=1``.
 TAIL_SRC = """\
 import nu
 import nustd.ui
-import nuspace.web as web
 
 lines = nustd.ui.ListRef("lines")
 
@@ -38,7 +37,7 @@ def tick(i):
 
 
 def out():
-    return lines.clear() >> web.pane().follow("bottom") >> nu.ForRangeDo(1, 100_000, tick)
+    return lines.clear() >> nu.ForRangeDo(1, 100_000, tick)
 """
 
 #: A cell that keeps a dropped image in the space's blob store and shows it:
@@ -184,7 +183,7 @@ CELLS = (
     CellSpec(
         "tail",
         "Tail",
-        description="Appends a line a second, the pane following.",
+        description="Appends a line a second.",
         install=cell_install(TAIL_SRC),
     ),
     CellSpec(

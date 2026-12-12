@@ -131,8 +131,8 @@ def _keys(ref: nu.Nu) -> nu.List:
     return nu.List(nu.If(ref.exists(), nu.list(ref.keys()), nu.Literal([])))
 
 
-#: The class a plane the web shows in its web viewer carries (``nuspace.web.shapes.CLASS``).
-#: Core never reads it; only :func:`backfill` writes it, for planes made before it picked the viewer.
+#: The class a plane that draws itself on the web carries (``nuspace.web.shapes.CLASS``).
+#: Core never reads it; only :func:`backfill` writes it, for planes made before the class picked it.
 _WEB = "web"
 
 
@@ -144,8 +144,8 @@ def _draws(node: nu.StrArg) -> nu.Bool:
 def _tagged(plane: nu.StrArg) -> nu.Nu:
     """``web`` added to a plane's classes when it lacks it and its prog or one of its live cells draws.
 
-    What the web viewer was picked by before the plane's own class picked
-    it, so a plane that drew keeps drawing. O(its entries).
+    What picked a plane's drawing before its own class did, so a plane
+    that drew keeps drawing. O(its entries).
     """
     entries = Space.entries[plane].children
     classes = nu.List(Space.nodes[plane].classes.fallback([]))
@@ -171,8 +171,8 @@ def backfill() -> nu.Nu:
     ``Children.modified_at`` where missing (its node's ``modified_at``, which
     moved on entry writes too), and its child planes index from its entries,
     in their order, stamped ones included. Every plane but root whose prog or
-    a live cell draws gets the ``web`` class when it lacks it: the web viewer
-    is picked by that class now, not by the cells. A bare term, one commit
+    a live cell draws gets the ``web`` class when it lacks it: that class
+    picks whether a plane draws itself, not its cells. A bare term, one commit
     under ``atomic``. Cost: O(planes + their entries), the first time; one
     read after.
     """

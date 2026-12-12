@@ -1,11 +1,12 @@
 """The web device without a server or a browser.
 
 What can be checked in process: the web selector builds a body that pickles
-and roots a cell's ui under its pane, a worker unpickling it imports no web
-server, web's driver compiles and validates, the feeds' reads (sidebar
-branches, a pane's members, cells, statuses and infos) answer the right dicts against a store
-written through ops, and one tab, live over a fake session: events run ops,
-store changes ship, and a failed event toasts.
+and roots a cell's ui under its slot, a worker unpickling it imports no web
+server, web's driver compiles and validates, the device's reads (node rows,
+sidebar branches, statuses, infos, fallbacks, transfer targets) answer the
+right dicts against a store written through ops, and one tab, live over a
+fake session: SpaceRef and ShellRef events run ops, store changes ship into
+the slots and the space store, and a failed event toasts.
 """
 
 from __future__ import annotations
@@ -32,6 +33,7 @@ import nustd.ui
 import nustd.ws_server
 from nu.lang import UNSET, wire
 from nuspace.cell import Cell
+from nuspace.errors import Missing
 from nuspace.kernel.here import Here
 from nuspace.ops.node import DEFAULT_ICON
 from nuspace.shapes import (
@@ -49,18 +51,18 @@ from nuspace.utils.tree import entry, parent_of
 from nuspace.web.device.driver import ensure_favorites
 from nuspace.web.drivers.shell import slash_entries
 from nuspace.web.drivers.sidebar import branch, registered_entries
-from nuspace.web.drivers.viewer import (
-    PROGRAM,
+from nuspace.web.drivers.slot import fallback_of
+from nuspace.web.ops.info import (
     cell_info,
-    cell_row,
-    members,
+    info,
+    node_row,
     plane_facts,
-    plane_head,
     plane_info,
     status_of,
+    targets,
     trail,
-    transfer_targets,
 )
+from nuspace.web.ops.space import PROGRAM
 from nuspace.web.ops.specs import registry, scan
 from nuspace.web.refs.shell import Shell
 from nuspace.web.shapes import Web
@@ -102,8 +104,8 @@ def ensure() -> nu.Nu:
 # --- The web selector ---------------------------------------------------------------
 
 
-#: A run nav adds for pane ``x1`` of tab ``tab-7``, and its cell.
-ENV = {"web": {"sid": "tab-7", "pane": "x1"}}
+#: A run nav adds for slot ``x1`` of tab ``tab-7``, and its cell.
+ENV = {"web": {"sid": "tab-7", "slot": "x1"}}
 CHAIN = [ROOT, "p1", "c1"]
 CELL = Cell.from_entry(CHAIN)
 
@@ -118,12 +120,12 @@ def test_the_web_selector_builds_a_body_that_pickles():
     body = _body()
     assert isinstance(body, nu.With)
     assert isinstance(wire.loads(wire.dumps(body)), nu.Nu)
-    rewrite = CellRoot(Shell.viewer, "x1", "c1")
+    rewrite = CellRoot(Shell.shell, "x1", "c1")
     assert pickle.loads(pickle.dumps(rewrite)) is not None  # noqa: S301
 
 
 def test_rewrite_roots_bare_ui_under_the_cell():
-    rewrite = CellRoot(Shell.viewer, "x1", "c1")
+    rewrite = CellRoot(Shell.shell, "x1", "c1")
     bare = nustd.ui.TextRef("hello").set(nu.Str("hi"))
     assert rewrite(bare) is not bare
     # A store chain is not a ui chain: left alone.
@@ -132,35 +134,35 @@ def test_rewrite_roots_bare_ui_under_the_cell():
 
 
 async def test_a_cells_refs_land_in_a_column_with_no_gap():
-    """The cell's own node, under its pane, holds what it draws and adds no spacing of its own."""
-    rooted = CellRoot(Shell.viewer, "x1", "c1")(nustd.ui.TextRef("t").set("hi"))
+    """The cell's own node, under its slot, holds what it draws and adds no spacing of its own."""
+    rooted = CellRoot(Shell.shell, "x1", "c1")(nustd.ui.TextRef("t").set("hi"))
     session = FakeSession()
     await nu.arun(rooted, nu.Context().bind(Session, session))
     (frame,) = session.frames
     cell = next(step for step in frame.chain if step[0] == "c1")
     assert cell[1] == "Column" and cell[2] == {"gap": 0}
-    assert tuple(frame.ref) == ("viewer", "cells", "x1", "c1", "t")
+    assert tuple(frame.ref) == ("shell", "ui", "x1", "c1", "t")
 
 
-async def test_the_web_selector_roots_the_ui_under_the_pane_its_env_names(monkeypatch):
-    """One cell run from two panes draws in each pane's own node, its old drawing erased first."""
+async def test_the_web_selector_roots_the_ui_under_the_slot_its_env_names(monkeypatch):
+    """One cell run from two slots draws in each slot's own node, its old drawing erased first."""
     monkeypatch.setattr(web_selectors, "piped_session", lambda _at, _sid, body, **_: body)
     entry = OnTab("127.0.0.1:9")
-    for pane in ("left", "right"):
-        env = {"web": {"sid": "tab-7", "pane": pane}}
+    for slot in ("left", "right"):
+        env = {"web": {"sid": "tab-7", "slot": slot}}
         session = FakeSession()
         (on_tab,) = entry(CELL, env)
         # Here placed as the run binds it: the selector reads the node off it, no store.
         term = nu.let(Here, on_tab(nustd.ui.TextRef("t").set("hi")), cell=CHAIN, run="", env=env)
         await nu.arun(term, nu.Context().bind(Session, session))
-        assert session.erased("viewer", "cells", pane, "c1")
+        assert session.erased("shell", "ui", slot, "c1")
         drawn = [tuple(f.ref) for f in session.frames if f.op != "remove"]
-        assert drawn == [("viewer", "cells", pane, "c1", "t")]
+        assert drawn == [("shell", "ui", slot, "c1", "t")]
 
 
 def test_worker_unpickling_imports_no_web_server(tmp_path):
     path = tmp_path / "body.pkl"
-    path.write_bytes(wire.dumps((_body(), CellRoot(Shell.viewer, "x1", "c1"))))
+    path.write_bytes(wire.dumps((_body(), CellRoot(Shell.shell, "x1", "c1"))))
     code = (
         "import pickle, sys\n"
         "import nuspace.web\n"
@@ -195,7 +197,7 @@ def test_the_refs_load_no_op_driver_or_device():
 
 def test_the_tab_side_loads_no_web_server(tmp_path):
     """The border: a carrier imports ``web.tab`` and unpickles what ``.web`` builds, and no server loads."""
-    env = {"web": {"sid": "tab-7", "pane": "left"}}
+    env = {"web": {"sid": "tab-7", "slot": "left", "plane": "p1"}}
     (on_tab,) = OnTab("127.0.0.1:9", "/tmp/uploads")(CELL, env)
     body = nu.let(Here, on_tab(nustd.ui.TextRef("t").set("hi")), cell=CHAIN, run="", env=env)
     path = tmp_path / "body.pkl"
@@ -203,7 +205,7 @@ def test_the_tab_side_loads_no_web_server(tmp_path):
     code = (
         "import pickle, sys\n"
         "import nuspace.web.tab, nuspace.web.tab.selectors, nuspace.web.tab.session\n"
-        "import nuspace.web.tab.here\n"
+        "import nuspace.web.tab.rooting\n"
         f"pickle.loads(open({str(path)!r}, 'rb').read())\n"
         "bad = sorted(m for m in sys.modules if m.split('.')[0] in ('uvicorn', 'starlette')\n"
         "             or m == 'nuspace.web.device' or m.startswith('nuspace.web.device.'))\n"
@@ -248,16 +250,17 @@ def test_a_driver_names_no_file_store_backend_or_process(driver):
 # --- Sidebar rows ------------------------------------------------------------------
 
 
-def _row(pid, title, parent="space", spec="", icon=DEFAULT_ICON, system=False):
+def _row(pid, name, parent="space", spec="", icon=DEFAULT_ICON, system=False, classes=()):
     return {
         "id": pid,
         "kind": "plane",
-        "title": title,
+        "name": name,
+        "title": name,
+        "icon": icon,
+        "classes": list(classes),
+        "system": system,
         "parent": parent,
         "spec": spec,
-        "icon": icon,
-        "system": system,
-        "hidden": title.startswith("."),
     }
 
 
@@ -266,12 +269,11 @@ async def test_a_branch_lists_its_live_child_planes_and_never_a_cell(store):
     await plane(store, "p2", "Two", parent="p1", icon="emoji:🎬")
     await plane(store, "p3", "Three", parent="p2")
     await do(store, fixed.cell("p1", "x = 1", id="c1", fabrics=[]))
-    # Every plane ships, a view row or none; a dot-named one is marked hidden.
+    # Every plane ships, a dot-named one too: the browser hides it by its name.
     await plane(store, "dot", ".dot")
     await plane(store, "gone", "Gone")
     await do(store, nuspace.cell.remove(nuspace.Cell.from_id("gone")))
     assert await store.read(branch(ROOT)) == [_row("p1", "One"), _row("dot", ".dot")]
-    assert (await store.read(branch(ROOT)))[1]["hidden"] is True
     assert await store.read(branch("p1")) == [_row("p2", "Two", parent="p1", icon="emoji:🎬")]
     assert await store.read(branch("p3")) == []
 
@@ -297,92 +299,100 @@ def test_registered_entries():
     ]
 
 
-# --- Viewer reads ------------------------------------------------------------------
+# --- What the device reads --------------------------------------------------------
 
 
-async def test_viewer_head_and_cells(store):
+async def test_a_node_row_names_it_by_its_entry_and_a_frame_adds_its_source(store):
     await plane(store, "p1", "Notes", icon="lucide:book", classes=["web"])
-    await do(store, web.set_view("p1", width="full"))
     await do(store, fixed.cell("p1", "x = 1", id="c1", name="one", fabrics=["ui"]))
     # The browser gets the node's classes, whoever gave them.
     text = fixed.cell("p1", TEXT_SRC, spec=TEXT, id="c2", name="two", classes=["prose"], fabrics=[])
     await do(store, text)
-    assert await store.read(plane_head("p1")) == {
-        "absent": "",
-        "title": "Notes",
-        "icon": "lucide:book",
-        "system": False,
-        "editable": True,
-        "width": "full",
-        "viewer": "web",
-    }
-    assert await store.read(members("p1")) == [
-        {"id": "c1", "name": "one"},
-        {"id": "c2", "name": "two"},
-    ]
-    assert await store.read(cell_row("c1")) == {
+    assert await store.read(node_row("p1", ROOT)) == _row(
+        "p1", "Notes", icon="lucide:book", classes=["web"]
+    )
+    assert await store.read(node_row("c1", "p1", framed=True)) == {
         "id": "c1",
+        "kind": "cell",
+        "name": "one",
+        "title": "one",
+        "icon": "",
+        "classes": [],
+        "system": False,
+        "parent": "p1",
+        "spec": "",
         "source": "x = 1",
         "draws": True,
-        "classes": [],
     }
-    assert await store.read(cell_row("c2")) == {
-        "id": "c2",
-        "source": TEXT_SRC,
-        "draws": False,
-        "classes": ["prose"],
-    }
-    # A child plane is no member: the pane shows cells.
-    await plane(store, "kid", parent="p1")
-    assert [m["id"] for m in await store.read(members("p1"))] == ["c1", "c2"]
+    framed = await store.read(node_row("c2", "p1", framed=True))
+    assert (framed["source"], framed["draws"], framed["spec"]) == (TEXT_SRC, False, TEXT)
+    assert framed["classes"] == ["prose"]
+    # Unframed: no source, so a sidebar row never wipes what a frame was sent.
+    assert "source" not in await store.read(node_row("c2", "p1"))
 
 
-async def test_viewer_head_absent(store):
-    await plane(store, "bare")
-    await plane(store, "gone")
+async def test_a_slot_falls_back_absent_failed_or_silent(store):
+    """Absent for no plane, whatever the viewer; failed and silent only for a slot the plane draws."""
+    await plane(store, "p1", classes=["web"])
+    await plane(store, "off")
+    await plane(store, "gone", classes=["web"])
     await do(store, nuspace.cell.remove(nuspace.Cell.from_id("gone")))
-    await do(store, fixed.cell("bare", "x = 1", id="c1", fabrics=[]))
-    assert (await store.read(plane_head("nope")))["absent"] == "missing"
-    assert (await store.read(plane_head("gone")))["absent"] == "missing"
-    assert (await store.read(plane_head("c1")))["absent"] == "missing"
-    # A plane with no view row draws all the same, with the defaults.
-    head = await store.read(plane_head("bare"))
-    assert head["absent"] == "" and (head["editable"], head["width"]) == (True, "doc")
-    # No ``web`` class: the inspector draws it, whatever its cells.
-    assert head["viewer"] == "inspector"
-    await store.run(ensure())
-    home = await store.read(Web.roles["home"])
-    assert (await store.read(plane_head(home)))["system"] is True
+    await do(store, web.open_tab("s1"))
+    await do(
+        store,
+        web.set_slots(
+            "s1", ["a", "b", "c", "d"], {"a": "p1", "b": "off", "c": "gone", "d": "nope"}
+        ),
+    )
+    slots = web.Conn.connections["s1"].slots
+
+    async def said(slot):
+        got = await store.read(fallback_of("s1", slot, await store.read(slots[slot].plane)))
+        return (got["reason"], got["error"])
+
+    assert await said("c") == ("absent", "")
+    assert await said("d") == ("absent", "")
+    # No run yet: nothing to say. The explorer slot never says more than absent.
+    assert await said("a") == ("", "")
+    assert await said("b") == ("", "")
+    # A live run whose plane's prog draws nothing: silent.
+    run = await run_of(store, "p1", by="nav")
+    await do(store, slots["a"].run.set(run))
+    await do(store, nuspace.run.start(run))
+    assert await said("a") == ("silent", "")
+    # Its prog draws: nothing to say.
+    await do(store, Space.nodes["p1"].fabrics.set(["ui"]))
+    assert await said("a") == ("", "")
+    # The run ended failed: the error in place.
+    await do(store, nuspace.run.end(run, EXIT_FAILED, "boom"))
+    assert await said("a") == ("failed", "boom")
+    # Forced to the explorer: it runs nothing and draws whatever the plane holds.
+    await do(store, web.set_slots("s1", ["a"], {"a": "p1"}, {"a": "explorer"}))
+    await do(store, slots["a"].run.set(run))
+    assert await said("a") == ("", "")
 
 
-async def test_viewer_trail_climbs_whatever_the_sidebar_shows(store):
+async def test_a_trail_is_the_ids_above_whatever_the_sidebar_shows(store):
     await plane(store, "p1", "One", icon="lucide:book")
     await plane(store, "p2", "Two", parent="p1")
     await plane(store, "p3", "Three", parent="p2")
     # No tab, nothing expanded: the trail does not read the sidebar.
-    got = await store.made(nuspace.atomic(trail("p3", into=MADE)))
-    assert got == [
-        {"id": "p1", "title": "One", "icon": "lucide:book"},
-        {"id": "p2", "title": "Two", "icon": ""},
-    ]
-    assert await store.made(nuspace.atomic(trail("p1", into=MADE))) == []
-    assert await store.made(nuspace.atomic(trail("nope", into=MADE))) == []
+    assert await store.read(trail("p3")) == ["p1", "p2"]
+    assert await store.read(trail("p1")) == []
+    assert await store.read(trail("nope")) == []
 
 
-async def test_transfer_targets_are_editable_view_planes_alive_and_not_system(store):
-    await plane(store, "p1", "One", icon="lucide:book")
-    await plane(store, "p2", "Two")
-    for p in ("p1", "p2"):
-        await do(store, web.set_view(p, editable=True))
-    await plane(store, "ro")
-    await do(store, web.set_view("ro", editable=False))
-    # No view row: not listed.
+async def test_transfer_targets_are_live_web_planes_and_not_system(store):
+    await plane(store, "p1", "One", icon="lucide:book", classes=["web"])
+    await plane(store, "p2", "Two", classes=["web"])
+    # No ``web`` class: it does not draw itself, no target.
     await plane(store, "off")
-    await plane(store, "gone")
-    await do(store, web.set_view("gone", editable=True))
+    await plane(store, "gone", classes=["web"])
     await do(store, nuspace.cell.remove(nuspace.Cell.from_id("gone")))
     await store.run(ensure())
-    assert await store.read(transfer_targets()) == [
+    for role in ("home", "settings", "search"):
+        assert await store.read(Space.nodes[Web.roles[role]].system) is True
+    assert await store.read(targets()) == [
         {"id": "p1", "title": "One", "icon": "lucide:book"},
         {"id": "p2", "title": "Two", "icon": DEFAULT_ICON},
     ]
@@ -414,7 +424,7 @@ async def end(store, run, cell, attempt, exit, error=""):
     await do(store, nuspace.execs.end(run, cell, attempt, exit, error))
 
 
-async def test_viewer_statuses(store):
+async def test_statuses(store):
     cells = ("c1", "c2", "c3", "c4", "c5")
     await plane(store, "p1")
     for c in cells:
@@ -457,12 +467,12 @@ async def test_viewer_statuses(store):
     assert (await states())["c4"]["state"] == "idle"
 
 
-async def test_viewer_plane_info_reads_the_row_and_the_panes_run(store):
+async def test_plane_info_reads_the_row_and_the_slots_run(store):
     await plane(store, "p1", spec="testing.plain", classes=["board"])
     await plane(store, "p2", parent="p1")
     for c in ("c1", "c2"):
         await do(store, fixed.cell("p1", "x = 1", id=c, fabrics=[]))
-    pane = web.Conn.connections["s1"].panes["x1"]
+    slot = web.Conn.connections["s1"].slots["x1"]
 
     # No listing held yet: no label.
     assert (await store.read(plane_info("s1", "x1", "p1")))["label"] == ""
@@ -486,7 +496,7 @@ async def test_viewer_plane_info_reads_the_row_and_the_panes_run(store):
     assert got["created_at"] > 0 and got["run"]["id"] == ""
 
     run = await run_of(store, "p1", by="nav")
-    await do(store, pane.run.set(run))
+    await do(store, slot.run.set(run))
     last = (await store.read(plane_info("s1", "x1", "p1")))["run"]
     assert set(last) == {
         "id",
@@ -500,7 +510,7 @@ async def test_viewer_plane_info_reads_the_row_and_the_panes_run(store):
     }
     assert last["id"] == run and last["by"] == "nav" and last["created_at"] > 0
     assert last["started_at"] == 0 and last["ended_at"] == 0 and last["exit"] == ""
-    # Another pane on the same plane follows its own run: none here.
+    # Another slot on the same plane follows its own run: none here.
     assert (await store.read(plane_info("s1", "x2", "p1")))["run"]["id"] == ""
 
     # A listing scanned again without the spec: no label.
@@ -508,13 +518,13 @@ async def test_viewer_plane_info_reads_the_row_and_the_panes_run(store):
     assert (await store.read(plane_info("s1", "x1", "p1")))["label"] == ""
 
 
-async def test_plane_facts_are_plane_info_with_no_pane_and_no_run(store):
+async def test_plane_facts_are_plane_info_with_no_slot_and_no_run(store):
     await plane(store, "p1", spec="testing.plain", classes=["board"])
     await plane(store, "p2", parent="p1")
     await do(store, fixed.cell("p1", "x = 1", id="c1", fabrics=[]))
     await store.run(scan(["testing"]))
     run = await run_of(store, "p1", by="nav")
-    await do(store, web.Conn.connections["s1"].panes["x1"].run.set(run))
+    await do(store, web.Conn.connections["s1"].slots["x1"].run.set(run))
 
     facts = await store.read(plane_facts("p1"))
     info = await store.read(plane_info("s1", "x1", "p1"))
@@ -532,17 +542,17 @@ async def test_plane_facts_are_plane_info_with_no_pane_and_no_run(store):
     assert info["run"]["id"] == run
 
 
-async def test_viewer_cell_info_reads_the_row_and_its_exec_in_the_pane(store):
+async def test_cell_info_reads_the_row_and_its_exec_in_the_slot(store):
     await plane(store, "p1")
     await do(store, fixed.cell("p1", TEXT_SRC, spec=TEXT, id="c1", fabrics=["ui"]))
     await do(store, nuspace.cell.rename(nuspace.Cell.from_id("c1"), "intro"))
-    pane = web.Conn.connections["s1"].panes["x1"]
+    slot = web.Conn.connections["s1"].slots["x1"]
 
     # No listing held yet: no label, no icon.
     bare = await store.read(cell_info("s1", "x1", "p1", "c1"))
     assert (bare["label"], bare["icon"]) == ("", "")
     await store.run(scan(["testing"]))
-    # No pane in the tab: the row, and no run.
+    # No slot in the tab: the row, and no run.
     got = await store.read(cell_info("s1", "x1", "p1", "c1"))
     assert got["cell_id"] == "c1" and got["name"] == "intro"
     assert got["spec"] == TEXT and got["label"] == "Text"
@@ -550,7 +560,7 @@ async def test_viewer_cell_info_reads_the_row_and_its_exec_in_the_pane(store):
     assert got["created_at"] > 0 and got["run"]["id"] == ""
 
     run = await run_of(store, "p1", by="nav")
-    await do(store, pane.run.set(run))
+    await do(store, slot.run.set(run))
     await do(store, nuspace.run.start(run))
     attempt = await begin(store, run, "p1", "c1")
     await end(store, run, "c1", attempt, EXIT_FAILED, "boom")
@@ -558,12 +568,28 @@ async def test_viewer_cell_info_reads_the_row_and_its_exec_in_the_pane(store):
     assert last["id"] == attempt and last["by"] == "nav" and last["version"] == 1
     assert last["exit"] == EXIT_FAILED and last["error"] == "boom"
     assert last["started_at"] > 0 and last["ended_at"] >= last["started_at"]
-    # Another pane on the same plane: its own run, none here.
+    # Another slot on the same plane: its own run, none here.
     assert (await store.read(cell_info("s1", "x2", "p1", "c1")))["run"]["id"] == ""
 
     # A listing scanned again without the spec: no label.
     await store.run(scan([]))
     assert (await store.read(cell_info("s1", "x1", "p1", "c1")))["label"] == ""
+
+
+async def test_info_answers_a_plane_or_a_cell_as_asked(store):
+    """One ``info`` for every surface: a plane with a slot, a plane without, a cell in its plane."""
+    await plane(store, "p1", "One")
+    await do(store, fixed.cell("p1", "x = 1", id="c1", name="one", fabrics=[]))
+    await store.run(scan(["testing"]))
+    facts = await store.read(info("s1", "", "p1", ""))
+    assert facts == await store.read(plane_facts("p1"))
+    slotted = await store.read(info("s1", "x1", "p1", "space"))
+    assert slotted == await store.read(plane_info("s1", "x1", "p1"))
+    cell = await store.read(info("s1", "x1", "c1", ""))
+    assert cell == await store.read(cell_info("s1", "x1", "p1", "c1"))
+    assert cell["name"] == "one"
+    with pytest.raises(Missing):
+        await store.read(info("s1", "", "nope", ""))
 
 
 # --- A tab, live, over a fake session ----------------------------------------
@@ -586,19 +612,13 @@ class FakeSession(_FakeSession):
     def _on_toast(self) -> list[dict]:
         return [f.payload for f in self.frames if f.ref == ("toast",) and f.payload]
 
+    def asked(self, event: str, token: str, **fields: object) -> None:
+        """An ask on SpaceRef, answered under ``token``."""
+        self.space_event(event, token=token, **fields)
 
-#: Where the pane on p1 hears its events: pane ``xp1``.
-PANE = ("viewer", "panes", "xp1", "ops")
-
-
-def opened(*planes: str, params: dict | None = None, **panes: str) -> dict:
-    """A ``planes.open``: pane ``x<plane>`` per plane given, then any ``pane=plane`` pairs, left to right."""
-    shown = {f"x{p}": p for p in planes} | panes
-    return {"pane_ids": list(shown), "planes": shown, "params": params or {}}
-
-
-#: Where the browser sends ``planes.open``.
-OPEN = ("viewer", "ops", "planes.open")
+    def create(self, token: str, **fields: object) -> None:
+        """A SpaceRef ``create``, its answer under ``token``."""
+        self.space_event("create", token=token, **fields)
 
 
 # A tab compiles and validates its whole term before the first frame, which
@@ -623,17 +643,6 @@ async def _until_store(store, read, timeout: float = 3.0) -> None:
         await asyncio.sleep(0.02)
 
 
-def _sidebar_info(session):
-    """The sidebar's answers to ``plane.info``, in order."""
-    return [
-        f.payload["info"]
-        for f in session.frames
-        if tuple(f.ref) == ("sidebar",)
-        and isinstance(f.payload, dict)
-        and f.payload.get("op") == "set_plane_info"
-    ]
-
-
 async def _tab(store, sid="s1"):
     """Tab ``sid`` booted over a fake session: the session and its task."""
     from nuspace.web.device.connection import connection
@@ -641,7 +650,7 @@ async def _tab(store, sid="s1"):
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
     task = asyncio.create_task(nu.arun(scan(["testing"]) >> connection(nu.Str(sid)), ctx))
-    await _until(lambda: session.writes("set_branch"), BOOT_TIMEOUT)
+    await _until(lambda: session.writes("set_planes"), BOOT_TIMEOUT)
     return session, task
 
 
@@ -656,7 +665,7 @@ async def test_a_tab_ships_its_menus_and_again_on_every_scan(store):
         await _until(lambda: session.writes("set_cell_specs") and session.writes("set_registered"))
         menu = session.writes("set_cell_specs")[-1]
         assert menu["cell_specs"] == slash_entries(CELLS) != []
-        assert next(f.ref for f in session.frames if f.payload is menu) == ("viewer",)
+        assert next(f.ref for f in session.frames if f.payload is menu) == ("shell",)
         assert session.writes("set_registered")[-1]["registered"] == registered_entries(PLANES)
 
         # The reload chip scans again, for the same packages: the menus shipped again.
@@ -676,145 +685,113 @@ async def test_a_tab_ships_its_menus_and_again_on_every_scan(store):
 async def test_tab_live(store):
     from nuspace.web.device.connection import connection
 
-    await plane(store, "p1", "Notes")
+    await plane(store, "p1", "Notes", classes=["web"])
     await do(store, fixed.cell("p1", "x = 1", id="c1", name="one", fabrics=[]))
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
     task = asyncio.create_task(nu.arun(scan(["testing"]) >> connection(nu.Str("s1")), ctx))
     tabs = web.Conn.connections
 
-    def on(op):
-        return (*PANE, op)
-
-    def cells():
-        return session.cells("xp1")
-
-    def head():
-        return session.pane("xp1", "set_head")[-1]
+    def nodes():
+        return session.nodes()
 
     try:
-        # Boot: the tab's row, the shell seeded, the sidebar shipped.
-        await _until(lambda: session.writes("set_branch"), BOOT_TIMEOUT)
+        # Boot: the tab's row, the shell seeded, the tree shipped into the space store.
+        await _until(lambda: session.writes("set_planes"), BOOT_TIMEOUT)
         assert session.frames[0].op == "remove"
         assert {f.ref for f in session.frames if f.op == "init"} >= {
             ("sidebar",),
-            ("viewer",),
-            ("toast",),
             ("desks",),
+            ("toast",),
+            ("tray",),
+            ("space",),
+            ("shell",),
         }
         assert list(session.tree()) == ["space", "p1"]
         assert await store.read(nu.list(tabs["s1"].order)) == []
 
-        # planes.open: the panes written, the pane's head, cells and statuses shipped, a visit.
-        session.notify(OPEN, opened("p1", params={"xp1": {"q": "x"}}))
-        await _until(lambda: session.statuses("xp1") and session.cells("xp1"))
-        await _until(lambda: session.pane("xp1", "set_head"))
+        # slots.open: the slots written, the slot's node and its plane's row shipped, a visit.
+        session.open_slots("p1", params={"xp1": {"q": "x"}})
+        await _until(lambda: session.slot("xp1", "set_slot"))
+        assert session.held("xp1") == {"plane": "p1", "trail": [], "fallback": None}
         assert await store.read(nu.list(tabs["s1"].order)) == ["xp1"]
-        assert await store.read(tabs["s1"].panes["xp1"].plane) == "p1"
-        assert await store.read(tabs["s1"].panes["xp1"].params) == {"q": "x"}
+        assert await store.read(tabs["s1"].slots["xp1"].plane) == "p1"
+        assert await store.read(tabs["s1"].slots["xp1"].params) == {"q": "x"}
         assert await store.read(nu.list(web.Web.recents)) == [[ROOT, "p1"]]
-        # Its one cell does not draw: the inspector draws the plane.
-        assert head() == {
-            "op": "set_head",
-            "title": "Notes",
-            "icon": DEFAULT_ICON,
-            "system": False,
-            "editable": True,
-            "width": "doc",
-            "viewer": "inspector",
-        }
-        assert [c["id"] for c in cells()] == ["c1"]
-        assert cells()[0]["name"] == "one"
-        assert session.statuses("xp1")["c1"]["state"] == "idle"
-        assert "plane_id" not in session.pane("xp1", "set_cell_status")[-1]
+        assert nodes()["p1"]["classes"] == ["web"]
+        # The plane draws itself: no explorer data on its slot.
+        assert session.slot("xp1", "set_explorer") == []
 
-        # Pane events run ops on the pane's own path: a cell from a spec, a
-        # starter cell, a move, web flags.
-        # A create carries the rows with the new cell in place.
-        # The rows hold the browser's token where the cell goes; the server swaps in the id.
-        top = [{"kind": "cell", "cell": "t1"}, {"kind": "cell", "cell": "c1"}]
-        session.notify(on("cell.create"), {"token": "t1", "name": TEXT, "rows": top})
+        # The browser shows a cell: its frame's node and status come.
+        session.space_event("shown", slot="xp1", ids=["c1"])
+        await _until(lambda: "c1" in nodes() and session.statuses("xp1").get("c1"))
+        assert nodes()["c1"]["name"] == "one" and nodes()["c1"]["source"] == "x = 1"
+        assert session.statuses("xp1")["c1"]["state"] == "idle"
+        assert await store.read(nu.list(tabs["s1"].slots["xp1"].shown)) == ["c1"]
+
+        # NodeActions: a cell from a spec, a starter cell after c1, a move, a rename, an icon.
+        session.create("t1", parent="p1", kind="cell", spec=TEXT)
         await _until(lambda: len(session.created()) == 1)
         c2 = session.created()[-1]["id"]
         assert session.created()[-1] == {"op": "created", "token": "t1", "id": c2, "name": "text"}
-        laid = [{"kind": "cell", "cell": c2}, {"kind": "cell", "cell": "c1"}]
-        await _until(lambda: session.layout("xp1") == laid)
-        # The order and the new cell's contents ship apart: wait for both.
-        await _until(lambda: any(c["id"] == c2 for c in cells()))
-        made = next(c for c in cells() if c["id"] == c2)
-        assert made["source"] == TEXT_SRC and made["classes"] == ["prose"]
-        # Its classes are its install's, as the browser gets them: the starter alone gets ``web`` here.
+        # Its classes are its install's: the starter alone gets ``web`` here.
         assert await store.read(Space.nodes[c2].classes) == ["prose"]
         assert await store.read(Space.nodes[c2].spec) == TEXT
-        # The starter program draws; the plane's viewer is its own class's, not its cells'.
-        session.notify(on("cell.create"), {"token": "t2", "name": "", "rows": []})
+        session.create("t2", parent="p1", kind="cell", before="c1")
         await _until(lambda: len(session.created()) == 2)
         c3 = session.created()[-1]["id"]
-        await _until(lambda: cells()[-1]["id"] == c3)
-        assert cells()[-1]["source"] == PROGRAM and cells()[-1]["draws"] is True
         assert await store.read(Space.nodes[c3].classes) == ["web"]
-        assert head()["viewer"] == "inspector"
-        session.notify(on("cell.move"), {"cell_id": c3, "before": "c1"})
-        await _until(lambda: cells()[0]["id"] == c3)
-        session.notify(on("cell.update"), {"cell_id": "c1", "source": "y = 2"})
-        await _until(lambda: any(c["source"] == "y = 2" for c in cells()))
-        session.notify(on("plane.web"), {"flags": {"width": "board"}})
-        await _until(lambda: head()["width"] == "board")
-
-        # A rename and an icon reship the head and the trail's readers, never the cells.
-        shipped = len(session.pane("xp1", "set_order")) + len(session.pane("xp1", "set_cell"))
-        session.notify(on("plane.rename"), {"title": "Notes-2"})
-        await _until(lambda: head()["title"] == "Notes-2")
-        session.notify(on("plane.icon"), {"icon": "emoji:📓"})
-        await _until(lambda: head()["icon"] == "emoji:📓")
-        await asyncio.sleep(0.2)
-        assert (
-            len(session.pane("xp1", "set_order")) + len(session.pane("xp1", "set_cell")) == shipped
+        assert await store.read(Space.nodes[c3].prog) == PROGRAM
+        assert await store.read(nuspace.plane.children("p1")) == [c3, "c1", c2]
+        session.space_event("move", id=c3, parent="p1", after=c2)
+        await _until_store(
+            store, nu.list(nuspace.plane.children("p1")) == nu.Literal(["c1", c2, c3])
         )
-        # A cell edit reships that cell, never the head.
-        session.notify(on("cell.update"), {"cell_id": "c1", "source": "y = 3"})
-        await _until(lambda: any(c["source"] == "y = 3" for c in cells()))
-        assert head()["title"] == "Notes-2"
+        session.space_event("rename", id="c1", parent="p1", name="first")
+        await _until(lambda: nodes()["c1"]["name"] == "first")
+        session.space_event("set_icon", id="p1", icon="emoji:📓")
+        await _until(lambda: nodes()["p1"]["icon"] == "emoji:📓")
+
+        # ProgActions: a prog write reaches the frame, a class change the plane's row.
+        session.space_event("set_prog", id="c1", source="y = 2")
+        await _until(lambda: nodes()["c1"]["source"] == "y = 2")
+        session.space_event("set_classes", id="c1", classes=["prose"])
+        await _until(lambda: nodes()["c1"]["classes"] == ["prose"])
+
+        # A rename of the slot's plane, from any surface, is the same event.
+        session.space_event("rename", id="p1", parent="space", name="Notes-2")
+        await _until(lambda: nodes()["p1"]["name"] == "Notes-2")
         assert await store.read(entry(ROOT, "p1").name) == "Notes-2"
 
-        # Sidebar events: a plane made from a spec under p1, an expand loads it.
-        session.notify(
-            ("sidebar", "ops", "plane.create"),
-            {"token": "t3", "parent_id": "p1", "spec": "testing.jobs", "title": "Two"},
-        )
+        # A plane made from a spec under p1, an expand loads it.
+        session.create("t3", parent="p1", kind="plane", spec="testing.jobs", name="Two")
         await _until(lambda: len(session.created()) == 3)
         p2 = session.created()[-1]["id"]
         assert session.created()[-1]["name"] == "Two"
-        # It hangs under a closed branch: not shipped until p1 opens.
+        # It hangs under a closed branch: not in the tree until p1 opens.
         assert p2 not in session.tree()
         session.notify(("sidebar", "ops", "plane.expand"), {"plane_id": "p1"})
         await _until(lambda: p2 in session.tree())
         assert session.tree()["p1"]["children"] == [p2]
         assert session.tree()[p2]["spec"] == "testing.jobs"
-        # A row's menu asks for its plane's facts: no pane, no run.
-        session.notify(("sidebar", "ops", "plane.info"), {"plane_id": "p1"})
-        await _until(lambda: _sidebar_info(session))
-        info = _sidebar_info(session)[-1]
-        assert info["plane_id"] == "p1" and info["children"] == 1
-        assert "run" not in info and "prog" not in info
-        session.notify(("sidebar", "ops", "plane.rename"), {"plane_id": p2, "title": "Deux"})
-        await _until(lambda: session.tree()[p2]["title"] == "Deux")
-        session.notify(
-            ("sidebar", "ops", "plane.move"),
-            {"plane_id": p2, "parent_id": "space", "before": "p1"},
-        )
+        # A row's menu asks for its plane's facts: no slot, no run.
+        session.asked("info", "i1", id="p1")
+        await _until(lambda: "i1" in session.answers())
+        got = session.answers()["i1"]
+        assert got["plane_id"] == "p1" and got["children"] == 1
+        assert "run" not in got and "prog" not in got
+        # A cell's menu asks with its slot: its run there.
+        session.asked("info", "i2", id="c1", parent="p1", slot="xp1")
+        await _until(lambda: "i2" in session.answers())
+        assert session.answers()["i2"]["name"] == "first"
+        assert session.answers()["i2"]["run"]["id"] == ""
+        session.space_event("move", id=p2, parent="p1")
+        session.space_event("transfer", id=p2, parent="p1", to="space", before="p1")
         await _until(lambda: session.tree()["space"]["children"] == [p2, "p1"])
         assert await store.read(parent_of(p2)) == ROOT
-        # The same parent again: a reorder among siblings, not a transfer.
-        session.notify(
-            ("sidebar", "ops", "plane.move"),
-            {"plane_id": p2, "parent_id": "space", "after": "p1"},
-        )
-        await _until(lambda: session.tree()["space"]["children"] == ["p1", p2])
-        session.notify(("sidebar", "ops", "plane.delete"), {"plane_id": p2})
+        session.space_event("remove", ids=[p2], parent="space")
         await _until(lambda: p2 not in session.tree())
-        # A branch ships its parent, its ids and the rows that changed, nothing else.
-        assert set(session.writes("set_branch")[-1]) == {"op", "parent", "ids", "rows"}
+        assert session.toasts() == []
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
@@ -822,222 +799,182 @@ async def test_tab_live(store):
     assert await store.read(tabs.contains("s1")) is False
 
 
-async def test_a_pane_is_its_own_node(store):
-    """Each pane hears its own events, a delete turns it absent, a close erases its node."""
+async def test_a_slot_is_its_own_node(store):
+    """Each slot ships its own node, a delete turns it absent, a close erases its node and its ui."""
     await plane(store, "p1", "One")
     await plane(store, "p2", "Two")
     session, task = await _tab(store)
-
-    def on(pane, op):
-        return ("viewer", "panes", pane, "ops", op)
-
     try:
-        session.notify(OPEN, opened("p1", "p2"))
-        await _until(lambda: session.pane("xp1", "set_head") and session.pane("xp2", "set_head"))
-        assert session.pane("xp2", "set_trail")[-1] == {"op": "set_trail", "trail": []}
+        session.open_slots("p1", "p2")
+        await _until(lambda: session.slot("xp1", "set_slot") and session.slot("xp2", "set_slot"))
+        assert session.held("xp2")["trail"] == []
 
-        # p2's rename on p2's pane renames p2 alone, and only p2's head reships.
-        p1_heads = len(session.pane("xp1", "set_head"))
-        session.notify(on("xp2", "plane.rename"), {"title": "Deux"})
-        await _until(lambda: session.pane("xp2", "set_head")[-1]["title"] == "Deux")
-        assert await store.read(entry(ROOT, "p1").name) == "One"
-        await asyncio.sleep(0.2)
-        assert len(session.pane("xp1", "set_head")) == p1_heads
-
-        # A delete from the pane: the plane goes, the pane is told it is missing.
-        session.notify(on("xp2", "plane.delete"), {})
-        await _until(lambda: session.pane("xp2", "set_absent"))
-        assert session.pane("xp2", "set_absent")[-1] == {"op": "set_absent", "reason": "missing"}
+        # A delete from anywhere: the plane goes, its slot is told it is absent.
+        session.space_event("remove", ids=["p2"], parent="space")
+        await _until(lambda: (session.held("xp2")["fallback"] or {}).get("reason") == "absent")
         assert await store.read(entry(ROOT, "p2").removed_at.exists()) is True
+        assert session.held("xp1")["fallback"] is None
 
-        # Closed: its node erased, the other pane's kept.
-        session.notify(OPEN, opened("p1"))
-        await _until(lambda: session.erased("viewer", "panes", "xp2"))
-        assert not session.erased("viewer", "panes", "xp1")
-
-        # A late event for the closed pane has nobody listening: nothing runs, nothing toasts.
-        session.notify(on("xp2", "plane.rename"), {"title": "Late"})
-        await asyncio.sleep(0.2)
-        assert await store.read(entry(ROOT, "p2").name) == "Deux"
+        # Closed: its node and what it drew erased, the other slot's kept.
+        session.open_slots("p1")
+        await _until(lambda: session.erased("shell", "slots", "xp2"))
+        assert session.erased("shell", "ui", "xp2")
+        assert not session.erased("shell", "slots", "xp1")
         assert session.toasts() == []
     finally:
         await _closed(task)
 
 
-async def test_one_plane_in_two_panes_of_one_tab(store):
-    """Two panes on one plane: each its own node, params, events and close; a plane write reaches both."""
+async def test_one_plane_in_two_slots_of_one_tab(store):
+    """Two slots on one plane: each its own node, params, frames and close; a plane write reaches both."""
     await plane(store, "p1", "One", classes=["web"])
     await do(store, fixed.cell("p1", PROGRAM, id="c1", fabrics=["ui"]))
     session, task = await _tab(store)
-    pane = web.Conn.connections["s1"].panes
+    slot = web.Conn.connections["s1"].slots
     try:
-        session.notify(
-            OPEN, opened(left="p1", right="p1", params={"left": {"id": "1"}, "right": {"id": "2"}})
+        session.open_slots(
+            left="p1", right="p1", params={"left": {"id": "1"}, "right": {"id": "2"}}
         )
-        await _until(lambda: session.cells("left") and session.cells("right"))
-        await _until(lambda: session.pane("left", "set_head") and session.pane("right", "set_head"))
-        assert session.pane("left", "set_head")[-1]["viewer"] == "web"
-        assert await store.read(pane["left"].params) == {"id": "1"}
-        assert await store.read(pane["right"].params) == {"id": "2"}
-        assert await store.read(pane["left"].plane) == await store.read(pane["right"].plane)
+        await _until(lambda: session.slot("left", "set_slot") and session.slot("right", "set_slot"))
+        assert await store.read(slot["left"].params) == {"id": "1"}
+        assert await store.read(slot["right"].params) == {"id": "2"}
+        assert await store.read(slot["left"].plane) == await store.read(slot["right"].plane)
         # One visit for the plane.
         assert await store.read(nu.list(web.Web.recents)) == [[ROOT, "p1"]]
+        # Each slot's frames are its own: statuses keyed by slot.
+        session.space_event("shown", slot="left", ids=["c1"])
+        await _until(lambda: session.statuses("left").get("c1"))
+        assert session.statuses("right") == {}
 
-        # A restart asked on one pane is that pane's.
-        session.notify(("viewer", "panes", "left", "ops", "plane.restart"), {})
-        await _until_store(store, pane["left"].restart != "")
-        assert await store.read(pane["right"].restart) == ""
-        # A rename from one pane reaches both heads.
-        session.notify(("viewer", "panes", "right", "ops", "plane.rename"), {"title": "Uno"})
-        await _until(lambda: session.pane("left", "set_head")[-1]["title"] == "Uno")
-        await _until(lambda: session.pane("right", "set_head")[-1]["title"] == "Uno")
+        # A restart asked on one slot is that slot's.
+        session.shell_event("slot.restart", slot="left")
+        await _until_store(store, slot["left"].restart != "")
+        assert await store.read(slot["right"].restart) == ""
 
-        # Closing one erases its node and its cells only.
-        session.notify(OPEN, opened(right="p1", params={"right": {"id": "2"}}))
-        await _until(lambda: session.erased("viewer", "panes", "left"))
-        assert session.erased("viewer", "cells", "left")
-        assert not session.erased("viewer", "panes", "right")
-        assert not session.erased("viewer", "cells", "right")
+        # Closing one erases its node and its ui only.
+        session.open_slots(right="p1", params={"right": {"id": "2"}})
+        await _until(lambda: session.erased("shell", "slots", "left"))
+        assert session.erased("shell", "ui", "left")
+        assert not session.erased("shell", "slots", "right")
+        assert not session.erased("shell", "ui", "right")
         assert await store.read(nu.list(web.Conn.connections["s1"].order)) == ["right"]
         assert session.toasts() == []
     finally:
         await _closed(task)
 
 
-async def test_an_inspector_pane_gets_its_head_and_plane_info_and_no_run(store):
-    """A plane without the ``web`` class: the inspector draws it, pushed its info, and it runs nothing."""
+async def test_an_explorer_slot_gets_its_plane_info_and_cells_and_no_run(store):
+    """A plane without the ``web`` class: the explorer draws it, pushed its info, and it runs nothing."""
     await plane(store, "off", "Off", spec="testing.plain")
-    await do(store, fixed.cell("off", "x = 1", id="c1", fabrics=[]))
+    await do(store, fixed.cell("off", "x = 1", id="c1", name="one", fabrics=[]))
     session, task = await _tab(store)
+
+    def explorer():
+        return session.held("xoff").get("explorer")
+
     try:
-        session.notify(OPEN, opened("off"))
-        await _until(lambda: session.pane("xoff", "set_head"))
-        assert session.pane("xoff", "set_head")[-1]["viewer"] == "inspector"
-        # Pushed on open, unasked.
-        await _until(lambda: session.pane("xoff", "set_plane_info"))
-        info = session.pane("xoff", "set_plane_info")[-1]["info"]
+        session.open_slots("off")
+        await _until(explorer)
+        info = explorer()
         assert info["plane_id"] == "off" and info["label"] == "Plain"
-        # No cell count pushed: the browser counts the cells the pane holds.
-        assert "cells" not in info and info["children"] == 0
+        # No cell count pushed: the browser counts the cards it holds.
+        assert "cells" in info and info["children"] == 0
+        assert [(c["id"], c["name"], c["source"]) for c in info["cells"]] == [
+            ("c1", "one", "x = 1")
+        ]
         assert info["run"]["id"] == ""
         # And again on a change to its entries: a cell added, a plane inside it.
-        pushed = len(session.pane("xoff", "set_plane_info"))
         await do(store, fixed.cell("off", "y = 1", id="c2", fabrics=[]))
-        await _until(lambda: len(session.pane("xoff", "set_plane_info")) > pushed)
-        await _until(lambda: len(session.cells("xoff")) == 2)
+        await _until(lambda: len(explorer()["cells"]) == 2)
         await plane(store, "kid", parent="off")
-        await _until(lambda: session.pane("xoff", "set_plane_info")[-1]["info"]["children"] == 1)
-        # A rename is the head's: a ``plane.info`` ask still counts the cells.
-        session.notify(("viewer", "panes", "xoff", "ops", "plane.rename"), {"title": "Off-2"})
-        await _until(lambda: session.pane("xoff", "set_head")[-1]["title"] == "Off-2")
-        asked = len(session.pane("xoff", "set_plane_info"))
-        session.notify(("viewer", "panes", "xoff", "ops", "plane.info"), {})
-        await _until(lambda: len(session.pane("xoff", "set_plane_info")) > asked)
-        assert session.pane("xoff", "set_plane_info")[-1]["info"]["cells"] == 2
-        assert session.writes("set_absent") == []
-        assert await store.read(web.Conn.connections["s1"].panes["xoff"].run) == ""
+        await _until(lambda: explorer()["children"] == 1)
+        # The plane's own row rides the space store: its classes tell the browser the viewer.
+        assert session.nodes()["off"]["classes"] == []
+        assert session.held("xoff")["fallback"] is None
+        assert await store.read(web.Conn.connections["s1"].slots["xoff"].run) == ""
+        # Forced to the explorer, a plane that draws itself is explored too.
+        await plane(store, "drawn", "Drawn", classes=["web"])
+        listed = [
+            {"slot": "xoff", "plane": "off", "params": {}, "viewer": ""},
+            {"slot": "xd", "plane": "drawn", "params": {}, "viewer": "explorer"},
+        ]
+        session.shell_event("slots.open", slots=listed)
+        await _until(lambda: session.held("xd").get("explorer"))
+        assert await store.read(web.Conn.connections["s1"].slots["xd"].viewer) == "explorer"
         assert session.toasts() == []
     finally:
         await _closed(task)
 
 
-async def test_a_pane_listed_with_no_row_draws_nothing_and_says_nothing(store, capsys):
-    """A pane closed as its arm starts (the tab went) has no row to read a plane from: no node, no report."""
+async def test_a_slot_listed_with_no_row_draws_nothing_and_says_nothing(store, capsys):
+    """A slot closed as its arm starts (the tab went) has no row to read a plane from: no node, no report."""
     session, task = await _tab(store)
     try:
         capsys.readouterr()
-        # The arm's key without its row, as the arm of a pane just closed finds it.
+        # The arm's key without its row, as the arm of a slot just closed finds it.
         await do(store, web.Conn.connections["s1"].order.set(["ghost"]))
         await asyncio.sleep(0.5)
-        assert "nuspace web pane" not in capsys.readouterr().out
-        assert not [f for f in session.frames if f.ref[:3] == ("viewer", "panes", "ghost")]
+        assert "nuspace web slot" not in capsys.readouterr().out
+        assert not [f for f in session.frames if f.ref[:3] == ("shell", "slots", "ghost")]
     finally:
         await _closed(task)
 
 
-async def test_a_url_asked_is_resolved_on_the_viewer(store):
+async def test_a_url_asked_is_resolved_on_the_shell(store):
     """``url.resolve``: a path URL, a permalink with a path, and a URL naming nothing, each answered once."""
     await plane(store, "a", "A")
     await plane(store, "b", "B", parent="a")
     session, task = await _tab(store)
-    ask = ("viewer", "ops", "url.resolve")
 
     def answers():
         return {w["url"]: w["id"] for w in session.writes("set_resolved")}
 
     try:
         for url in ("/c/A/B", "/c/@a/B", "/c/A/Nope"):
-            session.notify(ask, {"url": url})
+            session.shell_event("url.resolve", url=url)
         await _until(lambda: len(answers()) == 3)
         assert answers() == {"/c/A/B": "b", "/c/@a/B": "b", "/c/A/Nope": ""}
         assert len(session.writes("set_resolved")) == 3
-        assert len(session.writes("set_resolved", ("viewer",))) == len(
-            session.writes("set_resolved")
-        )
+        assert len(session.writes("set_resolved", ("shell",))) == 3
         assert session.toasts() == []
     finally:
         await _closed(task)
 
 
-async def test_a_cell_transferred_from_a_pane_leaves_it(store):
-    """``cell.targets`` is answered once on the pane; ``cell.transfer`` moves the cell, a refusal toasts."""
-    await plane(store, "p1", "One")
-    await plane(store, "p2", "Two")
-    # Transfer targets are the planes with a view row.
-    for p in ("p1", "p2"):
-        await do(store, web.set_view(p, editable=True))
+async def test_targets_are_asked_and_a_transfer_is_one_core_op(store):
+    """``targets`` is answered once under its token; ``transfer`` moves the cell, a refusal toasts."""
+    await plane(store, "p1", "One", classes=["web"])
+    await plane(store, "p2", "Two", classes=["web"])
     await do(store, fixed.cell("p1", "x = 1", id="c1", fabrics=[]))
     await do(store, fixed.cell("p1", "x = 2", id="c2", fabrics=[]))
     await do(store, fixed.cell("p2", "y = 1", id="d1", fabrics=[]))
     session, task = await _tab(store)
 
-    def ids(pane):
-        return [c["id"] for c in session.cells(pane)]
+    def kids(p):
+        return nu.list(nuspace.plane.children(p))
 
     try:
-        session.notify(OPEN, opened("p1", "p2"))
-        await _until(lambda: session.cells("xp1") and session.cells("xp2"))
-        assert ids("xp1") == ["c1", "c2"]
-        # Nothing ships the targets until a pane asks: then once, on that pane.
-        assert session.writes("set_targets") == []
-        session.notify((*PANE, "cell.targets"), {})
-        await _until(lambda: session.pane("xp1", "set_targets"))
-        assert [t["id"] for t in session.pane("xp1", "set_targets")[-1]["planes"]] == ["p1", "p2"]
-        # A cell's info the same: asked, answered once on that pane, naming the cell.
-        assert session.writes("set_cell_info") == []
-        session.notify((*PANE, "cell.info"), {"cell_id": "c2"})
-        await _until(lambda: session.pane("xp1", "set_cell_info"))
-        info = session.pane("xp1", "set_cell_info")[-1]["info"]
-        assert info["cell_id"] == "c2" and info["spec"] == ""
-        # And the pane's own plane, asked with nothing.
-        session.notify((*PANE, "plane.info"), {})
-        # p1 is an inspector pane: its pushed info counts no cells, the answer does.
-        await _until(
-            lambda: any(w["info"].get("cells") == 2 for w in session.pane("xp1", "set_plane_info"))
-        )
-
+        # Nothing ships the targets until a surface asks: then once, under its token.
+        assert session.answers() == {}
+        session.asked("targets", "k1")
+        await _until(lambda: "k1" in session.answers())
+        assert [t["id"] for t in session.answers()["k1"]] == ["p1", "p2"]
         # No anchor: the end of the target. An anchor there: before it.
-        session.notify((*PANE, "cell.transfer"), {"cell_id": "c1", "plane_id": "p2"})
-        await _until(lambda: ids("xp1") == ["c2"] and ids("xp2") == ["d1", "c1"])
-        session.notify(
-            (*PANE, "cell.transfer"), {"cell_id": "c2", "plane_id": "p2", "before": "d1"}
-        )
-        await _until(lambda: ids("xp1") == [] and ids("xp2") == ["c2", "d1", "c1"])
+        session.space_event("transfer", id="c1", parent="p1", to="p2")
+        await _until_store(store, kids("p2") == nu.Literal(["d1", "c1"]))
+        session.space_event("transfer", id="c2", parent="p1", to="p2", before="d1")
+        await _until_store(store, kids("p2") == nu.Literal(["c2", "d1", "c1"]))
         assert await store.read(parent_of("c2")) == "p2"
-
         # Its own plane is refused, and toasts.
-        p2 = ("viewer", "panes", "xp2", "ops")
-        session.notify((*p2, "cell.transfer"), {"cell_id": "d1", "plane_id": "p2"})
+        session.space_event("transfer", id="d1", parent="p2", to="p2")
         await _until(lambda: session.toasts())
         assert session.toasts()[-1]["type"] == "Refused"
-        # A rename ships no targets: they are asked for again, fresh.
-        session.notify((*PANE, "plane.rename"), {"title": "Uno"})
-        await _until(lambda: session.pane("xp1", "set_head")[-1]["title"] == "Uno")
-        await asyncio.sleep(0.2)
-        assert len(session.writes("set_targets")) == 1
-        session.notify((*PANE, "cell.targets"), {})
-        await _until(lambda: len(session.pane("xp1", "set_targets")) == 2)
-        assert session.pane("xp1", "set_targets")[-1]["planes"][0]["title"] == "Uno"
+        # Asked again: fresh, each under its own token.
+        await do(store, nuspace.cell.rename(nuspace.Cell.from_id("p1"), "Uno"))
+        session.asked("targets", "k2")
+        await _until(lambda: "k2" in session.answers())
+        assert session.answers()["k2"][0]["title"] == "Uno"
+        assert len([f for f in session.frames if f.op == "answer"]) == 2
     finally:
         await _closed(task)
 
@@ -1054,13 +991,14 @@ async def test_a_deep_plane_opened_reveals_its_path_in_that_tab_only(store):
     tabs = web.Conn.connections
     try:
         assert list(session.tree()) == ["space", "a"]
-        session.notify(OPEN, opened("d"))
+        session.open_slots("d")
         await _until(lambda: "d" in session.tree())
         tree = session.tree()
         assert [tree[p]["parent"] for p in ("b", "c", "d")] == ["a", "b", "c"]
         # The plane's own branch stays closed: its child ships no row.
         assert "e" not in tree
         assert tree["d"]["children"] == []
+        assert session.held("xd")["trail"] == ["a", "b", "c"]
         assert await store.read(tabs["s1"].expanded.extract()) == {
             "a": True,
             "b": True,
@@ -1072,30 +1010,29 @@ async def test_a_deep_plane_opened_reveals_its_path_in_that_tab_only(store):
         await _closed(task)
 
 
-async def test_a_pane_closed_and_reopened_at_once_is_shipped_again(store):
-    """The browser drops a closed pane's node at once: a reopen gets its head and cells again.
+async def test_a_slot_closed_and_reopened_at_once_is_shipped_again(store):
+    """The browser drops a closed slot's node at once: a reopen gets its node again.
 
     The close and the reopen go back to back, before the server settles, so
-    the tab's pane order may read the same before and after.
+    the tab's slot order may read the same before and after.
     """
     await plane(store, "p1", "One")
     await plane(store, "p2", "Two")
     session, task = await _tab(store)
     try:
-        session.notify(OPEN, opened("p1", "p2"))
-        await _until(lambda: session.pane("xp1", "set_head") and session.pane("xp1", "set_order"))
+        session.open_slots("p1", "p2")
+        await _until(lambda: session.slot("xp1", "set_slot"))
         await asyncio.sleep(0.3)
-        heads, cells = len(session.pane("xp1", "set_head")), len(session.pane("xp1", "set_order"))
-        session.notify(OPEN, opened("p2"))
-        session.notify(OPEN, opened("p1", "p2"))
-        await _until(lambda: len(session.pane("xp1", "set_head")) > heads)
-        await _until(lambda: len(session.pane("xp1", "set_order")) > cells)
-        # Whatever erase went out for p1's pane went before its new head.
+        heads = len(session.slot("xp1", "set_slot"))
+        session.open_slots("p2")
+        session.open_slots("p1", "p2")
+        await _until(lambda: len(session.slot("xp1", "set_slot")) > heads)
+        # Whatever erase went out for p1's slot went before its new head.
         last_erase = max(
             (
                 i
                 for i, f in enumerate(session.frames)
-                if f.op == "remove" and tuple(f.ref) == ("viewer", "panes", "xp1")
+                if f.op == "remove" and tuple(f.ref) == ("shell", "slots", "xp1")
             ),
             default=-1,
         )
@@ -1103,16 +1040,16 @@ async def test_a_pane_closed_and_reopened_at_once_is_shipped_again(store):
             i
             for i, f in enumerate(session.frames)
             if isinstance(f.payload, dict)
-            and f.payload.get("op") == "set_head"
-            and tuple(f.ref) == ("viewer", "panes", "xp1")
+            and f.payload.get("op") == "set_slot"
+            and tuple(f.ref) == ("shell", "slots", "xp1")
         )
         assert last_erase < last_head
     finally:
         await _closed(task)
 
 
-async def test_undo_on_the_toaster_restores_a_plane_and_cells(store):
-    """The Undo of a delete toast rides the toaster: plane or cells back, a refusal toasts."""
+async def test_undo_is_a_space_restore(store):
+    """The Undo of a delete toast is SpaceRef's ``restore``: plane or cells back, a refusal toasts."""
     await plane(store, "p1", "One")
     await plane(store, "p2", "Two")
     await store.run(
@@ -1123,30 +1060,28 @@ async def test_undo_on_the_toaster_restores_a_plane_and_cells(store):
         )
     )
     session, task = await _tab(store)
-    undo = ("toast", "ops")
     try:
-        session.notify(("sidebar", "ops", "plane.delete"), {"plane_id": "p2"})
+        session.space_event("remove", ids=["p2"], parent="space")
         await _until(lambda: "p2" not in session.tree())
-        session.notify((*undo, "plane.restore"), {"plane_id": "p2"})
+        session.space_event("restore", ids=["p2"], parent="space")
         await _until(lambda: "p2" in session.tree())
         assert await store.read(nuspace.cell.exists(nuspace.Cell.from_id("p2"))) is True
 
-        await store.run(
-            nuspace.atomic(
-                nuspace.cell.remove(nuspace.Cell.from_id("a"))
-                >> nuspace.cell.remove(nuspace.Cell.from_id("b"))
-            )
-        )
-        session.notify((*undo, "cell.restore"), {"cell_ids": ["b", "a"]})
+        # Several cells in one commit, each back where it was.
+        session.space_event("remove", ids=["a", "b"], parent="p1")
         cells = nu.list(nuspace.plane.children("p1"))
-        # A removal only stamps the entry: a restored cell is back where it was.
+        await _until_store(store, cells == nu.Literal(["c"]))
+        session.space_event("restore", ids=["b", "a"], parent="p1")
         await _until_store(store, cells == nu.Literal(["a", "b", "c"]))
         assert session.toasts() == []
 
-        # Not removed: refused, and told.
-        session.notify((*undo, "cell.restore"), {"cell_ids": ["c"]})
+        # Not removed: refused, told, and none of the batch restored.
+        session.space_event("remove", ids=["a"], parent="p1")
+        await _until_store(store, cells == nu.Literal(["b", "c"]))
+        session.space_event("restore", ids=["a", "c"], parent="p1")
         await _until(lambda: session.toasts())
         assert session.toasts()[-1]["type"] == "Refused"
+        assert await store.read(cells) == ["b", "c"]
     finally:
         await _closed(task)
 
@@ -1158,74 +1093,136 @@ async def test_a_failed_event_toasts_its_type_and_message(store):
     try:
         # A refused op: home is a system plane.
         home = await store.read(Web.roles["home"])
-        session.notify(("sidebar", "ops", "plane.delete"), {"plane_id": home})
+        session.space_event("remove", ids=[home], parent="space")
         await _until(lambda: session.toasts())
         (shown,) = session.toasts()
         assert shown["op"] == "show" and shown["type"] == "Refused"
         assert "system plane" in shown["message"]
         # A plane made under a name taken: Exists. The arm kept listening.
-        session.notify(
-            ("sidebar", "ops", "plane.create"),
-            {"token": "t1", "parent_id": "space", "spec": "testing.jobs", "title": "One"},
-        )
+        session.create("t1", parent="space", kind="plane", spec="testing.jobs", name="One")
         await _until(lambda: len(session.toasts()) == 2)
         assert session.toasts()[-1]["type"] == "Exists"
         # Every plane is made from a spec: none named is Missing.
-        session.notify(
-            ("sidebar", "ops", "plane.create"),
-            {"token": "t2", "parent_id": "space", "spec": "", "title": ""},
-        )
+        session.create("t2", parent="space", kind="plane")
         await _until(lambda: len(session.toasts()) == 3)
         assert session.toasts()[-1]["type"] == "Missing"
         # A malformed event raises and toasts like any other failure.
-        session.notify(("sidebar", "ops", "plane.rename"), {"plane_id": "p1"})
+        session.space_event("rename", id="p1", parent="space")
         await _until(lambda: len(session.toasts()) == 4)
         assert session.toasts()[-1]["type"] == "ValueError"
-        assert "'title'" in session.toasts()[-1]["message"]
-        # Pane events need the pane open: they ride its own path.
-        session.notify(OPEN, opened("p1"))
-        await _until(lambda: session.pane("xp1", "set_head"))
-        session.notify((*PANE, "plane.web"), {"flags": {"wide": True}})
+        assert "'name'" in session.toasts()[-1]["message"]
+        session.create("t3", parent="space", kind="thing")
         await _until(lambda: len(session.toasts()) == 5)
         assert session.toasts()[-1]["type"] == "ValueError"
-        # A cell restart for a cell on no plane of this pane.
+        # A cell restart for a cell on no plane of this slot.
+        session.open_slots("p1")
+        await _until(lambda: session.slot("xp1", "set_slot"))
         await plane(store, "p2", "Two")
         await do(store, fixed.cell("p2", "x = 1", id="other", fabrics=[]))
-        session.notify((*PANE, "cell.restart"), {"cell_id": "other"})
+        session.space_event("restart", slot="xp1", id="other")
         await _until(lambda: len(session.toasts()) == 6)
         assert session.toasts()[-1]["type"] == "Missing"
-        # Opening a plane that never lands: told it is missing after the wait, no toast.
-        session.notify(OPEN, opened("ghost"))
-        await _until(lambda: session.writes("set_absent"), timeout=6.0)
-        assert session.pane("xghost", "set_absent")[-1] == {"op": "set_absent", "reason": "missing"}
+        # Opening a plane that never lands: told it is absent after the wait, no toast.
+        session.open_slots("ghost")
+        await _until(lambda: session.held("xghost")["fallback"], timeout=6.0)
+        assert session.held("xghost")["fallback"] == {"reason": "absent", "error": ""}
         # The tab still works.
-        heads = len(session.pane("xp1", "set_head"))
-        session.notify(OPEN, opened("p1"))
-        await _until(lambda: len(session.pane("xp1", "set_head")) > heads)
+        heads = len(session.slot("xp1", "set_slot"))
+        session.open_slots("p1")
+        await _until(lambda: len(session.slot("xp1", "set_slot")) > heads)
         assert len(session.toasts()) == 6
     finally:
         await _closed(task)
 
 
 async def test_a_plane_opened_before_it_lands_is_waited_for(store, monkeypatch):
-    """The browser opens a plane while its create is in flight: the pane is waited for, then shipped."""
+    """The browser opens a plane while its create is in flight: the slot is waited for, then shipped."""
     from nuspace.web.device import connection
 
     # Room for the commit to land well past the wait's early looks.
     monkeypatch.setattr(connection, "OPEN_WAIT", 8.0)
     session, task = await _tab(store)
     try:
-        session.notify(OPEN, opened("late"))
+        session.open_slots("late")
         # Past the wait's early looks: what lands from here on is heard.
         await asyncio.sleep(1.5)
         await do(store, fixed.plane(ROOT, PROG, id="late", name="Late"))
         order = web.Conn.connections["s1"].order
         await _until_store(store, nu.list(order) == nu.Literal(["xlate"]))
-        await _until(lambda: session.pane("xlate", "set_head"))
-        assert session.pane("xlate", "set_head")[-1]["title"] == "Late"
+        await _until(lambda: session.slot("xlate", "set_slot"))
+        await _until(lambda: session.nodes().get("late", {}).get("name") == "Late")
         assert session.toasts() == []
     finally:
         await _closed(task)
+
+
+async def test_a_frame_follows_its_slots_run_and_drops_a_removed_cell(store):
+    """A shown cell's status is read off its slot's run; removed from the plane, it drops."""
+    await plane(store, "p1", "One", classes=["web"])
+    await do(store, fixed.cell("p1", "x = 1", id="c1", fabrics=[]))
+    await do(store, fixed.cell("p1", "x = 1", id="c2", fabrics=[]))
+    session, task = await _tab(store)
+    slot = web.Conn.connections["s1"].slots["xp1"]
+
+    def state(c):
+        return session.statuses("xp1").get(c, {}).get("state")
+
+    try:
+        session.open_slots("p1")
+        await _until(lambda: session.slot("xp1", "set_slot"))
+        session.space_event("shown", slot="xp1", ids=["c1", "c2"])
+        await _until(lambda: state("c1") == "idle" and state("c2") == "idle")
+        # The slot's run, recorded as nav records it: its execs move the statuses.
+        run = await run_of(store, "p1", by="nav")
+        await do(store, slot.run.set(run))
+        await _until(lambda: state("c1") == "starting")
+        await do(store, nuspace.run.start(run))
+        attempt = await begin(store, run, "p1", "c1")
+        await _until(lambda: state("c1") == "running")
+        await end(store, run, "c1", attempt, EXIT_FAILED, "boom")
+        await _until(lambda: state("c1") == "failed")
+        assert session.statuses("xp1")["c1"]["error"] == "boom"
+        # The run over: the slot falls back to the run's failure.
+        await do(store, nuspace.run.end(run, EXIT_FAILED, "plane down"))
+        await _until(lambda: (session.held("xp1")["fallback"] or {}).get("reason") == "failed")
+        assert session.held("xp1")["fallback"]["error"] == "plane down"
+        # Removed from the plane: the frame drops its node.
+        await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c2")))
+        await _until(lambda: "c2" in session.dropped())
+        # Let go by the browser: its arm goes, a later write ships nothing.
+        session.space_event("shown", slot="xp1", ids=[])
+        await _until_store(store, nu.list(slot.shown) == nu.Literal([]))
+        await asyncio.sleep(0.3)
+        shipped = len(session.writes("set_nodes"))
+        await do(store, nuspace.cell.set_prog("c1", "x = 9"))
+        await asyncio.sleep(0.4)
+        assert len(session.writes("set_nodes")) == shipped
+    finally:
+        await _closed(task)
+
+
+async def test_a_tray_command_reaches_its_tab(store):
+    """``web.tray(sid)``: asked from anywhere through the store, sent to that tab's tray once."""
+    await plane(store, "p1", "One")
+    session, task = await _tab(store)
+    other, other_task = await _tab(store, "s2")
+    try:
+        await do(store, web.tray("s1").open("p1", "side"))
+        await do(store, web.tray("s1").close("p1"))
+
+        def sent(s):
+            return [(f.op, f.payload) for f in s.frames if f.ref == ("tray",) and f.op != "init"]
+
+        await _until(lambda: len(sent(session)) == 2)
+        assert sent(session) == [
+            ("open", {"plane": "p1", "mode": "side"}),
+            ("close", {"plane": "p1"}),
+        ]
+        await _until_store(store, web.Conn.connections["s1"].tray.len() == 0)
+        assert sent(other) == []
+    finally:
+        await _closed(task)
+        await _closed(other_task)
 
 
 class _Gone:

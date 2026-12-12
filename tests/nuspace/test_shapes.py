@@ -44,7 +44,7 @@ from nuspace.shapes import (
 )
 from nuspace.shapes.stores import SPACE_STORE, STATE_STORE
 from nuspace.space.local.layout import STORES as PLACES
-from nuspace.web.shapes import RECENTS_CAP, Conn, Desk, Pane, Tab, View, Web
+from nuspace.web.shapes import RECENTS_CAP, Conn, Desk, Slot, Tab, View, Web
 from nuspace.web.stores import CONN_STORE, WEB_STORE
 
 
@@ -141,8 +141,8 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
     assert slots(Web) == {"views", "recents", "desks", "desks_seeded", "roles"}
     assert slots(Desk) == {"name", "entries"}
     assert slots(View) == {"editable", "width", "layout"}
-    assert slots(Tab) == {"order", "panes", "expanded", "created"}
-    assert slots(Pane) == {"plane", "params", "run", "restart", "opened"}
+    assert slots(Tab) == {"order", "slots", "expanded", "created", "tray"}
+    assert slots(Slot) == {"plane", "params", "run", "restart", "opened", "viewer", "shown"}
 
 
 def test_every_collection_gets_the_view_that_fits_how_it_is_read():
@@ -156,12 +156,13 @@ def test_every_collection_gets_the_view_that_fits_how_it_is_read():
         "execs": (Space.execs["r"].cells, kv.DictRef),
         "web views": (Web.views, kv.DictRef),
         "roles": (Web.roles, kv.DictRef),
-        "panes": (Conn.connections["s"].panes, kv.DictRef),
+        "slots": (Conn.connections["s"].slots, kv.DictRef),
         # uncapped user-ordered lists
         "a plane's entries": (Space.entries["p"].children, kv.OrderedDictRef),
         "a plane's child planes": (Space.indexes.child_planes["p"].ids, kv.OrderedDictRef),
         "desks": (Web.desks, kv.OrderedDictRef),
         "desk items": (Web.desks["d"].entries, kv.OrderedDictRef),
+        "tray commands": (Conn.connections["s"].tray, kv.OrderedDictRef),
         "a node's entities": (collection(Note, "c"), kv.OrderedDictRef),
         # append-only paged lists
         "by_node": (Space.indexes.by_node["c"].ids, kv.LogDictRef),
@@ -389,22 +390,22 @@ async def test_an_execs_output_keeps_the_last_entries(store):
     assert kept[-1] == lines[-1]
 
 
-async def test_a_tab_keeps_its_pane_order_apart_from_each_panes_data(store):
+async def test_a_tab_keeps_its_slot_order_apart_from_each_slots_data(store):
     tab = Conn.connections["s1"]
     await store.run(
         nustd.kv.atomic(
             tab.order.set(["p1", "p2"])
-            >> tab.panes["p1"].plane.set("pl1")
-            >> tab.panes["p2"].plane.set("pl1")
-            >> tab.panes["p1"].params.set({"row": "r1"})
-            >> tab.panes["p1"].run.set("run1")
-            >> tab.panes["p2"].restart.set("t1")
+            >> tab.slots["p1"].plane.set("pl1")
+            >> tab.slots["p2"].plane.set("pl1")
+            >> tab.slots["p1"].params.set({"row": "r1"})
+            >> tab.slots["p1"].run.set("run1")
+            >> tab.slots["p2"].restart.set("t1")
             >> tab.expanded.set_item("p1", True)
         )
     )
     await store.run(nustd.kv.atomic(tab.order.set(["p2", "p1"])))
     assert await store.read(tab.order.iter().to_list()) == ["p2", "p1"]
-    assert await store.read(tab.panes["p1"].params) == {"row": "r1"}
-    assert await store.read(tab.panes["p2"].plane) == "pl1"
-    assert is_null(await store.read(tab.panes["p2"].run))
+    assert await store.read(tab.slots["p1"].params) == {"row": "r1"}
+    assert await store.read(tab.slots["p2"].plane) == "pl1"
+    assert is_null(await store.read(tab.slots["p2"].run))
     assert await store.read(tab.expanded.contains("p1")) is True

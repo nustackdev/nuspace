@@ -29,7 +29,7 @@ def report(name: nu.StrArg, id: nu.StrArg | Unset, error: nu.Nu) -> nu.Nu:
     """One line on stdout, flushed: ``nuspace <name> <id>: <error>``.
 
     Args:
-        name: The fold or plane that failed, eg ``"supervisor"`` or ``"web viewer"``.
+        name: The fold or plane that failed, eg ``"supervisor"`` or ``"plane"``.
         id: The arm's id (a plane, a run, an op name), any ``StrArg``, or
             ``UNSET`` for an arm with no id.
         error: The error, as a policy hands it.

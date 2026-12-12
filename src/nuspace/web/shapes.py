@@ -18,9 +18,11 @@ them; they name node and run ids only::
     Conn                                 cleared when web starts
       listing                            the installed specs, as the menus offer them
       connections[sid]                   Tab
-        order                            [pane id], the panes left to right
-        panes[pane_id]                   Pane: plane, params, run, restart
+        order                            [slot id], the slots left to right
+        slots[slot_id]                   Slot: plane, params, run, restart, opened, viewer, shown
         expanded[plane_id]               sidebar folds open in this tab
+        created[token]                   what a create the tab sent made
+        tray[command_id]                 tray commands waiting for the tab, in order
 """
 
 from __future__ import annotations
@@ -34,14 +36,14 @@ __all__ = [
     "RECENTS_CAP",
     "ROLES",
     "VIEWERS",
-    "VIEWER_INSPECTOR",
-    "VIEWER_WEB",
+    "VIEWER_EXPLORER",
+    "VIEWER_PLANE",
     "WIDTH",
     "WIDTHS",
     "Conn",
     "Created",
     "Desk",
-    "Pane",
+    "Slot",
     "Tab",
     "View",
     "Web",
@@ -52,8 +54,8 @@ __all__ = [
 #: a cell that draws on a tab.
 #:
 #: Given at creation, never derived. A spec's install gives it to the
-#: drawing cells it makes; the starter cell added from a tab (the viewer's
-#: ``cell.create`` with no spec) gets it; code adding a drawing cell by hand
+#: drawing cells it makes; the starter cell added from a tab (SpaceRef's
+#: ``create`` with no spec) gets it; code adding a drawing cell by hand
 #: passes ``classes=["web"]``. A cell without it runs headless, from a tab
 #: too.
 CLASS = "web"
@@ -65,22 +67,22 @@ RECENTS_CAP = 50
 #: section's rows, ``/`` (home) and Cmd+K (search) resolve through them.
 ROLES = ("home", "settings", "search")
 
-#: How wide a plane's content runs in its pane, ``View.width``: the most it
-#: takes, never more than the pane. ``doc`` is the reading measure, ``board``
-#: a dashboard's, ``full`` the whole pane. The browser draws them.
+#: How wide a plane's content runs in its slot, ``View.width``: the most it
+#: takes, never more than the slot. ``doc`` is the reading measure, ``board``
+#: a dashboard's, ``full`` the whole slot. The browser draws them.
 WIDTHS = ("doc", "board", "full")
 
 #: The width of a plane with none set.
 WIDTH = "doc"
 
-#: The viewer for a plane with ui: its cells drawn through the web driver. Its panes own a run.
-VIEWER_WEB = "web"
+#: The viewer for a plane that draws itself: its prog drives its PlaneRef. Its slots own a run.
+VIEWER_PLANE = "plane"
 
-#: The viewer for a plane without ui: read-only, it runs nothing.
-VIEWER_INSPECTOR = "inspector"
+#: The viewer for a plane that does not draw itself: read-only, it runs nothing.
+VIEWER_EXPLORER = "explorer"
 
-#: Which viewer draws a plane in a pane (``web.viewer_of``). The browser's contract.
-VIEWERS = (VIEWER_WEB, VIEWER_INSPECTOR)
+#: Which viewer draws a plane in a slot (``web.viewer_of``). The browser's contract.
+VIEWERS = (VIEWER_PLANE, VIEWER_EXPLORER)
 
 
 class View(nu.Shape):
@@ -143,19 +145,24 @@ class Web(nu.Shape):
     roles = nustd.kv.DictRef.slot(str)
 
 
-class Pane(nu.Shape):
-    """One open pane of a tab: ``Conn.connections[sid].panes[pane_id]``.
+class Slot(nu.Shape):
+    """One open slot of a tab: ``Conn.connections[sid].slots[slot_id]``. A record, not a component.
 
-    A pane has its own id, minted by the browser, so one plane can show in
-    two panes of one tab, each with its own params, run and ui. ``plane`` is
-    the plane it shows, fixed for the pane's life (another plane is another
-    pane). ``params`` is what the pane's cells read as their own, str to
-    str, written whole. ``run`` is the run nav keeps for the pane (a
-    web-viewer pane's; an inspector pane has none). ``restart`` is a token:
-    a new one asks nav to restart that run. ``opened`` is a token minted
-    when the pane opens, never changed after: a pane closed and opened again
-    is a new open, even when the tab's order reads the same before and after
-    (the viewer keys its arms on it).
+    A slot has its own id, minted by the browser, so one plane can show in
+    two slots of one tab, each with its own params, run and ui. ``plane`` is
+    the plane it shows, fixed for the slot's life (another plane is another
+    slot). ``params`` is what its cells read as their own, str to str,
+    written whole. ``run`` is the run nav keeps for it (a plane viewer
+    slot's; an explorer slot has none). ``restart`` is a token: a new one
+    asks nav to restart that run. ``opened`` is a token minted when the slot
+    opens, never changed after: a slot closed and opened again is a new
+    open, even when the tab's order reads the same before and after (the
+    drivers key their arms on it).
+
+    ``viewer`` is the browser's override, ``""`` for the rule
+    (:func:`~nuspace.web.ops.viewer_of`), else one of :data:`VIEWERS`.
+    ``shown`` is the ids the browser shows in the slot, one CellFrame each:
+    exactly what the CellFrame driver feeds, written whole.
     """
 
     plane = nustd.kv.StrRef.slot()
@@ -163,6 +170,8 @@ class Pane(nu.Shape):
     run = nustd.kv.StrRef.slot()
     restart = nustd.kv.StrRef.slot()
     opened = nustd.kv.StrRef.slot()
+    viewer = nustd.kv.StrRef.slot()
+    shown = nustd.kv.PrimitiveListRef.slot()
 
 
 class Created(nu.Shape):
@@ -175,18 +184,21 @@ class Created(nu.Shape):
 class Tab(nu.Shape):
     """One browser tab: ``Conn.connections[sid]``.
 
-    ``order`` is its panes' ids left to right, rewritten whole as the
-    browser sends it. ``panes`` holds each open pane's data by pane id, so
-    nav and params write one pane without touching the order. ``expanded``
+    ``order`` is its slots' ids left to right, rewritten whole as the
+    browser sends it. ``slots`` holds each open slot's record by slot id, so
+    nav and params write one slot without touching the order. ``expanded``
     is the plane ids whose sidebar branch is open in this tab. ``created``
     is what each create the tab sent made, by the throwaway token the
-    browser sent it with: the browser never mints ids.
+    browser sent it with: the browser never mints ids. ``tray`` is the tray
+    commands asked for this tab and not yet sent to it, each ``{op, plane,
+    mode}`` by its own id, in order (:mod:`nuspace.web.ops.tray`).
     """
 
     order = nustd.kv.ListRef.slot(str)
-    panes = nustd.kv.DictRef.slot(Pane)
+    slots = nustd.kv.DictRef.slot(Slot)
     expanded = nustd.kv.DictRef.slot(bool)
     created = nustd.kv.DictRef.slot(Created)
+    tray = nustd.kv.OrderedDictRef.slot(nustd.kv.PrimitiveDictRef)
 
 
 class Conn(nu.Shape):

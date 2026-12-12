@@ -1,9 +1,12 @@
 """The refs nuspace mounts on a browser tab: protocol only, one module a ref.
 
-- :mod:`.shell`: the top of the tree, :class:`~.shell.Shell`, and its boot.
-- :mod:`.sidebar`, :mod:`.desks`, :mod:`.toast`: each region's node, what it
-  says and what it hears.
-- :mod:`.viewer`: the viewer and its panes.
+- :mod:`.shell`: the top of the tree, :class:`~.shell.Shell`, its boot, and
+  :class:`~.shell.ShellRef`, the slots' host.
+- :mod:`.slot`: one open slot's device data; :mod:`.explorer`, what the
+  explorer is handed on it.
+- :mod:`.space`: SpaceRef, the core ops and the browser's space store.
+- :mod:`.sidebar`, :mod:`.desks`, :mod:`.toast`, :mod:`.tray`: each region's
+  node, what it says and what it hears.
 - :mod:`._base`: the mark every one of them carries and the two halves
   idiom they are spelled in.
 

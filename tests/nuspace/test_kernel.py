@@ -480,7 +480,7 @@ async def test_a_web_cell_runs_headless_with_no_tab_in_its_env(space):
     assert (row["exit"], cell_of(row, c)["exit"]) == (EXIT_OK, EXIT_OK)
     assert await space.read(tick(c).n) == 42
     # From a tab, the entry asks where web is: none answers here, so the cell fails saying so.
-    r2 = await space.start(p, env={"web": {"sid": "t1", "pane": "x"}})
+    r2 = await space.start(p, env={"web": {"sid": "t1", "slot": "x"}})
     row = await space.run_row(r2, ended, SLOW)
     assert cell_of(row, c)["exit"] == EXIT_FAILED
     assert "No web runs on this space" in cell_of(row, c)["error"]

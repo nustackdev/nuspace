@@ -1,9 +1,15 @@
-"""Where a cell's ui lands: under the cell's own node in its pane on the viewer.
+"""Where a cell's ui lands: under the cell's own node in its slot on the shell.
+
+Everything a slot draws lives at ``shell/ui/<slot>``: the plane's PlaneRef
+at ``<plane>``, each cell's ui at ``<cell>``. Ids are unique across the
+space, so a plane id never collides with a cell id under one slot. Under the
+slot, not the plane: each slot owns its run, so two slots on one plane draw
+apart.
 
 A program names its ui refs bare. The ``.web`` selector's transform,
 :class:`CellRoot`, splices every bare ui chain under the cell's own node in
-its pane on the viewer, and :func:`rooted` keeps store chains (and nuspace's
-own refs, :class:`~nuspace.web.refs._base.MountedRef`) out of it.
+its slot, and :func:`rooted` keeps store chains (and nuspace's own refs,
+:class:`~nuspace.web.refs._base.MountedRef`) out of it.
 
 A worker unpickles :class:`CellRoot` and the refs it holds, so this module
 imports no web server, at module scope or through anything it imports.
@@ -24,13 +30,13 @@ if TYPE_CHECKING:
     from nu.domains.shape import StructuredRef
 
 
-__all__ = ["CELLS", "CellRoot", "cell_ui", "cells_ui", "rooted"]
+__all__ = ["UI", "CellRoot", "cell_ui", "rooted", "slot_ui"]
 
 
-#: The segment cells' nodes sit under, one level below the viewer:
-#: ``viewer/cells/<pane>/<cell>``. The browser's spelling (``pkgs/ts/nuspace-ui/src/plane/cell/address.ts``):
+#: The segment what slots draw sits under, one level below the shell:
+#: ``shell/ui/<slot>/<id>``. The browser's spelling (``pkgs/ts/nuspace-ui/src/slot/address.ts``):
 #: moving it here without moving it there breaks drawing.
-CELLS = "cells"
+UI = "ui"
 
 
 def rooted(ref: StructuredRef) -> bool:
@@ -43,53 +49,51 @@ def rooted(ref: StructuredRef) -> bool:
     return not isinstance(ref, Ref) or isinstance(ref, MountedRef)
 
 
-def cells_ui(viewer: Ref, pane: nu.StrArg) -> SectionRef:
-    """Every drawn cell's node of one pane under ``viewer``, as one ref: the plane, as that pane drew it.
+def slot_ui(shell: Ref, slot: nu.StrArg) -> SectionRef:
+    """Everything one slot draws under ``shell``, as one ref: ``shell/ui/<slot>``.
 
-    ``viewer/cells/<pane>``: under the pane, so two panes on one plane never
-    draw over each other. Erasing it takes the pane's cells off screen in
-    one frame.
+    Erasing it takes the slot's drawing off screen in one frame.
     """
     return SectionRef(
-        pane,
+        slot,
         section_cls=nustd.ui.Column,
-        parent_ref=SectionRef(CELLS, section_cls=nustd.ui.Column, parent_ref=viewer),
+        parent_ref=SectionRef(UI, section_cls=nustd.ui.Column, parent_ref=shell),
     )
 
 
-def cell_ui(viewer: Ref, pane: nu.StrArg, cell: nu.StrArg) -> SectionRef:
-    """One cell's own node in one pane under ``viewer``: a Column with no gap.
+def cell_ui(shell: Ref, slot: nu.StrArg, cell: nu.StrArg) -> SectionRef:
+    """One cell's own node in one slot under ``shell``: a Column with no gap.
 
-    ``viewer/cells/<pane>/<cell>``. It holds what the program draws, one
-    ref under another, and adds no spacing of its own: a program that wants
-    air between its refs draws its own Column (or Container) around them.
+    ``shell/ui/<slot>/<cell>``. It holds what the program draws, one ref
+    under another, and adds no spacing of its own: a program that wants air
+    between its refs draws its own Column (or Container) around them.
 
     Args:
-        viewer: The ref cells are drawn on, bound to its place on the shell.
-        pane: The pane id the run draws in (``env["web"]["pane"]``).
+        shell: The shell's ref, bound to its place on the tab.
+        slot: The slot id the run draws in (``env["web"]["slot"]``).
         cell: The cell id, any ``StrArg`` (eg ``Here.cell``).
     """
     return SectionRef(
-        cell, section_cls=nustd.ui.Column, parent_ref=cells_ui(viewer, pane), props={"gap": 0}
+        cell, section_cls=nustd.ui.Column, parent_ref=slot_ui(shell, slot), props={"gap": 0}
     )
 
 
 class CellRoot:
-    """Splice a program's bare ui chains under its cell's node in its pane on ``viewer``.
+    """Splice a program's bare ui chains under its cell's node in its slot on ``shell``.
 
     A ``nu.Transform``: the ``.web`` selector applies it where the program
     loads.
 
     Args:
-        viewer: The ref cells are drawn on.
-        pane: The pane id the run draws in.
+        shell: The shell's ref.
+        slot: The slot id the run draws in.
         cell: The cell id, as whatever the worker binds it to.
     """
 
     __slots__ = ("_under",)
 
-    def __init__(self, viewer: Ref, pane: nu.StrArg, cell: nu.StrArg) -> None:
-        self._under = cell_ui(viewer, pane, cell)
+    def __init__(self, shell: Ref, slot: nu.StrArg, cell: nu.StrArg) -> None:
+        self._under = cell_ui(shell, slot, cell)
 
     def __call__(self, term: nu.Nu) -> nu.Nu:
         """The term, every bare ui chain landing under the cell."""

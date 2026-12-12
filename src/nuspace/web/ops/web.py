@@ -26,8 +26,8 @@ from ..shapes import (
     CLASS,
     RECENTS_CAP,
     ROLES,
-    VIEWER_INSPECTOR,
-    VIEWER_WEB,
+    VIEWER_EXPLORER,
+    VIEWER_PLANE,
     WIDTH,
     WIDTHS,
     Web,
@@ -125,18 +125,20 @@ def _width_ok(width: nu.StrArg) -> nu.Nu:
     return nu.Ensure(known, "a width is ", ", ".join(WIDTHS), ", not ", width, exc_cls=Refused)
 
 
-def viewer_of(plane: nu.StrArg) -> nu.Str:
-    """Which viewer draws a plane in a pane: ``web`` or ``inspector``. A read, never raises.
+def viewer_of(plane: nu.StrArg, viewer: nu.StrArg = "") -> nu.Str:
+    """Which viewer draws a plane in a slot: ``plane`` or ``explorer``. A read, never raises.
 
-    The plane's own classes pick: the web viewer for a plane with the
-    ``web`` class (:data:`~nuspace.web.shapes.CLASS`), the inspector for any
-    other, never its cells. Installs and ``+`` give the class; code adding a
-    plane that shows on the web passes ``classes=["web"]``, as for cells. A
-    web-viewer pane owns a run (nav), an inspector pane runs nothing.
-    Cost: O(1), one read.
+    ``viewer`` is the slot's override (``Slot.viewer``): given, it wins.
+    ``""`` is the rule: the plane draws itself when it has the ``web`` class
+    (:data:`~nuspace.web.shapes.CLASS`), the explorer draws any other, never
+    by its cells. Installs and ``+`` give the class; code adding a plane that
+    draws itself passes ``classes=["web"]``, as for cells. A plane viewer
+    slot owns a run (nav), an explorer slot runs nothing. The browser applies
+    the same rule. Cost: O(1), one read.
     """
     classes = nu.List(Space.nodes[plane].classes.fallback([]))
-    return nu.Str(nu.If(classes.contains(CLASS), VIEWER_WEB, VIEWER_INSPECTOR))
+    by_rule = nu.If(classes.contains(CLASS), VIEWER_PLANE, VIEWER_EXPLORER)
+    return nu.Str(nu.If(nu.Str(viewer) == "", by_rule, viewer))
 
 
 # --- Recents ------------------------------------------------------------------------------

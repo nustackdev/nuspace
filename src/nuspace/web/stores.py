@@ -48,5 +48,5 @@ def reset_conn() -> nu.Nu:
 #: Plane views, recents, desks, roles.
 WEB_STORE = Store(Web, init_web)
 
-#: Browser tabs: their panes and sidebar folds.
+#: Browser tabs: their slots and sidebar folds.
 CONN_STORE = Store(Conn, init_conn)
