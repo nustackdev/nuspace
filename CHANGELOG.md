@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Test every layout area and each move between them in the browser model
 - Run one shared case table on server and browser so both reconcile layouts alike
 - Store pane layouts as five areas; old list layouts still read as body
 - Give the browser layout five pane areas: top, bottom, two rails, and body
