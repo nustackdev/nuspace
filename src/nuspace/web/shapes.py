@@ -7,7 +7,7 @@ them; they name node and run ids only::
 
     Web                                  persistent
       views[plane_id]                    View: editable, width, layout
-        layout                           [row], a cell or a strip, top to bottom
+        layout                           {area: [row]}, top left body right bottom
       recents                            [cell chain], most recent first, capped
       desks[desk_id]                     Desk, in sidebar order
         name                             the desk's name
@@ -91,18 +91,21 @@ class View(nu.Shape):
     true, false for a system plane; ``width`` (one of :data:`WIDTHS`) to
     :data:`WIDTH`. Readers go through ``web.view`` for the defaults.
 
-    ``layout`` is how the plane draws its cells: one plain list of rows,
-    read and written whole, each ``{kind: "cell", cell}`` or ``{kind:
-    "strip", columns: [{cells, share}]}``. ``Plane.cells`` stays which cells
-    are on the plane; the layout only arranges them. Internal: only
+    ``layout`` is how the plane draws its cells: one plain dict of areas,
+    read and written whole, so a move between areas is one write. Each area
+    (``top``, ``left``, ``body``, ``right``, ``bottom``) is a list of rows,
+    each ``{kind: "cell", cell}`` or ``{kind: "strip", columns: [{cells,
+    share}]}``; the rails (``left``, ``right``) hold cell rows only. An older
+    value, a plain list of rows, reads as body. ``Plane.cells`` stays which
+    cells are on the plane; the layout only arranges them. Internal: only
     ``web.layout.get`` and ``web.layout.set`` read or write it, and both
     reconcile it with the cells (:mod:`nuspace.web.ops.layout`). Missing, the
-    plane draws each cell on its own row.
+    plane draws each cell on its own row in body.
     """
 
     editable = nustd.kv.BoolRef.slot()
     width = nustd.kv.StrRef.slot()
-    layout = nustd.kv.PrimitiveListRef.slot()
+    layout = nustd.kv.ObjectRef.slot()
 
 
 class Desk(nu.Shape):

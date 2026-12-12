@@ -109,7 +109,7 @@ class PaneRef(SpaceRef):
             viewer=viewer,
         )
 
-    def set_order(self, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
+    def set_order(self, cells: ListArg[dict], layout: DictArg) -> Nu:
         """Replace which cells the pane shows, in order, with their names, and the layout drawing them."""
         return interactions.set_order(self, cells, layout)
 

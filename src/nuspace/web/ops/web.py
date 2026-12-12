@@ -79,7 +79,7 @@ def view(plane: nu.StrArg) -> nu.Dict:
 def set_view(
     plane: nu.StrArg,
     *,
-    layout: nu.ListArg[dict] | Unset = UNSET,
+    layout: nu.DictArg[str, list] | nu.ListArg[dict] | Unset = UNSET,
     editable: nu.BoolArg | Unset = UNSET,
     width: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
@@ -92,7 +92,9 @@ def set_view(
 
     Args:
         plane: The plane.
-        layout: Its cells' arrangement, rows of cells and strips.
+        layout: Its cells' arrangement: a dict of areas (``top``, ``left``,
+            ``body``, ``right``, ``bottom``), each rows of cells and strips,
+            or a plain list of rows, read as body.
         editable: Its cells can be edited in the browser.
         width: How wide its content runs in a pane, at most: ``doc``,
             ``board`` or ``full`` (:data:`~nuspace.web.shapes.WIDTHS`).
@@ -100,7 +102,7 @@ def set_view(
     Raises:
         Missing: No plane with that id.
         Removed: It is removed.
-        Refused: It is a cell, not a width, or ``rows`` off the shape.
+        Refused: It is a cell, not a width, or ``layout`` off the shape.
     """
     row = Web.views[plane]
     term = _plane_live(plane)

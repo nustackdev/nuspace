@@ -12,10 +12,11 @@
   ``set_absent``. ``set_absent`` stands in for the head when the pane has
   no plane to draw, and a later ``set_head`` clears it. Any order is fine:
   the browser keeps each beside the others.
-- **Layout**, the pane's plane's arrangement of its cells
-  (:mod:`nuspace.web.ops.layout`): shipped reconciled with the order, written
-  whole as ``rows`` by ``layout.set``, ``layout.transfer`` (the target's
-  rows) and ``cell.create`` (the rows with the new cell in place).
+- **Layout**, the pane's plane's arrangement of its cells in five areas
+  (:mod:`nuspace.web.ops.layout`): shipped reconciled with the order, every
+  area there, written whole as ``layout`` by ``layout.set``,
+  ``layout.transfer`` (the target's layout) and ``cell.create`` (the layout
+  with the new cell in place).
 - **Targets**, one ask and one answer on a pane's path: ``cell.targets``
   asks for the planes a cell can be transferred to, ``set_targets``
   answers once. Nothing watches them after.
@@ -167,15 +168,16 @@ def set_head(
     )
 
 
-def set_order(pane: Ref, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
+def set_order(pane: Ref, cells: ListArg[dict], layout: DictArg) -> Nu:
     """Replace which cells the pane shows, in order, each ``{id, name}``, and the layout drawing them.
 
     The one authority on membership: a cell not listed is not drawn, and
     what the browser keeps of it (contents, status, editor state) is
-    dropped. ``layout`` is the rows, top to bottom, reconciled with the
-    cells (:func:`nuspace.web.ops.layout.get`): each ``{kind: "cell", cell}``
-    or ``{kind: "strip", columns: [{cells, share}]}``, read in the same
-    commit as the cells, so the two always agree.
+    dropped. ``layout`` is every area, all five keys (``top``, ``left``,
+    ``body``, ``right``, ``bottom``), each rows top to bottom, reconciled
+    with the cells (:func:`nuspace.web.ops.layout.get`): each ``{kind:
+    "cell", cell}`` or ``{kind: "strip", columns: [{cells, share}]}``, read
+    in the same commit as the cells, so the two always agree.
     """
     return write(pane, "set_order", cells=cells, layout=layout)
 
@@ -328,10 +330,10 @@ def on_restart_plane(pane: Ref) -> Changed:
 
 
 def on_create_cell(pane: Ref) -> Changed:
-    """``{token, name, rows}``. ``token`` is the browser's, never an id.
+    """``{token, name, layout}``. ``token`` is the browser's, never an id.
 
     ``name`` names a CellSpec, whose install makes the cell (``""`` or
-    unknown: the starter program). ``rows`` is the plane's layout with the
+    unknown: the starter program). ``layout`` is the plane's layout with the
     token where the new cell sits: the cell is added first, then the layout
     set with the token read as its id. What was made comes back on the
     tab's toast ref as ``created`` under the token.
@@ -375,16 +377,16 @@ def on_transfer_cell(pane: Ref) -> Changed:
 
 
 def on_set_layout(pane: Ref) -> Changed:
-    """``{rows}``. The plane's layout written whole: every reorder, strip, column, resize on a web plane."""
+    """``{layout}``. The plane's layout written whole, every area: every reorder, strip, resize, move between areas."""
     return event(pane, "layout.set")
 
 
 def on_transfer_layout(pane: Ref) -> Changed:
-    """``{cell_id, plane_id, rows}``. A cell to another plane, then that plane's layout as ``rows``.
+    """``{cell_id, plane_id, layout}``. A cell to another plane, then that plane's ``layout``.
 
-    ``rows`` are the target's, the cell already in place. Two commits,
+    ``layout`` is the target's, the cell already in place. Two commits,
     ``cell.transfer`` then the target's view (``web.set_view(layout=)``): a
-    set that fails leaves the cell transferred, drawn last.
+    set that fails leaves the cell transferred, drawn last in body.
     """
     return event(pane, "layout.transfer")
 

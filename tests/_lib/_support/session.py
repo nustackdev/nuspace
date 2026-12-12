@@ -80,8 +80,8 @@ class FakeSession(WsSession):
                 bodies[w["cell"]["id"]] = w["cell"]
         return [{**bodies[c["id"]], "name": c["name"]} for c in order if c["id"] in bodies]
 
-    def layout(self, pane: str) -> list[dict] | None:
-        """The layout the pane's last ``set_order`` shipped, ``None`` before one."""
+    def layout(self, pane: str) -> dict[str, list[dict]] | None:
+        """The layout the pane's last ``set_order`` shipped, every area, ``None`` before one."""
         got = self.pane(pane, "set_order")
         return got[-1]["layout"] if got else None
 

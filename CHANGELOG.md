@@ -13,6 +13,7 @@ separately here.
 
 - The phone's cell sheet moves a cell to another area of its plane
 - Planes draw top, bottom and side rails; cells drag and move between them
+- Store pane layouts as five areas; old list layouts still read as body
 - Give the browser layout five pane areas: top, bottom, two rails, and body
 - Plane links in content drag like sidebar rows; the tray holds five planes
 - Drop a node's version slot; old spaces keep a stray key nothing reads

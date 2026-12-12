@@ -45,8 +45,8 @@ open plane; a heal is itself a layout write, and the pass it wakes finds
 nothing new and ships nothing. One arm per shown cell, born and cancelled
 with the membership, watches that cell's ``prog_version`` and ``classes``
 and ships ``set_cell``, its contents alone. Two layout events,
-``layout.set`` (rows, one commit) and ``layout.transfer`` (two,
-:func:`nuspace.web.ops.layout.transfer`); ``cell.create`` carries the rows
+``layout.set`` (the layout, one commit) and ``layout.transfer`` (two,
+:func:`nuspace.web.ops.layout.transfer`); ``cell.create`` carries the layout
 with its new cell in place.
 
 **A pane with nothing to draw is told why.** A plane not in the space, or
@@ -117,7 +117,7 @@ from nuspace.web.ops import layout
 from nuspace.web.ops.layout.model import LayoutSwapped
 from nuspace.web.ops.specs import held, installed
 from nuspace.web.shapes import CLASS, VIEWER_INSPECTOR, Conn, Web
-from nuspace.web.ui.utils import Arms, field_dict, field_dicts, field_str, placed
+from nuspace.web.ui.utils import Arms, field_dict, field_str, placed
 from nuspace.web.ui.viewer import interactions
 from nuspace.web.ui.viewer.interactions import (
     ABSENT_MISSING,
@@ -558,15 +558,15 @@ def _order(arms: Arms, pane: Ref, plane: nu.Str) -> nu.Nu:
     """
 
     def read(into: nu.ObjectRef) -> nu.Nu:
-        def got(rows: nu.ObjectRef) -> nu.Nu:
-            held = nu.Dict.of(cells=members(plane), layout=nu.List(rows))
-            return layout.get(plane, into=rows) >> into.set(held)
+        def got(areas: nu.ObjectRef) -> nu.Nu:
+            held = nu.Dict.of(cells=members(plane), layout=nu.Dict(areas))
+            return layout.get(plane, into=areas) >> into.set(held)
 
-        return atomic(nu.let(got, rows=[]))
+        return atomic(nu.let(got, areas={}))
 
     def send(held: nu.Object) -> nu.Nu:
         got = nu.Dict(held)
-        return interactions.set_order(pane, nu.List(got["cells"]), nu.List(got["layout"]))
+        return interactions.set_order(pane, nu.List(got["cells"]), nu.Dict(got["layout"]))
 
     changes = [
         atomic(Space.entries[plane].modified_at.on_change()),
@@ -710,7 +710,7 @@ def _inspected(
 
 
 def _create(arms: Arms, sid: nu.StrArg, plane: nu.Str, event: nu.Nu) -> nu.Nu:
-    """A cell from the installed CellSpec ``name`` names, or the starter program for an empty one, then its rows.
+    """A cell from the installed CellSpec ``name`` names, or the starter program for an empty one, then its layout.
 
     A spec's cell is its install's: its source, name and classes, ``web``
     among them when it draws. The spec is found and its install built only
@@ -718,12 +718,12 @@ def _create(arms: Arms, sid: nu.StrArg, plane: nu.Str, event: nu.Nu) -> nu.Nu:
     nothing installed has raises ``Missing``. The starter cell gets ``web`` here, so the
     ``.web`` selector wraps it when a pane runs it.
 
-    The browser sends a throwaway ``token``, never an id, and its ``rows``
-    hold the token where the new cell sits. The cell lands first (its own
-    commits), then the layout is set to ``rows``, the token read as the id
+    The browser sends a throwaway ``token``, never an id, and its ``layout``
+    holds the token where the new cell sits, in any area. The cell lands
+    first (its own commits), then the layout is set, the token read as the id
     it got (another commit), then the tab is told what was made
     (:meth:`~nuspace.web.ui.utils.Arms.created`). The pane's live run starts
-    it through its prog's reconcile. ``rows`` is read before anything is
+    it through its prog's reconcile. ``layout`` is read before anything is
     written, so a malformed event writes nothing.
     """
     name, token = field_str(event, "name"), field_str(event, "token")
@@ -754,14 +754,14 @@ def _create(arms: Arms, sid: nu.StrArg, plane: nu.Str, event: nu.Nu) -> nu.Nu:
             install,
         )
 
-    def placed_in(rows: nu.ObjectRef) -> nu.Nu:
+    def placed_in(areas: nu.ObjectRef) -> nu.Nu:
         def laid(cell: nu.Str) -> nu.Nu:
-            swapped = nu.List(LayoutSwapped(nu.List(rows), token, cell))
+            swapped = nu.Dict(LayoutSwapped(nu.Dict(areas), token, cell))
             return atomic(layout.set(plane, swapped))
 
         return arms.created(sid, token, made, laid)
 
-    return nu.let(placed_in, rows=field_dicts(event, "rows"))
+    return nu.let(placed_in, areas=field_dict(event, "layout"))
 
 
 def _update(cell: nu.Str, event: nu.Nu) -> nu.Nu:
@@ -805,22 +805,22 @@ def _web_flags(plane: nu.Str, event: nu.Nu) -> nu.Nu:
     return nu.IfDo(stray, bad, atomic(writes))
 
 
-def _transfer(cell: Cell, plane: nu.StrArg, rows: nu.ListArg[dict]) -> nu.Nu:
-    """A cell dropped on another plane: ``cell.transfer``, then that plane's rows. Two commits.
+def _transfer(cell: Cell, plane: nu.StrArg, areas: nu.DictArg) -> nu.Nu:
+    """A cell dropped on another plane: ``cell.transfer``, then that plane's layout. Two commits.
 
     Space then Web: a view write that fails leaves the cell transferred,
-    and the target's next ``layout.get`` puts it last. The old plane heals
-    on its own next get.
+    and the target's next ``layout.get`` puts it last in body. The old plane
+    heals on its own next get.
     """
-    return atomic(nuspace.cell.transfer(cell, plane)) >> atomic(web.set_view(plane, layout=rows))
+    return atomic(nuspace.cell.transfer(cell, plane)) >> atomic(web.set_view(plane, layout=areas))
 
 
 def _layout_events(arms: Arms, pane: Ref, plane: nu.Str) -> list[nu.Nu]:
-    """Browser to store: the pane's two layout events, each carrying whole rows.
+    """Browser to store: the pane's two layout events, each carrying a whole layout, every area.
 
-    ``layout.set`` (every reorder, strip, column and resize on the plane, one
-    commit) and ``layout.transfer`` (a cell to another plane by
-    ``cell.transfer``, then that plane's rows by ``web.set_view``, two
+    ``layout.set`` (every reorder, strip, column, resize and move between
+    areas on the plane, one commit) and ``layout.transfer`` (a cell to
+    another plane by ``cell.transfer``, then that plane's layout by ``web.set_view``, two
     commits, Space then Web). Each arm's term is a few nodes: every arm is
     compiled with the tab's term when web starts.
     """
@@ -828,19 +828,19 @@ def _layout_events(arms: Arms, pane: Ref, plane: nu.Str) -> list[nu.Nu]:
         arms.event(
             "layout_set",
             interactions.on_set_layout(pane),
-            lambda ev: atomic(layout.set(plane, field_dicts(ev, "rows"))),
+            lambda ev: atomic(layout.set(plane, field_dict(ev, "layout"))),
         ),
         arms.event(
             "layout_transfer",
             interactions.on_transfer_layout(pane),
-            # The rows read first: a malformed event transfers nothing.
+            # The layout read first: a malformed event transfers nothing.
             lambda ev: nu.let(
-                lambda rows: _transfer(
+                lambda areas: _transfer(
                     Cell.from_entry(plane, field_str(ev, "cell_id")),
                     field_str(ev, "plane_id"),
-                    nu.List(rows),
+                    nu.Dict(areas),
                 ),
-                rows=field_dicts(ev, "rows"),
+                areas=field_dict(ev, "layout"),
             ),
         ),
     ]

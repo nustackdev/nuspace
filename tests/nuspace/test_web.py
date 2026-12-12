@@ -712,15 +712,15 @@ async def test_tab_live(store):
 
         # Pane events run ops on the pane's own path: a cell from a spec, a
         # starter cell, a move, web flags.
-        # A create carries the rows with the new cell in place.
-        # The rows hold the browser's token where the cell goes; the server swaps in the id.
-        top = [{"kind": "cell", "cell": "t1"}, {"kind": "cell", "cell": "c1"}]
-        session.notify(on("cell.create"), {"token": "t1", "name": TEXT, "rows": top})
+        # A create carries the layout with the new cell in place.
+        # It holds the browser's token where the cell goes; the server swaps in the id.
+        top = {"body": [{"kind": "cell", "cell": "t1"}, {"kind": "cell", "cell": "c1"}]}
+        session.notify(on("cell.create"), {"token": "t1", "name": TEXT, "layout": top})
         await _until(lambda: len(session.created()) == 1)
         c2 = session.created()[-1]["id"]
         assert session.created()[-1] == {"op": "created", "token": "t1", "id": c2, "name": "text"}
         laid = [{"kind": "cell", "cell": c2}, {"kind": "cell", "cell": "c1"}]
-        await _until(lambda: session.layout("xp1") == laid)
+        await _until(lambda: (session.layout("xp1") or {}).get("body") == laid)
         # The order and the new cell's contents ship apart: wait for both.
         await _until(lambda: any(c["id"] == c2 for c in cells()))
         made = next(c for c in cells() if c["id"] == c2)
@@ -729,7 +729,7 @@ async def test_tab_live(store):
         assert await store.read(Space.nodes[c2].classes) == ["prose"]
         assert await store.read(Space.nodes[c2].spec) == TEXT
         # The starter program draws; the plane's viewer is its own class's, not its cells'.
-        session.notify(on("cell.create"), {"token": "t2", "name": "", "rows": []})
+        session.notify(on("cell.create"), {"token": "t2", "name": "", "layout": {}})
         await _until(lambda: len(session.created()) == 2)
         c3 = session.created()[-1]["id"]
         await _until(lambda: cells()[-1]["id"] == c3)
