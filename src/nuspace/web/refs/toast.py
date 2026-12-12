@@ -1,6 +1,6 @@
 """The tab's own node on the browser's tree beside the sidebar and the viewer: its toaster.
 
-A failed interaction shows here (:meth:`~nuspace.web.ui.utils.Arms.event`).
+A failed interaction shows here (:meth:`~nuspace.web.drivers._arms.Arms.event`).
 The browser's own delete toasts carry an Undo, sent back on this node: it
 lives as long as the tab, so an undo still lands after the pane that
 deleted has gone.
@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, ClassVar
 
-from nuspace.web.ui.utils import MountedRef, event, toast
+from nuspace.web.refs._base import MountedRef, event, toast
 
 
 if TYPE_CHECKING:
@@ -24,7 +24,7 @@ __all__ = ["ToastRef"]
 class ToastRef(MountedRef):
     """Where a tab shows toasts: the ui-kit's toaster, one per tab.
 
-    Written by :func:`~nuspace.web.ui.utils.toast` only. Its events are the
+    Written by :func:`~nuspace.web.refs._base.toast` only. Its events are the
     undos of a delete toast: ``plane.restore`` ``{plane_id}`` and
     ``cell.restore`` ``{cell_ids}``.
     """

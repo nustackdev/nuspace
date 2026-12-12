@@ -107,7 +107,7 @@ def driver(
             binds around the driver. Read when the server opens.
     """
     # Here, not at the top: importing nuspace.web must not load the server.
-    from .device import server
+    from .server import server
 
     served = server(
         host=host,

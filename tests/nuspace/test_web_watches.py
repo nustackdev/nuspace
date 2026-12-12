@@ -31,8 +31,8 @@ from _support.session import FakeSession
 import nu
 import nuspace
 from nuspace.shapes import ROOT
+from nuspace.web.device.driver import ensure_favorites
 from nuspace.web.ops.specs import scan
-from nuspace.web.server.driver import ensure_favorites
 from nustd.ui.core.session import Session
 
 
@@ -108,7 +108,7 @@ def _shipped(session, since: int) -> dict[tuple, int]:
 @pytest.fixture
 async def tab(store):
     """Web planes ``pa`` and ``pb`` under ``top``, a cell each, open in ``xa`` and ``xb``; ``z`` aside."""
-    from nuspace.web.server.device import connection
+    from nuspace.web.device.connection import connection
 
     await store.run(install_roles())
     await store.run(ensure_favorites())

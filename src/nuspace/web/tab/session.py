@@ -11,10 +11,10 @@ multiplexed over it by sid.
   intake lands a posted file on disk, and the worker reads it by path. This module imports no web server at module
   scope: a worker unpickling a body would otherwise load uvicorn and starlette
   for a server it never runs.
-- **host side**: :func:`~nuspace.web.server.sessions.served_sessions` puts
-  :class:`~nuspace.web.server.sessions.SessionPipe` on one socket, a router on the
+- **host side**: :func:`~nuspace.web.device.sessions.served_sessions` puts
+  :class:`~nuspace.web.device.sessions.SessionPipe` on one socket, a router on the
   host's loop between the pipe and the ws server's book of connections. It
-  lives in :mod:`nuspace.web.server.sessions`, with the web server; this module holds
+  lives in :mod:`nuspace.web.device.sessions`, with the web server; this module holds
   the wire both halves speak.
 
 **Why a pipe and not a proxy.** Both ends are asyncio loops, and the host's
@@ -340,7 +340,7 @@ class ConnectedSession(nu.Bracket):
     nothing.
 
     Args:
-        address: ``host:port`` where :func:`~nuspace.web.server.sessions.served_sessions` listens.
+        address: ``host:port`` where :func:`~nuspace.web.device.sessions.served_sessions` listens.
         sid: The connection id, fixed when the run's env is built.
         uploads: The upload area's root. Given, the tab's
             :class:`UploadView` is bound too, so the upload refs read what
@@ -394,7 +394,7 @@ def piped_session(
     """``body`` with connection ``sid`` bound as the session it draws on.
 
     Args:
-        address: ``host:port`` where :func:`~nuspace.web.server.sessions.served_sessions` listens.
+        address: ``host:port`` where :func:`~nuspace.web.device.sessions.served_sessions` listens.
         sid: The connection id.
         body: What runs with the connection bound. Pickled into the worker.
         uploads: The upload area's root, bound as the tab's view. Not given, none is bound.

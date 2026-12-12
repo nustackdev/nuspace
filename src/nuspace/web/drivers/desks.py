@@ -3,7 +3,7 @@
 - **browser to store.** A desk event runs its ops in one Web commit: a
   create, a rename, a delete, a move, or ``items.write``, item writes on
   one desk or more (a move across desks is one of these). A failure toasts
-  on the tab (:meth:`~nuspace.web.ui.utils.Arms.event`) and writes nothing.
+  on the tab (:meth:`~nuspace.web.drivers._arms.Arms.event`) and writes nothing.
 - **store to browser.** Any desk write (a desk created, renamed, moved or
   deleted, an item set, moved or taken off, by any tab or program): every
   desk ships again, whole, read back as ``{name, items}``, in sidebar
@@ -33,12 +33,12 @@ from nuspace.shapes.space import Space
 from nuspace.utils.tree import entry, parent_of
 from nuspace.utils.watch import follow_chain
 from nuspace.web import ops as web
+from nuspace.web.drivers._arms import Arms, field_dict, field_dicts, field_str
+from nuspace.web.drivers.viewer import chain_or_none
 from nuspace.web.ops.desks import ops as desk_ops
 from nuspace.web.ops.desks.model import DeskPlanes, DesksView, Items
+from nuspace.web.refs import desks as interactions
 from nuspace.web.shapes import Web
-from nuspace.web.ui.desks import interactions
-from nuspace.web.ui.utils import Arms, field_dict, field_dicts, field_str
-from nuspace.web.ui.viewer.feed import chain_or_none
 
 
 if TYPE_CHECKING:

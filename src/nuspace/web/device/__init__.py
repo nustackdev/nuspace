@@ -1,9 +1,10 @@
 """What runs in web's own process: the server, its arms, nav and the host half of the session pipe.
 
 - :mod:`.driver`: web's init and its whole life as one term.
-- :mod:`.device`: the server and one arm per browser tab, the sidebar,
-  viewer and desks feeds under it. It pulls in the web server (starlette),
-  so the driver imports it only when built.
+- :mod:`.server`: the server, the tab sessions, uploads and blobs. It pulls
+  in the web server (starlette), so the driver imports it only when built.
+- :mod:`.connection`: one arm per browser tab, its slot arm and the drivers
+  under it (:mod:`nuspace.web.drivers`).
 - :mod:`.nav`: the driver running what the panes show.
 - :mod:`.sessions`: every live connection on one socket, for workers to draw on.
 

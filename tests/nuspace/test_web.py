@@ -46,15 +46,10 @@ from nuspace.shapes import (
     Space,
 )
 from nuspace.utils.tree import entry, parent_of
-from nuspace.web.ops.specs import registry, scan
-from nuspace.web.server.driver import ensure_favorites
-from nuspace.web.shapes import Web
-from nuspace.web.tab import selectors as web_selectors
-from nuspace.web.tab.selectors import OnTab
-from nuspace.web.ui.shell import Shell
-from nuspace.web.ui.sidebar import branch, registered_entries
-from nuspace.web.ui.utils import CellRoot
-from nuspace.web.ui.viewer import (
+from nuspace.web.device.driver import ensure_favorites
+from nuspace.web.drivers.shell import slash_entries
+from nuspace.web.drivers.sidebar import branch, registered_entries
+from nuspace.web.drivers.viewer import (
     PROGRAM,
     cell_info,
     cell_row,
@@ -62,11 +57,16 @@ from nuspace.web.ui.viewer import (
     plane_facts,
     plane_head,
     plane_info,
-    slash_entries,
     status_of,
     trail,
     transfer_targets,
 )
+from nuspace.web.ops.specs import registry, scan
+from nuspace.web.refs.shell import Shell
+from nuspace.web.shapes import Web
+from nuspace.web.tab import selectors as web_selectors
+from nuspace.web.tab.rooting import CellRoot
+from nuspace.web.tab.selectors import OnTab
 from nustd.ui.core.session import Session
 from nustd.ws_server import SessionId
 from nustd.ws_server.fabric import _Connection
@@ -175,6 +175,24 @@ def test_worker_unpickling_imports_no_web_server(tmp_path):
     assert done.returncode == 0, done.stdout + done.stderr
 
 
+def test_the_refs_load_no_op_driver_or_device():
+    """The protocol border: every ref module imports, and no op, driver or device module comes with it."""
+    code = (
+        "import importlib, pkgutil, sys\n"
+        "import nuspace.web.refs as refs\n"
+        "for m in pkgutil.walk_packages(refs.__path__, refs.__name__ + '.'):\n"
+        "    importlib.import_module(m.name)\n"
+        "banned = ('nuspace.web.ops', 'nuspace.web.drivers', 'nuspace.web.device')\n"
+        "bad = sorted(m for m in sys.modules if m.startswith(banned))\n"
+        "print(bad)\n"
+        "sys.exit(1 if bad else 0)\n"
+    )
+    done = subprocess.run(  # noqa: S603
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=60
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
 def test_the_tab_side_loads_no_web_server(tmp_path):
     """The border: a carrier imports ``web.tab`` and unpickles what ``.web`` builds, and no server loads."""
     env = {"web": {"sid": "tab-7", "pane": "left"}}
@@ -188,7 +206,7 @@ def test_the_tab_side_loads_no_web_server(tmp_path):
         "import nuspace.web.tab.here\n"
         f"pickle.loads(open({str(path)!r}, 'rb').read())\n"
         "bad = sorted(m for m in sys.modules if m.split('.')[0] in ('uvicorn', 'starlette')\n"
-        "             or m == 'nuspace.web.server' or m.startswith('nuspace.web.server.'))\n"
+        "             or m == 'nuspace.web.device' or m.startswith('nuspace.web.device.'))\n"
         "print(bad)\n"
         "sys.exit(1 if bad else 0)\n"
     )
@@ -618,7 +636,7 @@ def _sidebar_info(session):
 
 async def _tab(store, sid="s1"):
     """Tab ``sid`` booted over a fake session: the session and its task."""
-    from nuspace.web.server.device import connection
+    from nuspace.web.device.connection import connection
 
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)
@@ -656,7 +674,7 @@ async def test_a_tab_ships_its_menus_and_again_on_every_scan(store):
 
 
 async def test_tab_live(store):
-    from nuspace.web.server.device import connection
+    from nuspace.web.device.connection import connection
 
     await plane(store, "p1", "Notes")
     await do(store, fixed.cell("p1", "x = 1", id="c1", name="one", fabrics=[]))
@@ -1191,10 +1209,10 @@ async def test_a_failed_event_toasts_its_type_and_message(store):
 
 async def test_a_plane_opened_before_it_lands_is_waited_for(store, monkeypatch):
     """The browser opens a plane while its create is in flight: the pane is waited for, then shipped."""
-    from nuspace.web.server import device
+    from nuspace.web.device import connection
 
     # Room for the commit to land well past the wait's early looks.
-    monkeypatch.setattr(device, "OPEN_WAIT", 8.0)
+    monkeypatch.setattr(connection, "OPEN_WAIT", 8.0)
     session, task = await _tab(store)
     try:
         session.notify(OPEN, opened("late"))
@@ -1239,7 +1257,7 @@ class _Ran(nu.Shape):
 
 async def test_a_tab_gone_before_its_arm_starts_leaves_the_fold_running():
     """A socket that closes right after its handshake is a no-op arm: web and the other tabs go on."""
-    from nuspace.web.server.device import tab_arm
+    from nuspace.web.device.server import tab_arm
 
     server = _Leaving()
     server.connect("gone")

@@ -15,6 +15,8 @@ What the ops share, imported by module, not from here (they read
   writes.
 - :mod:`.fabrics`: :data:`~.fabrics.GetFabricsList`, the fabrics a built
   term uses.
+- :mod:`.strips`: columns side by side at shares, their checks and rules
+  (the plane layout's strips and the desks' columns).
 - :mod:`.tree`: the walks node ops and places make, up to root and along a chain.
 - :mod:`.watch`: :func:`~.watch.follow_chain`, a pass whenever a chain of ids moves.
 

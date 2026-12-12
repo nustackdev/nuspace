@@ -174,8 +174,8 @@ async def _timed(space, term, runs=5) -> tuple[float, int]:
 
 
 async def bench_ops(n: int) -> list[tuple[str, float, int]]:
-    from nuspace.web.ui.sidebar.feed import branch
-    from nuspace.web.ui.viewer.feed import plane_facts
+    from nuspace.web.drivers.sidebar import branch
+    from nuspace.web.drivers.viewer import plane_facts
 
     async with Space_() as space:
         await space.do(_plane(ROOT, "p", "p"))
@@ -295,9 +295,9 @@ async def bench_wakes(n: int) -> tuple[list, dict]:
     from nuverse.progs.parallel import serve
 
     from nuspace.kernel.body import cell_body
+    from nuspace.web.device.connection import connection
+    from nuspace.web.device.driver import ensure_favorites
     from nuspace.web.ops.specs import scan
-    from nuspace.web.server.device import connection
-    from nuspace.web.server.driver import ensure_favorites
     from nuspace.web.shapes import Conn
     from nustd.ui.core.session import Session
 

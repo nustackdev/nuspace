@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Web code splits into protocols, device drivers, shared ops, the device and tab code
 - Rename the marker for mounted web refs, freeing the space name for core ops
 - Phone menus and dialogs use the kit's touch forms; trays stay off the phone
 - Plane links in content drag like sidebar rows; the tray holds five planes

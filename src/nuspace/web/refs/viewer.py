@@ -1,4 +1,26 @@
-"""Everything the viewer and its panes say and hear, in the browser's own words.
+"""The viewer and its panes as nodes on the browser's tree.
+
+:class:`ViewerRef` is the desk area. It keeps only what every pane shares:
+``cell_specs``, the ``/`` menu's entries in order, each with its tags, which
+is how the input line finds what typing creates. They are written after the
+shell boots and after every rescan (``set_cell_specs``), since the Cells are
+the host's registry and the shell is a static class. It hears
+``planes.open``, the tab's layout, and every cell's own ui hangs under it at
+``viewer/cells/<pane>/<cell>``.
+
+:class:`PaneRef` is one open pane, at ``viewer/panes/<pane>``: everything
+that pane shows, and everything it says. Its first write mounts it, the
+feed erases it when the pane closes. It never asks what kind of plane it
+draws; what it reads off the plane is its head (name, icon, ``system``),
+its web flags (``editable``, ``width``) and which viewer draws it, and those
+go back through the pane's own ops.
+
+A pane's body scroll is driven here too, by the server or by a cell on the
+pane (``nuspace.web.pane()``): :meth:`PaneRef.follow` keeps it at its end as
+it grows, :meth:`PaneRef.scroll` and :meth:`PaneRef.scroll_to` move it once.
+Scrollers are a pane's only, so there is no ref of their own.
+
+Everything the viewer and its panes say and hear, in the browser's own words.
 
 - **Events**, browser to host. One path per op under ``<ref>.ops.``. The
   viewer hears one, ``planes.open``: which panes are open is a fact about
@@ -33,17 +55,23 @@
   the end stays in the browser: nothing comes back.
 
 Nothing here reads or writes a store. Which op an event runs is
-:mod:`.feed`.
+:mod:`nuspace.web.drivers.viewer`.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
-from nuspace.web.ui.utils import event, write
+from typing_extensions import Self
+
+import nu
+from nuspace.utils import MintId
+from nuspace.web.refs._base import MountedRef, event, write
 
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
     from nu.lang import BoolArg, DictArg, ListArg, Nu, StrArg
     from nustd.ui.core import Changed, Ref
 
@@ -53,6 +81,7 @@ __all__ = [
     "FOLLOWS",
     "FOLLOW_BOTTOM",
     "FOLLOW_NONE",
+    "PANES",
     "SCROLL_BOTTOM",
     "SCROLL_CELL",
     "SCROLL_TOP",
@@ -62,6 +91,9 @@ __all__ = [
     "STATE_RUNNING",
     "STATE_STARTING",
     "STATE_STOPPED",
+    "PaneRef",
+    "PanesRef",
+    "ViewerRef",
     "on_cell_info",
     "on_create_cell",
     "on_delete_cell",
@@ -80,6 +112,7 @@ __all__ = [
     "on_transfer_cell",
     "on_transfer_layout",
     "on_update_cell",
+    "pane_ref",
     "scroll",
     "set_absent",
     "set_cell",
@@ -95,6 +128,11 @@ __all__ = [
     "set_trail",
 ]
 
+
+#: The segment every open pane's node sits under, one level below the viewer:
+#: ``viewer/panes/<pane>``. The browser's spelling is
+#: ``pkgs/ts/nuspace-ui/src/pane/state.ts``.
+PANES = "panes"
 
 #: Nothing running, and nothing wrong the last time.
 STATE_IDLE = "idle"
@@ -221,7 +259,7 @@ def set_targets(pane: Ref, planes: ListArg[dict]) -> Nu:
 def set_cell_info(pane: Ref, info: DictArg) -> Nu:
     """Answer a ``cell.info``: one cell's info, its ``cell_id`` among it, so a late answer is told apart.
 
-    See :func:`nuspace.web.ui.viewer.feed.cell_info` for its fields. Sent once per ask.
+    See :func:`nuspace.web.drivers.viewer.cell_info` for its fields. Sent once per ask.
     """
     return write(pane, "set_cell_info", info=info)
 
@@ -229,7 +267,7 @@ def set_cell_info(pane: Ref, info: DictArg) -> Nu:
 def set_plane_info(pane: Ref, info: DictArg) -> Nu:
     """Answer a ``plane.info``: the pane's plane's info. Also the inspector's feed.
 
-    See :func:`nuspace.web.ui.viewer.feed.plane_info` for its fields. Sent once
+    See :func:`nuspace.web.drivers.viewer.plane_info` for its fields. Sent once
     per ask, and pushed on every change to an inspector pane.
     """
     return write(pane, "set_plane_info", info=info)
@@ -392,3 +430,190 @@ def on_transfer_layout(pane: Ref) -> Changed:
 def on_restart_cell(pane: Ref) -> Changed:
     """``{cell_id}``. Runs the cell again in this pane: its exec restarted, or the pane's run when over."""
     return event(pane, "cell.restart")
+
+
+class ViewerRef(MountedRef):
+    """The desk area: what every pane shares, as one browser node."""
+
+    _wire_type: ClassVar[str] = "ViewerRef"
+
+    @classmethod
+    def slot(cls, *, cell_specs: Sequence[Mapping[str, object]] = ()) -> Self:
+        """Mount the viewer, seeded with a ``/`` menu (the device writes the listing's after boot)."""
+        return super().slot(cell_specs=[dict(s) for s in cell_specs])
+
+    def on_open(self) -> Changed:
+        """``{pane_ids, planes, params}``, the full ordered list."""
+        return on_open(self)
+
+    def on_resolve(self) -> Changed:
+        """``{url}``: a ``/c/`` URL to resolve."""
+        return on_resolve(self)
+
+    def set_resolved(self, url: StrArg, id: StrArg) -> Nu:
+        """Answer a ``url.resolve``: the id the URL names, ``""`` for nothing."""
+        return set_resolved(self, url, id)
+
+
+class PanesRef(MountedRef):
+    """The level every open pane hangs under. Holds nothing, draws nothing."""
+
+    _wire_type: ClassVar[str] = "PanesRef"
+
+
+class PaneRef(MountedRef):
+    """One open plane, as one browser node: its head, cells and layout, statuses and trail."""
+
+    _wire_type: ClassVar[str] = "PaneRef"
+
+    def set_head(
+        self,
+        *,
+        title: StrArg,
+        icon: StrArg,
+        system: BoolArg,
+        editable: BoolArg,
+        width: StrArg,
+        viewer: StrArg,
+    ) -> Nu:
+        """Replace how the pane heads its plane, and which viewer draws it. Clears an absent."""
+        return set_head(
+            self,
+            title=title,
+            icon=icon,
+            system=system,
+            editable=editable,
+            width=width,
+            viewer=viewer,
+        )
+
+    def set_order(self, cells: ListArg[dict], layout: ListArg[dict]) -> Nu:
+        """Replace which cells the pane shows, in order, with their names, and the layout drawing them."""
+        return set_order(self, cells, layout)
+
+    def set_cell(self, cell: DictArg) -> Nu:
+        """Replace one cell's contents."""
+        return set_cell(self, cell)
+
+    def set_absent(self, reason: StrArg) -> Nu:
+        """Say the pane has nothing to draw: its plane is missing."""
+        return set_absent(self, reason)
+
+    def set_cell_status(self, status: DictArg) -> Nu:
+        """Say what one cell is doing."""
+        return set_cell_status(self, status)
+
+    def set_targets(self, planes: ListArg[dict]) -> Nu:
+        """Answer a ``cell.targets`` ask with the planes a cell can be transferred to."""
+        return set_targets(self, planes)
+
+    def set_cell_info(self, info: DictArg) -> Nu:
+        """Answer a ``cell.info`` ask with one cell's info."""
+        return set_cell_info(self, info)
+
+    def set_plane_info(self, info: DictArg) -> Nu:
+        """Answer a ``plane.info`` ask with the pane's plane's info."""
+        return set_plane_info(self, info)
+
+    def set_trail(self, trail: ListArg[dict]) -> Nu:
+        """Say which planes sit above the pane's, top first."""
+        return set_trail(self, trail)
+
+    def follow(self, mode: StrArg = FOLLOW_BOTTOM) -> Nu:
+        """Keep the pane's body at its end as it grows (``"bottom"``), or stop (``"none"``).
+
+        The node keeps it, so it holds across redraws until the next call or
+        the pane closes. The user scrolling up pauses it, coming back to the
+        end resumes it.
+
+        Raises:
+            ValueError: ``mode`` is not one of those two.
+        """
+        modes = FOLLOWS
+        known = nu.List.of(*modes).contains(mode)
+        why = f"follow takes one of {', '.join(modes)}, not "
+        return nu.Ensure(known, why, mode, exc_cls=ValueError) >> set_follow(self, mode)
+
+    def scroll(self, to: StrArg = SCROLL_BOTTOM, *, smooth: BoolArg = False) -> Nu:
+        """Scroll the pane's body once, to ``"top"`` or ``"bottom"``.
+
+        Each run mints its own ``seq``, so running it twice scrolls twice.
+
+        Raises:
+            ValueError: ``to`` is not one of those two.
+        """
+        ends = (SCROLL_TOP, SCROLL_BOTTOM)
+        known = nu.List.of(*ends).contains(to)
+        why = f"scroll goes to one of {', '.join(ends)}, not "
+        scrolled = scroll(self, to=to, cell_id="", smooth=smooth, seq=MintId("sc"))
+        return nu.Ensure(known, why, to, "; a cell is scroll_to", exc_cls=ValueError) >> scrolled
+
+    def scroll_to(self, cell: StrArg, *, smooth: BoolArg = False) -> Nu:
+        """Scroll the pane's body once, so the cell ``cell`` (an id, eg ``Here.cell``) starts at its top."""
+        return scroll(self, to=SCROLL_CELL, cell_id=cell, smooth=smooth, seq=MintId("sc"))
+
+    def on_rename_plane(self) -> Changed:
+        """``{title}``."""
+        return on_rename_plane(self)
+
+    def on_set_icon(self) -> Changed:
+        """``{icon}``."""
+        return on_set_icon(self)
+
+    def on_delete_plane(self) -> Changed:
+        """``{}``."""
+        return on_delete_plane(self)
+
+    def on_set_web(self) -> Changed:
+        """``{flags}``."""
+        return on_set_web(self)
+
+    def on_restart_plane(self) -> Changed:
+        """``{}``."""
+        return on_restart_plane(self)
+
+    def on_create_cell(self) -> Changed:
+        """``{cell_id, name, rows}``."""
+        return on_create_cell(self)
+
+    def on_update_cell(self) -> Changed:
+        """``{cell_id, source}``."""
+        return on_update_cell(self)
+
+    def on_delete_cell(self) -> Changed:
+        """``{cell_id}``."""
+        return on_delete_cell(self)
+
+    def on_move_cell(self) -> Changed:
+        """``{cell_id, before?, after?}``."""
+        return on_move_cell(self)
+
+    def on_targets(self) -> Changed:
+        """``{}``."""
+        return on_targets(self)
+
+    def on_transfer_cell(self) -> Changed:
+        """``{cell_id, plane_id, before?, after?}``."""
+        return on_transfer_cell(self)
+
+    def on_set_layout(self) -> Changed:
+        """``{rows}``."""
+        return on_set_layout(self)
+
+    def on_transfer_layout(self) -> Changed:
+        """``{cell_id, plane_id, rows}``."""
+        return on_transfer_layout(self)
+
+    def on_restart_cell(self) -> Changed:
+        """``{cell_id}``."""
+        return on_restart_cell(self)
+
+
+def pane_ref(viewer: Ref, pane: StrArg) -> PaneRef:
+    """The pane ``pane`` under ``viewer``: ``viewer/panes/<pane>``.
+
+    Args:
+        viewer: The ref panes are drawn on, bound to its place on the shell.
+        pane: The pane id, any ``StrArg`` (eg ``web.pane_id()``).
+    """
+    return PaneRef(pane, parent_ref=PanesRef(PANES, parent_ref=viewer))

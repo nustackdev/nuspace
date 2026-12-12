@@ -22,10 +22,10 @@ from nuspace import Cell
 from nuspace.errors import Missing, Refused, Removed
 from nuspace.shapes import ROOT
 from nuspace.utils.tree import parent_of
+from nuspace.web.drivers.viewer import _transfer
 from nuspace.web.ops.layout.model import reconcile, rows_problem
 from nuspace.web.ops.specs import scan
 from nuspace.web.shapes import Web
-from nuspace.web.ui.viewer.feed import _transfer
 from nustd.ui.core.session import Session
 
 
@@ -328,7 +328,7 @@ async def _until(check, timeout: float = 3.0) -> None:
 
 
 def _tab(store, sid):
-    from nuspace.web.server.device import connection
+    from nuspace.web.device.connection import connection
 
     session = FakeSession()
     ctx = store.ctx.bind(Session, session)

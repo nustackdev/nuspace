@@ -3,7 +3,7 @@
 Two families:
 
 - **browser to store.** A sidebar event runs one op over its own fields.
-  A failure toasts on the tab (:meth:`~nuspace.web.ui.utils.Arms.event`).
+  A failure toasts on the tab (:meth:`~nuspace.web.drivers._arms.Arms.event`).
 - **store to browser.** What the tree shows changed; the arm ships it again.
 
 **A lazy tree.** The tab sees the planes under root, and under each branch
@@ -35,7 +35,7 @@ none.
 
 **A row's info is asked for, never watched.** A ``plane.info`` (a row's
 menu opening) is answered once with ``set_plane_info``: the plane's facts
-(:func:`~nuspace.web.ui.viewer.feed.plane_facts`), no pane and no run.
+(:func:`~nuspace.web.drivers.viewer.plane_facts`), no pane and no run.
 """
 
 from __future__ import annotations
@@ -52,19 +52,30 @@ from nuspace.shapes.space import Space
 from nuspace.utils import keys_of
 from nuspace.utils.tree import entry, parent_of
 from nuspace.web import ops as web
-from nuspace.web.ops.specs import installed, rescan
+from nuspace.web.drivers._arms import Arms, field_str, placed
+from nuspace.web.drivers.viewer import plane_facts
+from nuspace.web.ops.specs import entries, installed, rescan
+from nuspace.web.refs import sidebar as interactions
+from nuspace.web.refs.sidebar import KIND_PLANE, ROOT_ID
 from nuspace.web.shapes import Conn
-from nuspace.web.ui.sidebar import interactions
-from nuspace.web.ui.sidebar.interactions import KIND_PLANE, ROOT_ID
-from nuspace.web.ui.utils import Arms, field_str, placed
-from nuspace.web.ui.viewer.feed import plane_facts
 
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
+    from nuspace.specs import PlaneSpec
     from nustd.ui.core import Ref
 
 
-__all__ = ["branch", "create", "node", "sidebar_feed"]
+__all__ = ["branch", "create", "node", "registered_entries", "sidebar_feed"]
+
+
+def registered_entries(planes: Iterable[PlaneSpec]) -> list[dict]:
+    """The popup's entries, ``{name, label, group, icon, description, tags}`` in registry order.
+
+    Plain data, as the listing holds them (:func:`nuspace.web.ops.specs.entries`).
+    """
+    return entries(planes)
 
 
 def node(parent_id: nu.Nu) -> nu.Str:

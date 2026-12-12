@@ -15,7 +15,7 @@ Keyed on the open, the reopen is a new element, so the old arm is cancelled
 and drained (its erase goes first) and a new one ships the pane whole.
 
 **A pane is its own node**, ``viewer/panes/<plane>``
-(:func:`~nuspace.web.ui.viewer.ref.pane_ref`). Its arm's first write mounts
+(:func:`~nuspace.web.refs.viewer.pane_ref`). Its arm's first write mounts
 it, and the arm erases it on its way out, however it goes, so a closed pane
 leaves nothing behind. Everything the pane shows rides that node, and
 everything it says too: its events are subscribed inside the arm, on the
@@ -26,7 +26,7 @@ Two families per pane:
 
 - **browser to store.** A pane event runs one op on the pane's plane or
   on one of its cells. A failure toasts on the tab
-  (:meth:`~nuspace.web.ui.utils.Arms.event`).
+  (:meth:`~nuspace.web.drivers._arms.Arms.event`).
 - **store to browser.** Watches, each on the keys of what it shows and
   shipping that and nothing more: the head (name, icon, key, ``system`` and
   the web flags), the order (which cells show, their names and the
@@ -113,21 +113,21 @@ from nuspace.utils.fabrics import written
 from nuspace.utils.tree import chain_of, entry, parent_of, parents
 from nuspace.utils.watch import follow_chain
 from nuspace.web import ops as web
+from nuspace.web.drivers._arms import Arms, field_dict, field_dicts, field_str, placed
 from nuspace.web.ops import layout
 from nuspace.web.ops.layout.model import LayoutSwapped
 from nuspace.web.ops.specs import held, installed
-from nuspace.web.shapes import CLASS, VIEWER_INSPECTOR, Conn, Web
-from nuspace.web.ui.utils import Arms, field_dict, field_dicts, field_str, placed
-from nuspace.web.ui.viewer import interactions
-from nuspace.web.ui.viewer.interactions import (
+from nuspace.web.refs import viewer as interactions
+from nuspace.web.refs.viewer import (
     ABSENT_MISSING,
     STATE_FAILED,
     STATE_IDLE,
     STATE_RUNNING,
     STATE_STARTING,
     STATE_STOPPED,
+    pane_ref,
 )
-from nuspace.web.ui.viewer.ref import pane_ref
+from nuspace.web.shapes import CLASS, VIEWER_INSPECTOR, Conn, Web
 
 
 if TYPE_CHECKING:
@@ -722,7 +722,7 @@ def _create(arms: Arms, sid: nu.StrArg, plane: nu.Str, event: nu.Nu) -> nu.Nu:
     hold the token where the new cell sits. The cell lands first (its own
     commits), then the layout is set to ``rows``, the token read as the id
     it got (another commit), then the tab is told what was made
-    (:meth:`~nuspace.web.ui.utils.Arms.created`). The pane's live run starts
+    (:meth:`~nuspace.web.drivers._arms.Arms.created`). The pane's live run starts
     it through its prog's reconcile. ``rows`` is read before anything is
     written, so a malformed event writes nothing.
     """
