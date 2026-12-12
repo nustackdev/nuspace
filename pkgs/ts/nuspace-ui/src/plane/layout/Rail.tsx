@@ -71,7 +71,8 @@ export function Rail({
 
 	const width = live ?? rail.width;
 	const resize = (e: React.PointerEvent) => {
-		const from = rail.width;
+		// From the width it shows: a narrow pane may hold it under the one kept.
+		const from = e.currentTarget.parentElement?.offsetWidth || rail.width;
 		let last = from;
 		const started = trackDrag(
 			e,

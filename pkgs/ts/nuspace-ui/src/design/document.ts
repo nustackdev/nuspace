@@ -378,10 +378,13 @@ export function docAreaBody(underTop: boolean): string {
 /**
  * A rail: sticky under top, as tall as the pane shows between top and
  * bottom, at its width (set inline). Its cells scroll in it. The hairline on
- * its body side is its resize handle (`docRailHandle`).
+ * its body side is its resize handle (`docRailHandle`). However wide it was
+ * made, it gives way to the body: never more than half of what leaves the
+ * body 20rem, never under 8rem.
  */
 export const docRail = cn(
-	"group/rail sticky top-(--area-top-h) flex shrink-0 flex-col",
+	"group/rail sticky top-(--area-top-h) z-[5] flex shrink-0 flex-col",
+	"max-w-[max(8rem,calc((100cqw_-_20rem)_/_2))]",
 	"h-[calc(100cqh_-_var(--area-top-h)_-_var(--area-bottom-h))]",
 );
 

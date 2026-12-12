@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Side rails give way to the body and their edge always takes a resize
 - On the phone, top and bottom stay stuck and side rails open as drawers
 - The phone's cell sheet moves a cell to another area of its plane
 - Planes draw top, bottom and side rails; cells drag and move between them
