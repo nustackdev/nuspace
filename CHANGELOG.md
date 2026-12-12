@@ -11,7 +11,6 @@ separately here.
 
 ## Unreleased
 
-- Read which cells a pane loads with fewer store reads per exec change
 - Opening a plane no longer flashes cell names before their views arrive
 - Bench a plane whose prog drives 20 cells, to check pane cost stays flat
 - Undriven cells show as names; status lives only in the cell's info popover
