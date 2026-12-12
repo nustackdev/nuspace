@@ -35,6 +35,7 @@ const LOCAL_KIT = KIT
 			},
 			{ find: /^@nustackdev\/ui-kit$/, replacement: `${KIT}/src/index.ts` },
 			{ find: /^@nustackdev\/ui-kit\/(tree|nodes)$/, replacement: `${KIT}/src/$1/index.ts` },
+			{ find: /^@nustackdev\/ui-kit\/touch$/, replacement: `${KIT}/src/touch.ts` },
 			{ find: /^@nustackdev\/ui-kit\/styles$/, replacement: `${KIT}/dist/styles.css` },
 		]
 	: [];

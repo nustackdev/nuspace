@@ -1,18 +1,24 @@
-// The phone's Add plane: a bottom sheet with nuverse's empty plane on top and
-// every other registered plane under it, by package. Desktop's popup is a searchable
+// The phone's Add plane: a kit DropdownMenu, which the kit draws as a bottom
+// sheet on the phone, with nuverse's empty plane on top and every other
+// registered plane under it, by package. Desktop's popup is a searchable
 // palette; the phone's list is short enough to scroll, and a pick is a tap.
 //
 // The request is desktop's (../../sidebar/add.ts): the sidebar's +, the
-// Planes title's + and a row's "Add plane inside" all open it. The new plane
-// is made where the request says, its parent opened so its row shows, and the
-// sidebar closes onto it: in the pane it was asked from, as a link there
-// goes (../../core/open.ts `follow`), else full.
+// Planes title's + and a plane menu's "Add plane inside" all open it. The new
+// plane is made where the request says, its parent opened so its row shows,
+// and the sidebar closes onto it: in the pane it was asked from, as a link
+// there goes (../../core/open.ts `follow`), else full.
 
-import { BottomSheet, BottomSheetContent, BottomSheetItem } from "@nustackdev/ui-kit";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuLabel,
+} from "@nustackdev/ui-kit";
 import { Fragment } from "react";
 import { follow } from "../../core/open";
 import { openPlane } from "../../core/router";
-import { mobileSheetGroup, mobileSheetLabel, mobileSheetNote } from "../../design";
+import { mobileMenuLabel, mobileMenuNote } from "../../design";
 import { NodeIcon } from "../../icon/NodeIcon";
 import { closeAddPlane, createPlane, useAddRequest } from "../../sidebar/add";
 import type { Notify } from "../../sidebar/ops";
@@ -32,7 +38,7 @@ export function addGroups(registered: Registered[]): { pkg: string; entries: Reg
 	return [...by.entries()].map(([pkg, entries]) => ({ pkg, entries }));
 }
 
-export function AddPlaneSheet({
+export function AddPlaneMenu({
 	registered,
 	notify,
 	expand,
@@ -62,26 +68,27 @@ export function AddPlaneSheet({
 	};
 
 	const row = (entry: Registered) => (
-		<BottomSheetItem key={entry.name} onClick={() => pick(entry)} data-spec={entry.name}>
+		<DropdownMenuItem key={entry.name} onSelect={() => pick(entry)} data-spec={entry.name}>
 			<NodeIcon icon={entry.icon} spec={entry.name} />
-			<span className={mobileSheetLabel}>{entry.label}</span>
-		</BottomSheetItem>
+			<span className={mobileMenuLabel}>{entry.label}</span>
+		</DropdownMenuItem>
 	);
 
 	return (
-		<BottomSheet open={request !== null} onOpenChange={(open) => (open ? null : closeAddPlane())}>
-			<BottomSheetContent title={inside ? "Add plane inside" : "Add plane"}>
+		<DropdownMenu open={request !== null} onOpenChange={(open) => (open ? null : closeAddPlane())}>
+			{/* The title shows over the sheet's rows on the phone. */}
+			<DropdownMenuContent title={inside ? "Add plane inside" : "Add plane"} data-add-plane-menu="">
 				{empty ? row(empty) : null}
 				{addGroups(rest).map(({ pkg, entries }) => (
 					<Fragment key={pkg || "_"}>
-						{pkg ? <div className={mobileSheetGroup}>{pkg}</div> : null}
+						{pkg ? <DropdownMenuLabel>{pkg}</DropdownMenuLabel> : null}
 						{entries.map(row)}
 					</Fragment>
 				))}
 				{registered.length ? null : (
-					<p className={mobileSheetNote}>No packages offer planes in this space.</p>
+					<p className={mobileMenuNote}>No packages offer planes in this space.</p>
 				)}
-			</BottomSheetContent>
-		</BottomSheet>
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 }

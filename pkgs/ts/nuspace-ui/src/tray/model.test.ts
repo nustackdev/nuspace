@@ -9,7 +9,6 @@ import {
 	addTray,
 	goneFromTree,
 	NO_TRAYS,
-	openTrayPlanes,
 	parseTrays,
 	removeTray,
 	retarget,
@@ -199,26 +198,6 @@ describe("retarget", () => {
 		expect(retarget(s, "x", link("z"))).toBe(s);
 		expect(retarget(s, "a", link("b"))).toBe(s);
 		expect(retarget(s, "a", link("a"))).toBe(s);
-	});
-});
-
-describe("openTrayPlanes", () => {
-	it("is the open tray panes on a desktop", () => {
-		const s = trays("a", "b", "c");
-		expect(openTrayPlanes(s, false)).toEqual(["a", "b", "c"]);
-		expect(openTrayPlanes({ ...s, open: ["b", "c"] }, false)).toEqual(["b", "c"]);
-	});
-
-	it("is the panel's tray in side", () => {
-		const side = { ...trays("a", "b"), mode: "side" as const, open: [], side: "a" };
-		expect(openTrayPlanes(side, false)).toEqual(["a"]);
-		expect(openTrayPlanes({ ...side, side: null }, false)).toEqual([]);
-	});
-
-	it("is the sheet's front on the phone, minimized or not", () => {
-		const s = trays("a", "b");
-		expect(openTrayPlanes(s, true)).toEqual(["b"]);
-		expect(openTrayPlanes({ ...s, minimized: true }, true)).toEqual(["b"]);
 	});
 });
 

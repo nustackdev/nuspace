@@ -1,6 +1,6 @@
 // One cell on the phone: what its program draws, and nothing else. No
 // gutter, no grip, no source editor: the source opens read-only from the
-// cell's options sheet (./CellSheet.tsx).
+// cell's options (./CellMenu.tsx).
 //
 // The inside follows desktop's (../../plane/cell/Program.tsx) minus the
 // editor: the error in place of the view, the view once it lands, a skeleton
@@ -51,7 +51,7 @@ export function MobileCell({
 	cell: Cell;
 	/** Where this cell's own refs live in the tree. */
 	uiPath: Path;
-	/** Its options sheet is open. */
+	/** Its options menu is open. */
 	pressed: boolean;
 	/** The plane's cells are being edited: a tap opens its options. */
 	editing: boolean;

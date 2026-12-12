@@ -73,6 +73,7 @@ import {
 	sidebarTooltipHint,
 	sidebarTwisty,
 } from "../design";
+import { DESKTOP_MOVES } from "../desk/open";
 import { NodeIcon } from "../icon/NodeIcon";
 import { openPlaneDialog, type PlaneEdit } from "../menu/dialog";
 import { PlaneMenuItems, type PlaneMenuProps } from "../menu/PlaneMenuItems";
@@ -85,8 +86,8 @@ import { useSidebarNav } from "./focus";
 import type { Notify } from "./ops";
 import { canDelete, deletePlane } from "./remove";
 import { RowAction, SidebarRow } from "./SidebarRow";
-import { showsNoPlanes, type VisibleRow } from "./tree";
-import { ancestorsOf, childrenOf, KIND_SPACE, type PlaneTree } from "./types";
+import { namesOf, showsNoPlanes, siblingNames, type VisibleRow } from "./tree";
+import type { PlaneTree } from "./types";
 
 /** What a cell dropped on a row says. */
 const MOVE_HERE: Hint = { label: "Move here", icon: "move" };
@@ -247,6 +248,7 @@ function PlaneRow({
 		add,
 		edit,
 		remove: canDelete(tree, id) ? remove : null,
+		desktop: DESKTOP_MOVES,
 		onDialogDone: backToRow,
 	};
 
@@ -401,23 +403,4 @@ function MoreMenu({
 			</DropdownMenuContent>
 		</DropdownMenu>
 	);
-}
-
-/** The names a plane's siblings hold in their parent, off the tree. */
-export function siblingNames(tree: PlaneTree, id: string): string[] {
-	const parent = tree[id]?.parent;
-	if (parent === undefined) return [];
-	return childrenOf(tree, parent)
-		.filter((r) => r.id !== id && r.name)
-		.map((r) => r.name);
-}
-
-/** A plane's path's names from the top, root left out, off the tree: null where the tree lacks a step. */
-export function namesOf(tree: PlaneTree, id: string): string[] | null {
-	const row = tree[id];
-	const chain = ancestorsOf(tree, id);
-	// The walk up reaches the space row, or a step is missing.
-	if (!row || chain[0]?.kind !== KIND_SPACE) return null;
-	const names = [...chain.slice(1).map((r) => r.name), row.name];
-	return names.every(Boolean) ? names : null;
 }

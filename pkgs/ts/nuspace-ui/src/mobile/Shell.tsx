@@ -1,9 +1,9 @@
 // The mobile shell's frame, the kit AppFrame: one screen, the full visible
 // height and the safe areas, the dock under it as the frame's bottom bar
 // (./dock/Dock.tsx: ☰, home, search, settings), and over the screen in the
-// frame's overlay the disconnect banner, the tray panes (./Tray.tsx),
-// the sidebar screen (./sidebar/MobileSidebar.tsx) and the toaster. The screen is the plane the
-// route shows (./Stage.tsx).
+// frame's overlay the disconnect banner, the sidebar screen
+// (./sidebar/MobileSidebar.tsx) and the toaster. The screen is the plane the
+// route shows (./Stage.tsx). No tray: the phone shows none.
 //
 // Like desktop, it draws before the tree lands: the viewer skeleton until the
 // ViewerRef node arrives, a note once a boot runs long, a note for a real
@@ -11,7 +11,6 @@
 // (../core/open.ts `openRule`).
 
 import {
-	AppFrame,
 	EmptyState,
 	History,
 	NodeView,
@@ -20,6 +19,7 @@ import {
 	useAfter,
 	useAnchorCatcher,
 } from "@nustackdev/ui-kit";
+import { AppFrame } from "@nustackdev/ui-kit/touch";
 import { useEffect, useRef } from "react";
 import { openRule } from "../core/open";
 import { BOOTING_DELAY_MS, useBooted, useTypePath } from "../core/regions";
@@ -28,7 +28,6 @@ import { ViewerSkeleton } from "../pane/ViewerSkeleton";
 import { DisconnectBanner } from "./Banner";
 import { Dock } from "./dock/Dock";
 import { MobileSidebar } from "./sidebar/MobileSidebar";
-import { MobileTray } from "./Tray";
 
 export function MobileShell() {
 	const stage = useTypePath("ViewerRef");
@@ -51,7 +50,6 @@ export function MobileShell() {
 			overlay={
 				<>
 					<DisconnectBanner />
-					{stage ? <MobileTray stagePath={stage} /> : null}
 					<MobileSidebar />
 					<Toaster className={mobileToaster} />
 				</>

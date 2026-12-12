@@ -4,7 +4,7 @@
 // Open is "the entry carries the sidebar mark". So the browser's back closes
 // the sidebar (and Android's back button, and the iOS edge swipe), forward
 // opens it again, and nothing keeps a flag in step with the url. The sidebar
-// screen (./MobileSidebar.tsx) is a kit Sheet bound to the mark; the dock's
+// screen (./MobileSidebar.tsx) is a kit Screen bound to the mark; the dock's
 // ☰ toggles it.
 //
 // Leaving through a row (`leaveThen`) closes it first and only then moves

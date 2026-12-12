@@ -18,6 +18,7 @@ import {
 	DropdownMenuShortcut,
 } from "@nustackdev/ui-kit";
 import type * as React from "react";
+import { createElement } from "react";
 
 type ItemProps = {
 	onSelect?: (e: Event) => void;
@@ -51,3 +52,21 @@ export const contextParts: MenuParts = {
 	Shortcut: ContextMenuShortcut,
 	Label: ContextMenuLabel,
 };
+
+/**
+ * `parts` without key hints, for the phone: it has no keys. A word in the
+ * shortcut's place (Copy, Copied) stays.
+ */
+function withoutKeys(parts: MenuParts): MenuParts {
+	const { Shortcut } = parts;
+	return {
+		...parts,
+		Shortcut: ({ keys, children }) => (keys ? null : createElement(Shortcut, null, children)),
+	};
+}
+
+/** The phone's dropdown parts: the kit draws them in a bottom sheet, no key hints. */
+export const dropdownTouchParts: MenuParts = withoutKeys(dropdownParts);
+
+/** The phone's context menu parts, for a long-press: no key hints. */
+export const contextTouchParts: MenuParts = withoutKeys(contextParts);

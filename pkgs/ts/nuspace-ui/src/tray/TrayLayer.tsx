@@ -59,6 +59,7 @@
 import type { Path } from "@nustackdev/ui-core";
 import {
 	pathKey,
+	shownWindows,
 	Tray,
 	TrayActions,
 	TrayClose,
@@ -96,7 +97,7 @@ import { TITLE_FALLBACK } from "../pane/titles";
 import type { CellSpec } from "../plane/types";
 import { usePlaneTree } from "../sidebar/state";
 import type { TreeRow } from "../sidebar/types";
-import { openTrayPlanes, TRAY_LABEL } from "./model";
+import { TRAY_LABEL } from "./model";
 import { setTrayState, trayLink, useDropMissingTrays, useStageTrays } from "./store";
 
 const TRAY: PaneAt = { kind: "tray" };
@@ -165,7 +166,7 @@ export function TrayLayer({
 	useDropMissingTrays(sidebarPath);
 	const tree = usePlaneTree(sidebarPath);
 	const cellSpecs = useCellSpecs(stagePath);
-	const open = new Set(openTrayPlanes(trays, false));
+	const open = new Set(shownWindows(trays, new Set(trays.order)));
 	const bounds = useMemo(
 		(): { docked: HTMLElement | "parent" } => ({ docked: stage ?? "parent" }),
 		[stage],

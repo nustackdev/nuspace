@@ -9,7 +9,7 @@
 // home. Rename and delete are the desk folder's in the sidebar
 // (../sidebar/DeskFolder.tsx).
 
-import { IconButton, OverflowTooltip } from "@nustackdev/ui-kit";
+import { IconButton, Tooltip, TooltipContent, TooltipTrigger } from "@nustackdev/ui-kit";
 import { X } from "lucide-react";
 import { leaveDesk } from "../core/router";
 import { deskHeader, deskHeaderName } from "../design";
@@ -27,9 +27,12 @@ export function DeskHeader({
 	const name = deskLabel(desk?.name ?? "");
 	return (
 		<header className={deskHeader} data-desk-header={deskId}>
-			<OverflowTooltip label={name} side="bottom">
-				<span className={deskHeaderName}>{name}</span>
-			</OverflowTooltip>
+			<Tooltip overflow>
+				<TooltipTrigger asChild>
+					<span className={deskHeaderName}>{name}</span>
+				</TooltipTrigger>
+				<TooltipContent side="bottom">{name}</TooltipContent>
+			</Tooltip>
 			<IconButton
 				variant="ghost"
 				size="xs"

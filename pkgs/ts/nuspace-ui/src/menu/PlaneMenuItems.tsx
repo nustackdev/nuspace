@@ -1,8 +1,10 @@
 // A plane's menu: the one item list behind every menu that acts on a plane,
 // wherever the plane shows. A Planes tree row's (`...` and right-click,
 // ../sidebar/PlanesTree.tsx), a pane's header (`...`, right-click, and a
-// click on its own name or icon, ../pane/PaneHeader.tsx) and a tray pane's
-// header (`...` and right-click, ../tray/TrayLayer.tsx) all draw this list.
+// click on its own name or icon, ../pane/PaneHeader.tsx), a tray pane's
+// header (`...` and right-click, ../tray/TrayLayer.tsx), and on the phone a
+// sidebar row's long-press and a plane screen's ⋯ (../mobile/) all draw this
+// list. On the phone the kit draws the same menu as a bottom sheet.
 // Each says where it is (`place`) and hands the actions it has; the list
 // keeps the same groups, in the same order, with the same icons and labels,
 // so every one reads as one menu that shows more or less of itself.
@@ -18,11 +20,11 @@
 //               side, Open in a new desk, Open in tray (`OPEN_ROWS`), but
 //               the spot the plane is in
 //   actions     Restart, Close, Delete plane
-//   edits       Rename..., Change icon..., Add plane inside, then the
-//               plane's view flags (./ViewRows.tsx), on a pane only
+//   edits       Rename..., Change icon..., Add plane inside, Edit cells
+//               (the phone's, where it hands one), then the plane's view
+//               flags (./ViewRows.tsx), on a pane only
 //
-// A group with nothing in it takes no separator. The phone's sheets keep
-// the same groups in the same order (../mobile/).
+// A group with nothing in it takes no separator.
 //
 // The open rows are every place's alike: which show goes by where the plane
 // is on screen, not by the menu it is asked from (./openRows.ts). The row of
@@ -30,7 +32,10 @@
 // desk: Open to the side and Open in a new desk; the tray: Open in tray), as
 // is Open in tray on home's own plane shown full. Open is a tree row's alone,
 // as elsewhere the plane is open already; it is full, so a tree row has no
-// Open in full beside it.
+// Open in full beside it. Open to the side and Open in tray are the
+// desktop's: a menu shows them only when handed their moves (`desktop`),
+// which the phone never hands. A move runs through `leave` where the place
+// has one: the phone's sidebar screen closes before the plane opens.
 //
 // Where the other rows show is the place's (`PLACE_ROWS`) and the plane's
 // viewer's (`VIEWER_ROWS`), and then only when the caller hands its action:
@@ -52,12 +57,11 @@
 
 import type { Path } from "@nustackdev/ui-core";
 import { DropdownMenuDetail, DropdownMenuDetails } from "@nustackdev/ui-kit";
-import { Check, Hash, Link, Link2, Pen, Plus, SmilePlus, Trash2, X } from "lucide-react";
+import { Check, Hash, Link, Link2, Pen, Plus, SmilePlus, SquarePen, Trash2, X } from "lucide-react";
 import { Fragment, useEffect } from "react";
 import { copyWithToast, useCopyRow } from "../core/clipboard";
 import { hrefFor, type Params, pathHref, useRoute } from "../core/router";
 import { planeMenuHead, planeMenuId } from "../design";
-import { openToTheSide } from "../desk/open";
 import { NodeIcon } from "../icon/NodeIcon";
 import { PlaneFacts, RunFacts } from "../pane/PlaneInfoBlock";
 import { clearPanePlaneInfo } from "../pane/state";
@@ -67,6 +71,8 @@ import { NEW_INSIDE_KEYS, openAddPlane } from "../sidebar/add";
 import { OPEN_KEYS } from "../sidebar/keys";
 import { openPlaneDialog, type PlaneEdit } from "./dialog";
 import {
+	type DesktopMoves,
+	isDesktopRow,
 	OPEN_ACTS,
 	OPEN_ICONS,
 	OPEN_ROWS,
@@ -139,6 +145,12 @@ export type PlaneMenuProps = {
 	view?: PlaneView;
 	/** Null or left out for a plane that cannot be deleted. */
 	remove?: (() => void) | null;
+	/** Open to the side and Open in tray: a desktop menu's alone. Left out, neither row shows. */
+	desktop?: DesktopMoves;
+	/** How an open row's move runs: at once unless set. The phone's sidebar closes first. */
+	leave?: (move: () => void) => void;
+	/** Edit cells: the phone's mode where a tap on a cell opens its options. */
+	editCells?: () => void;
 	/** Where focus goes as the plane dialog closes. */
 	onDialogDone?: () => void;
 };
@@ -198,15 +210,15 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 
 	// The key a tree row's Open takes.
 	const keys: Partial<Record<OpenRow, readonly string[]>> = sidebar ? { open: OPEN_KEYS } : {};
+	const desktop = a.desktop;
+	const leave = a.leave ?? ((move: () => void) => move());
 	const open = landed
-		? openRows(id, sidebar).map((row) => {
+		? openRows(id, sidebar, desktop !== undefined).map((row) => {
 				const Icon = OPEN_ICONS[row];
 				const shortcut = keys[row];
+				const move = () => (isDesktopRow(row) ? desktop?.[row](id) : OPEN_ACTS[row](id));
 				return (
-					<Item
-						key={row}
-						onSelect={() => (row === "side" ? openToTheSide(id) : OPEN_ACTS[row](id))}
-					>
+					<Item key={row} onSelect={() => leave(move)}>
 						<Icon />
 						{OPEN_ROWS[row]}
 						{shortcut ? <Shortcut keys={shortcut} /> : null}
@@ -245,6 +257,12 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 					Add plane inside
 					<Shortcut keys={NEW_INSIDE_KEYS} />
 				</Item>,
+				a.editCells ? (
+					<Item key="cells" onSelect={a.editCells}>
+						<SquarePen />
+						Edit cells
+					</Item>
+				) : null,
 			]
 		: [];
 

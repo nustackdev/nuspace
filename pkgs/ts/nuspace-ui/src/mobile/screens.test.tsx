@@ -1,13 +1,15 @@
 // The one AppBar: each screen (the sidebar, a plane, a desk) wears exactly
 // one, a desk's pages none of their own, and the desk's subtitle names the
-// pane on screen, the counter following a swipe.
+// pane on screen, the counter following a swipe. A sidebar row's long-press
+// opens the plane menu, the kit's ContextMenu as a bottom sheet.
 
-import { TooltipProvider, TouchProvider } from "@nustackdev/ui-kit";
+import { TooltipProvider, TouchProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as router from "../core/router";
 import type { Desk } from "../desk/model";
+import { coerceTree, ROOT_ID } from "../sidebar/types";
 import { MobileDesk } from "./desk/MobileDesk";
 import { MobilePlane } from "./plane/MobilePlane";
 import { MobileSidebar } from "./sidebar/MobileSidebar";
@@ -85,7 +87,11 @@ function draw(node: React.ReactNode) {
 	});
 }
 
-const headers = () => host.querySelectorAll("[data-slot=app-bar]");
+// The screen's own headers: the source screen a plane pushes on top wears its own.
+const headers = () =>
+	[...host.querySelectorAll("[data-slot=app-bar]")].filter(
+		(el) => !el.closest("[data-source-screen]"),
+	);
 const where = () => host.querySelector("[data-desk-title]")?.textContent;
 
 function deskRoute(focus: string): Extract<router.Route, { kind: "item" }> {
@@ -168,5 +174,39 @@ describe("the desk's pager", () => {
 			/>,
 		);
 		expect(where() ?? "").not.toMatch(/\//);
+	});
+});
+
+describe("a plane row's long-press", () => {
+	afterEach(() => tree.getState().remove(["sidebar"]));
+
+	it("opens desktop's tree row menu in a sheet, without the desktop rows", () => {
+		act(() => {
+			tree.getState().write([["sidebar", "SidebarRef"]], {
+				loaded: true,
+				registered: [],
+				tree: coerceTree([
+					{ id: ROOT_ID, kind: "space", title: "", parent: ROOT_ID, children: ["x"] },
+					{ id: "x", kind: "plane", title: "X", name: "x", parent: ROOT_ID, children: [] },
+				]),
+			});
+		});
+		draw(<MobileSidebar />);
+		const row = host.querySelector('[data-plane-row="x"]');
+		expect(row).not.toBeNull();
+		// Android's own long-press event opens it as a held finger does.
+		act(() => {
+			row?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+		});
+		const sheet = document.querySelector('[data-plane-menu="x"]');
+		expect(sheet?.getAttribute("data-slot")).toBe("bottom-sheet-content");
+		const rows = [...(sheet?.querySelectorAll("[data-slot=context-menu-item]") ?? [])].map((e) =>
+			e.textContent?.trim(),
+		);
+		expect(rows).toEqual(
+			expect.arrayContaining(["Open", "Open in a new desk", "Delete plane", "Rename…"]),
+		);
+		expect(rows).not.toContain("Open to the side");
+		expect(rows).not.toContain("Open in tray");
 	});
 });

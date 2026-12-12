@@ -5,9 +5,8 @@
 // On top the kit AppBar every screen wears: the desk's name as
 // the title, and under it the pane on screen and where the pager stands,
 // "Jobs · 2/5", the counter following a swipe as it moves. A plane item is
-// one pane: its title alone. On the right the ⋯, the facts and actions of
-// the pane on screen (../plane/PlaneInfoSheet.tsx). Panes turn by swipe
-// only: no buttons.
+// one pane: its title alone. On the right the ⋯, the plane menu of the pane
+// on screen (../plane/PlaneMenu.tsx). Panes turn by swipe only: no buttons.
 //
 // The pager is the kit Pager, each pane a plane screen
 // (../plane/MobilePlane.tsx) scrolling up and down inside itself: the
@@ -25,8 +24,8 @@
 // `EditHeader`).
 
 import type { Path } from "@nustackdev/ui-core";
-import { AppBar, AppBarBack, Pager } from "@nustackdev/ui-kit";
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { AppBar, AppBarBack, Pager } from "@nustackdev/ui-kit/touch";
+import { useLayoutEffect, useMemo, useState } from "react";
 import { usePlaneLooks } from "../../core/looks";
 import { focusPane, type Route } from "../../core/router";
 import { mobileDesk } from "../../design";
@@ -34,8 +33,8 @@ import { paneIdOf } from "../../pane/id";
 import { panePath, usePaneHead } from "../../pane/state";
 import type { CellSpec } from "../../plane/types";
 import { useEditing } from "../plane/editing";
-import { EditHeader, InfoButton, MobilePlane } from "../plane/MobilePlane";
-import { PlaneInfoSheet } from "../plane/PlaneInfoSheet";
+import { EditHeader, MenuButton, MobilePlane } from "../plane/MobilePlane";
+import { PlaneMenu } from "../plane/PlaneMenu";
 import { paneCount, paneIndexOf, panesOf } from "./model";
 
 export function MobileDesk({
@@ -64,12 +63,9 @@ export function MobileDesk({
 	const shown = Math.min(index, panes.length - 1);
 	// The pane whose cells are edited holds the pager.
 	const locked = useEditing() === focus;
-	// The pane whose facts are open, held through the sheet's close.
-	const [info, setInfo] = useState<string | null>(null);
-	const [infoPlane, setInfoPlane] = useState("");
-	useEffect(() => {
-		if (info) setInfoPlane(info);
-	}, [info]);
+	// The plane menu of the pane on screen: the sheet holds the pager still while open.
+	const [menu, setMenu] = useState(false);
+	const plane = planes[shown] ?? "";
 	const count = paneCount(shown, panes.length);
 
 	return (
@@ -80,9 +76,9 @@ export function MobileDesk({
 				<DeskHeader
 					stagePath={stagePath}
 					name={route.name}
-					plane={planes[shown] ?? ""}
+					plane={plane}
 					count={count}
-					onInfo={() => setInfo(planes[shown] ?? null)}
+					onMenu={() => setMenu(true)}
 				/>
 			)}
 			<Pager
@@ -105,12 +101,13 @@ export function MobileDesk({
 					/>
 				))}
 			</Pager>
-			{infoPlane ? (
-				<PlaneInfoSheet
+			{plane ? (
+				<PlaneMenu
 					stagePath={stagePath}
-					planeId={infoPlane}
-					open={info !== null}
-					onClose={() => setInfo(null)}
+					planeId={plane}
+					place={item.kind === "strip" ? "strip" : "item"}
+					open={menu}
+					onOpenChange={setMenu}
 				/>
 			) : null}
 		</section>
@@ -128,13 +125,13 @@ function DeskHeader({
 	name,
 	plane,
 	count,
-	onInfo,
+	onMenu,
 }: {
 	stagePath: Path;
 	name: string;
 	plane: string;
 	count: string | null;
-	onInfo: () => void;
+	onMenu: () => void;
 }) {
 	const head = usePaneHead(plane ? panePath(stagePath, paneIdOf(plane)) : NO_PATH);
 	const looks = usePlaneLooks(useMemo(() => (plane ? [plane] : []), [plane]));
@@ -145,7 +142,7 @@ function DeskHeader({
 			start={<AppBarBack />}
 			title={name}
 			subtitle={where ? <span data-desk-title="">{where}</span> : null}
-			actions={head ? <InfoButton onClick={onInfo} /> : null}
+			actions={head ? <MenuButton onClick={onMenu} /> : null}
 		/>
 	);
 }

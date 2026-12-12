@@ -64,7 +64,7 @@ const payload = (raw: string | undefined) => (raw ? JSON.parse(raw) : null);
 
 describe("a plane link drags as its plane", () => {
 	it("from a markdown cell, with the link's params, still a link to the browser", () => {
-		drawNode("MarkdownRef", { value: "See [notes](/c/@notes?run=4).", readonly: true });
+		drawNode("Markdown", { value: "See [notes](/c/@notes?run=4).", readonly: true });
 		const a = anchor();
 		expect(a.getAttribute("href")).toBe("/c/@notes?run=4");
 		const started = fireDragStart(a, a.href);
@@ -75,8 +75,8 @@ describe("a plane link drags as its plane", () => {
 		expect(dragging()).toEqual({ kind: "plane", link: { plane: "notes", params: { run: "4" } } });
 	});
 
-	it("from a PageLinkRef, its chip of the link's text", () => {
-		drawNode("PageLinkRef", { href: "/c/@road", title: "Roadmap" });
+	it("from a PageLink, its chip of the link's text", () => {
+		drawNode("PageLink", { href: "/c/@road", title: "Roadmap" });
 		const started = fireDragStart(anchor(), anchor().href);
 		expect(payload(started.data[PLANE_MIME])).toEqual({ plane: "road", params: {} });
 		expect(started.image?.textContent).toContain("Roadmap");
@@ -132,7 +132,7 @@ describe("left alone", () => {
 	};
 
 	it("another site's link, even a plane-shaped one", () => {
-		drawNode("LinkRef", { href: "https://example.com/c/@notes", label: "elsewhere" });
+		drawNode("Link", { href: "https://example.com/c/@notes", label: "elsewhere" });
 		none(anchor());
 	});
 
@@ -147,7 +147,7 @@ describe("left alone", () => {
 	});
 
 	it("a link in a markdown cell being edited", () => {
-		drawNode("MarkdownRef", { value: "[notes](/c/@notes)", readonly: false });
+		drawNode("Markdown", { value: "[notes](/c/@notes)", readonly: false });
 		const a = anchor();
 		expect(a).not.toBeNull();
 		none(a);

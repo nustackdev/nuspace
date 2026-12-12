@@ -69,6 +69,7 @@ import { focusPane, leavePlanes } from "../core/router";
 import { notifyOp } from "../core/wire";
 import { paneBody, paneBodyInset, paneBodyScroll, paneBodyViewport, shellPane } from "../design";
 import type { PaneAt } from "../desk/drag";
+import { DESKTOP_MOVES } from "../desk/open";
 import type { PlaneEdit } from "../menu/dialog";
 import type { PlaneMenuProps } from "../menu/PlaneMenuItems";
 import type { PlaneHandle } from "../plane/api";
@@ -245,6 +246,7 @@ export function Pane({
 		restart: () => notify("plane.restart", {}),
 		view: head ? { values: head.meta, onChange: onMeta } : undefined,
 		remove: onDelete,
+		desktop: DESKTOP_MOVES,
 	};
 	return (
 		<section

@@ -1,6 +1,5 @@
 // The sidebar screen's pure parts: the rows a desk section draws on the
-// phone, a strip row's composite icon and the +N of its label, and the
-// actions a plane row's long-press offers.
+// phone, and a strip row's composite icon and the +N of its label.
 //
 // A desk section on the phone is one level: a row per desk item, in the
 // desk's order. A plane item opens as itself. A strip is one row naming its
@@ -10,9 +9,6 @@
 
 import type { Desk, Item } from "../../desk/model";
 import { shownLinks } from "../../desk/model";
-import type { PhoneRow } from "../../menu/openRows";
-import { canDelete } from "../../sidebar/remove";
-import type { PlaneTree } from "../../sidebar/types";
 import { panesOf } from "../desk/model";
 
 /** One row of a desk section as the phone draws it: one desk item. */
@@ -111,31 +107,4 @@ export function deskPlanes(desks: Desk[]): string[] {
 	for (const desk of desks)
 		for (const item of desk.items) for (const link of shownLinks(item)) out.add(link.plane);
 	return [...out];
-}
-
-/** What a long-press on a plane row offers: the open rows, then the plane's own. */
-export type PlaneAction = PhoneRow | "rename" | "inside" | "delete";
-
-/**
- * The actions plane `id` offers, in sheet order, desktop's tree row menu's:
- * its open rows but Open to the side (`opens`, ../../menu/openRows.ts
- * `phoneRows`), then Delete where the server takes one, then Rename and Add
- * plane inside.
- */
-export function planeActions(
-	tree: PlaneTree,
-	id: string,
-	opens: readonly PhoneRow[],
-): PlaneAction[] {
-	if (!tree[id]) return [];
-	const out: PlaneAction[] = [...opens];
-	if (canDelete(tree, id)) out.push("delete");
-	out.push("rename", "inside");
-	return out;
-}
-
-/** The group of a long-press action, as desktop's menu groups it: a separator between two. */
-export function planeActionGroup(action: PlaneAction): "open" | "actions" | "edits" {
-	if (action === "delete") return "actions";
-	return action === "rename" || action === "inside" ? "edits" : "open";
 }

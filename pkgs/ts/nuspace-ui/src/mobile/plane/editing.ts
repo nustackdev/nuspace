@@ -1,10 +1,10 @@
 // Editing a plane's cells: the mode where a tap on a cell opens its options
-// sheet (./CellSheet.tsx) instead of reaching what the cell draws.
+// (./CellMenu.tsx) instead of reaching what the cell draws.
 //
 // Outside it a cell is only its content, and the phone's own long-press
 // (select, copy, look up) and whatever the cell does with a touch stay
 // theirs. Inside it each cell's content is inert and the whole cell is one
-// tap target. Edit cells in the plane's ⋯ sheet (./PlaneInfoSheet.tsx) goes
+// tap target. Edit cells in the plane's ⋯ menu (./PlaneMenu.tsx) goes
 // in, the header's Done or the system back comes out. The dock stays away
 // meanwhile.
 //

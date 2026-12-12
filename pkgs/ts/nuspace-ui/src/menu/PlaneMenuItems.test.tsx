@@ -3,7 +3,8 @@
 // state, each place showing only its own other rows, each kind
 // of plane (web, inspector, system) only its viewer's, the id row that
 // copies, the links with the pane's params, a plane that has not landed, the
-// info asked for as it opens, and Rename... opening the plane dialog.
+// info asked for as it opens, Rename... opening the plane dialog, and the
+// phone's menu: no desktop rows, its moves run through its leave, Edit cells.
 
 import { tree } from "@nustackdev/ui-kit";
 import type * as React from "react";
@@ -11,9 +12,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentRoute, resetRouter, setDesks, setRoles } from "../core/router";
+import { DESKTOP_MOVES } from "../desk/open";
 import { applySidebarWrite } from "../sidebar/state";
 import { closeTrayPane, getTrays, trayPlane } from "../tray/store";
-import { phoneRows } from "./openRows";
 import { PlaneDialog } from "./PlaneDialog";
 import {
 	COPY_LINK,
@@ -103,7 +104,13 @@ function all(place: Place): PlaneMenuProps {
 		restart: act,
 		view: { values: { editable: true, width: "doc" }, onChange: act },
 		remove: act,
+		desktop: DESKTOP_MOVES,
 	};
+}
+
+/** The phone's menu at `place`: no desktop moves handed. */
+function phone(place: Place): PlaneMenuProps {
+	return { ...all(place), desktop: undefined };
 }
 
 function draw(props: PlaneMenuProps) {
@@ -309,18 +316,9 @@ describe("the plane menu's open rows, state by state", () => {
 		desk: ["Open", "Open in full", "Open in tray"],
 		tray: ["Open", "Open in full", "Open to the side", "Open in a new desk"],
 	};
-	const PHONE: Record<string, string[]> = {
-		none: ["full", "desk", "tray"],
-		full: ["desk", "tray"],
-		desk: ["full", "tray"],
-		tray: ["full", "desk"],
-	};
-	const PHONE_TREE: Record<string, string[]> = {
-		none: ["open", "desk", "tray"],
-		full: ["open", "desk", "tray"],
-		desk: ["open", "tray"],
-		tray: ["open", "desk"],
-	};
+	// The phone has neither desktop row: no Open to the side, no Open in tray.
+	const onPhone = (rows: string[]) =>
+		rows.filter((r) => r !== "Open to the side" && r !== "Open in tray");
 
 	it.each(Object.keys(STATES))("%s: its rows, the same in every place", (state) => {
 		setRoles({ home: "home", settings: "", search: "" });
@@ -332,8 +330,12 @@ describe("the plane menu's open rows, state by state", () => {
 			);
 			expect(openGroup(), `${state} ${place}`).toEqual(want);
 		}
-		expect(phoneRows("p1")).toEqual(PHONE[state]);
-		expect(phoneRows("p1", true)).toEqual(PHONE_TREE[state]);
+		draw(phone("solo"));
+		expect(openGroup(), `${state} phone`).toEqual(onPhone(ROWS[state]).filter((r) => r !== "Open"));
+		draw(phone("sidebar"));
+		expect(openGroup(), `${state} phone tree`).toEqual(
+			onPhone(ROWS[state]).filter((r) => r !== "Open in full"),
+		);
 	});
 
 	it("leaves out Open in tray for home's own plane shown full, and only then", () => {
@@ -341,7 +343,8 @@ describe("the plane menu's open rows, state by state", () => {
 		window.history.replaceState({}, "", "/c/@p1");
 		draw(all("solo"));
 		expect(openGroup()).toEqual(["Open to the side", "Open in a new desk"]);
-		expect(phoneRows("p1")).toEqual(["desk"]);
+		draw(phone("solo"));
+		expect(openGroup()).toEqual(["Open in a new desk"]);
 		window.history.replaceState({}, "", "/c/@other");
 		draw(all("solo"));
 		expect(openGroup()).toEqual(PANE_OPEN);
@@ -369,5 +372,29 @@ describe("the plane menu's open rows, state by state", () => {
 		act(() => row("Open")?.click());
 		expect(getTrays().order).toEqual(["p2"]);
 		expect(currentRoute()).toMatchObject({ kind: "solo", plane: "p1" });
+	});
+});
+
+describe("the plane menu on the phone", () => {
+	it("runs an open row's move through the place's leave", () => {
+		setRoles({ home: "home", settings: "", search: "" });
+		window.history.replaceState({}, "", "/c/@other");
+		const moves: (() => void)[] = [];
+		draw({ ...phone("sidebar"), leave: (move) => moves.push(move) });
+		act(() => row("Open")?.click());
+		expect(currentRoute()).toMatchObject({ kind: "solo", plane: "other" });
+		expect(moves).toHaveLength(1);
+		act(() => moves[0]());
+		expect(currentRoute()).toMatchObject({ kind: "solo", plane: "p1" });
+	});
+
+	it("adds Edit cells to the edits where the place hands it", () => {
+		const editCells = vi.fn();
+		draw({ ...phone("solo"), view: undefined, editCells });
+		expect(groups().at(-1)).toEqual([...PLANE, "Edit cells"]);
+		act(() => row("Edit cells")?.click());
+		expect(editCells).toHaveBeenCalledOnce();
+		draw({ ...phone("solo"), view: undefined });
+		expect(row("Edit cells")).toBeUndefined();
 	});
 });

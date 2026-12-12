@@ -1,5 +1,5 @@
 // The sidebar screen: the phone's way to everything, full screen, slid in
-// from the left over the plane. It is the kit's screen Sheet bound to the
+// from the left over the plane. It is the kit's Screen bound to the
 // sidebar's history mark (./open.ts): swipe it left, tap the dock's ☰ or go
 // back to close it; tap a row and it closes onto what the row opens.
 //
@@ -23,33 +23,39 @@
 //             one line (./Strip.tsx), opens the desk pager on its first pane
 //   Planes    + in the title's trail; the tree, lazy like desktop's: the
 //             chevron at the row's end opens a branch, the rest of the row
-//             opens the plane. Long-press a row for Rename, Add plane
-//             inside, Delete (./PlaneSheet.tsx)
+//             opens the plane. Long-press a row for its plane menu, the
+//             one desktop's tree rows draw (../../menu/PlaneMenuItems.tsx)
+//             in a kit ContextMenu, a bottom sheet on the phone
 //   Specs     a group per package, tap to open; tap an entry to make a plane
 //
-// No drag, no keyboard walk, no hover actions: the long-press sheet holds
-// what desktop's row menus do, within v1.
+// No drag, no keyboard walk, no hover actions: the long-press menu holds
+// what desktop's row menus do. Its open rows close the sidebar first, as a
+// row's tap does (`leaveThen`); Rename... and Change icon... open the plane
+// dialog over the sidebar; Delete asks first (../remove.ts), and deleting
+// what the screen shows closes the sidebar first, so the screen leaves for
+// home from a plain entry and back never lands on a sidebar over a plane that
+// is gone.
 
 import type { Path } from "@nustackdev/ui-core";
 import {
 	type AnchorRule,
-	AppBar,
-	AppBarAction,
+	ContextMenu,
+	ContextMenuContent,
+	ContextMenuTrigger,
 	IconButton,
 	pathKey,
-	Sheet,
-	SheetContent,
 	Skeleton,
 	useAnchorCatcher,
-	useLongPress,
 } from "@nustackdev/ui-kit";
+import { AppBar, AppBarAction, Screen, ScreenContent } from "@nustackdev/ui-kit/touch";
 import { Package, Plus, RotateCw } from "lucide-react";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import { useDeskOrder, useDesks, useRoles } from "../../core/desks";
 import { lookOf, type PlaneLook, usePlaneLooks } from "../../core/looks";
 import { openRule } from "../../core/open";
 import { useTypePath } from "../../core/regions";
 import {
+	focusedRoute,
 	hrefFor,
 	itemHref,
 	openPane,
@@ -63,21 +69,25 @@ import {
 	mobileSidebarBody,
 	mobileSidebarList,
 	mobileSidebarScreen,
+	planeMenu,
 	sidebarReloadIcon,
 } from "../../design";
 import { NodeIcon } from "../../icon/NodeIcon";
+import { PlaneMenuItems, type PlaneMenuProps } from "../../menu/PlaneMenuItems";
+import { contextTouchParts } from "../../menu/parts";
 import { createPlane, openAddPlane } from "../../sidebar/add";
 import { deskLabel, folderKey, setFolded, useFolds } from "../../sidebar/folders";
 import { rolePlanes } from "../../sidebar/nav";
 import type { Notify, Ops } from "../../sidebar/ops";
 import { useSpecsReload } from "../../sidebar/reload";
+import { canDelete, deletePlane } from "../../sidebar/remove";
 import { patchSidebar, useExpanded, useShownTree, useSidebarValue } from "../../sidebar/state";
-import { showsNoPlanes, visibleRows } from "../../sidebar/tree";
-import { childrenOf, type Registered, ROOT_ID, rootId } from "../../sidebar/types";
-import { AddPlaneSheet, addGroups } from "./AddPlaneSheet";
+import { namesOf, showsNoPlanes, siblingNames, subtreeOf, visibleRows } from "../../sidebar/tree";
+import { childrenOf, type PlaneTree, type Registered, ROOT_ID, rootId } from "../../sidebar/types";
+import { confirmPlaneDelete } from "../remove";
+import { AddPlaneMenu, addGroups } from "./AddPlaneMenu";
 import { type DeskRow, deskPlanes, deskRows } from "./model";
 import { leaveThen, SIDEBAR_MARK } from "./open";
-import { PlaneSheet, type Pressed } from "./PlaneSheet";
 import { MobileRow, RowAdd, RowChevron, RowFold } from "./Row";
 import { MobileSection } from "./Section";
 import { StripIcon, StripLabel } from "./Strip";
@@ -107,13 +117,13 @@ export const mobileSidebarRule: AnchorRule = (href, gesture, anchor, event) => {
 /** The sidebar screen, at the SidebarRef node once it lands; placeholders before. */
 export function MobileSidebar() {
 	const path = useTypePath("SidebarRef");
-	// The links inside, caught here: the sheet keeps its own element's ref.
+	// The links inside, caught here.
 	const panel = useRef<HTMLDivElement | null>(null);
 	useAnchorCatcher(panel, mobileSidebarRule);
 
 	return (
-		<Sheet variant="screen" mark={SIDEBAR_MARK}>
-			<SheetContent side="left" aria-label="Sidebar" data-sidebar-screen="">
+		<Screen mark={SIDEBAR_MARK}>
+			<ScreenContent side="left" aria-label="Sidebar" data-sidebar-screen="">
 				<div ref={panel} className={mobileSidebarScreen}>
 					<AppBar
 						title="Planes"
@@ -130,8 +140,8 @@ export function MobileSidebar() {
 					/>
 					{path ? <SidebarBody path={path} /> : <SidebarBooting />}
 				</div>
-			</SheetContent>
-		</Sheet>
+			</ScreenContent>
+		</Screen>
 	);
 }
 
@@ -163,7 +173,6 @@ function SidebarBody({ path }: { path: Path }) {
 	const roles = useRoles();
 	const route = useRoute();
 	const key = pathKey(path);
-	const [pressed, setPressed] = useState<Pressed>(null);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	const notify: Notify = useCallback(
@@ -221,7 +230,7 @@ function SidebarBody({ path }: { path: Path }) {
 									row={row}
 									selected={row.id === selected}
 									onToggle={() => toggle(row.id)}
-									onPress={() => setPressed({ id: row.id, step: "actions" })}
+									menu={planeMenuOf(tree, row.id, path, notify)}
 								/>
 							))}
 						</MobileSection>
@@ -229,8 +238,7 @@ function SidebarBody({ path }: { path: Path }) {
 					</>
 				)}
 			</div>
-			<PlaneSheet tree={tree} pressed={pressed} onPressed={setPressed} notify={notify} />
-			<AddPlaneSheet registered={registered} notify={notify} expand={expand} />
+			<AddPlaneMenu registered={registered} notify={notify} expand={expand} />
 		</nav>
 	);
 }
@@ -330,36 +338,78 @@ function DeskItemRow({
 
 // -- Planes ---------------------------------------------------------------------
 
+/**
+ * A plane row's menu, desktop's tree row menu (../../sidebar/PlanesTree.tsx)
+ * with the phone's ways: no desktop rows, open rows and a delete of what the
+ * screen shows closing the sidebar first, and a delete that asks.
+ */
+function planeMenuOf(tree: PlaneTree, id: string, sidebar: Path, notify: Notify): PlaneMenuProps {
+	const row = tree[id];
+	const title = row?.title || "Untitled";
+	const remove = () =>
+		void confirmPlaneDelete(title).then((yes) => {
+			if (!yes) return;
+			// On screen (or under it): closed first, so the move home lands on a plain entry.
+			if (subtreeOf(tree, id).includes(focusedRoute()))
+				leaveThen(() => deletePlane(notify, id, title));
+			else deletePlane(notify, id, title);
+		});
+	return {
+		planeId: id,
+		place: "sidebar",
+		title: row?.title ?? "",
+		icon: row?.icon,
+		names: namesOf(tree, id),
+		info: { path: sidebar, ask: () => notify("plane.info", { plane_id: id }) },
+		add: () => openAddPlane({ parent: id }),
+		edit: {
+			name: row?.title ?? "",
+			icon: row?.icon ?? "",
+			rename: (next) => notify("plane.rename", { plane_id: id, title: next }),
+			setIcon: (icon) => notify("plane.icon", { plane_id: id, icon }),
+			taken: siblingNames(tree, id),
+		},
+		remove: canDelete(tree, id) ? remove : null,
+		leave: leaveThen,
+	};
+}
+
 function PlaneRow({
 	row,
 	selected,
 	onToggle,
-	onPress,
+	menu,
 }: {
 	row: ReturnType<typeof visibleRows>[number];
 	selected: boolean;
 	onToggle: () => void;
-	onPress: () => void;
+	/** Its plane menu, on a long-press. */
+	menu: PlaneMenuProps;
 }) {
-	const press = useLongPress(onPress);
 	return (
 		<>
-			<MobileRow
-				data-plane-row={row.id}
-				selected={selected}
-				depth={row.depth}
-				main={{ href: hrefFor(row.id), current: selected }}
-				icon={<NodeIcon icon={row.icon} id={row.id} />}
-				label={row.title}
-				trail={
-					<RowFold
-						open={row.open}
-						label={row.open ? `Close ${row.title}` : `Open ${row.title}`}
-						onClick={onToggle}
+			<ContextMenu>
+				<ContextMenuTrigger asChild>
+					<MobileRow
+						data-plane-row={row.id}
+						selected={selected}
+						depth={row.depth}
+						main={{ href: hrefFor(row.id), current: selected }}
+						icon={<NodeIcon icon={row.icon} id={row.id} />}
+						label={row.title}
+						trail={
+							<RowFold
+								open={row.open}
+								label={row.open ? `Close ${row.title}` : `Open ${row.title}`}
+								onClick={onToggle}
+							/>
+						}
 					/>
-				}
-				{...press}
-			/>
+				</ContextMenuTrigger>
+				<ContextMenuContent className={planeMenu} aria-label={row.title} data-plane-menu={row.id}>
+					<PlaneMenuItems parts={contextTouchParts} {...menu} />
+				</ContextMenuContent>
+			</ContextMenu>
 			{showsNoPlanes(row) ? (
 				<MobileRow kind="note" depth={row.depth + 1} label="No planes inside" />
 			) : null}

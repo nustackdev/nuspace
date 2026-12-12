@@ -1,14 +1,13 @@
 // The sidebar screen's logic: open as a history entry, a desk's rows on the
-// phone and the panes they open, a strip row's composite icon and +N, what a plane's long-press offers, the add
-// sheet's groups.
+// phone and the panes they open, a strip row's composite icon and +N, the add
+// menu's groups.
 
 import { History } from "@nustackdev/ui-kit";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Desk, Item } from "../../desk/model";
-import type { PlaneTree, TreeRow } from "../../sidebar/types";
 import { paneIndexOf, panesOf } from "../desk/model";
-import { addGroups } from "./AddPlaneSheet";
-import { compositeOf, deskPlanes, deskRows, hiddenTitles, ICON_BOX, planeActions } from "./model";
+import { addGroups } from "./AddPlaneMenu";
+import { compositeOf, deskPlanes, deskRows, hiddenTitles, ICON_BOX } from "./model";
 import { leaveThen, openSidebar, sidebarOpen } from "./open";
 
 const link = (plane: string) => ({ original: { plane, params: {} } });
@@ -145,48 +144,6 @@ describe("hiddenTitles", () => {
 		expect(hiddenTitles(ends, 260, 8, wide)).toBe(1);
 		// At 250, +1 does not fit after four; +2 (60) leaves 182: three titles.
 		expect(hiddenTitles(ends, 250, 8, wide)).toBe(2);
-	});
-});
-
-const row = (id: string, system = false): TreeRow => ({
-	id,
-	kind: "plane",
-	title: id,
-	name: id,
-	hidden: false,
-	parent: "space",
-	children: [],
-	spec: "",
-	icon: "",
-	system,
-});
-
-describe("planeActions", () => {
-	const tree: PlaneTree = { mine: row("mine"), sys: row("sys", true) };
-
-	const OPENS = ["open", "full", "desk", "tray"] as const;
-
-	it("offers the open rows, delete, rename and add inside", () => {
-		expect(planeActions(tree, "mine", OPENS)).toEqual([...OPENS, "delete", "rename", "inside"]);
-	});
-
-	it("offers no delete on a system plane", () => {
-		expect(planeActions(tree, "sys", OPENS)).toEqual([...OPENS, "rename", "inside"]);
-	});
-
-	it("offers the open rows it is handed, in their order", () => {
-		expect(planeActions(tree, "mine", ["open", "full", "desk"])).toEqual([
-			"open",
-			"full",
-			"desk",
-			"delete",
-			"rename",
-			"inside",
-		]);
-	});
-
-	it("offers nothing for a plane the tree does not hold", () => {
-		expect(planeActions(tree, "gone", OPENS)).toEqual([]);
 	});
 });
 

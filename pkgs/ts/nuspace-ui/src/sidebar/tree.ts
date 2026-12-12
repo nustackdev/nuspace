@@ -6,7 +6,14 @@
 // was no keyboard model at all. Off a flat list it is a `role="tree"` with a
 // roving tabindex and the usual four arrows.
 
-import { childrenOf, type PlaneTree, type RowKind, type TreeRow } from "./types";
+import {
+	ancestorsOf,
+	childrenOf,
+	KIND_SPACE,
+	type PlaneTree,
+	type RowKind,
+	type TreeRow,
+} from "./types";
 
 /** One visible line of the tree, in render order. */
 export type VisibleRow = {
@@ -115,4 +122,23 @@ export function subtreeOf(tree: PlaneTree, id: string): string[] {
 	const out = [id];
 	for (const kid of childrenOf(tree, id)) out.push(...subtreeOf(tree, kid.id));
 	return out;
+}
+
+/** The names a plane's siblings hold in their parent, off the tree. */
+export function siblingNames(tree: PlaneTree, id: string): string[] {
+	const parent = tree[id]?.parent;
+	if (parent === undefined) return [];
+	return childrenOf(tree, parent)
+		.filter((r) => r.id !== id && r.name)
+		.map((r) => r.name);
+}
+
+/** A plane's path's names from the top, root left out, off the tree: null where the tree lacks a step. */
+export function namesOf(tree: PlaneTree, id: string): string[] | null {
+	const row = tree[id];
+	const chain = ancestorsOf(tree, id);
+	// The walk up reaches the space row, or a step is missing.
+	if (!row || chain[0]?.kind !== KIND_SPACE) return null;
+	const names = [...chain.slice(1).map((r) => r.name), row.name];
+	return names.every(Boolean) ? names : null;
 }

@@ -1,14 +1,17 @@
 // The plane menu's destination rows, one table for every surface: the
-// desktop menus (./PlaneMenuItems.tsx) and the phone's sheet and tray
-// (../mobile/). Their labels, their icons, and which a plane shows now.
-// What they do is ../core/open.ts, and Open to the side, desktop's alone,
-// ../desk/open.ts. Kept apart from the menu so the phone takes the table
-// without the desktop's drag and drop. Restart's label and icon live here
-// too, for the same reason: every plane menu and sheet draws it alike.
+// desktop menus and the phone's (./PlaneMenuItems.tsx draws both). Their
+// labels, their icons, and which a plane shows now. What they do is
+// ../core/open.ts, and Open to the side ../desk/open.ts. Restart's label and
+// icon live here too: every plane menu draws it alike.
 //
 // One order everywhere: Open (a sidebar row's) or Open in full, then the
 // desk pair, Open to the side and Open in a new desk, then Open in tray. A
 // row that does not apply is left out; the rest keep their order.
+//
+// Two rows are the desktop's alone (`DesktopRow`): Open to the side lays out
+// a desk by the drag table, which the phone never loads, and the phone shows
+// no tray. A desktop menu hands their moves (../desk/open.ts
+// `DESKTOP_MOVES`); a menu without them leaves both rows out.
 
 import {
 	Columns3,
@@ -19,7 +22,7 @@ import {
 	PictureInPicture2,
 	RotateCcw,
 } from "lucide-react";
-import { openInFull, openInNewDesk, openInTray, trayless, whereIs } from "../core/open";
+import { openInFull, openInNewDesk, trayless, whereIs } from "../core/open";
 
 /** A destination row, in menu order. Open is a sidebar row's alone. */
 export type OpenRow = "open" | "full" | "side" | "desk" | "tray";
@@ -33,7 +36,7 @@ export const OPEN_ROWS: Readonly<Record<OpenRow, string>> = {
 	tray: "Open in tray",
 };
 
-/** Each destination row's icon, on every surface, the phone's too. */
+/** Each destination row's icon, on every surface. */
 export const OPEN_ICONS: Readonly<Record<OpenRow, LucideIcon>> = {
 	open: FileText,
 	full: Maximize2,
@@ -42,16 +45,21 @@ export const OPEN_ICONS: Readonly<Record<OpenRow, LucideIcon>> = {
 	tray: PictureInPicture2,
 };
 
-/** A row the phone has too: all but Open to the side. */
-export type PhoneRow = Exclude<OpenRow, "side">;
+/** A row only the desktop offers: Open to the side and Open in tray. */
+export type DesktopRow = "side" | "tray";
 
-/** What each row but Open to the side does to plane `plane`. Open is a tree row's click: full. */
-export const OPEN_ACTS: Readonly<Record<PhoneRow, (plane: string) => void>> = {
+/** A row every device offers. */
+export type PlainRow = Exclude<OpenRow, DesktopRow>;
+
+/** What each row every device offers does to plane `plane`. Open is a tree row's click: full. */
+export const OPEN_ACTS: Readonly<Record<PlainRow, (plane: string) => void>> = {
 	open: openInFull,
 	full: openInFull,
 	desk: openInNewDesk,
-	tray: openInTray,
 };
+
+/** The desktop rows' moves, handed by a desktop menu (../desk/open.ts `DESKTOP_MOVES`). */
+export type DesktopMoves = Readonly<Record<DesktopRow, (plane: string) => void>>;
 
 /** The rows a plane leaves out where it is: the spot it is in already. */
 const HERE: Readonly<Record<string, readonly OpenRow[]>> = {
@@ -67,20 +75,26 @@ const HERE: Readonly<Record<string, readonly OpenRow[]>> = {
  * (`HERE`), and no Open in tray on home's own plane shown full (`trayless`).
  * Open is a sidebar row's alone (`sidebar`), and full there, so a sidebar
  * row has no Open in full beside it; elsewhere the plane is open already.
+ * Off the desktop (`desktop` false) Open to the side and Open in tray are
+ * left out too.
  */
-export function openRows(plane: string, sidebar = false): OpenRow[] {
+export function openRows(plane: string, sidebar = false, desktop = true): OpenRow[] {
 	const here = HERE[whereIs(plane).kind];
 	const skip: OpenRow = sidebar ? "full" : "open";
 	return (Object.keys(OPEN_ROWS) as OpenRow[]).filter(
-		(row) => row !== skip && !here.includes(row) && (row !== "tray" || !trayless(plane)),
+		(row) =>
+			row !== skip &&
+			!here.includes(row) &&
+			(desktop || !isDesktopRow(row)) &&
+			(row !== "tray" || !trayless(plane)),
 	);
 }
 
-/** The rows the phone shows plane `plane` now: `openRows` but Open to the side. */
-export function phoneRows(plane: string, sidebar = false): PhoneRow[] {
-	return openRows(plane, sidebar).filter((row): row is PhoneRow => row !== "side");
+/** Whether `row` is one only the desktop offers. */
+export function isDesktopRow(row: OpenRow): row is DesktopRow {
+	return row === "side" || row === "tray";
 }
 
-/** A plane's Restart: one label and one icon on every menu and sheet that has it. */
+/** A plane's Restart: one label and one icon on every menu that has it. */
 export const RESTART = "Restart";
 export const RestartIcon: LucideIcon = RotateCcw;

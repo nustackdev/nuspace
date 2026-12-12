@@ -19,7 +19,7 @@
 // the stage, is ../core/open.ts: this store only holds the trays.
 
 import type { Path } from "@nustackdev/ui-core";
-import { type TrayStackState, touchDevice } from "@nustackdev/ui-kit";
+import { shownWindows, type TrayStackState } from "@nustackdev/ui-kit";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { type Link, useRoutes } from "../core/router";
 import type { TrayPlane } from "../core/shown";
@@ -27,7 +27,7 @@ import { usePlaneTree, usePlaneTreeLoaded } from "../sidebar/state";
 import {
 	addTray,
 	goneFromTree,
-	openTrayPlanes,
+	NO_TRAYS,
 	parseTrays,
 	removeTray,
 	retarget,
@@ -111,6 +111,11 @@ export function retargetTray(from: string, link: Link): void {
 	set(retarget(current, from, link));
 }
 
+/** Drop every tray: the phone keeps none (../mobile/App.tsx). */
+export function clearTrays(): void {
+	set(NO_TRAYS);
+}
+
 /** Take the kit stack's change (its `onStateChange`). */
 export function setTrayState(next: TrayStackState): void {
 	set(withStack(current, next));
@@ -150,7 +155,7 @@ export function useStageTrays(): TrayState {
  */
 export function useOpenTrays(): TrayPlane[] {
 	const trays = useStageTrays();
-	return openTrayPlanes(trays, touchDevice).map((plane) => ({
+	return shownWindows(trays, new Set(trays.order)).map((plane) => ({
 		pane: plane,
 		plane,
 		params: trays.params[plane] ?? {},

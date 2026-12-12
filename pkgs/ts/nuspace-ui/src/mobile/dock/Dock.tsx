@@ -19,7 +19,7 @@
 // While cells are edited (../plane/editing.ts) it hides: the header says so
 // and holds Done, and the screen takes the room.
 
-import { BottomBar, BottomBarItem } from "@nustackdev/ui-kit";
+import { BottomBar, BottomBarItem } from "@nustackdev/ui-kit/touch";
 import { Menu } from "lucide-react";
 import { useRoles } from "../../core/desks";
 import { useRoute } from "../../core/router";

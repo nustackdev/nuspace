@@ -13,8 +13,10 @@ const REACT_DOM = path.resolve(__dirname, "node_modules/react-dom");
 // vite.config.ts builds against it, so a kit change is covered before a
 // release. Radix is pinned to this package's copy as well: the kit's source
 // would otherwise resolve its own, and two copies of a Radix context never
-// meet (a menu trigger from one cannot open content from the other). cmdk is
-// inlined for the reason zustand is below: it imports react. So is vaul.
+// meet (a menu trigger from one cannot open content from the other). vaul is
+// pinned too: the kit's copy pulls its own scroll lock, which imports the nu
+// checkout's react. cmdk is inlined for the reason zustand is below: it
+// imports react. So is vaul.
 const KIT =
 	process.env.NU_KIT === "local"
 		? path.resolve(
@@ -25,7 +27,9 @@ const LOCAL_KIT = KIT
 	? [
 			{ find: /^@nustackdev\/ui-kit$/, replacement: `${KIT}/src/index.ts` },
 			{ find: /^@nustackdev\/ui-kit\/(tree|nodes)$/, replacement: `${KIT}/src/$1/index.ts` },
+			{ find: /^@nustackdev\/ui-kit\/touch$/, replacement: `${KIT}/src/touch.ts` },
 			{ find: /^radix-ui$/, replacement: path.resolve(__dirname, "node_modules/radix-ui") },
+			{ find: /^vaul$/, replacement: path.resolve(__dirname, "node_modules/vaul") },
 		]
 	: [];
 

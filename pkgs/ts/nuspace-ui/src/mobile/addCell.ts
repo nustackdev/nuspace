@@ -1,6 +1,6 @@
 // Where the plane header's + sends its tap (./plane/MobilePlane.tsx): a
 // request to add a cell to the plane on screen. A module store like
-// ../sidebar/add.ts, so the + asks without holding the sheet, and the sheet
+// ../sidebar/add.ts, so the + asks without holding the menu, and the menu
 // that answers sits with the plane the cell goes to.
 
 import { useSyncExternalStore } from "react";
@@ -17,7 +17,7 @@ function subscribe(cb: () => void): () => void {
 	return () => subscribers.delete(cb);
 }
 
-/** Ask for the add cell sheet. */
+/** Ask for the add cell menu. */
 export function openAddCell(): void {
 	if (open) return;
 	open = true;
@@ -31,7 +31,7 @@ export function closeAddCell(): void {
 	emit();
 }
 
-/** Whether the add cell sheet is asked for. */
+/** Whether the add cell menu is asked for. */
 export function useAddCellOpen(): boolean {
 	return useSyncExternalStore(
 		subscribe,

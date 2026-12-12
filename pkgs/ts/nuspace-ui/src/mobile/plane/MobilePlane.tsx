@@ -10,23 +10,24 @@
 // shows what it draws (./MobileCell.tsx), and its touches are its own. A
 // plane without ui shows the inspector instead (../../viewer/Inspector.tsx),
 // read-only: no +, no Edit cells, no restart.
-// The header's + (where the plane can be written) opens the add sheet
-// (./AddCellSheet.tsx), which adds at the end. Its ⋯ opens the plane's facts
-// and actions (./PlaneInfoSheet.tsx), Edit cells among them. Editing cells
-// (./editing.ts), a tap on a cell opens its options sheet (./CellSheet.tsx)
-// with its facts, and the header turns to the mode: "Edit cells", Done on
-// the right, no back (`EditHeader`). The dock is gone meanwhile.
+// The header's + (where the plane can be written) opens the add menu
+// (./AddCellMenu.tsx), which adds at the end. Its ⋯ opens the plane menu
+// (./PlaneMenu.tsx), Edit cells among its rows. Editing cells (./editing.ts),
+// a tap on a cell opens its options (./CellMenu.tsx) with its facts, and the
+// header turns to the mode: "Edit cells", Done on the right, no back
+// (`EditHeader`). The dock is gone meanwhile. Every menu is a kit menu, which
+// the kit draws as a bottom sheet on the phone.
 //
 // The server's scroll commands and its follow-the-end apply here as on
 // desktop (../../pane/scroll.ts). `data-pane` is the plane shown, so a link
 // tapped in a cell navigates this screen in place, as it would its pane.
 //
 // A plane deleted while it is on screen turns absent `missing`, and the
-// screen leaves for home, as desktop's pane does. In a tray pane
-// (../Tray.tsx, `inTray`) it leaves the tray instead, quietly.
+// screen leaves for home, as desktop's pane does.
 
 import type { Path } from "@nustackdev/ui-core";
-import { AppBar, AppBarAction, AppBarBack, pathKey } from "@nustackdev/ui-kit";
+import { pathKey } from "@nustackdev/ui-kit";
+import { AppBar, AppBarAction, AppBarBack } from "@nustackdev/ui-kit/touch";
 import { Ellipsis, Plus } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePlaneLooks } from "../../core/looks";
@@ -55,41 +56,34 @@ import { inReadingOrder, plainLayout } from "../../plane/layout/model";
 import type { Notify, Ops } from "../../plane/ops";
 import type { CellSpec } from "../../plane/types";
 import { deletedCells } from "../../refs/toast";
-import { closeTrayPane } from "../../tray/store";
 import { Inspector } from "../../viewer/Inspector";
 import { openAddCell } from "../addCell";
-import { AddCellSheet } from "./AddCellSheet";
-import { type CellPressed, CellSheet, SourceScreen } from "./CellSheet";
+import { AddCellMenu } from "./AddCellMenu";
+import { CellMenu, openSource, SourceScreen } from "./CellMenu";
 import { doneEditing, useEditing } from "./editing";
 import { MobileCell } from "./MobileCell";
 import { appendCell } from "./model";
-import { PlaneInfoSheet } from "./PlaneInfoSheet";
+import { PlaneMenu } from "./PlaneMenu";
 
 export function MobilePlane({
 	stagePath,
-	paneId,
 	planeId,
 	cellSpecs,
 	active = true,
 	titled = true,
-	inTray = false,
 }: {
 	/** The ViewerRef node: the panes and every cell's ui hang under it. */
 	stagePath: Path;
-	/** The pane's own id (../../pane/id.ts); the plane's pane when left out. A tray brings its own. */
-	paneId?: string;
 	planeId: string;
-	/** The registered Cells: what the + sheet lists. */
+	/** The registered Cells: what the + menu lists. */
 	cellSpecs: CellSpec[];
 	/** Whether it is the plane on screen, the one the + adds to: a desk's other pages are not. */
 	active?: boolean;
 	/** Whether it wears its own header: a desk's header names its pages instead. */
 	titled?: boolean;
-	/** Whether it is in a tray pane (../Tray.tsx), whose plane gone leaves the tray quietly. */
-	inTray?: boolean;
 }) {
 	const stageKey = pathKey(stagePath);
-	const pane = paneId ?? paneIdOf(planeId);
+	const pane = paneIdOf(planeId);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	const path = useMemo(() => panePath(stagePath, pane), [stageKey, pane]);
 	const head = usePaneHead(path);
@@ -132,18 +126,14 @@ export function MobilePlane({
 		onApplied: onScrolled,
 	});
 
-	// A screen that had its plane and turns missing leaves: the plane went. A
-	// tray drops it, had or not: one restored on load may name a plane gone
-	// since.
+	// A screen that had its plane and turns missing leaves: the plane went.
 	const had = useRef(false);
 	useEffect(() => {
 		if (head) had.current = true;
 	}, [head]);
 	useEffect(() => {
-		if (absent !== "missing") return;
-		if (inTray) closeTrayPane(pane);
-		else if (had.current) leavePlanes([planeId], true);
-	}, [absent, planeId, pane, inTray]);
+		if (absent === "missing" && had.current) leavePlanes([planeId], true);
+	}, [absent, planeId]);
 
 	// The cell just added comes into view once both its id and the cell are here.
 	const added = useRef<string | null>(null);
@@ -165,8 +155,8 @@ export function MobilePlane({
 
 	// Only the plane on screen is edited: a desk's other pages stay as they are.
 	const editing = useEditing() === planeId && active;
-	const [pressed, setPressed] = useState<CellPressed>(null);
-	const [info, setInfo] = useState(false);
+	const [pressed, setPressed] = useState<string | null>(null);
+	const [menu, setMenu] = useState(false);
 	const [source, setSource] = useState<string | null>(null);
 	const byId = useMemo(() => new Map((shipped ?? []).map((c) => [c.id, c])), [shipped]);
 
@@ -200,7 +190,7 @@ export function MobilePlane({
 					head={head}
 					absent={!!absent}
 					editable={editable}
-					onInfo={() => setInfo(true)}
+					onMenu={() => setMenu(true)}
 				/>
 			) : null}
 			<div ref={viewport} className={mobilePlaneScroll}>
@@ -221,10 +211,10 @@ export function MobilePlane({
 									key={cell.id}
 									cell={cell}
 									uiPath={cellUiPath(stagePath, pane, cell.id)}
-									pressed={pressed?.id === cell.id}
+									pressed={pressed === cell.id}
 									editing={editing}
 									onOptions={() => {
-										setPressed({ id: cell.id, step: "actions" });
+										setPressed(cell.id);
 										clearPaneCellInfo(path);
 										notify("cell.info", { cell_id: cell.id });
 									}}
@@ -239,30 +229,29 @@ export function MobilePlane({
 					)}
 				</div>
 			</div>
-			<CellSheet
+			<CellMenu
 				panePath={path}
-				cell={pressed ? byId.get(pressed.id) : undefined}
-				pressed={pressed}
+				cell={pressed ? byId.get(pressed) : undefined}
 				editable={editable}
-				onPressed={setPressed}
+				onClose={() => setPressed(null)}
 				onRestart={(id) => notify("cell.restart", { cell_id: id })}
-				onSource={setSource}
+				onSource={(id) => {
+					setSource(id);
+					openSource();
+				}}
 				onDelete={onDelete}
 			/>
-			<SourceScreen
-				cell={source ? byId.get(source) : undefined}
-				open={source !== null}
-				onClose={() => setSource(null)}
-			/>
+			{active ? <SourceScreen cell={source ? byId.get(source) : undefined} /> : null}
 			{titled ? (
-				<PlaneInfoSheet
+				<PlaneMenu
 					stagePath={stagePath}
 					planeId={planeId}
-					open={info}
-					onClose={() => setInfo(false)}
+					place="solo"
+					open={menu}
+					onOpenChange={setMenu}
 				/>
 			) : null}
-			{editable && active ? <AddCellSheet cellSpecs={cellSpecs} onPick={onAdd} /> : null}
+			{editable && active ? <AddCellMenu cellSpecs={cellSpecs} onPick={onAdd} /> : null}
 		</section>
 	);
 }
@@ -277,13 +266,13 @@ function PlaneHeader({
 	head,
 	absent,
 	editable,
-	onInfo,
+	onMenu,
 }: {
 	planeId: string;
 	head: ReturnType<typeof usePaneHead>;
 	absent: boolean;
 	editable: boolean;
-	onInfo: () => void;
+	onMenu: () => void;
 }) {
 	const look = usePlaneLooks(useMemo(() => [planeId], [planeId]))[planeId];
 	const title = absent ? planeId : head?.title || look?.title || TITLE_FALLBACK;
@@ -296,7 +285,7 @@ function PlaneHeader({
 				live ? (
 					<>
 						{editable ? <AddCellButton /> : null}
-						<InfoButton onClick={onInfo} />
+						<MenuButton onClick={onMenu} />
 					</>
 				) : null
 			}
@@ -319,14 +308,19 @@ export function EditHeader() {
 	);
 }
 
-/** The + that opens the add cell sheet (./AddCellSheet.tsx). */
+/** The + that opens the add cell menu (./AddCellMenu.tsx). */
 function AddCellButton() {
 	return <AppBarAction label="Add cell" icon={<Plus />} data-add-cell="" onClick={openAddCell} />;
 }
 
-/** The ⋯ that opens a plane's facts and actions (./PlaneInfoSheet.tsx). */
-export function InfoButton({ onClick }: { onClick: () => void }) {
+/** The ⋯ that opens a plane's menu (./PlaneMenu.tsx). */
+export function MenuButton({ onClick }: { onClick: () => void }) {
 	return (
-		<AppBarAction label="Plane info" icon={<Ellipsis />} data-plane-info="" onClick={onClick} />
+		<AppBarAction
+			label="Plane menu"
+			icon={<Ellipsis />}
+			data-plane-menu-button=""
+			onClick={onClick}
+		/>
 	);
 }

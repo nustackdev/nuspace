@@ -5,8 +5,7 @@
 //   run facts    how it runs in this pane: the state, then the run's rows
 //
 // The plane menu (../menu/PlaneMenuItems.tsx) puts the first under its head
-// and the second in its run group. The phone's plane sheet shows both under
-// one head (`PlaneInfoBlock`, ../mobile/plane/PlaneInfoSheet.tsx).
+// and the second in its run group, on the phone too.
 //
 // Both read the answer to `plane.info` (../plane/info.ts), asked for as a
 // menu opens; until it lands they are skeletons. A pane's node answers with
@@ -22,8 +21,7 @@ import {
 } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { CELL_STATUS } from "../design";
-import { NodeIcon } from "../icon/NodeIcon";
-import { At, InfoHead, InfoLoading, RunDetails } from "../plane/InfoParts";
+import { At, InfoLoading, RunDetails } from "../plane/InfoParts";
 import { runState } from "../plane/info";
 import { usePlaneInfo } from "./state";
 
@@ -36,20 +34,17 @@ type LabelPart = React.ComponentType<{ className?: string; children?: React.Reac
 export function PlaneFacts({
 	path,
 	planeId,
-	spec = true,
 }: {
 	/** The node the `plane.info` answer lands on: a pane's, or the sidebar's. */
 	path: Path;
 	/** The plane it is about: an answer about another (a late one) reads as loading. */
 	planeId?: string;
-	/** The spec row; left off where a head names it already. */
-	spec?: boolean;
 }) {
 	const info = usePlaneInfo(path);
 	if (!info || (planeId !== undefined && info.planeId !== planeId)) return <InfoLoading />;
 	return (
 		<DropdownMenuDetails>
-			{spec ? <DropdownMenuDetail label="Spec">{info.label || PLANE}</DropdownMenuDetail> : null}
+			<DropdownMenuDetail label="Spec">{info.label || PLANE}</DropdownMenuDetail>
 			<DropdownMenuDetail label="Cells" mono>
 				{info.cells}
 			</DropdownMenuDetail>
@@ -91,37 +86,6 @@ export function RunFacts({
 				) : null}
 			</Label>
 			{info ? <RunDetails run={info.run} none="Not running in this pane" /> : <InfoLoading />}
-		</>
-	);
-}
-
-/** Both under one head, the plane's icon and spec with the run's state: the phone's sheet. */
-export function PlaneInfoBlock({
-	panePath,
-	planeId,
-	icon,
-}: {
-	panePath: Path;
-	planeId: string;
-	icon: string;
-}) {
-	const info = usePlaneInfo(panePath);
-	return (
-		<>
-			<InfoHead
-				icon={<NodeIcon icon={icon} id={planeId} />}
-				title={info ? info.label || PLANE : null}
-				state={info ? runState(info.run) : null}
-			/>
-			{info ? (
-				<>
-					<PlaneFacts path={panePath} spec={false} />
-					<DropdownMenuLabel>Run</DropdownMenuLabel>
-					<RunDetails run={info.run} none="Not running in this pane" />
-				</>
-			) : (
-				<InfoLoading />
-			)}
 		</>
 	);
 }

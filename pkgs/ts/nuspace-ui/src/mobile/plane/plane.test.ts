@@ -1,34 +1,13 @@
-// The plane screen's logic: what a cell's options offer, where Add cell adds
-// a cell, and what the add sheet lists.
+// The plane screen's logic: where Add cell adds a cell, and what the add
+// menu lists.
 
 import { describe, expect, it, vi } from "vitest";
 import { created } from "../../plane/create";
 import { inReadingOrder } from "../../plane/layout/model";
 import type { CellSpec, LayoutRow } from "../../plane/types";
-import { addCellGroups, appendCell, appendRows, cellActions, planeInfoActions } from "./model";
+import { addCellGroups, appendCell, appendRows } from "./model";
 
 const spec = (name: string, label = name): CellSpec => ({ name, label });
-
-describe("cellActions", () => {
-	it("offers delete only where the plane can be written", () => {
-		expect(cellActions(true)).toEqual(["restart", "copy", "source", "delete"]);
-		expect(cellActions(false)).toEqual(["restart", "copy", "source"]);
-	});
-});
-
-describe("planeInfoActions", () => {
-	it("drops restart and Edit cells on a plane the inspector draws", () => {
-		expect(planeInfoActions(false, true)).toEqual([
-			"restart",
-			"delete",
-			"rename",
-			"icon",
-			"inside",
-			"edit",
-		]);
-		expect(planeInfoActions(false, true, true)).toEqual(["delete", "rename", "icon", "inside"]);
-	});
-});
 
 describe("appendRows", () => {
 	const strip: LayoutRow = {

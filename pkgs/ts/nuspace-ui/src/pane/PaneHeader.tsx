@@ -30,7 +30,9 @@ import {
 	BreadcrumbPage,
 	BreadcrumbSeparator,
 	IconButton,
-	OverflowTooltip,
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
 } from "@nustackdev/ui-kit";
 import { Ellipsis, X } from "lucide-react";
 import { Fragment } from "react";
@@ -102,16 +104,19 @@ export function PaneHeader({
 									{c === "fold" ? (
 										<BreadcrumbEllipsis />
 									) : (
-										<OverflowTooltip label={c.title} side="bottom">
-											{/* Not draggable: a drag on the header moves the pane, not the link. */}
-											<BreadcrumbLink
-												className={paneCrumbLink}
-												href={hrefFor(c.id)}
-												draggable={false}
-											>
-												{c.title}
-											</BreadcrumbLink>
-										</OverflowTooltip>
+										<Tooltip overflow>
+											<TooltipTrigger asChild>
+												{/* Not draggable: a drag on the header moves the pane, not the link. */}
+												<BreadcrumbLink
+													className={paneCrumbLink}
+													href={hrefFor(c.id)}
+													draggable={false}
+												>
+													{c.title}
+												</BreadcrumbLink>
+											</TooltipTrigger>
+											<TooltipContent side="bottom">{c.title}</TooltipContent>
+										</Tooltip>
 									)}
 								</BreadcrumbItem>
 								<BreadcrumbSeparator className={paneCrumbSep} />
@@ -122,11 +127,14 @@ export function PaneHeader({
 							icon={<NodeIcon icon={icon} id={planeId} size="md" />}
 						>
 							<BreadcrumbPage className={paneHeaderName}>
-								<OverflowTooltip label={title} side="right">
-									<span data-drag-title className={paneHeaderTitle(focused)}>
-										{title}
-									</span>
-								</OverflowTooltip>
+								<Tooltip overflow>
+									<TooltipTrigger asChild>
+										<span data-drag-title className={paneHeaderTitle(focused)}>
+											{title}
+										</span>
+									</TooltipTrigger>
+									<TooltipContent side="right">{title}</TooltipContent>
+								</Tooltip>
 							</BreadcrumbPage>
 						</BreadcrumbItem>
 					</BreadcrumbList>

@@ -5,13 +5,11 @@
 // A desk item shows its panes, swiped through one at a time (./desk/MobileDesk.tsx),
 // and an empty desk says so.
 //
-// Like desktop's stage (../stage/Stage.tsx) it reports every shown plane, the
-// route's and the open tray's, with their params (../core/shown.ts), so the
-// server ships exactly those panes. While the tray panes are minimized
-// (./Tray.tsx) the screen keeps the mini player's height clear at its
-// bottom.
+// Like desktop's stage (../stage/Stage.tsx) it reports every shown plane with
+// its params (../core/shown.ts), so the server ships exactly those panes: the
+// route's alone, as the phone keeps no trays (./App.tsx).
 
-import { EmptyState, type NodeProps, Spinner, TRAY_TOUCH_BAR } from "@nustackdev/ui-kit";
+import { EmptyState, type NodeProps, Spinner } from "@nustackdev/ui-kit";
 import type { ReactNode } from "react";
 import { usePathUrls } from "../core/paths";
 import { type Route, useRoute } from "../core/router";
@@ -22,7 +20,6 @@ import type { PaneAt } from "../desk/drag";
 import { NotFound } from "../pane/NotFound";
 import { MobileDesk } from "./desk/MobileDesk";
 import { MobilePlane } from "./plane/MobilePlane";
-import { useTrayBar } from "./Tray";
 
 /** The plane the screen shows for a route, and where it sits; null for none. */
 export function shownPlane(route: Route): { plane: string; at: PaneAt } | null {
@@ -79,12 +76,7 @@ export function MobileStage({ path }: NodeProps) {
 	);
 }
 
-/** The screen's box, clear of the mini player while the trays are minimized. */
+/** The screen's box. */
 function Screen({ children }: { children: ReactNode }) {
-	const bar = useTrayBar();
-	return (
-		<div className={mobileScreen} style={bar ? { paddingBottom: TRAY_TOUCH_BAR } : undefined}>
-			{children}
-		</div>
-	);
+	return <div className={mobileScreen}>{children}</div>;
 }

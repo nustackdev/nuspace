@@ -11,8 +11,9 @@
 // Each is the drag table's move (./dnd.ts), as if the plane were dropped
 // there, so a click and a drop land the same way.
 
-import { focusAt, linkAt, whereIs } from "../core/open";
+import { focusAt, linkAt, openInTray, whereIs } from "../core/open";
 import { currentRoute, type Link, openDesk, openPane, openPlane } from "../core/router";
+import type { DesktopMoves } from "../menu/openRows";
 import { closeTrayPane } from "../tray/store";
 import { canDrop, dropOn, dropOnSolo, type Payload, type Target } from "./dnd";
 
@@ -58,3 +59,10 @@ export function openToTheSide(plane: string): void {
 	if (where.kind === "tray") closeTrayPane(plane);
 	placeToTheSide(linkAt(plane, where));
 }
+
+/**
+ * The plane menu's desktop rows (../menu/openRows.ts `DesktopRow`): Open to
+ * the side, here, and Open in tray. Every desktop menu hands these; the
+ * phone's hands none, so it has neither row.
+ */
+export const DESKTOP_MOVES: DesktopMoves = { side: openToTheSide, tray: openInTray };

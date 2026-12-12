@@ -1,43 +1,23 @@
-// The facts the phone shows, read-only: a plane's in the ⋯ sheet, a cell's
-// over its long-press actions. The answers land on the pane node as they do
-// for desktop's menus; the rows are desktop's.
-//
-// The sheet itself is the kit's and drawn plainly here: open, its title and
-// its body inline. Its drawer (vaul) and scroll lock are the kit's to test.
+// The phone's menus off a plane screen: the plane's ⋯ (./PlaneMenu.tsx) and a
+// cell's options (./CellMenu.tsx). Kit menus in touch mode, so each opens as
+// the kit's bottom sheet. The answers land on the pane node as they do for
+// desktop's menus; the rows are desktop's plane menu with the phone's policy.
 
 import { TooltipProvider, TouchProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { confirm } from "../../core/confirm";
 import { notifyOp } from "../../core/wire";
+import { PlaneDialog } from "../../menu/PlaneDialog";
 import { applyPaneWrite, panePath } from "../../pane/state";
 import type { Cell } from "../../plane/types";
 import { openAddPlane } from "../../sidebar/add";
-import { CellSheet } from "./CellSheet";
-import { PlaneInfoSheet } from "./PlaneInfoSheet";
+import { CellMenu } from "./CellMenu";
+import { editingNow } from "./editing";
+import { PlaneMenu } from "./PlaneMenu";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-vi.mock("@nustackdev/ui-kit", async (kit) => ({
-	...(await kit<typeof import("@nustackdev/ui-kit")>()),
-	BottomSheet: ({ open, children }: { open: boolean; children: React.ReactNode }) =>
-		open ? children : null,
-	BottomSheetContent: ({
-		title,
-		label: _label,
-		children,
-		...rest
-	}: {
-		title?: React.ReactNode;
-		label?: string;
-		children: React.ReactNode;
-	}) => (
-		<div {...rest}>
-			<h2>{title}</h2>
-			{children}
-		</div>
-	),
-}));
 
 vi.mock("../../core/wire", async (wire) => ({
 	...(await wire<typeof import("../../core/wire")>()),
@@ -49,8 +29,14 @@ vi.mock("../../sidebar/add", async (add) => ({
 	openAddPlane: vi.fn(),
 }));
 
+vi.mock("../../core/confirm", async (c) => ({
+	...(await c<typeof import("../../core/confirm")>()),
+	confirm: vi.fn(() => Promise.resolve(true)),
+}));
+
 const VIEWER = ["viewer"];
 const PLANE = "p_jobs";
+const PANE = panePath(VIEWER, PLANE);
 
 const HEAD = {
 	op: "set_head",
@@ -67,11 +53,10 @@ let root: Root;
 /** One write onto the pane's node, through its own write body. */
 function land(payload: Record<string, unknown>) {
 	act(() => {
-		const path = panePath(VIEWER, PLANE);
-		tree.getState().write(path.map((s) => [s, null]));
-		const props = { ...(tree.getState().getIn(path)?.props ?? {}) };
+		tree.getState().write(PANE.map((s) => [s, null]));
+		const props = { ...(tree.getState().getIn(PANE)?.props ?? {}) };
 		applyPaneWrite(props, payload);
-		tree.getState().setProps(path, props);
+		tree.getState().setProps(PANE, props);
 	});
 }
 
@@ -85,40 +70,68 @@ function draw(node: React.ReactNode) {
 	});
 }
 
-/** The label and value rows a sheet shows, as "label: value". */
-function details(sheet: string): string[] {
-	const el = document.querySelector(sheet);
-	return [...(el?.querySelectorAll("dt") ?? [])].map(
+const sheet = () => document.querySelector('[data-slot="bottom-sheet-content"]');
+
+/** The label and value rows the sheet shows, as "label: value". */
+function details(): string[] {
+	return [...(sheet()?.querySelectorAll("dt") ?? [])].map(
 		(dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent ?? ""}`,
 	);
 }
 
-const actions = (sheet: string) =>
-	[...(document.querySelector(sheet)?.querySelectorAll("[role=menuitem]") ?? [])].map((e) =>
-		e.textContent?.trim(),
+/** The sheet's menu rows, by their text. */
+function rows(): string[] {
+	return [...(sheet()?.querySelectorAll("[data-slot$=-item]") ?? [])].map(
+		(e) => e.textContent?.trim() ?? "",
 	);
+}
+
+function tap(text: string) {
+	const el = [...(sheet()?.querySelectorAll<HTMLElement>("[data-slot$=-item]") ?? [])].find((e) =>
+		e.textContent?.trim().startsWith(text),
+	);
+	expect(el, text).toBeDefined();
+	act(() => el?.click());
+}
 
 beforeEach(() => {
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
+	vi.mocked(notifyOp).mockClear();
+	vi.mocked(confirm).mockClear();
+	vi.mocked(openAddPlane).mockClear();
+	window.history.replaceState(null, "", `/c/@${PLANE}`);
 });
 
 afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
+	document.body.innerHTML = "";
 	tree.getState().remove(VIEWER);
+	window.history.replaceState(null, "", "/");
 });
 
-describe("the plane's facts", () => {
-	const sheet = "[data-plane-info-sheet]";
-	const open = () =>
-		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={() => {}} />);
+describe("the plane's ⋯ menu", () => {
+	const open = (onOpenChange = () => {}) =>
+		draw(
+			<>
+				<PlaneMenu
+					stagePath={VIEWER}
+					planeId={PLANE}
+					place="solo"
+					open
+					onOpenChange={onOpenChange}
+				/>
+				<PlaneDialog />
+			</>,
+		);
 
-	it("shows desktop's facts and the id, read-only, then the pane menu's actions", () => {
+	it("is desktop's plane menu in the sheet: head, facts, run, links, opens, actions, edits", () => {
 		land(HEAD);
 		open();
-		// Asked for as it opened: the answer lands after.
+		// Asked for as it opened, on the pane's own node.
+		expect(notifyOp).toHaveBeenCalledWith(PANE, "plane.info", {});
 		land({
 			op: "set_plane_info",
 			info: {
@@ -130,105 +143,87 @@ describe("the plane's facts", () => {
 				run: { id: "" },
 			},
 		});
-		expect(details(sheet).map((d) => d.split(":")[0])).toEqual([
+		expect(details().map((d) => d.split(":")[0])).toEqual([
+			"Spec",
 			"Cells",
 			"Planes",
 			"Edited",
 			"Created",
-			"ID",
 		]);
-		expect(details(sheet)).toContain(`ID: ${PLANE}`);
-		expect(document.querySelector(sheet)?.textContent).toContain("Not running in this pane");
-		expect(actions(sheet)).toEqual([
+		expect(sheet()?.textContent).toContain("Not running in this pane");
+		expect(rows()).toEqual([
+			`${PLANE}Copy`,
+			"Copy permalink",
+			"Open in a new desk",
 			"Restart",
 			"Delete plane",
-			"Rename",
-			"Change icon",
+			"Rename…",
+			"Change icon…",
 			"Add plane inside",
 		]);
-		// Actions, then edits, a separator between.
-		expect(
-			document.querySelectorAll(`${sheet} [role=menu] hr, ${sheet} [role=menu] [role=separator]`),
-		).toHaveLength(1);
-		expect(document.querySelector(`${sheet} input`)).toBeNull();
+	});
+
+	it("has no desktop rows, no Close, no view flags and no key hints", () => {
+		land(HEAD);
+		open();
+		const text = rows().join("|");
+		expect(text).not.toContain("Open to the side");
+		expect(text).not.toContain("Open in tray");
+		expect(text).not.toContain("Close");
+		expect(text).not.toContain("Editable");
+		expect(sheet()?.querySelector("kbd")).toBeNull();
 	});
 
 	it("offers no delete on a system plane", () => {
 		land({ ...HEAD, system: true });
 		open();
-		expect(actions(sheet)).toEqual(["Restart", "Rename", "Change icon", "Add plane inside"]);
-		expect(details(sheet).map((d) => d.split(":")[0])).toEqual(["ID"]);
+		expect(rows()).not.toContain("Delete plane");
+	});
+
+	it("offers Edit cells once the plane has cells, entering the mode", () => {
+		land(HEAD);
+		land({ op: "set_order", cells: [{ id: "c1", name: "" }], layout: [] });
+		land({ op: "set_cell", cell: { id: "c1", source: "", draws: true, classes: [] } });
+		open();
+		tap("Edit cells");
+		expect(editingNow()).toBe(PLANE);
 	});
 
 	it("restarts the plane on its own node and closes", () => {
 		land(HEAD);
-		const onClose = vi.fn();
-		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={onClose} />);
-		vi.mocked(notifyOp).mockClear();
-		act(() => {
-			(document.querySelector(`${sheet} [data-action=restart]`) as HTMLElement).click();
-		});
-		expect(notifyOp).toHaveBeenCalledWith(panePath(VIEWER, PLANE), "plane.restart", {});
-		expect(onClose).toHaveBeenCalledOnce();
+		const onOpenChange = vi.fn();
+		open(onOpenChange);
+		tap("Restart");
+		expect(notifyOp).toHaveBeenCalledWith(PANE, "plane.restart", {});
+		expect(onOpenChange).toHaveBeenCalledWith(false);
 	});
-
-	const tap = (action: string) =>
-		act(() => {
-			(document.querySelector(`${sheet} [data-action=${action}]`) as HTMLElement).click();
-		});
 
 	it("adds a plane inside this one, opened in this pane", () => {
 		land(HEAD);
-		const onClose = vi.fn();
-		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={onClose} />);
-		tap("inside");
+		open();
+		tap("Add plane inside");
 		expect(openAddPlane).toHaveBeenCalledWith({ parent: PLANE, pane: PLANE });
-		expect(onClose).toHaveBeenCalledOnce();
 	});
 
-	it("renames in a step of its own, the pane's title at once", () => {
+	it("renames in the plane dialog, the pane's ops", () => {
 		land(HEAD);
-		const onClose = vi.fn();
-		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={onClose} />);
-		tap("rename");
-		expect(document.querySelector(sheet)?.getAttribute("data-plane-info-sheet")).toBe("rename");
-		const input = document.querySelector(`${sheet} input`) as HTMLInputElement;
-		expect(input.value).toBe("Jobs");
-		vi.mocked(notifyOp).mockClear();
-		act(() => {
-			const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set;
-			set?.call(input, "  Chores ");
-			input.dispatchEvent(new Event("input", { bubbles: true }));
-		});
-		act(() => {
-			(document.querySelector(`${sheet} form`) as HTMLFormElement).requestSubmit();
-		});
-		expect(notifyOp).toHaveBeenCalledWith(panePath(VIEWER, PLANE), "plane.rename", {
-			title: "Chores",
-		});
-		expect(onClose).toHaveBeenCalledOnce();
+		open();
+		tap("Rename…");
+		const input = document.querySelector<HTMLInputElement>(`[data-plane-dialog="${PLANE}"] input`);
+		expect(input?.value).toBe("Jobs");
 	});
 
-	it("changes the icon in the kit picker, Remove clearing it for the gricon", () => {
+	it("asks before a delete, then deletes on the pane's node", async () => {
 		land(HEAD);
-		const onClose = vi.fn();
-		draw(<PlaneInfoSheet stagePath={VIEWER} planeId={PLANE} open onClose={onClose} />);
-		tap("icon");
-		expect(document.querySelector(sheet)?.getAttribute("data-plane-info-sheet")).toBe("icon");
-		vi.mocked(notifyOp).mockClear();
-		const remove = [...document.querySelectorAll(`${sheet} button`)].find(
-			(b) => b.textContent?.trim() === "Remove",
-		) as HTMLElement;
-		act(() => remove.click());
-		expect(notifyOp).toHaveBeenCalledWith(panePath(VIEWER, PLANE), "plane.icon", {
-			icon: "",
-		});
-		expect(onClose).toHaveBeenCalledOnce();
+		open();
+		tap("Delete plane");
+		expect(confirm).toHaveBeenCalledOnce();
+		await act(async () => {});
+		expect(notifyOp).toHaveBeenCalledWith(PANE, "plane.delete", {});
 	});
 });
 
-describe("the cell's facts", () => {
-	const sheet = "[data-cell-sheet]";
+describe("a cell's options", () => {
 	const cell: Cell = {
 		id: "c1",
 		name: "welcome",
@@ -237,6 +232,20 @@ describe("the cell's facts", () => {
 		classes: [],
 		status: { state: "idle", error: null },
 	} as unknown as Cell;
+
+	function open(editable: boolean, onDelete = vi.fn()) {
+		draw(
+			<CellMenu
+				panePath={PANE}
+				cell={cell}
+				editable={editable}
+				onClose={() => {}}
+				onRestart={() => {}}
+				onSource={() => {}}
+				onDelete={onDelete}
+			/>,
+		);
+	}
 
 	it("shows desktop's facts and last run over the actions", () => {
 		land(HEAD);
@@ -257,29 +266,33 @@ describe("the cell's facts", () => {
 				},
 			},
 		});
-		draw(
-			<CellSheet
-				panePath={panePath(VIEWER, PLANE)}
-				cell={cell}
-				pressed={{ id: "c1", step: "actions" }}
-				editable
-				onPressed={() => {}}
-				onRestart={() => {}}
-				onSource={() => {}}
-				onDelete={() => {}}
-			/>,
-		);
-		const labels = details(sheet).map((d) => d.split(":")[0]);
+		open(true);
+		const labels = details().map((d) => d.split(":")[0]);
 		expect(labels.slice(0, 4)).toEqual(["Name", "Version", "Edited", "Created"]);
 		expect(labels).toContain("Exit");
-		expect(details(sheet)).toContain("By: nav");
-		expect(actions(sheet)).toEqual(["Restart", "Copy id", "View source", "Delete"]);
+		expect(details()).toContain("By: nav");
+		expect(rows()).toEqual(["Restart", "Copy id", "View source", "Delete"]);
 		// The facts come first.
-		const el = document.querySelector(sheet);
-		const dl = el?.querySelector("dl");
-		const menu = el?.querySelector("[role=menu]");
+		const dl = sheet()?.querySelector("dl");
+		const first = sheet()?.querySelector("[data-slot$=-item]");
 		expect(
-			dl && menu && dl.compareDocumentPosition(menu) & Node.DOCUMENT_POSITION_FOLLOWING,
+			dl && first && dl.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING,
 		).toBeTruthy();
+	});
+
+	it("offers no delete where the plane cannot be written", () => {
+		land(HEAD);
+		open(false);
+		expect(rows()).toEqual(["Restart", "Copy id", "View source"]);
+	});
+
+	it("asks before a delete", async () => {
+		land(HEAD);
+		const onDelete = vi.fn();
+		open(true, onDelete);
+		tap("Delete");
+		expect(confirm).toHaveBeenCalledOnce();
+		await act(async () => {});
+		expect(onDelete).toHaveBeenCalledWith("c1");
 	});
 });

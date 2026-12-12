@@ -2,20 +2,18 @@
 //
 // Trays are planes opened in tray panes over the stage. Their
 // state is the kit stack's (the mode, the bar's order, which tray panes are
-// open, the side panel's tray, the phone's front and mini player, sizes,
-// places, the panel's width, the bottom strip's height) plus the params each
-// tray is shown with.
+// open, the side panel's tray, sizes, places, the panel's width, the bottom
+// strip's height) plus the params each tray is shown with. Trays are the
+// desktop's: the phone shows none and keeps none (../mobile/App.tsx).
 //
 // The tray holds each plane at most once, keyed by the plane's id, which is
 // also its pane's id (../pane/id.ts): the pane the stage shows it in, so a
 // plane moving between the stage and its tray keeps its pane and its run.
 // Trying a plane already in the tray opens that tray, never a second one.
 //
-// A tray is a regular pane only while its tray pane is open (`openTrayPlanes`):
-// a shut one is a chip in the bar, shows no pane and is not reported as
-// shown. On a desktop the open ones are the tray panes the kit draws open (in
-// side, the panel's); on the phone, the sheet's front tray, minimized or
-// not: the mini player keeps it running.
+// A tray is a regular pane only while its tray pane is open (the kit's
+// `shownWindows`: the tray panes it draws open, in side the panel's): a shut
+// one is a chip in the bar, shows no pane and is not reported as shown.
 //
 // One plane is never on the stage and in a tray at once. A plane the stage
 // starts showing leaves the tray (`withoutShown`); putting one in the tray
@@ -35,8 +33,6 @@
 import {
 	closeTray,
 	openTray,
-	shownFront,
-	shownWindows,
 	type TrayCorner,
 	type TrayMode,
 	type TrayPlace,
@@ -56,7 +52,7 @@ export type TrayState = TrayStackState & {
 	params: Readonly<Record<string, Params>>;
 };
 
-// The most trays the stack holds, desktop and mobile; past it the kit evicts.
+// The most trays the stack holds; past it the kit evicts.
 export const TRAY_CAP = 5;
 
 /** The tray bar's accessible name (the kit's own default says "Floating windows"). */
@@ -203,18 +199,6 @@ export function goneFromTree(tree: PlaneTree, plane: string, parent: string | un
 	if (!row) return false;
 	const open = row.parent === row.id || row.children.length > 0;
 	return open && !row.children.includes(plane);
-}
-
-/**
- * The trays whose tray pane is open, the ones that show a pane: on a desktop
- * the tray panes the kit draws open (in side, the panel's), on the phone
- * (`touch`) the sheet's front tray.
- */
-export function openTrayPlanes(state: TrayStackState, touch: boolean): string[] {
-	const live = new Set(state.order);
-	if (!touch) return shownWindows(state, live);
-	const front = shownFront(state, live);
-	return front === null ? [] : [front];
 }
 
 // -- Reading the stored state ------------------------------------------------

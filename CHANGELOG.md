@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Phone menus and dialogs use the kit's touch forms; trays stay off the phone
 - Plane links in content drag like sidebar rows; the tray holds five planes
 - Drop a node's version slot; old spaces keep a stray key nothing reads
 - Stamp only what an op writes, so no write travels to a parent

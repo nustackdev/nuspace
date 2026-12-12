@@ -180,20 +180,13 @@ export function mobileChevron(open: boolean): string {
 	);
 }
 
-/* ============================== Sheets ==================================== */
+/* ============================== Menus ===================================== */
 
-/** A package's title between a sheet's rows. */
-export const mobileSheetGroup =
-	"pt-4 pb-1 text-sm font-medium text-text-muted select-none first:pt-0";
+/** A row's label inside a phone menu, truncating. */
+export const mobileMenuLabel = "min-w-0 flex-1 truncate";
 
-/** A muted line in a sheet. */
-export const mobileSheetNote = "py-3 text-sm text-text-muted";
-
-/** A sheet's form: room for the field's focus ring inside the scroller. */
-export const mobileSheetForm = "pt-1";
-
-/** A row's label inside a sheet, truncating. */
-export const mobileSheetLabel = "min-w-0 flex-1 truncate";
+/** A muted line in a phone menu. */
+export const mobileMenuNote = "py-3 text-sm text-text-muted";
 
 /** The toasts: on top, clear of the notch, the keyboard and the dock. */
 export const mobileToaster = "top-[env(safe-area-inset-top)] bottom-auto max-w-none";
@@ -238,25 +231,10 @@ export function mobileCell(pressed: boolean, editing: boolean): string {
 	);
 }
 
-/** The source screen's code: the rest of the screen under its title, scrolled inside. */
+/** The source screen's code: the rest of the screen under its AppBar, scrolled inside. */
 export const mobileSourceBody = "min-h-0 flex-1 overflow-y-auto overscroll-contain";
-
-/** The source screen's title: the cell's id, set in mono. */
-export const mobileSourceTitle = "truncate pr-10 font-mono text-base font-medium";
 
 /* ============================== The desk screen =========================== */
 
 /** The desk screen: the header, then the pages. */
 export const mobileDesk = "relative flex min-h-0 min-w-0 flex-1 flex-col";
-
-/* ============================== Tray panes ========================== */
-
-/*
- * The phone's trays (../mobile/Tray.tsx): the kit's `TrayStack` as a
- * bottom sheet over the frame, the plane screen in each one, no header of
- * its own. While minimized the screen keeps the mini player's height clear
- * at its bottom (`TRAY_TOUCH_BAR`, set inline: it is the kit's number).
- */
-
-/** A tray's body: the plane screen fills it, its own scroller inside. */
-export const mobileTrayBody = "flex flex-col overflow-hidden";
