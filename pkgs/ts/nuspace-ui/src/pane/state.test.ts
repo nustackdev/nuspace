@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { LOCAL } from "../core/local";
 import { type PlaneInfo, runState } from "../plane/info";
 import { EMPTY_EDITOR } from "../plane/state";
-import type { Cell } from "../plane/types";
+import type { Cell, Layout } from "../plane/types";
 import { applyPaneWrite, panePath } from "./state";
 
 const HEAD = {
@@ -58,7 +58,7 @@ describe("a pane node", () => {
 		applyPaneWrite(props, body("b"));
 		expect(ids(props)).toEqual(["a", "b"]);
 		expect((props.cells as Cell[]).map((c) => c.name)).toEqual(["n-a", "n-b"]);
-		expect(props.layout).toEqual([
+		expect((props.layout as Layout).body).toEqual([
 			{ kind: "cell", cell: "a" },
 			{ kind: "cell", cell: "b" },
 		]);

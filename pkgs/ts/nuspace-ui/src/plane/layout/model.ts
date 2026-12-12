@@ -1,68 +1,87 @@
 // The plane layout, browser side, in plain functions: where a cell sits, the
-// order the keyboard reads, and the new rows a drop, a key, a resize or a
-// create sends.
+// order the keyboard reads, and the new layout a drop, a key, a resize, a
+// move or a create sends.
 //
 // The layout is the server's (`nuspace/web/ops/layout`), shipped reconciled
-// with the cells (../types.ts `LayoutRow`): rows top to bottom, each one
-// cell alone or a strip of columns at their shares, cells stacked in a
-// column. No row carries an id: a row is named by the first cell it holds
+// with the cells (../types.ts `Layout`): five areas (`AREAS`), each rows top
+// to bottom, a row one cell alone or a strip of columns at their shares,
+// cells stacked in a column. The rails (`left`, `right`) hold cell rows only.
+// No row carries an id: a row is named by the first cell it holds
 // (`rowKey`), a column by its place in its row. Every change is worked out
-// here as the whole new rows and sent whole (../ops.ts `layout.set`, or
-// `layout.transfer` / `cell.create` with them); the next `set_order` draws
-// what the server made of them, reconciled again there.
+// here as the whole new layout, every area, and sent whole (../ops.ts
+// `layout.set`, or `layout.transfer` / `cell.create` with it); the next
+// `set_order` draws what the server made of it, reconciled again there.
 //
-// Every function is pure: new rows out, the rows given left as they were.
+// Every function is pure: a new layout out, the one given left as it was.
 //
 // ## Reading order
 //
 // The plane core is a document: the caret, the selection and the input
 // lines walk cells one after another. On a laid out plane that order is
-// the layout's, row by row, a strip column by column (`readingOrder`), so
-// Down from the last cell of a strip's first column goes to the top of the
-// next column, and on past the strip.
+// the layout's, area by area in `AREAS` order (top, left, body, right,
+// bottom), row by row, a strip column by column (`readingOrder`), so Down
+// from the last cell of a strip's first column goes to the top of the next
+// column, and on past the strip.
 //
 // ## Drops (`dropOp`, `placed`)
 //
 // A drag carries a cell (off its grip), and lands on a spot, read off the
-// pointer as the target pane draws it (./drag.ts):
+// pointer as the target pane draws it (./drag.ts). Indices are within the
+// spot's `area`:
 //
 //   gap      between two rows, `index` the row it lands before (the count
 //            of rows for the end)
 //   side     the left or right of a cell: a cell alone becomes a strip with
-//            it, a cell in a strip gets a new column on that side of its own
+//            it, a cell in a strip gets a new column on that side of its own.
+//            Never in a rail (null)
 //   column   into a strip's column, `index` among its cells as drawn
-//   end      the end of a plane, from its row in the sidebar
+//   area     an area, empty or not: the cell its only row, or its last
+//   end      the end of a plane, from its row in the sidebar: last in body
 //
-// One rule for every spot, on the target's rows: the cell taken out where
-// it was (by the strip rules), then put at the spot. Within the plane that
-// is a `layout.set`; onto another open pane a `layout.transfer` with the
-// target's rows (beside a cell there too); onto a sidebar row a plain
-// `cell.transfer`, the server putting it last there. A drop that changes no
-// cell's place is null: no mark, nothing sent.
+// One rule for every spot, on the target's layout: the cell taken out where
+// it was (by the strip rules, in whatever area), then put at the spot.
+// Within the plane that is a `layout.set`; onto another open pane a
+// `layout.transfer` with the target's layout (beside a cell there too); onto
+// a sidebar row a plain `cell.transfer`, the server putting it last in body
+// there. A drop that changes no cell's place is null: no mark, nothing sent.
 
 import type { LayoutOp } from "../ops";
-import type { LayoutColumn, LayoutRow } from "../types";
+import {
+	AREAS,
+	type Area,
+	emptyLayout,
+	isRail,
+	type Layout,
+	type LayoutColumn,
+	type LayoutRow,
+} from "../types";
 
 /** What is being dragged: one cell, off its grip. */
 export type Source = { kind: "cell"; plane: string; cell: string };
 
 export type Side = "left" | "right";
 
-/** Where a drag would land. Indices are as the target pane draws its layout; a row is its key. */
+/** Where a drag would land. Indices are within `area`, as the target pane draws it; a row is its key. */
 export type Spot =
-	| { kind: "gap"; plane: string; index: number }
-	| { kind: "side"; plane: string; cell: string; side: Side }
-	| { kind: "column"; plane: string; row: string; column: number; index: number }
+	| { kind: "gap"; plane: string; area: Area; index: number }
+	| { kind: "side"; plane: string; area: Area; cell: string; side: Side }
+	| { kind: "column"; plane: string; area: Area; row: string; column: number; index: number }
+	| { kind: "area"; plane: string; area: Area }
 	| { kind: "end"; plane: string };
 
-/** Where a cell sits: its row's position, and in a strip its column and place there. */
-export type Seat = { at: number; row: LayoutRow; column: number; index: number };
+/** Where a cell sits: its area, its row's position there, and in a strip its column and place there. */
+export type Seat = { area: Area; at: number; row: LayoutRow; column: number; index: number };
+
+/** `layout` with `area`'s rows swapped for `rows`, the other areas as they were. */
+function withArea(layout: Layout, area: Area, rows: LayoutRow[]): Layout {
+	return { ...layout, [area]: rows };
+}
 
 // -- Reading ------------------------------------------------------------------
 
-/** One cell row per cell, in order: the layout of a plane that ships none. */
-export function plainLayout(cells: readonly { id: string }[]): LayoutRow[] {
-	return cells.map((c) => ({ kind: "cell", cell: c.id }));
+/** One cell row per cell, in order, all in body: the layout of a plane that ships none. */
+export function plainLayout(cells: readonly { id: string }[]): Layout {
+	return { ...emptyLayout(), body: cells.map((c) => ({ kind: "cell", cell: c.id })) };
 }
 
 /** The cells a row holds, in reading order: a strip's column by column. */
@@ -70,71 +89,96 @@ export function rowCells(row: LayoutRow): string[] {
 	return row.kind === "cell" ? [row.cell] : row.columns.flatMap((c) => c.cells);
 }
 
-/** What names a row: its first cell. A cell sits in one row, so it is unique. */
+/** What names a row: its first cell. A cell sits in one row, so it is unique across areas. */
 export function rowKey(row: LayoutRow): string {
 	return row.kind === "cell" ? row.cell : (row.columns[0]?.cells[0] ?? "");
 }
 
-/** Every cell of the layout, row by row, a strip column by column. */
-export function readingOrder(layout: readonly LayoutRow[]): string[] {
-	return layout.flatMap(rowCells);
+/** The cells of one area's rows, row by row, a strip column by column. */
+export function areaCells(rows: readonly LayoutRow[]): string[] {
+	return rows.flatMap(rowCells);
+}
+
+/** Every cell of the layout, area by area in `AREAS` order, row by row, a strip column by column. */
+export function readingOrder(layout: Layout): string[] {
+	return AREAS.flatMap((a) => areaCells(layout[a]));
 }
 
 /**
  * Where a line opened above each cell goes: after the cell drawn right above
- * it (an input line opens under a cell), or null for the top of the plane.
- * A cell under a strip, or at the top of a strip's column, has no such cell:
- * the line under the one before it opens inside the strip, not over this
- * cell, so it is left out.
+ * it in its area (an input line opens under a cell), or null for the top of
+ * the plane (body's first row: a create after null lands there). A cell
+ * under a strip, at the top of a strip's column, or first in an area other
+ * than body, has no such cell: the line would not open over this cell, so it
+ * is left out.
  */
-export function linesAbove(layout: readonly LayoutRow[]): Map<string, string | null> {
+export function linesAbove(layout: Layout): Map<string, string | null> {
 	const above = new Map<string, string | null>();
-	layout.forEach((row, i) => {
-		if (row.kind === "cell") {
-			const prev = layout[i - 1];
-			if (!prev) above.set(row.cell, null);
-			else if (prev.kind === "cell") above.set(row.cell, prev.cell);
-			return;
-		}
-		for (const col of row.columns) {
-			col.cells.forEach((c, j) => {
-				if (j > 0) above.set(c, col.cells[j - 1]);
-			});
-		}
-	});
+	for (const area of AREAS) {
+		const rows = layout[area];
+		rows.forEach((row, i) => {
+			if (row.kind === "cell") {
+				const prev = rows[i - 1];
+				if (!prev) {
+					if (area === "body") above.set(row.cell, null);
+				} else if (prev.kind === "cell") above.set(row.cell, prev.cell);
+				return;
+			}
+			for (const col of row.columns) {
+				col.cells.forEach((c, j) => {
+					if (j > 0) above.set(c, col.cells[j - 1]);
+				});
+			}
+		});
+	}
 	return above;
 }
 
 /** `cells` in the layout's reading order. A cell it does not hold keeps last, in its order. */
-export function inReadingOrder<T extends { id: string }>(
-	cells: readonly T[],
-	layout: readonly LayoutRow[],
-): T[] {
+export function inReadingOrder<T extends { id: string }>(cells: readonly T[], layout: Layout): T[] {
 	const at = new Map(readingOrder(layout).map((id, i) => [id, i]));
 	const last = at.size;
 	return [...cells].sort((a, b) => (at.get(a.id) ?? last) - (at.get(b.id) ?? last));
 }
 
-/** Where `cell` sits, null when no row holds it. */
-export function seatOf(layout: readonly LayoutRow[], cell: string): Seat | null {
-	for (let at = 0; at < layout.length; at++) {
-		const row = layout[at];
+/** Where `cell` sits in one area's rows, null when none holds it. */
+function seatIn(rows: readonly LayoutRow[], area: Area, cell: string): Seat | null {
+	for (let at = 0; at < rows.length; at++) {
+		const row = rows[at];
 		if (row.kind === "cell") {
-			if (row.cell === cell) return { at, row, column: 0, index: 0 };
+			if (row.cell === cell) return { area, at, row, column: 0, index: 0 };
 			continue;
 		}
 		for (let column = 0; column < row.columns.length; column++) {
 			const index = row.columns[column].cells.indexOf(cell);
-			if (index >= 0) return { at, row, column, index };
+			if (index >= 0) return { area, at, row, column, index };
 		}
 	}
 	return null;
 }
 
-/** Whether two layouts place every cell the same way, shares aside. */
-export function sameCells(a: readonly LayoutRow[], b: readonly LayoutRow[]): boolean {
-	const shape = (rows: readonly LayoutRow[]) =>
-		JSON.stringify(rows.map((r) => (r.kind === "cell" ? r.cell : r.columns.map((c) => c.cells))));
+/** Where `cell` sits, null when no area holds it. */
+export function seatOf(layout: Layout, cell: string): Seat | null {
+	for (const area of AREAS) {
+		const seat = seatIn(layout[area], area, cell);
+		if (seat) return seat;
+	}
+	return null;
+}
+
+/** The area holding `cell`, null when none does. */
+export function areaOf(layout: Layout, cell: string): Area | null {
+	return seatOf(layout, cell)?.area ?? null;
+}
+
+/** Whether two layouts place every cell the same way, in the same areas, shares aside. */
+export function sameCells(a: Layout, b: Layout): boolean {
+	const shape = (layout: Layout) =>
+		JSON.stringify(
+			AREAS.map((area) =>
+				layout[area].map((r) => (r.kind === "cell" ? r.cell : r.columns.map((c) => c.cells))),
+			),
+		);
 	return shape(a) === shape(b);
 }
 
@@ -187,63 +231,86 @@ export function sameShares(a: readonly number[], b: readonly number[]): boolean 
 	return a.length === b.length && a.every((s, i) => Math.abs(s - b[i]) < 1e-4);
 }
 
-/** The rows with strip `key` at `shares`, or null when that is what it has. */
-export function resized(
-	layout: readonly LayoutRow[],
-	key: string,
-	shares: readonly number[],
-): LayoutRow[] | null {
-	const at = layout.findIndex((r) => rowKey(r) === key);
-	const strip = layout[at];
-	if (strip?.kind !== "strip" || shares.length !== strip.columns.length) return null;
-	if (
-		sameShares(
-			strip.columns.map((c) => c.share),
-			shares,
+/** The layout with strip `key` (in whatever area) at `shares`, or null when that is what it has. */
+export function resized(layout: Layout, key: string, shares: readonly number[]): Layout | null {
+	for (const area of AREAS) {
+		const rows = layout[area];
+		const at = rows.findIndex((r) => rowKey(r) === key);
+		if (at < 0) continue;
+		const strip = rows[at];
+		if (strip.kind !== "strip" || shares.length !== strip.columns.length) return null;
+		if (
+			sameShares(
+				strip.columns.map((c) => c.share),
+				shares,
+			)
 		)
-	)
-		return null;
-	const columns = strip.columns.map((c, i) => ({ cells: [...c.cells], share: shares[i] }));
-	return layout.map((r, i) => (i === at ? { kind: "strip", columns } : r));
+			return null;
+		const columns = strip.columns.map((c, i) => ({ cells: [...c.cells], share: shares[i] }));
+		return withArea(
+			layout,
+			area,
+			rows.map((r, i) => (i === at ? { kind: "strip", columns } : r)),
+		);
+	}
+	return null;
 }
 
 // -- Placing one cell -----------------------------------------------------------
 
-/** `layout` with `cell` taken out, by the strip rules. A row left empty is null, so positions keep. */
-function takenOut(layout: readonly LayoutRow[], cell: string): (LayoutRow | null)[] {
-	return layout.map((row) => {
-		if (row.kind === "cell") return row.cell === cell ? null : row;
-		if (!row.columns.some((c) => c.cells.includes(cell))) return row;
-		return rowOf(withoutCell(row.columns, cell));
-	});
+/** Every area's rows with `cell` taken out, by the strip rules. A row left empty is null, so positions keep. */
+type Holed = Record<Area, (LayoutRow | null)[]>;
+
+function takenOut(layout: Layout, cell: string): Holed {
+	const out = {} as Holed;
+	for (const area of AREAS) {
+		out[area] = layout[area].map((row) => {
+			if (row.kind === "cell") return row.cell === cell ? null : row;
+			if (!row.columns.some((c) => c.cells.includes(cell))) return row;
+			return rowOf(withoutCell(row.columns, cell));
+		});
+	}
+	return out;
 }
 
-const present = (rows: (LayoutRow | null)[]): LayoutRow[] =>
-	rows.filter((r): r is LayoutRow => r !== null);
+/** A holed layout with its holes closed. */
+function present(holed: Holed): Layout {
+	const out = emptyLayout();
+	for (const area of AREAS) out[area] = holed[area].filter((r): r is LayoutRow => r !== null);
+	return out;
+}
 
 /**
  * `layout` with `cell` at `spot`, out of wherever it was. Null for a spot
- * that is not there, or that leaves every cell where it was. Works for a
- * cell of this plane and for one coming from another (which it holds
- * nowhere): the target's rows either way.
+ * that is not there or not offered (a strip in a rail), or that leaves
+ * every cell where it was. Works for a cell of this plane and for one
+ * coming from another (which it holds nowhere): the target's layout either
+ * way.
  */
-export function placed(layout: readonly LayoutRow[], cell: string, spot: Spot): LayoutRow[] | null {
+export function placed(layout: Layout, cell: string, spot: Spot): Layout | null {
 	const out = placedAt(layout, cell, spot);
 	return out && !sameCells(out, layout) ? out : null;
 }
 
-function placedAt(layout: readonly LayoutRow[], cell: string, spot: Spot): LayoutRow[] | null {
+function placedAt(layout: Layout, cell: string, spot: Spot): Layout | null {
 	const alone: LayoutRow = { kind: "cell", cell };
-	if (spot.kind === "end") return [...present(takenOut(layout, cell)), alone];
-	if (spot.kind === "gap") {
-		if (spot.index < 0 || spot.index > layout.length) return null;
-		const rows = takenOut(layout, cell);
-		rows.splice(spot.index, 0, alone);
-		return present(rows);
+	if (spot.kind === "end" || spot.kind === "area") {
+		const holed = takenOut(layout, cell);
+		holed[spot.kind === "end" ? "body" : spot.area].push(alone);
+		return present(holed);
 	}
+	const area = spot.area;
+	if (spot.kind === "gap") {
+		if (spot.index < 0 || spot.index > layout[area].length) return null;
+		const holed = takenOut(layout, cell);
+		holed[area].splice(spot.index, 0, alone);
+		return present(holed);
+	}
+	if (isRail(area)) return null;
 	if (spot.kind === "side") {
 		if (spot.cell === cell) return null;
-		const rows = takenOut(layout, cell);
+		const holed = takenOut(layout, cell);
+		const rows = holed[area];
 		const at = rows.findIndex((r) => r !== null && rowCells(r).includes(spot.cell));
 		const target = rows[at];
 		if (!target) return null;
@@ -255,33 +322,43 @@ function placedAt(layout: readonly LayoutRow[], cell: string, spot: Spot): Layou
 			const columns = withColumn(target.columns, spot.side === "left" ? k : k + 1, [cell]);
 			rows[at] = { kind: "strip", columns };
 		}
-		return present(rows);
+		return present(holed);
 	}
-	return intoColumn(layout, cell, spot.row, spot.column, spot.index);
+	return intoColumn(layout, cell, area, spot.row, spot.column, spot.index);
 }
 
-/** `cell` into column `column` of strip `key` at `index` as drawn, out of wherever it was. */
+/** `cell` into column `column` of strip `key` in `area` at `index` as drawn, out of wherever it was. */
 function intoColumn(
-	layout: readonly LayoutRow[],
+	layout: Layout,
 	cell: string,
+	area: Area,
 	key: string,
 	column: number,
 	index: number,
-): LayoutRow[] | null {
-	const at = layout.findIndex((r) => rowKey(r) === key);
-	const strip = layout[at];
+): Layout | null {
+	const at = layout[area].findIndex((r) => rowKey(r) === key);
+	const strip = layout[area][at];
 	if (strip?.kind !== "strip" || !strip.columns[column]) return null;
 	// The strip's own columns with the cell out but none pruned yet, so a
 	// column it empties going never shifts the one it lands in.
 	const columns = strip.columns.map((c) => ({ ...c, cells: [...c.cells] }));
-	const from = seatOf([strip], cell);
+	const from = seatIn([strip], area, cell);
 	if (from) columns[from.column].cells.splice(from.index, 1);
 	const to = from && from.column === column && from.index < index ? index - 1 : index;
 	const cells = columns[column].cells;
 	cells.splice(Math.max(0, Math.min(to, cells.length)), 0, cell);
-	const rows = takenOut(layout, cell);
-	rows[at] = rowOf(pruned(columns));
-	return present(rows);
+	const holed = takenOut(layout, cell);
+	holed[area][at] = rowOf(pruned(columns));
+	return present(holed);
+}
+
+/**
+ * The layout with `cell` out of where it is and last in `area`: the menu's
+ * "Move to". Null for a cell no area holds, or one already last there.
+ */
+export function movedTo(layout: Layout, cell: string, area: Area): Layout | null {
+	if (!seatOf(layout, cell)) return null;
+	return placed(layout, cell, { kind: "area", plane: "", area });
 }
 
 /**
@@ -289,46 +366,39 @@ function intoColumn(
  * nothing or is not offered. `from` is the source plane's layout, `to` the
  * target's (the same one within a plane).
  */
-export function dropOp(
-	source: Source,
-	spot: Spot,
-	from: readonly LayoutRow[],
-	to: readonly LayoutRow[],
-): LayoutOp | null {
+export function dropOp(source: Source, spot: Spot, from: Layout, to: Layout): LayoutOp | null {
 	const cell = source.cell;
 	if (source.plane !== spot.plane) {
 		const plane_id = spot.plane;
 		if (spot.kind === "end") return { op: "cell.transfer", args: { cell_id: cell, plane_id } };
-		const rows = placed(to, cell, spot);
-		return rows ? { op: "layout.transfer", args: { cell_id: cell, plane_id, rows } } : null;
+		const layout = placed(to, cell, spot);
+		return layout ? { op: "layout.transfer", args: { cell_id: cell, plane_id, layout } } : null;
 	}
 	if (spot.kind === "end" || !seatOf(from, cell)) return null;
-	const rows = placed(from, cell, spot);
-	return rows ? { op: "layout.set", args: { rows } } : null;
+	const layout = placed(from, cell, spot);
+	return layout ? { op: "layout.set", args: { layout } } : null;
 }
 
 // -- Creating -------------------------------------------------------------------
 
 /**
- * `layout` with a new cell `cell` made after cell `after` (null: the top).
- * After a cell alone, its own row under it; after a cell in a strip, under
- * it in its column, at any depth; after the plane's last cell, its own row
- * at the end (the end line's create). An `after` no row holds is the end.
+ * `layout` with a new cell `cell` made after cell `after`, in `after`'s
+ * area (null: the top of body). After a cell alone, its own row under it;
+ * after a cell in a strip, under it in its column, at any depth; after the
+ * area's last cell, its own row at the area's end (the end line's create).
+ * An `after` no area holds is the end of body.
  */
-export function withNewCell(
-	layout: readonly LayoutRow[],
-	cell: string,
-	after: string | null,
-): LayoutRow[] {
+export function withNewCell(layout: Layout, cell: string, after: string | null): Layout {
 	const alone: LayoutRow = { kind: "cell", cell };
-	if (after === null) return [alone, ...layout];
+	if (after === null) return withArea(layout, "body", [alone, ...layout.body]);
 	const seat = seatOf(layout, after);
-	const order = readingOrder(layout);
-	if (!seat) return [...layout, alone];
+	if (!seat) return withArea(layout, "body", [...layout.body, alone]);
+	const rows = layout[seat.area];
+	const order = areaCells(rows);
 	if (seat.row.kind === "cell" || order[order.length - 1] === after) {
-		const rows = [...layout];
-		rows.splice(seat.at + 1, 0, alone);
-		return rows;
+		const out = [...rows];
+		out.splice(seat.at + 1, 0, alone);
+		return withArea(layout, seat.area, out);
 	}
 	const columns = seat.row.columns.map((c, k) =>
 		k === seat.column
@@ -338,47 +408,54 @@ export function withNewCell(
 				}
 			: c,
 	);
-	return layout.map((r, i) => (i === seat.at ? { kind: "strip", columns } : r));
+	return withArea(
+		layout,
+		seat.area,
+		rows.map((r, i) => (i === seat.at ? { kind: "strip", columns } : r)),
+	);
 }
 
 // -- Keys -----------------------------------------------------------------------
 
 /**
- * The rows with those holding `selected` moved one row up (`dir` -1) or
- * down, as a block. Null at the edge or for no selection.
+ * The layout with the rows holding `selected` moved one row up (`dir` -1) or
+ * down, as a block, within their area: never across. Null at the area's
+ * edge, for no selection, or for one spread over more than one area.
  */
-export function stepRows(
-	layout: readonly LayoutRow[],
-	selected: readonly string[],
-	dir: -1 | 1,
-): LayoutRow[] | null {
+export function stepRows(layout: Layout, selected: readonly string[], dir: -1 | 1): Layout | null {
 	const sel = new Set(selected);
-	const picked = layout.filter((r) => rowCells(r).some((c) => sel.has(c)));
-	if (picked.length === 0) return null;
-	const first = layout.indexOf(picked[0]);
-	const last = layout.indexOf(picked[picked.length - 1]);
-	if (dir < 0 ? first === 0 : last === layout.length - 1) return null;
-	const anchor = layout[dir < 0 ? first - 1 : last + 1];
-	const rest = layout.filter((r) => !picked.includes(r));
+	const held = AREAS.filter((a) => layout[a].some((r) => rowCells(r).some((c) => sel.has(c))));
+	if (held.length !== 1) return null;
+	const area = held[0];
+	const rows = layout[area];
+	const picked = rows.filter((r) => rowCells(r).some((c) => sel.has(c)));
+	const first = rows.indexOf(picked[0]);
+	const last = rows.indexOf(picked[picked.length - 1]);
+	if (dir < 0 ? first === 0 : last === rows.length - 1) return null;
+	const anchor = rows[dir < 0 ? first - 1 : last + 1];
+	const rest = rows.filter((r) => !picked.includes(r));
 	rest.splice(rest.indexOf(anchor) + (dir < 0 ? 0 : 1), 0, ...picked);
-	return rest;
+	return withArea(layout, area, rest);
 }
 
 /**
- * The rows a new cell order asks for: each row where the first of its cells
- * now is. A strip moves as one, wherever its cells were sent. Null when that
- * is the order they have.
+ * The layout a new cell order asks for: in each area, each row where the
+ * first of its cells now is. Rows keep their area; a strip moves as one,
+ * wherever its cells were sent. Null when that is the order they have.
  */
-export function rowsInOrder(
-	layout: readonly LayoutRow[],
-	cells: readonly string[],
-): LayoutRow[] | null {
+export function rowsInOrder(layout: Layout, cells: readonly string[]): Layout | null {
 	const at = new Map(cells.map((id, i) => [id, i]));
 	const unsent = Number.MAX_SAFE_INTEGER;
 	const first = (row: LayoutRow) => Math.min(...rowCells(row).map((c) => at.get(c) ?? unsent));
-	const out = layout
-		.map((row, i) => ({ row, key: first(row), i }))
-		.sort((a, b) => a.key - b.key || a.i - b.i)
-		.map((x) => x.row);
-	return out.every((r, i) => r === layout[i]) ? null : out;
+	let changed = false;
+	const out = emptyLayout();
+	for (const area of AREAS) {
+		const rows = layout[area];
+		out[area] = rows
+			.map((row, i) => ({ row, key: first(row), i }))
+			.sort((a, b) => a.key - b.key || a.i - b.i)
+			.map((x) => x.row);
+		if (!out[area].every((r, i) => r === rows[i])) changed = true;
+	}
+	return changed ? out : null;
 }

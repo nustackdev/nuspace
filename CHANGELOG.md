@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Give the browser layout five pane areas: top, bottom, two rails, and body
 - Plane links in content drag like sidebar rows; the tray holds five planes
 - Drop a node's version slot; old spaces keep a stray key nothing reads
 - Stamp only what an op writes, so no write travels to a parent

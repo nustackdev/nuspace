@@ -63,7 +63,7 @@ import { CHIP_GRAB, dragChipOf } from "../../desk/drag";
 import { paneIdOf } from "../../pane/id";
 import { clearPaneTargets, paneLayout, panePath, paneTargets } from "../../pane/state";
 import { type LayoutOp, type Notify, sendOp } from "../ops";
-import type { LayoutRow } from "../types";
+import { emptyLayout, type Layout } from "../types";
 import { dropOp, rowKey, type Side, type Source, type Spot, seatOf } from "./model";
 
 /** On a plane's root: its id. Where a pane's layout is read from. */
@@ -130,8 +130,9 @@ function stripSpot(
 	sides: boolean,
 ): Spot {
 	const box = boxOf(strip);
-	if (y - box.top < STRIP_EDGE) return { kind: "gap", plane, index: at };
-	if (box.top + box.height - y < STRIP_EDGE) return { kind: "gap", plane, index: at + 1 };
+	if (y - box.top < STRIP_EDGE) return { kind: "gap", plane, area: "body", index: at };
+	if (box.top + box.height - y < STRIP_EDGE)
+		return { kind: "gap", plane, area: "body", index: at + 1 };
 	const row = strip.getAttribute(LAYOUT_ROW) ?? "";
 	const columns = [...strip.querySelectorAll<HTMLElement>(`[${LAYOUT_COLUMN}]`)];
 	// The column under x, else the nearest one.
@@ -152,11 +153,18 @@ function stripSpot(
 	if (hit >= 0) {
 		const zone = zoneAt(bodyOf(rows[hit]), x, y, sides);
 		if (zone === "left" || zone === "right") {
-			return { kind: "side", plane, cell: rows[hit].dataset.cell ?? "", side: zone };
+			return { kind: "side", plane, area: "body", cell: rows[hit].dataset.cell ?? "", side: zone };
 		}
-		return { kind: "column", plane, row, column, index: zone === "top" ? hit : hit + 1 };
+		return {
+			kind: "column",
+			plane,
+			area: "body",
+			row,
+			column,
+			index: zone === "top" ? hit : hit + 1,
+		};
 	}
-	return { kind: "column", plane, row, column, index: gapAt(boxes, y) };
+	return { kind: "column", plane, area: "body", row, column, index: gapAt(boxes, y) };
 }
 
 /** The spot a point picks in the plane drawn at `root`: `sides` offers the left and right of cells. */
@@ -164,14 +172,14 @@ export function spotIn(root: Element, plane: string, x: number, y: number, sides
 	const rows = [...root.querySelectorAll<HTMLElement>(`[${LAYOUT_ROW}]`)];
 	const boxes = rows.map(boxOf);
 	const at = boxes.findIndex((b) => within(b, y));
-	if (at < 0) return { kind: "gap", plane, index: gapAt(boxes, y) };
+	if (at < 0) return { kind: "gap", plane, area: "body", index: gapAt(boxes, y) };
 	const el = rows[at];
 	if (el.hasAttribute("data-cell")) {
 		const zone = zoneAt(bodyOf(el), x, y, sides);
 		if (zone === "left" || zone === "right") {
-			return { kind: "side", plane, cell: el.dataset.cell ?? "", side: zone };
+			return { kind: "side", plane, area: "body", cell: el.dataset.cell ?? "", side: zone };
 		}
-		return { kind: "gap", plane, index: zone === "top" ? at : at + 1 };
+		return { kind: "gap", plane, area: "body", index: zone === "top" ? at : at + 1 };
 	}
 	return stripSpot(plane, el, at, x, y, sides);
 }
@@ -190,9 +198,9 @@ export const SIDE_BY_SIDE = "Side by side";
 export const NEW_COLUMN = "New column";
 
 /** The mark `spot` draws on the pane whose layout is `layout`. Null for none there (the sidebar's end). */
-export function markOf(spot: Spot, layout: readonly LayoutRow[]): Mark | null {
+export function markOf(spot: Spot, layout: Layout): Mark | null {
 	if (spot.kind === "gap") {
-		const row = layout[spot.index];
+		const row = layout[spot.area][spot.index];
 		if (!row) return { kind: "end" };
 		return row.kind === "cell"
 			? { kind: "above", cell: row.cell }
@@ -204,7 +212,7 @@ export function markOf(spot: Spot, layout: readonly LayoutRow[]): Mark | null {
 		return { kind: spot.side, cell: spot.cell, hint };
 	}
 	if (spot.kind === "column") {
-		const strip = layout.find((r) => rowKey(r) === spot.row);
+		const strip = layout[spot.area].find((r) => rowKey(r) === spot.row);
 		const cells = strip?.kind === "strip" ? (strip.columns[spot.column]?.cells ?? []) : [];
 		if (cells.length === 0) return null;
 		return spot.index < cells.length
@@ -281,7 +289,8 @@ export type DragFrom = {
 export function aimAt(source: Source, stagePath: Path, x: number, y: number): Aim | null {
 	const el = document.elementFromPoint(x, y);
 	if (!el) return null;
-	const layoutOf = (plane: string) => paneLayout(panePath(stagePath, paneIdOf(plane))) ?? [];
+	const layoutOf = (plane: string) =>
+		paneLayout(panePath(stagePath, paneIdOf(plane))) ?? emptyLayout();
 	const row = el.closest(`[${PLANE_ROW}]`);
 	if (row) {
 		const plane = row.getAttribute(PLANE_ROW) ?? "";
@@ -291,7 +300,7 @@ export function aimAt(source: Source, stagePath: Path, x: number, y: number): Ai
 		const targets = paneTargets(panePath(stagePath, paneIdOf(source.plane)));
 		if (!targets) return null;
 		if (!targets.some((t) => t.id === plane)) return { spot, op: null, refused: NOT_A_TARGET };
-		const op = dropOp(source, spot, layoutOf(source.plane), []);
+		const op = dropOp(source, spot, layoutOf(source.plane), emptyLayout());
 		return op ? { spot, op, refused: null } : null;
 	}
 	const root = el.closest("[data-pane]")?.querySelector(`[${LAYOUT_PLANE}]`);
@@ -333,8 +342,8 @@ export function startDrag(e: React.PointerEvent, source: Source, from: DragFrom)
 		const next = aimAt(source, from.stagePath, x, y);
 		if (sameAim(now.aim, next)) return;
 		const layout = next
-			? (paneLayout(panePath(from.stagePath, paneIdOf(next.spot.plane))) ?? [])
-			: [];
+			? (paneLayout(panePath(from.stagePath, paneIdOf(next.spot.plane))) ?? emptyLayout())
+			: emptyLayout();
 		set({ source, aim: next, mark: next?.op ? markOf(next.spot, layout) : null });
 	};
 	const move = (ev: PointerEvent) => {

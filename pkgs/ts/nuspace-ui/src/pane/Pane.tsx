@@ -73,7 +73,7 @@ import type { PlaneEdit } from "../menu/dialog";
 import type { PlaneMenuProps } from "../menu/PlaneMenuItems";
 import type { PlaneHandle } from "../plane/api";
 import type { Notify, Ops } from "../plane/ops";
-import type { AbsentReason, ActivePlane, CellSpec, LayoutRow, PaneHead } from "../plane/types";
+import type { AbsentReason, ActivePlane, CellSpec, Layout, PaneHead } from "../plane/types";
 import { deletedPlane } from "../refs/toast";
 import { openAddPlane } from "../sidebar/add";
 import { closeTrayPane } from "../tray/store";
@@ -318,7 +318,7 @@ function usePlane(
 	planeId: string,
 	head: PaneHead | null,
 	cells: ActivePlane["cells"] | null,
-	layout: LayoutRow[] | null,
+	layout: Layout | null,
 ) {
 	return useMemo<ActivePlane | null>(
 		() =>

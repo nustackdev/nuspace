@@ -452,7 +452,7 @@ export function Plane({
 					<Ghost {...ghostProps(null, true)} />
 				</div>
 			) : null}
-			{layout.map((row) =>
+			{layout.body.map((row) =>
 				row.kind === "cell" ? (
 					<Fragment key={row.cell}>{renderCell(row.cell, true)}</Fragment>
 				) : (
@@ -463,8 +463,8 @@ export function Plane({
 						dropAbove={mark?.kind === "strip" && mark.row === rowKey(row)}
 						renderCell={(id) => renderCell(id)}
 						onResize={(shares) => {
-							const rows = resized(layout, rowKey(row), shares);
-							if (rows) notify("layout.set", { rows });
+							const next = resized(layout, rowKey(row), shares);
+							if (next) notify("layout.set", { layout: next });
 						}}
 					/>
 				),

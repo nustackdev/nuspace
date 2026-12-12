@@ -6,7 +6,7 @@ import { tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { panePath } from "../../pane/state";
-import { cell, host, notify, render, VIEWER } from "../plane.testing";
+import { cell, host, inBody, notify, render, VIEWER } from "../plane.testing";
 import type { LayoutRow } from "../types";
 import {
 	ALREADY_HERE,
@@ -129,46 +129,90 @@ describe("the spot under the pointer in a pane", () => {
 	const root = planeDom("p");
 
 	it("is a gap above, between and under the items", () => {
-		expect(spotIn(root, "p", 200, -10, both)).toEqual({ kind: "gap", plane: "p", index: 0 });
-		expect(spotIn(root, "p", 200, 45, both)).toEqual({ kind: "gap", plane: "p", index: 1 });
-		expect(spotIn(root, "p", 200, 155, both)).toEqual({ kind: "gap", plane: "p", index: 2 });
-		expect(spotIn(root, "p", 200, 300, both)).toEqual({ kind: "gap", plane: "p", index: 3 });
+		expect(spotIn(root, "p", 200, -10, both)).toEqual({
+			kind: "gap",
+			plane: "p",
+			area: "body",
+			index: 0,
+		});
+		expect(spotIn(root, "p", 200, 45, both)).toEqual({
+			kind: "gap",
+			plane: "p",
+			area: "body",
+			index: 1,
+		});
+		expect(spotIn(root, "p", 200, 155, both)).toEqual({
+			kind: "gap",
+			plane: "p",
+			area: "body",
+			index: 2,
+		});
+		expect(spotIn(root, "p", 200, 300, both)).toEqual({
+			kind: "gap",
+			plane: "p",
+			area: "body",
+			index: 3,
+		});
 	});
 
 	it("is the gap above or under a cell alone, by its halves", () => {
-		expect(spotIn(root, "p", 200, 10, both)).toEqual({ kind: "gap", plane: "p", index: 0 });
-		expect(spotIn(root, "p", 200, 30, both)).toEqual({ kind: "gap", plane: "p", index: 1 });
+		expect(spotIn(root, "p", 200, 10, both)).toEqual({
+			kind: "gap",
+			plane: "p",
+			area: "body",
+			index: 0,
+		});
+		expect(spotIn(root, "p", 200, 30, both)).toEqual({
+			kind: "gap",
+			plane: "p",
+			area: "body",
+			index: 1,
+		});
 	});
 
 	it("is beside a cell alone on its box's side quarters, when sides are offered", () => {
 		expect(spotIn(root, "p", 60, 10, both)).toEqual({
 			kind: "side",
 			plane: "p",
+			area: "body",
 			cell: "a",
 			side: "left",
 		});
 		expect(spotIn(root, "p", 340, 10, both)).toEqual({
 			kind: "side",
 			plane: "p",
+			area: "body",
 			cell: "a",
 			side: "right",
 		});
 		expect(spotIn(root, "p", 60, 10, false)).toEqual({
 			kind: "gap",
 			plane: "p",
+			area: "body",
 			index: 0,
 		});
 	});
 
 	it("is the gap above or under a strip on its edges", () => {
-		expect(spotIn(root, "p", 100, 52, both)).toEqual({ kind: "gap", plane: "p", index: 1 });
-		expect(spotIn(root, "p", 100, 147, both)).toEqual({ kind: "gap", plane: "p", index: 2 });
+		expect(spotIn(root, "p", 100, 52, both)).toEqual({
+			kind: "gap",
+			plane: "p",
+			area: "body",
+			index: 1,
+		});
+		expect(spotIn(root, "p", 100, 147, both)).toEqual({
+			kind: "gap",
+			plane: "p",
+			area: "body",
+			index: 2,
+		});
 	});
 
 	it("is a spot in a strip's column, above or under a cell, or the column's end", () => {
 		const col = (column: number, index: number) => ({
 			kind: "column",
 			plane: "p",
+			area: "body",
 			row: "b",
 			column,
 			index,
@@ -184,12 +228,14 @@ describe("the spot under the pointer in a pane", () => {
 		expect(spotIn(root, "p", 55, 60, both)).toEqual({
 			kind: "side",
 			plane: "p",
+			area: "body",
 			cell: "b",
 			side: "left",
 		});
 		expect(spotIn(root, "p", 345, 60, both)).toEqual({
 			kind: "side",
 			plane: "p",
+			area: "body",
 			cell: "d",
 			side: "right",
 		});
@@ -198,18 +244,30 @@ describe("the spot under the pointer in a pane", () => {
 
 describe("the mark a spot draws", () => {
 	it("is a line above the item it lands before, or under the last", () => {
-		expect(markOf({ kind: "gap", plane: "p", index: 0 }, L)).toEqual({ kind: "above", cell: "a" });
-		expect(markOf({ kind: "gap", plane: "p", index: 1 }, L)).toEqual({ kind: "strip", row: "b" });
-		expect(markOf({ kind: "gap", plane: "p", index: 3 }, L)).toEqual({ kind: "end" });
+		expect(markOf({ kind: "gap", plane: "p", area: "body", index: 0 }, inBody(L))).toEqual({
+			kind: "above",
+			cell: "a",
+		});
+		expect(markOf({ kind: "gap", plane: "p", area: "body", index: 1 }, inBody(L))).toEqual({
+			kind: "strip",
+			row: "b",
+		});
+		expect(markOf({ kind: "gap", plane: "p", area: "body", index: 3 }, inBody(L))).toEqual({
+			kind: "end",
+		});
 	});
 
 	it("is a line down a cell's side, saying what it makes", () => {
-		expect(markOf({ kind: "side", plane: "p", cell: "a", side: "left" }, L)).toEqual({
+		expect(
+			markOf({ kind: "side", plane: "p", area: "body", cell: "a", side: "left" }, inBody(L)),
+		).toEqual({
 			kind: "left",
 			cell: "a",
 			hint: SIDE_BY_SIDE,
 		});
-		expect(markOf({ kind: "side", plane: "p", cell: "d", side: "right" }, L)).toEqual({
+		expect(
+			markOf({ kind: "side", plane: "p", area: "body", cell: "d", side: "right" }, inBody(L)),
+		).toEqual({
 			kind: "right",
 			cell: "d",
 			hint: NEW_COLUMN,
@@ -220,17 +278,18 @@ describe("the mark a spot draws", () => {
 		const col = (column: number, index: number) => ({
 			kind: "column" as const,
 			plane: "p",
+			area: "body" as const,
 			row: "b",
 			column,
 			index,
 		});
-		expect(markOf(col(0, 1), L)).toEqual({ kind: "above", cell: "c" });
-		expect(markOf(col(0, 2), L)).toEqual({ kind: "below", cell: "c" });
-		expect(markOf(col(1, 1), L)).toEqual({ kind: "below", cell: "d" });
+		expect(markOf(col(0, 1), inBody(L))).toEqual({ kind: "above", cell: "c" });
+		expect(markOf(col(0, 2), inBody(L))).toEqual({ kind: "below", cell: "c" });
+		expect(markOf(col(1, 1), inBody(L))).toEqual({ kind: "below", cell: "d" });
 	});
 
 	it("is none on a pane for the sidebar's end", () => {
-		expect(markOf({ kind: "end", plane: "p" }, L)).toBeNull();
+		expect(markOf({ kind: "end", plane: "p" }, inBody(L))).toBeNull();
 	});
 });
 
@@ -241,7 +300,10 @@ const Q: LayoutRow[] = [{ kind: "cell", cell: "x" }];
 function seat(plane: string, props: Record<string, unknown>) {
 	const path = panePath(VIEWER, plane);
 	tree.getState().write(path.map((s) => [s, null]));
-	tree.getState().setProps(path, props);
+	const layout = props.layout;
+	tree
+		.getState()
+		.setProps(path, Array.isArray(layout) ? { ...props, layout: inBody(layout) } : props);
 }
 
 describe("aiming across panes and onto the sidebar", () => {
@@ -283,23 +345,29 @@ describe("aiming across panes and onto the sidebar", () => {
 	it("within its own pane, aims at a side and sends the strip it makes", () => {
 		under = pane("p1").querySelector('[data-cell="e"] [data-cell-body]');
 		const aim = aimAt(a, VIEWER, 340, 170);
-		expect(aim?.spot).toEqual({ kind: "side", plane: "p1", cell: "e", side: "right" });
+		expect(aim?.spot).toEqual({
+			kind: "side",
+			plane: "p1",
+			area: "body",
+			cell: "e",
+			side: "right",
+		});
 		expect(aim?.op?.op).toBe("layout.set");
 	});
 
 	it("onto another pane, transfers at the gap there with that plane's rows", () => {
 		under = pane("p2").querySelector('[data-cell="a"]');
 		const aim = aimAt(a, VIEWER, 200, 30);
-		expect(aim?.spot).toEqual({ kind: "gap", plane: "p2", index: 1 });
+		expect(aim?.spot).toEqual({ kind: "gap", plane: "p2", area: "body", index: 1 });
 		expect(aim?.op).toEqual({
 			op: "layout.transfer",
 			args: {
 				cell_id: "a",
 				plane_id: "p2",
-				rows: [
+				layout: inBody([
 					{ kind: "cell", cell: "x" },
 					{ kind: "cell", cell: "a" },
-				],
+				]),
 			},
 		});
 	});
@@ -310,13 +378,13 @@ describe("aiming across panes and onto the sidebar", () => {
 		root.replaceChildren(cellRow("x", 0, 400, 0, true));
 		under = root.querySelector('[data-cell="x"] [data-cell-body]');
 		const aim = aimAt(a, VIEWER, 60, 10);
-		expect(aim?.spot).toEqual({ kind: "side", plane: "p2", cell: "x", side: "left" });
+		expect(aim?.spot).toEqual({ kind: "side", plane: "p2", area: "body", cell: "x", side: "left" });
 		expect(aim?.op).toEqual({
 			op: "layout.transfer",
 			args: {
 				cell_id: "a",
 				plane_id: "p2",
-				rows: [
+				layout: inBody([
 					{
 						kind: "strip",
 						columns: [
@@ -324,7 +392,7 @@ describe("aiming across panes and onto the sidebar", () => {
 							{ cells: ["x"], share: 0.5 },
 						],
 					},
-				],
+				]),
 			},
 		});
 	});
@@ -437,7 +505,7 @@ describe("a drag off a cell's grip", () => {
 		expect(notify.mock.calls.at(-1)).toEqual([
 			"layout.set",
 			{
-				rows: [
+				layout: inBody([
 					{
 						kind: "strip",
 						columns: [
@@ -446,7 +514,7 @@ describe("a drag off a cell's grip", () => {
 						],
 					},
 					{ kind: "cell", cell: "b" },
-				],
+				]),
 			},
 		]);
 		expect(row("a").textContent).not.toContain(SIDE_BY_SIDE);
@@ -495,14 +563,14 @@ describe("a drag off a cell's grip", () => {
 			grip.dispatchEvent(at("pointerdown", 0, 110));
 			window.dispatchEvent(at("pointermove", 200, 5));
 		});
-		expect(dragNow()?.aim?.spot).toEqual({ kind: "gap", plane: "p1", index: 0 });
+		expect(dragNow()?.aim?.spot).toEqual({ kind: "gap", plane: "p1", area: "body", index: 0 });
 		// The body scrolls 50 down under a still pointer: b is under it now.
 		lay(-50);
 		under = row("b");
 		act(() => {
 			host.dispatchEvent(new Event("scroll"));
 		});
-		expect(dragNow()?.aim?.spot).toEqual({ kind: "gap", plane: "p1", index: 1 });
+		expect(dragNow()?.aim?.spot).toEqual({ kind: "gap", plane: "p1", area: "body", index: 1 });
 		act(() => {
 			window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
 		});

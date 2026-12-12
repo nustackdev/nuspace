@@ -3,7 +3,7 @@
 // goes out with which rows, or none.
 
 import { describe, expect, it } from "vitest";
-import { coerceLayout, type LayoutRow } from "../types";
+import { type Area, coerceLayout, emptyLayout, type Layout, type LayoutRow } from "../types";
 import {
 	dropOp,
 	inReadingOrder,
@@ -33,23 +33,33 @@ const strip = (...columns: [string[], number][]): LayoutRow => ({
 	columns: columns.map(([cells, share]) => ({ cells, share })),
 });
 
-// p_one:  a  |  strip [b, c] [d]  |  e
-const L: LayoutRow[] = [one("a"), strip([["b", "c"], 0.5], [["d"], 0.5]), one("e")];
+/** A layout with `rows` in body and `rest` in the other areas. */
+const body = (...rows: LayoutRow[]): Layout => ({ ...emptyLayout(), body: rows });
 
-// p_two:  x  |  strip [y] [z]
-const LQ: LayoutRow[] = [one("x"), strip([["y"], 0.5], [["z"], 0.5])];
+// p_one, body:  a  |  strip [b, c] [d]  |  e
+const L = body(one("a"), strip([["b", "c"], 0.5], [["d"], 0.5]), one("e"));
+
+// p_two, body:  x  |  strip [y] [z]
+const LQ = body(one("x"), strip([["y"], 0.5], [["z"], 0.5]));
 
 const cell = (c: string, plane = P): Source => ({ kind: "cell", plane, cell: c });
-const gap = (index: number, plane = P): Spot => ({ kind: "gap", plane, index });
-const side = (c: string, s: "left" | "right", plane = P): Spot => ({
+const gap = (index: number, plane = P, area: Area = "body"): Spot => ({
+	kind: "gap",
+	plane,
+	area,
+	index,
+});
+const side = (c: string, s: "left" | "right", plane = P, area: Area = "body"): Spot => ({
 	kind: "side",
 	plane,
+	area,
 	cell: c,
 	side: s,
 });
-const column = (row: string, k: number, index: number, plane = P): Spot => ({
+const column = (row: string, k: number, index: number, plane = P, area: Area = "body"): Spot => ({
 	kind: "column",
 	plane,
+	area,
 	row,
 	column: k,
 	index,
@@ -59,20 +69,20 @@ const end = (plane: string): Spot => ({ kind: "end", plane });
 /** A drop within p_one, or from p_one onto p_two. */
 const drop = (source: Source, spot: Spot) => dropOp(source, spot, L, spot.plane === Q ? LQ : L);
 
-/** What the eye sees: a cell row as its cell, a strip as its columns' cells. */
-const shown = (rows: readonly LayoutRow[] | null | undefined) =>
-	rows?.map((r) => (r.kind === "cell" ? r.cell : r.columns.map((c) => c.cells))) ?? null;
+/** What the eye sees of one area (body by default): a cell row as its cell, a strip as its columns' cells. */
+const shown = (layout: Layout | null | undefined, area: Area = "body") =>
+	layout?.[area].map((r) => (r.kind === "cell" ? r.cell : r.columns.map((c) => c.cells))) ?? null;
 
-/** The shares of the strip at `at`. */
-const sharesAt = (rows: readonly LayoutRow[] | null | undefined, at: number) => {
-	const r = rows?.[at];
+/** The shares of the strip at `at` in body. */
+const sharesAt = (layout: Layout | null | undefined, at: number) => {
+	const r = layout?.body[at];
 	return r?.kind === "strip" ? r.columns.map((c) => c.share) : null;
 };
 
-/** The rows a drop's `layout.set` carries. */
-function setRows(got: ReturnType<typeof drop>): LayoutRow[] {
+/** The layout a drop's `layout.set` carries. */
+function setRows(got: ReturnType<typeof drop>): Layout {
 	expect(got?.op).toBe("layout.set");
-	return (got?.args as { rows: LayoutRow[] } | undefined)?.rows ?? [];
+	return (got?.args as { layout: Layout } | undefined)?.layout ?? emptyLayout();
 }
 
 describe("reading order", () => {
@@ -86,13 +96,13 @@ describe("reading order", () => {
 	});
 
 	it("names a row by its first cell", () => {
-		expect(L.map(rowKey)).toEqual(["a", "b", "e"]);
+		expect(L.body.map(rowKey)).toEqual(["a", "b", "e"]);
 	});
 });
 
 describe("a line above a cell", () => {
 	it("opens after the cell drawn above it, the top of the plane for the first", () => {
-		const above = linesAbove([one("x"), ...L]);
+		const above = linesAbove(body(one("x"), ...L.body));
 		expect(above.get("x")).toBeNull();
 		expect(above.get("a")).toBe("x");
 		expect(above.get("c")).toBe("b");
@@ -108,7 +118,7 @@ describe("the wire layout", () => {
 	const cells = ["a", "b", "c"].map((id) => ({ id }));
 
 	it("is one row per cell when none is shipped", () => {
-		expect(coerceLayout(undefined, cells)).toEqual([one("a"), one("b"), one("c")]);
+		expect(coerceLayout(undefined, cells)).toEqual(body(one("a"), one("b"), one("c")));
 	});
 
 	it("keeps to the cells: a strip left with one reads as a cell row, an unheld cell goes last", () => {
@@ -123,7 +133,7 @@ describe("the wire layout", () => {
 			{ kind: "cell", cell: "a" },
 			{ kind: "cell", cell: "b" },
 		];
-		expect(coerceLayout(raw, cells)).toEqual([one("a"), one("b"), one("c")]);
+		expect(coerceLayout(raw, cells)).toEqual(body(one("a"), one("b"), one("c")));
 	});
 
 	it("rescales the shares of the columns left", () => {
@@ -246,9 +256,9 @@ describe("drop: a cell of a strip, within its plane", () => {
 	});
 
 	it("out of a strip of two, leaves the other a cell row", () => {
-		const two: LayoutRow[] = [strip([["a"], 0.5], [["b"], 0.5])];
+		const two = body(strip([["a"], 0.5], [["b"], 0.5]));
 		const got = dropOp(cell("a"), gap(1), two, two);
-		expect(got).toEqual({ op: "layout.set", args: { rows: [one("b"), one("a")] } });
+		expect(got).toEqual({ op: "layout.set", args: { layout: body(one("b"), one("a")) } });
 	});
 
 	it("beside a cell alone, makes a strip with it, out of its own", () => {
@@ -316,11 +326,11 @@ describe("drop: a cell of a strip, within its plane", () => {
 
 describe("drop: a cell onto another plane", () => {
 	/** The rows a drop's `layout.transfer` carries, checked to name the cell and plane. */
-	function transferRows(got: ReturnType<typeof drop>, cellId: string): LayoutRow[] {
+	function transferRows(got: ReturnType<typeof drop>, cellId: string): Layout {
 		expect(got?.op).toBe("layout.transfer");
-		const args = got?.args as { cell_id: string; plane_id: string; rows: LayoutRow[] };
+		const args = got?.args as { cell_id: string; plane_id: string; layout: Layout };
 		expect([args.cell_id, args.plane_id]).toEqual([cellId, Q]);
-		return args.rows;
+		return args.layout;
 	}
 
 	it("transfers it to a gap there, with the target's rows", () => {
@@ -365,7 +375,7 @@ describe("drop: a cell onto another plane", () => {
 	});
 
 	it("onto the plane's sidebar row, is a plain transfer to its end", () => {
-		expect(dropOp(cell("d"), end(Q), L, [])).toEqual({
+		expect(dropOp(cell("d"), end(Q), L, emptyLayout())).toEqual({
 			op: "cell.transfer",
 			args: { cell_id: "d", plane_id: Q },
 		});
@@ -411,15 +421,15 @@ describe("a new cell's rows", () => {
 	});
 
 	it("goes on its own row at the end after the plane's last cell, even in a strip", () => {
-		const tail = L.slice(0, 2);
+		const tail = body(...L.body.slice(0, 2));
 		expect(shown(withNewCell(tail, "n", "d"))).toEqual(["a", [["b", "c"], ["d"]], "n"]);
 		expect(shown(withNewCell(L, "n", "e"))).toEqual(["a", [["b", "c"], ["d"]], "e", "n"]);
 	});
 
 	it("goes at the end after a cell no row holds", () => {
 		expect(shown(withNewCell(L, "n", "gone"))).toEqual(["a", [["b", "c"], ["d"]], "e", "n"]);
-		expect(shown(withNewCell([], "n", "gone"))).toEqual(["n"]);
-		expect(shown(withNewCell([], "n", null))).toEqual(["n"]);
+		expect(shown(withNewCell(emptyLayout(), "n", "gone"))).toEqual(["n"]);
+		expect(shown(withNewCell(emptyLayout(), "n", null))).toEqual(["n"]);
 	});
 });
 
@@ -449,7 +459,7 @@ describe("keys", () => {
 describe("resizing a strip", () => {
 	it("sets the strip at the new shares, the other rows as they are", () => {
 		const rows = resized(L, "b", [0.3, 0.7]);
-		expect(rows).toEqual([one("a"), strip([["b", "c"], 0.3], [["d"], 0.7]), one("e")]);
+		expect(rows).toEqual(body(one("a"), strip([["b", "c"], 0.3], [["d"], 0.7]), one("e")));
 	});
 
 	it("sends nothing for the shares it has, the wrong count, or no strip", () => {

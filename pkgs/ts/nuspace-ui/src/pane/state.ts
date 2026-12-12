@@ -54,7 +54,7 @@ import {
 	coerceMeta,
 	coerceStatus,
 	coerceTrail,
-	type LayoutRow,
+	type Layout,
 	type PaneHead,
 } from "../plane/types";
 import type { PaneId } from "./id";
@@ -298,13 +298,13 @@ export function usePaneCells(path: Path): Cell[] | null {
 }
 
 /** How the pane's cells are drawn, as the last `set_order` shipped it, against the cells landed. Null until it lands. */
-export function usePaneLayout(path: Path): LayoutRow[] | null {
-	return usePaneProp<LayoutRow[]>(path, "layout") ?? null;
+export function usePaneLayout(path: Path): Layout | null {
+	return usePaneProp<Layout>(path, "layout") ?? null;
 }
 
 /** The layout on the pane at `path` as it is now, outside render: a drag reads its target's. */
-export function paneLayout(path: Path): LayoutRow[] | null {
-	return (nodeAt(path)?.props.layout as LayoutRow[] | undefined) ?? null;
+export function paneLayout(path: Path): Layout | null {
+	return (nodeAt(path)?.props.layout as Layout | undefined) ?? null;
 }
 
 /** The last answer to `cell.targets` on the pane at `path`, outside render. Null while none landed. */
