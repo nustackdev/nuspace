@@ -17,16 +17,25 @@ Parts:
             cells) and ``pb`` (3 cells), both on a desk, and ``pa`` run in
             process under ``parallel.serve.async`` (its cells park), the pane
             on ``pa`` following that run. The panes' open: seconds until every
-            cell of ``pa`` is drawn, frames and reads until it settles. Per
-            action: frames shipped per feed, supervise passes, execs
-            restarted, reads, and the time until nothing moves for ``QUIET``
-            seconds.
+            cell of ``pa`` has shipped its row, frames and reads until it
+            settles. Per action: frames shipped per feed, supervise passes,
+            execs restarted, reads, and the time until nothing moves for
+            ``QUIET`` seconds.
+    tail    one pane on web plane ``pt`` (N cells that run once and end),
+            run in process under a tail prog driving its newest 20
+            (``_support.tail``), the pane following that run. The open:
+            frames, reads, the cells whose row shipped and the cell arms
+            (``set_cell_status``) until it settles. Per action (a keystroke
+            in a driven cell, a write to an undriven one, a cell added, which
+            moves the window): frames shipped and reads. A pane loads only
+            what the prog drives, so all of it should be flat in N.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
+import inspect
 import os
 import statistics
 import sys
@@ -216,8 +225,9 @@ async def bench_ops(n: int) -> list[tuple[str, float, int]]:
         await row("children walk", nuspace.atomic(nuspace.plane.children("p").len()))
         await row("child_planes", nuspace.atomic(nuspace.plane.child_planes("p").len()))
         await row("tail 30", nuspace.atomic(nu.List(nu.list(listed.reversed_keys(limit=30))).len()))
-        await row("plane_facts (asked)", nuspace.atomic(plane_facts("p")))
-        await row("plane_facts (inspector feed)", nuspace.atomic(plane_facts("p", counted=False)))
+        await row("plane_facts", nuspace.atomic(plane_facts("p")))
+        if "counted" in inspect.signature(plane_facts).parameters:  # before the pane rework
+            await row("plane_facts (uncounted)", nuspace.atomic(plane_facts("p", counted=False)))
         await row("sidebar branch", nuspace.atomic(branch("p").len()))
         return out
 
@@ -340,15 +350,16 @@ async def bench_wakes(n: int) -> tuple[list, dict]:
             ("viewer", "ops", "planes.open"),
             {"pane_ids": list(planes), "planes": planes, "params": {}},
         )
-        drawn = await _until(lambda: len(session.cells("xa")) >= n)
+        # The pane follows supervise's run, as nav's run would be (the open resets it first).
+        await _until(lambda: session.pane("xa", "set_order"))
+        await space.do(Conn.connections["s1"].panes["xa"].run.set(run))
+        drawn = await _until(lambda: len(_rows(session, "xa")) >= n)
         startup["pane open, cells drawn (s)"] = (
             round(time.monotonic() - opened_at, 2) if drawn else f">{CAP}"
         )
         await _settle(session)
         startup["pane open frames"] = len(session.frames) - open_frames
         startup["pane open reads"] = METER.reads - open_reads
-        # The pane follows supervise's run, as nav's run would be: statuses ride its execs.
-        await space.do(Conn.connections["s1"].panes["xa"].run.set(run))
         desk = {
             "name": "Both",
             "items": [{"id": "k3x9ab", **_link("pa")}, {"id": "q7m2zz", **_link("pb")}],
@@ -419,6 +430,113 @@ def _made():
     return MADE
 
 
+def _rows(session, pane: str) -> set:
+    """The cells whose row the pane shipped (``set_cell``), by id."""
+    return {w["cell"]["id"] for w in session.pane(pane, "set_cell")}
+
+
+def _shipped(session, since: int) -> dict:
+    out = {}
+    for f in session.frames[since:]:
+        p = f.payload if isinstance(f.payload, dict) else {}
+        op = p.get("op")
+        if not op:
+            continue
+        where = tuple(f.ref)[-1] if tuple(f.ref)[:2] == ("viewer", "panes") else ""
+        k = f"{where}:{op}" if where else op
+        out[k] = out.get(k, 0) + 1
+    return out
+
+
+#: Cells a tail plane drives: its prog's page.
+PAGE = 20
+
+
+async def bench_tail(n: int) -> tuple[list, dict]:
+    from _support import tail
+    from _support.roles import install_roles
+    from _support.session import FakeSession
+
+    from nuspace.kernel.body import cell_body
+    from nuspace.web.ops.specs import scan
+    from nuspace.web.server.device import connection
+    from nuspace.web.server.driver import ensure_favorites
+    from nuspace.web.shapes import Conn
+    from nustd.ui.core.session import Session
+
+    async with Space_() as space:
+        await space.run(install_roles())
+        await space.run(ensure_favorites())
+        await space.do(_plane(ROOT, "pt", "PT", prog=tail.SOURCE, classes=["web"]))
+        await space.do(nuspace.cell.set_meta("pt", {"page": PAGE}))
+        await space.run(_cells("pt", n))
+        cells = await space.run(nuspace.atomic(nuspace.plane.children("pt")))
+
+        await space.run(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("pt"), into=_made())))
+        run = await space.run(_made())
+        await space.do(nuspace.run.start(run, carrier={}))
+        body = asyncio.create_task(nu.arun(cell_body(["root", "pt"], run=run), space.ctx))
+        began = Space.execs[run].cells
+        ok = await _wait_live(space, began, PAGE)
+        startup = {"window began": ok}
+
+        session = FakeSession()
+        ctx = space.ctx.bind(Session, session)
+        tab = asyncio.create_task(nu.arun(scan(["testing"]) >> connection(nu.Str("s1")), ctx))
+        await _until(lambda: session.writes("set_branch"))
+        await _settle(session)
+        open_frames, open_reads = len(session.frames), METER.reads
+        opened_at = time.monotonic()
+        session.notify(
+            ("viewer", "ops", "planes.open"),
+            {"pane_ids": ["xt"], "planes": {"xt": "pt"}, "params": {}},
+        )
+        await _until(lambda: session.pane("xt", "set_order"))
+        await space.do(Conn.connections["s1"].panes["xt"].run.set(run))
+        await _until(lambda: len(_rows(session, "xt")) >= PAGE)
+        took, settled = await _settle(session)
+        startup["open (s)"] = round(time.monotonic() - opened_at, 2) if settled else f">{CAP}"
+        startup["open frames"] = len(session.frames) - open_frames
+        startup["open reads"] = METER.reads - open_reads
+        startup["rows shipped"] = len(_rows(session, "xt"))
+        startup["cell arms"] = len(
+            {w["status"]["cell_id"] for w in session.pane("xt", "set_cell_status")}
+        )
+
+        newest, oldest = cells[-1], cells[0]
+        actions = [
+            (
+                "keystroke, driven cell",
+                nuspace.cell.set_prog(newest, "x = 2", fabrics=[], skip_validation=True),
+            ),
+            (
+                "write, undriven cell",
+                nuspace.cell.set_prog(oldest, "x = 2", fabrics=[], skip_validation=True),
+            ),
+            (
+                "cell.add (window moves)",
+                nuspace.cell.add("pt", "x = 1", fabrics=[], skip_validation=True),
+            ),
+        ]
+        rows = []
+        for label, term in actions:
+            since, before_reads = len(session.frames), METER.reads
+            await space.do(term)
+            took, settled = await _settle(session)
+            rows.append(
+                {
+                    "action": label,
+                    "frames": _shipped(session, since),
+                    "reads": METER.reads - before_reads,
+                    "settle_s": round(took, 2) if settled else f">{CAP}",
+                }
+            )
+        for task in (tab, body):
+            task.cancel()
+        await asyncio.gather(tab, body, return_exceptions=True)
+        return rows, startup
+
+
 async def _wait_live(space, live, n) -> bool:
     deadline = time.monotonic() + 120
     while time.monotonic() < deadline:
@@ -454,9 +572,22 @@ def _print_wakes(n, rows, startup):
         )
 
 
+def _print_tail(n, rows, startup):
+    print(f"\n## tail, N = {n}, driving {PAGE}\n")
+    print("open: " + ", ".join(f"{k} {v}" for k, v in startup.items()) + "\n")
+    print("| action | frames shipped | reads | settle s |")
+    print("| --- | --- | ---: | ---: |")
+    for r in rows:
+        frames = ", ".join(f"{k} {v}" for k, v in sorted(r["frames"].items())) or "none"
+        print(f"| {r['action']} | {frames} | {r['reads']} | {r['settle_s']} |")
+
+
 async def main(sizes, part):
     METER.install()
     for n in sizes:
+        if part in ("tail", "all"):
+            rows, startup = await bench_tail(n)
+            _print_tail(n, rows, startup)
         if part in ("ops", "all"):
             _print_ops(n, await bench_ops(n))
         if part in ("wakes", "all"):
@@ -467,7 +598,7 @@ async def main(sizes, part):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--sizes", default="100,1000")
-    parser.add_argument("--part", choices=("ops", "wakes", "all"), default="all")
+    parser.add_argument("--part", choices=("ops", "wakes", "tail", "all"), default="all")
     parser.add_argument("--redis", action="store_true", help="notify through a private valkey")
     args = parser.parse_args()
     REDIS.on = args.redis
