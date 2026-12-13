@@ -69,7 +69,7 @@ from .layout import DATA, DIRS, INFRA_LOCK, KERNEL_LOCK, ROOT, WEB_LOCK
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from nu.context import Provide
+    from nu.context import Bind
     from nustd.pathlib import PathLikeArg
 
 
@@ -162,7 +162,7 @@ def bracketed(
     locks: Sequence[tuple[str, str]],
     log: tuple[str, str] | Unset = UNSET,
     required: nu.Nu,
-    blobs: Provide | Unset = UNSET,
+    blobs: Bind | Unset = UNSET,
     body: nu.Nu,
 ) -> nu.Nu:
     """The steps and brackets of a driver's entry point, from the init check, around ``body``.

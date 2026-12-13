@@ -95,7 +95,9 @@ def prog(*lines: str) -> str:
     return _HEAD + "".join(f"    {line}\n" for line in lines)
 
 
-SET_42 = prog("return nuspace.atomic(nuspace.Cell.from_entry(nuspace.Here.cell).state(Tick).n.set(42))")
+SET_42 = prog(
+    "return nuspace.atomic(nuspace.Cell.from_entry(nuspace.Here.cell).state(Tick).n.set(42))"
+)
 RAISES = prog('raise ValueError("boom")')
 FOREVER = prog('print("built")', 'return nu.print("tick") >> nu.ForeverDo(nu.Delay(0.05))')
 READS_TAG = prog(
@@ -156,7 +158,7 @@ def kernel_open(
     name: str = "nuspace-test",
     spares: int = 0,
     grace: float = 2.0,
-    blobs: nu.Provide | None = None,
+    blobs: nu.Bind | None = None,
     driver: bool = False,
     selectors: tuple = (),
 ) -> nu.With:

@@ -77,11 +77,11 @@ class SelectorsRef(FabricRef):
     fabric = Selectors
 
 
-def bound(pairs: nu.ListArg[tuple[str, Entry]] | nu.TupleArg = ()) -> nu.Provide:
+def bound(pairs: nu.ListArg[tuple[str, Entry]] | nu.TupleArg = ()) -> nu.Bind:
     """:class:`Selectors` bound for the body: around the kernel, and in every carrier's context.
 
     Args:
         pairs: The pairs :func:`~.selectors.ordered` gives, or a term
             yielding them where the bracket opens.
     """
-    return nu.Provide(Selectors, kwargs={"pairs": nu.Tuple(pairs)})
+    return nu.Bind(Selectors, kwargs={"pairs": nu.Tuple(pairs)})

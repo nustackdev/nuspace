@@ -187,4 +187,4 @@ def served_sessions(address: nu.StrArg) -> nu.With:
     Args:
         address: ``host:port`` to listen on.
     """
-    return nu.With(nu.Provide(SessionPipe, kwargs={"address": address}))
+    return nu.With(nu.Bind(SessionPipe, kwargs={"address": address}))

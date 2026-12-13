@@ -286,7 +286,7 @@ def loop() -> nu.Nu:
     )
 
 
-def bound(selectors: nu.ListArg[tuple[str, Entry]] | nu.TupleArg = ()) -> nu.Provide:
+def bound(selectors: nu.ListArg[tuple[str, Entry]] | nu.TupleArg = ()) -> nu.Bind:
     """What the kernel needs bound around it: the selectors, in ``load``'s order. Inside the stores and the pool.
 
     The same selectors go into every carrier's context, where progs load

@@ -35,7 +35,7 @@ from .resources import Warmed
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from nu.context import Provide
+    from nu.context import Bind
     from nuspace.selector import Entry
 
 
@@ -66,7 +66,7 @@ DEFAULT_GRACE = 2.0
 
 
 def worker_context(
-    bindings: nu.Nu, blobs: Provide, *, selectors: Sequence[tuple[str, Entry]] = ()
+    bindings: nu.Nu, blobs: Bind, *, selectors: Sequence[tuple[str, Entry]] = ()
 ) -> nu.With:
     """What every worker comes up holding. Pickled to the child, entered there.
 
@@ -82,7 +82,7 @@ def worker_context(
         selectors: The kernel's selector entries, in ``load``'s order
             (``nuspace.selector.ordered``). They cross through cloudpickle.
     """
-    return nu.With(bindings, blobs, _selectors_bound(selectors), nu.Provide(Warmed, kwargs={}))
+    return nu.With(bindings, blobs, _selectors_bound(selectors), nu.Bind(Warmed, kwargs={}))
 
 
 def _holding_cells(init: nu.Nu, grace: float, name: str = DEFAULT_NAME) -> nu.With:
@@ -104,7 +104,7 @@ def worker_pool(
     name: nu.StrArg = DEFAULT_NAME,
     spares: nu.IntArg = DEFAULT_SPARES,
     grace: nu.FloatArg = DEFAULT_GRACE,
-) -> nu.Provide:
+) -> nu.Bind:
     """The fleet, every worker holding what ``init`` yields and the cells' tasks pool. Closing stops them all.
 
     An ``mp.pool`` whose ctx is computed where the pool opens: the workers'

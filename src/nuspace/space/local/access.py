@@ -33,7 +33,7 @@ from .opening import ROOTS
 
 
 if TYPE_CHECKING:
-    from nu.context import Provide
+    from nu.context import Bind
     from nustd.pathlib import PathLikeArg
 
 
@@ -44,7 +44,7 @@ def open(
     path: PathLikeArg,
     *,
     body: nu.Nu,
-    blobs: Provide | Unset = UNSET,
+    blobs: Bind | Unset = UNSET,
 ) -> nu.Nu:
     """The space at ``path``'s stores bound around ``body``, a body of ops. No driver runs.
 

@@ -1,6 +1,6 @@
 """What an assembly holds for a run: warm imports.
 
-:class:`Warmed` is a fabric for ``nu.Provide``, held for a worker's
+:class:`Warmed` is a fabric for ``nu.Bind``, held for a worker's
 span. Building a term touches nothing. A throwaway root is no resource of
 its own: it is ``nustd.fs.tmp``, its ``where()`` the root the entry point
 runs on. One-shot writes (the data dir made, a dir wiped) are fs writes on

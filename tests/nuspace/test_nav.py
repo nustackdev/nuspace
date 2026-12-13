@@ -757,7 +757,7 @@ class _Up:
         await asyncio.wait_for(self.task, 15)
 
 
-def _mounted(data: str) -> nu.Provide:
+def _mounted(data: str) -> nu.Bind:
     """Local's mount of the data dir at ``data``: the notification server's dir is a path on it."""
     return nustd.fs.mount(data, tag=DATA)
 

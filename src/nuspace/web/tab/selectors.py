@@ -36,7 +36,7 @@ Rooted under the slot, so one plane in two slots of a tab is two runs
 drawing in two places, never over each other.
 
 **Any other node** in the run: :class:`OffTab`, the ``*`` entry, runs it
-with the tab's session hidden (``nu.Without(Session)``). A child placed in
+with the tab's session hidden (``nu.Unbind(Session)``). A child placed in
 the plane's own process inherits the plane's context, session included, and
 its bare ui chains, never rerooted, would land at the tab's root paths. It
 also sits around the two above, so each draws only through the session its
@@ -160,7 +160,7 @@ class OffTab:
 
 def _off_tab(term: nu.Nu) -> nu.Nu:
     """``term`` with no ui Session bound: its ui writes raise rather than reach a tab."""
-    return nu.Without(Session, term)
+    return nu.Unbind(Session, term)
 
 
 def selectors(

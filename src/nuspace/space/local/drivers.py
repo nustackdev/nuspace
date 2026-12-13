@@ -114,7 +114,7 @@ from .session import ADDRESS, FreeAddress, recorded, web_selectors
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from nu.context import Provide
+    from nu.context import Bind
     from nuspace.selector import Entry
     from nuspace.specs import PlaneSpec
     from nustd.blob import BlobBackend
@@ -188,7 +188,7 @@ def kernel(
     selectors: Mapping[str, Entry] | Unset = UNSET,
     spares: nu.IntArg = DEFAULT_SPARES,
     name: nu.StrArg = DEFAULT_NAME,
-    blobs: Provide | Unset = UNSET,
+    blobs: Bind | Unset = UNSET,
     body: nu.Nu | Unset = UNSET,
 ) -> nu.Nu:
     """The space's kernel in this process, run until ``body`` returns, or until cancelled without one.
@@ -313,7 +313,7 @@ def web(
     static: nu.StrArg | nu.NoneArg = "nuspace_ui",
     open_browser: nu.BoolArg = True,
     plane: PlaneSpec | nu.StrArg | Unset = UNSET,
-    blobs: Provide | Unset = UNSET,
+    blobs: Bind | Unset = UNSET,
     blob_backend: BlobBackend | nu.Nu | Unset = UNSET,
     body: nu.Nu | Unset = UNSET,
     kernel_wait: nu.FloatArg = GRACE,

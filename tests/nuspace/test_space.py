@@ -380,7 +380,7 @@ def _made_before(root: Path) -> None:
 def test_a_root_is_made_absolute_with_its_home_expanded_in_the_process_it_runs_in(given, root):
     from nustd.os import FakeProcess
 
-    on = nu.Provide(FakeProcess, kwargs={"cwd": "/w", "env": {"HOME": "/home/u"}})
+    on = nu.Bind(FakeProcess, kwargs={"cwd": "/w", "env": {"HOME": "/home/u"}})
     assert nu.run(nu.With(on, body=meta_ops.resolve_root(given)))[0] == root
 
 
@@ -1687,7 +1687,7 @@ async def test_a_requirements_times_and_refusal_are_values_read_when_it_runs():
 
 
 def test_served_is_nustds_own_server(tmp_path):
-    assert isinstance(served(tmp_path / "redis"), nu.Provide)
+    assert isinstance(served(tmp_path / "redis"), nu.Bind)
 
 
 # --- local.run ------------------------------------------------------------------------
@@ -1784,7 +1784,7 @@ nu.eval_in_loop(nu.compile(local.init(sys.argv[1])), nu.Context())
 term = local.run(sys.argv[1], into=Out.code, port=int(sys.argv[2]), static=None,
                  extensions=(), spares=0)
 out = {}
-nu.eval_in_loop(nu.compile(nu.Provide(Seen, kwargs={}, body=term)), nu.Context().bind(dict, out, Out))
+nu.eval_in_loop(nu.compile(nu.Bind(Seen, kwargs={}, body=term)), nu.Context().bind(dict, out, Out))
 print("exited", out.get("code"), flush=True)
 """
 

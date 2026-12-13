@@ -75,7 +75,7 @@ def _Kept(server: RedisServer) -> bool:  # noqa: N802
     return server.pid is not None
 
 
-def served(path: PathLikeArg) -> nu.Provide:
+def served(path: PathLikeArg) -> nu.Bind:
     """The server of the dir ``path`` started for the body and stopped at its end. The owner's.
 
     Put before the navigators in a ``nu.With``: the server answers before

@@ -90,7 +90,7 @@ from .opening import ROOTS, fresh
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
 
-    from nu.context import Provide
+    from nu.context import Bind
     from nuspace.specs import PlaneSpec
     from nustd.pathlib import PathLikeArg
 
@@ -346,7 +346,7 @@ def tab(
     browse: nu.BoolArg,
     host: nu.StrArg,
     port: nu.IntArg,
-    blobs: Provide | Unset,
+    blobs: Bind | Unset,
 ) -> nu.Nu:
     """What runs beside web's restarts in this process, once: the tab web's first start would have opened, then held.
 

@@ -33,7 +33,7 @@ from .layout import BLOBS_DIR, DATA, REDIS_DIR, STORES
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
-    from nu.context import Provide
+    from nu.context import Bind
 
 
 __all__ = ["blob_backend", "blobs", "quiet", "redis_dir", "redis_url", "served", "stores"]
@@ -53,7 +53,7 @@ def redis_url() -> nu.Nu:
     return nustd.redis.server.url_for(redis_dir())
 
 
-def served() -> Provide:
+def served() -> Bind:
     """The space's notification server, started and owned for the body: infra's."""
     return _notifier.served(redis_dir())
 
@@ -104,7 +104,7 @@ def quiet(roots: Iterable[type[nu.Shape]]) -> nu.With:
     )
 
 
-def blobs() -> Provide:
+def blobs() -> Bind:
     """The blob store: plain files in the data dir's ``store/blobs``. Any size the disk holds.
 
     The dir is a query on the mount, read when the store opens.

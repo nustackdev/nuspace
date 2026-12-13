@@ -168,7 +168,7 @@ def server(
     sid = nu.Str(SessionId.sid)
     area, upload_routes = uploads(upload_root)
     placed = PlacedBackend()
-    held_open = nu.Provide(HeldBackend, kwargs={"placed": placed, "backend": blobs})
+    held_open = nu.Bind(HeldBackend, kwargs={"placed": placed, "backend": blobs})
     return nu.With(
         held_open,
         listen(
