@@ -38,7 +38,7 @@ export function CellMenu({
 	plane,
 	slot,
 	cell,
-	editable,
+	removable,
 	onClose,
 	onRestart,
 	onSource,
@@ -49,8 +49,8 @@ export function CellMenu({
 	slot: string;
 	/** The cell pressed, as it is now; undefined while none is, or once it is gone. */
 	cell: Cell | undefined;
-	/** The plane can be written: Delete is offered. */
-	editable: boolean;
+	/** The plane takes a remove: Delete is offered. */
+	removable: boolean;
 	onClose: () => void;
 	onRestart: (id: string) => void;
 	onSource: (id: string) => void;
@@ -91,7 +91,7 @@ export function CellMenu({
 					<CodeIcon />
 					View source
 				</DropdownMenuItem>
-				{editable ? (
+				{removable ? (
 					<DropdownMenuItem data-action="delete" variant="danger" onSelect={remove}>
 						<Trash2 />
 						Delete

@@ -398,9 +398,9 @@ describe("a drag off a cell's grip", () => {
 			window.dispatchEvent(at("pointerup", 330, 10));
 		});
 		expect(notify.mock.calls.at(-1)).toEqual([
-			"layout",
+			"arrangement.reorder",
 			{
-				layout: [
+				rows: [
 					{
 						kind: "strip",
 						columns: [
@@ -436,7 +436,7 @@ describe("a drag off a cell's grip", () => {
 			window.dispatchEvent(at("pointerup", 330, 10));
 		});
 		expect(notify.mock.calls.at(-1)).toEqual(["move", { id: "c", parent: "p1", before: "a" }]);
-		expect(notify.mock.calls.filter(([op]) => op === "layout")).toEqual([]);
+		expect(notify.mock.calls.filter(([op]) => op === "arrangement.reorder")).toEqual([]);
 	});
 
 	it("a press that never travels opens the cell's menu and moves nothing", () => {

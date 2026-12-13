@@ -23,7 +23,7 @@ import pytest_asyncio
 from _support.kernel import RAISES, Kernel, _Hold, kernel_open, prog
 from _support.made import MADE, MADE_STORE
 from _support.session import FakeSession
-from nuverse.plane import DocPlane, LayoutState, ListPlane, state_of
+from nuverse.plane import DocPlane, LayoutState, ListPlane
 
 import nu
 import nuspace
@@ -53,6 +53,10 @@ SLOW = 30.0
 FOREVER = prog("return nu.ForeverDo(nu.Delay(0.05))")
 
 NAME = "nuspace-web-e2e"
+
+#: The arrangement props the planes paint.
+ROWS = "arrangement.rows"
+CELLS = "arrangement.cells"
 
 #: What the browser names a cell it asks for, until the device answers with its id.
 TOKEN = "t1"  # noqa: S105
@@ -188,22 +192,26 @@ async def test_a_tab_drives_doc_and_list_planes_end_to_end(space):
     f = await k.made(nuspace.plane.add(ROOT, RAISES, classes=["web"], id_into=MADE))
     tab, task = await opened_tab(k, "e2e")
     try:
-        # The DocPlane draws itself: protocol, caps, then its kept props and the layout.
+        # The DocPlane draws itself: protocol, each category's switches, its view, the rows.
         tab.shell_event("slots.open", slots=listed(a=p))
-        props = await until(lambda: "layout" in tab.props("a", p) and tab.props("a", p))
-        assert props["protocol"] == 1
-        assert {"layout", "edit", "scrollbar"} <= set(props["caps"])
-        assert "list" not in props["caps"]
-        assert props["layout"] == [cell(c1), cell(c2)]
+        props = await until(lambda: ROWS in tab.props("a", p) and tab.props("a", p))
+        assert props["protocol"] == 2
+        assert props["arrangement.kind"] == "layout"
+        assert props["arrangement.enabled"] is True
+        assert props["membership.add.enabled"] is True
+        assert props["membership.remove.enabled"] is True
+        assert props["viewport.scroll.enabled"] is True
+        assert props["view.width"] == "doc"
+        assert props[ROWS] == [cell(c1), cell(c2)]
         assert tab.held("a")["plane"] == p
         assert tab.held("a")["fallback"] is None
 
-        # A layout event from the browser: State rewritten, painted back.
+        # A reorder request from the browser: State rewritten, painted back.
         swapped = [cell(c2), cell(c1)]
-        await until(lambda: tab.watching(tab.ui("a", p), "layout"))
-        tab.plane_event("a", p, "layout", layout=swapped)
-        await until(lambda: tab.props("a", p)["layout"] == swapped)
-        assert await k.read(state_of(LayoutState, p).layout) == swapped
+        await until(lambda: tab.watching(tab.ui("a", p), "arrangement.reorder"))
+        tab.plane_event("a", p, "arrangement.reorder", rows=swapped)
+        await until(lambda: tab.props("a", p)[ROWS] == swapped)
+        assert await k.read(nuspace.Cell.from_id(p).state(LayoutState).layout) == swapped
 
         # Shown ids: the device feeds those ids' nodes and statuses, and no others.
         tab.space_event("shown", slot="a", ids=[c1])
@@ -212,15 +220,16 @@ async def test_a_tab_drives_doc_and_list_planes_end_to_end(space):
         assert c2 not in tab.nodes()
         assert set(tab.statuses("a")) == {c1}
 
-        # A ListPlane in a second slot: a SpaceRef create after its last cell shows in ``cells``.
+        # A ListPlane in a second slot: a SpaceRef create after its last cell, made there in
+        # one commit, shows in its cells.
         tab.shell_event("slots.open", slots=listed(a=p, b=q))
-        await until(lambda: tab.props("b", q).get("cells") == [d1])
-        assert "list" in tab.props("b", q)["caps"]
+        await until(lambda: tab.props("b", q).get(CELLS) == [d1])
+        assert tab.props("b", q)["arrangement.kind"] == "list"
         await until(lambda: tab.watching(("space",), "create"))
         tab.space_event("create", token=TOKEN, parent=q, kind="cell", after=d1)
         made = (await until(tab.created))[-1]
         assert made["token"] == TOKEN
-        await until(lambda: tab.props("b", q).get("cells") == [d1, made["id"]])
+        await until(lambda: tab.props("b", q).get(CELLS) == [d1, made["id"]])
 
         # A plane whose prog fails: its slot says so, with the error, never blank.
         tab.shell_event("slots.open", slots=listed(a=p, b=q, c=f))

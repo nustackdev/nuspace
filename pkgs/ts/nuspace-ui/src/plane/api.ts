@@ -25,6 +25,7 @@
 import type { FocusAt, MarkdownHandle } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import type { TitleIntent } from "./intents";
+import type { Can } from "./ref";
 import type { EditorPatch, EditorState } from "./state";
 import type { Cell, LayoutRow } from "./types";
 import type { PlaneWrites } from "./writes";
@@ -68,6 +69,8 @@ export type Withdrawal = { remove(): void; restore(): void };
 
 export interface PlaneApi {
 	// -- read
+	/** What the plane's switches offer: a rule checks the ones its action needs. */
+	readonly can: Can;
 	/** The cells in order, each with the classes it keeps. Live as of this call's render. */
 	readonly cells: readonly { id: string; classes: readonly string[] }[];
 	/** A cell's position, -1 when it is not there. */
@@ -132,6 +135,8 @@ export type PlaneModel = {
 	cells: Cell[];
 	/** How the cells are drawn. */
 	layout: LayoutRow[];
+	/** What the plane's switches offer (./ref.ts `canOf`). */
+	can: Can;
 	editor: EditorState;
 	/** Patch this slot's editor state. Stable per plane. */
 	patch: (p: EditorPatch) => void;

@@ -9,7 +9,6 @@ import pytest
 from _support import fixed
 from _support.made import MADE
 from _support.specs import PLANE_SRC, TEXT_SRC, cell_install, plane_install
-from nuverse.plane import Kept, state_of
 
 import nu
 import nuspace
@@ -66,8 +65,6 @@ async def test_install_makes_the_plane_in_its_parent_and_records_its_spec(store)
     # The install records its own spec.
     assert await store.read(nodes[m].spec) == "meter"
     assert await store.read(Space.indexes.by_spec["meter"].ids.last()) == m
-    held = state_of(Kept, m)
-    assert await store.read(nu.List.of(held.editable, held.width)) == [True, "doc"]
 
 
 async def test_install_with_no_name_names_the_plane_by_its_id(store):

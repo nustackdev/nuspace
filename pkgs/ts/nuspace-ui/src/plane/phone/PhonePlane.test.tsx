@@ -1,7 +1,8 @@
 // The PlaneRef's phone face: the same node desktop draws, flattened. Its
 // cells one under another in reading order (a strip column by column), each
 // a bare frame with no gutter; the add menu adds at the end through the
-// arrangement; a locked plane says it has nothing to add.
+// arrangement, even with the arrangement off (an append); a plane with add
+// off says it has nothing to add, and one with remove off offers no delete.
 
 import { OPS, type TreeFrame } from "@nustackdev/ui-core";
 import { NodeView, register, TooltipProvider, tree, unbatch } from "@nustackdev/ui-kit";
@@ -12,6 +13,7 @@ import { openAddCell } from "../../mobile/addCell";
 import { uiPath } from "../../slot/address";
 import { mountSpace, spaceOp } from "../../space/testing";
 import { PLANE_REF, planeEntry } from "../ref";
+import { ARRANGEMENT, MEMBERSHIP } from "../wire";
 import { PhonePlane } from "./PhonePlane";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -64,7 +66,7 @@ function paint(props: Record<string, unknown>, ...ids: string[]) {
 		});
 		tree.getState().write(
 			PATH.map((s, i) => [s, i === PATH.length - 1 ? PLANE_REF : null]),
-			{ protocol: 1, ...props },
+			{ protocol: 2, ...props },
 		);
 		root.render(
 			<TooltipProvider>
@@ -72,6 +74,18 @@ function paint(props: Record<string, unknown>, ...ids: string[]) {
 			</TooltipProvider>,
 		);
 	});
+}
+
+/** A plane's props: `kind` with `ids` (a List) or `rows` (a Layout), add and remove on, then `more`. */
+function plane(kind: "list" | "layout", shown: unknown[], more: Record<string, unknown> = {}) {
+	return {
+		[ARRANGEMENT.kind]: kind,
+		[ARRANGEMENT.enabled]: true,
+		[kind === "list" ? ARRANGEMENT.cells : ARRANGEMENT.rows]: shown,
+		[MEMBERSHIP.addEnabled]: true,
+		[MEMBERSHIP.removeEnabled]: true,
+		...more,
+	};
 }
 
 beforeEach(() => {
@@ -96,7 +110,7 @@ afterEach(() => {
 
 describe("the phone face", () => {
 	it("stacks the cells in reading order, each a bare frame", () => {
-		paint({ caps: ["layout", "edit"], editable: true, layout: STRIP }, "a", "b", "c", "d");
+		paint(plane("layout", STRIP), "a", "b", "c", "d");
 		const shown = [...host.querySelectorAll("[data-cell-options]")];
 		expect(shown.map((c) => c.getAttribute("data-cell-options"))).toEqual(["a", "b", "c", "d"]);
 		expect(host.querySelector("[data-frame='full']")).toBeNull();
@@ -104,20 +118,20 @@ describe("the phone face", () => {
 		expect(host.querySelector("[data-cell-grip]")).toBeNull();
 	});
 
-	it("adds at the end through the arrangement, its own last row", () => {
-		paint({ caps: ["layout", "edit"], editable: true, layout: STRIP }, "a", "b", "c", "d");
+	it("adds at the end through the arrangement, its own last row, the arrangement off too", () => {
+		paint(plane("layout", STRIP, { [ARRANGEMENT.enabled]: false }), "a", "b", "c", "d");
 		act(() => openAddCell());
 		const empty = document.querySelector<HTMLElement>("[data-add-cell-menu] [data-spec='']");
 		act(() => empty?.click());
 		const [event, fields] = events()[0] as [string, Record<string, unknown>];
-		expect(event).toBe("add");
+		expect(event).toBe(MEMBERSHIP.add);
 		expect(fields.at).toEqual([...STRIP, { kind: "cell", cell: fields.token }]);
 	});
 
-	it("says what a locked or empty plane holds", () => {
-		paint({ caps: ["list", "edit"], editable: true, cells: [] });
+	it("says what an empty plane holds, with add on and off", () => {
+		paint(plane("list", []));
 		expect(host.textContent).toContain("No cells yet. Tap + to add one.");
-		paint({ caps: ["list", "edit"], editable: false, cells: [] });
+		paint(plane("list", [], { [MEMBERSHIP.addEnabled]: false }));
 		expect(host.textContent).toContain("No cells on this plane.");
 	});
 });

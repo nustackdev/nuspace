@@ -34,6 +34,7 @@ import type { PlaneHandle } from "./api";
 import type { TitleIntent } from "./intents";
 import { plainLayout, readingOrder } from "./layout/model";
 import { Plane } from "./Plane";
+import { canOf } from "./ref";
 import { readEditor } from "./state";
 import type { Sugar } from "./sugar";
 import type { Cell, CellSpec, LayoutRow } from "./types";
@@ -95,11 +96,17 @@ export function feed(cells: Cell[]) {
 	});
 }
 
+/** Every switch off: no drag, no add, no remove. */
+export const OFF = { enabled: false, add: false, remove: false } as const;
+
 export function render(
 	cells: Cell[],
 	{
 		specs = PLAIN,
-		editable = true,
+		enabled = true,
+		add = true,
+		remove = true,
+		gutter = true,
 		sugars = [],
 		title = true,
 		focused = false,
@@ -107,7 +114,14 @@ export function render(
 		arrangement = "layout",
 	}: {
 		specs?: CellSpec[];
-		editable?: boolean;
+		/** `arrangement.enabled`. */
+		enabled?: boolean;
+		/** `membership.add.enabled`. */
+		add?: boolean;
+		/** `membership.remove.enabled`. */
+		remove?: boolean;
+		/** `view.gutter`. */
+		gutter?: boolean;
 		sugars?: Sugar[];
 		title?: boolean;
 		focused?: boolean;
@@ -119,6 +133,13 @@ export function render(
 ) {
 	feed(cells);
 	const rows = layout ?? plainLayout(cells);
+	const can = canOf({
+		protocol: 2,
+		arrangement: { kind: arrangement, enabled, cells: [], rows: [] },
+		membership: { add, remove },
+		viewport: { scroll: false, screen: false },
+		view: { width: "doc", frame: "full", gutter },
+	});
 	act(() => {
 		root.render(
 			<TooltipProvider>
@@ -129,9 +150,9 @@ export function render(
 					ids={readingOrder(rows)}
 					layout={rows}
 					cellSpecs={specs}
-					editable={editable}
-					arrange={editable && arrangement !== null}
+					can={can}
 					width="doc"
+					gutter={gutter}
 					writes={planeWrites(PLANE, "p1", arrangement)}
 					handleRef={handle}
 					onTitle={title ? onTitle : undefined}

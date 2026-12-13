@@ -94,7 +94,7 @@ from nuspace.web.refs import plane
 
 
 def out():
-    return plane.here().set_caps(["list"]) >> once()
+    return plane.here().paint_protocol() >> once()
 """
 
 #: A cell that draws a bare ui ref, with no ``web`` class to root it on a tab.
@@ -697,7 +697,7 @@ async def test_a_plane_draws_its_planeref_and_its_plain_child_stays_headless(spa
         await ended(k, run)
         (painted,) = tab.drawn("shell", "ui", "a", p)
         assert tuple(painted.ref) == ("shell", "ui", "a", p)
-        assert painted.payload == {"protocol": 1, "caps": ["list"]}
+        assert painted.payload == {"protocol": 2}
         assert painted.chain[-1][1] == "Plane"
         # The child drew nothing anywhere: its bare write had no session to reach.
         row = await k.read(Space.execs[run].cells[c].extract())

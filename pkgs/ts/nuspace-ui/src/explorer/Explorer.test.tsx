@@ -177,7 +177,7 @@ describe("the explorer", () => {
 		expect(explorer()).toBeNull();
 		expect(typeof header.onRestart).toBe("function");
 		expect(header.edit).toMatchObject({ name: "Workers", icon: "" });
-		expect(VIEWER_ROWS[header.viewer as ViewerKind]).toEqual(["edit", "run", "view"]);
+		expect(VIEWER_ROWS[header.viewer as ViewerKind]).toEqual(["edit", "run"]);
 	});
 
 	it("flips to the PlaneRef when the plane takes the class, and back by the override", () => {

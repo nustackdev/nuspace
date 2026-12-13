@@ -1,10 +1,13 @@
 // The PlaneRef, desktop's face, rendered as the slot hosts it: a node of
-// wire type `Plane` the prog paints, drawn through `NodeView`. Its mixins
-// turn on with `caps` and the lock (`editable`) turns every editing part off
-// while the mixins stay; a protocol this build cannot read draws the
-// fallback. Under List a keyboard move is one SpaceRef move anchored on its
-// neighbour and an add a SpaceRef create; under Layout an add goes to the
-// prog and its `created` command lands the new cell. A List window draws its more lines.
+// wire type `Plane` the prog paints (protocol v2), drawn through `NodeView`.
+// Its categories turn on through their switches and their combinations: the
+// arrangement off takes the drag and the inserts (the chip turns into the
+// menu icon, one end line stays for an append), add off takes every line,
+// remove off takes delete; View's gutter shows or hides the run-off. A
+// protocol this build cannot read draws the fallback. Under List a keyboard
+// move is one SpaceRef move anchored on its neighbour and an add a SpaceRef
+// create; under Layout an add is `membership.add` to the prog and its
+// `membership.added` command lands the new cell.
 
 import { OPS, type TreeFrame } from "@nustackdev/ui-core";
 import { NodeView, register, TooltipProvider, tree, unbatch } from "@nustackdev/ui-kit";
@@ -16,6 +19,7 @@ import { mountSpace, spaceOp } from "../space/testing";
 import { PlaneRef } from "./PlaneRef";
 import { PLANE_REF, planeEntry } from "./ref";
 import { readEditor } from "./state";
+import { ARRANGEMENT, MEMBERSHIP, VIEW } from "./wire";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class {
@@ -66,7 +70,7 @@ function paint(props: Record<string, unknown>) {
 	act(() => {
 		tree.getState().write(
 			PATH.map((s, i) => [s, i === PATH.length - 1 ? PLANE_REF : null]),
-			{ protocol: 1, ...props },
+			{ protocol: 2, ...props },
 		);
 		root.render(
 			<TooltipProvider>
@@ -84,6 +88,20 @@ const press = (el: Element, key: string, init: KeyboardEventInit = {}) =>
 			new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...init }),
 		);
 	});
+/** A plane's props: an arrangement with every switch on, then `more` over them. */
+function on(kind: "list" | "layout", ids: string[], more: Record<string, unknown> = {}) {
+	return {
+		[ARRANGEMENT.kind]: kind,
+		[ARRANGEMENT.enabled]: true,
+		...(kind === "list"
+			? { [ARRANGEMENT.cells]: ids }
+			: { [ARRANGEMENT.rows]: ids.map((cell) => ({ kind: "cell", cell })) }),
+		[MEMBERSHIP.addEnabled]: true,
+		[MEMBERSHIP.removeEnabled]: true,
+		...more,
+	};
+}
+
 const plane = () => host.querySelector(`[data-layout-plane="p1"]`) as HTMLElement;
 
 beforeEach(() => {
@@ -108,61 +126,97 @@ afterEach(() => {
 
 describe("the protocol", () => {
 	it("draws the protocol fallback for a major this build does not read", () => {
-		paint({ protocol: 2, caps: ["layout"], cells: [] });
+		paint({ protocol: 1, ...on("layout", []) });
 		expect(host.querySelector("[data-fallback='protocol']")).not.toBeNull();
 		expect(plane()).toBeNull();
 	});
 
-	it("draws the cells for protocol 1, each in its frame", () => {
+	it("draws the cells for protocol 2, each in its frame", () => {
 		feed("a", "b");
-		paint({ caps: ["list"], cells: ["a", "b"] });
+		paint(on("list", ["a", "b"]));
 		expect(
 			[...host.querySelectorAll("[data-frame]")].map((f) => f.getAttribute("data-cell")),
 		).toEqual(["a", "b"]);
 	});
 });
 
-describe("caps and the lock", () => {
-	const dragLabel = (id: string) => grip(id)?.getAttribute("aria-label");
+describe("the switches and their combinations", () => {
+	const chip = (id: string) => grip(id)?.getAttribute("aria-label");
+	const adds = () => host.querySelectorAll("[data-cell-add]").length;
+	const menuItem = (name: string) =>
+		[...document.querySelectorAll("[role='menuitem']")].find((e) => e.textContent?.includes(name));
 
-	it("with Edit and an arrangement, offers the end line and the drag", () => {
-		feed("a");
-		paint({ caps: ["layout", "edit"], editable: true, layout: [{ kind: "cell", cell: "a" }] });
+	it("every switch on: the end line, a + per cell, the drag", () => {
+		feed("a", "b");
+		paint(on("layout", ["a", "b"]));
 		expect(endLine()).not.toBeNull();
-		expect(dragLabel("a")).toBe("Drag to reorder, click for options");
+		expect(adds()).toBe(2);
+		expect(chip("a")).toBe("Drag to reorder, click for options");
 	});
 
-	it("without Edit, offers no line and no add, only the arrangement's drag", () => {
+	it("arrangement off: no drag, the chip is the menu icon, only the end line adds", () => {
+		feed("a", "b");
+		paint(on("layout", ["a", "b"], { [ARRANGEMENT.enabled]: false }));
+		expect(chip("a")).toBe("Cell options");
+		expect(grip("a")?.classList.contains("cursor-grab")).toBe(false);
+		expect(endLine()).not.toBeNull();
+		expect(adds()).toBe(0);
+	});
+
+	it("arrangement off: no keyboard move", () => {
+		feed("a", "b");
+		paint(on("list", ["a", "b"], { [ARRANGEMENT.enabled]: false }));
+		act(() =>
+			tree
+				.getState()
+				.setProps(SLOT, { local: { ...readEditor(SLOT), selected: ["b"], anchor: "b" } }),
+		);
+		press(plane(), "ArrowUp", { metaKey: true });
+		expect(events()).toEqual([]);
+	});
+
+	it("add off: no line and no +, the drag stays", () => {
 		feed("a");
-		paint({ caps: ["layout"], editable: true, layout: [{ kind: "cell", cell: "a" }] });
+		paint(on("layout", ["a"], { [MEMBERSHIP.addEnabled]: false }));
 		expect(endLine()).toBeNull();
-		expect(host.querySelector("[data-cell-add]")).toBeNull();
+		expect(adds()).toBe(0);
+		expect(chip("a")).toBe("Drag to reorder, click for options");
 	});
 
-	it("locked, offers nothing that writes, whatever the caps", () => {
+	it("remove off: no delete in the menu, nor from the keys", () => {
 		feed("a");
-		paint({ caps: ["layout", "edit"], editable: false, layout: [{ kind: "cell", cell: "a" }] });
+		paint(on("layout", ["a"], { [MEMBERSHIP.removeEnabled]: false }));
+		press(grip("a") as Element, "Enter");
+		expect(menuItem("Restart cell")).toBeDefined();
+		expect(menuItem("Delete")).toBeUndefined();
+		press(document.activeElement ?? plane(), "Escape");
+		act(() =>
+			tree
+				.getState()
+				.setProps(SLOT, { local: { ...readEditor(SLOT), selected: ["a"], anchor: "a" } }),
+		);
+		press(plane(), "Backspace");
+		expect(events().filter(([e]) => e === "remove")).toEqual([]);
+	});
+
+	it("no arrangement: the plane only runs, nothing to add", () => {
+		paint({ [MEMBERSHIP.addEnabled]: true });
 		expect(endLine()).toBeNull();
-		expect(dragLabel("a")).toBe("Cell options");
 	});
 
-	it("draws a List window's more line at each end that runs on", () => {
+	it("shows the bottom gutter while View keeps it", () => {
 		feed("a");
-		const lines = () =>
-			[...host.querySelectorAll("[data-more]")].map((e) => e.getAttribute("data-more"));
-		paint({ caps: ["list"], cells: ["a"], more_before: true, more_after: false });
-		expect(lines()).toEqual(["before"]);
-		paint({ caps: ["list"], cells: ["a"], more_before: true, more_after: true });
-		expect(lines()).toEqual(["before", "after"]);
-		paint({ caps: ["list"], cells: ["a"], more_before: false, more_after: false });
-		expect(lines()).toEqual([]);
+		paint(on("list", ["a"]));
+		expect(host.querySelector("[data-plane-gutter]")).not.toBeNull();
+		paint(on("list", ["a"], { [VIEW.gutter]: false }));
+		expect(host.querySelector("[data-plane-gutter]")).toBeNull();
 	});
 });
 
 describe("under List", () => {
 	it("moves the selected cell with the keyboard as one SpaceRef move anchored on its neighbour", () => {
 		feed("a", "b", "c");
-		paint({ caps: ["list", "edit"], editable: true, cells: ["a", "b", "c"] });
+		paint(on("list", ["a", "b", "c"]));
 		act(() =>
 			tree
 				.getState()
@@ -172,9 +226,9 @@ describe("under List", () => {
 		expect(events()).toEqual([["move", { parent: "p1", id: "c", after: "a" }]]);
 	});
 
-	it("adds through SpaceRef create, after the line's cell", () => {
+	it("adds through SpaceRef create, anchored after the line's cell", () => {
 		feed("a", "b");
-		paint({ caps: ["list", "edit"], editable: true, cells: ["a", "b"] });
+		paint(on("list", ["a", "b"]));
 		const line = endLine() as HTMLInputElement;
 		press(line, "/");
 		press(line, "Enter");
@@ -185,14 +239,14 @@ describe("under List", () => {
 });
 
 describe("under Layout", () => {
-	it("adds through the prog, and its created command lands the new cell", () => {
+	it("adds through membership.add, and the membership.added command lands the new cell", () => {
 		feed("a");
-		paint({ caps: ["layout", "edit"], editable: true, layout: [{ kind: "cell", cell: "a" }] });
+		paint(on("layout", ["a"]));
 		const line = endLine() as HTMLInputElement;
 		press(line, "/");
 		press(line, "Enter");
 		const [event, fields] = events()[0] as [string, Record<string, unknown>];
-		expect(event).toBe("add");
+		expect(event).toBe(MEMBERSHIP.add);
 		const token = fields.token as string;
 		expect(fields.at).toEqual([
 			{ kind: "cell", cell: "a" },
@@ -201,17 +255,10 @@ describe("under Layout", () => {
 		act(() =>
 			tree
 				.getState()
-				.dispatch({ op: "created", ref: PATH, payload: { token, id: "n1", name: "n1" } }),
+				.dispatch({ op: MEMBERSHIP.added, ref: PATH, payload: { token, id: "n1", name: "n1" } }),
 		);
 		feed("n1");
-		paint({
-			caps: ["layout", "edit"],
-			editable: true,
-			layout: [
-				{ kind: "cell", cell: "a" },
-				{ kind: "cell", cell: "n1" },
-			],
-		});
+		paint(on("layout", ["a", "n1"]));
 		// An empty program lands with its source open.
 		expect(readEditor(SLOT).editing).toEqual(["n1"]);
 	});

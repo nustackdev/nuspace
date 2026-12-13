@@ -1,4 +1,4 @@
-"""The Layout mixin's rows on the wire: their shape and its check, in plain python and as a host.
+"""The Layout rows on the wire: their shape and its check, in plain python and as a host.
 
 A Layout plane arranges its cells in one plain value, read and written
 whole: a list of rows, each
@@ -9,8 +9,8 @@ whole: a list of rows, each
 
 No item ids: a row or a column is addressed by the cells in it.
 :func:`rows_problem` (:data:`RowsProblem`) says why a list is not a
-layout, ``""`` when it is: what the browser's ``layout`` event and the
-``layout`` prop must hold. Which cells the rows hold, and how they are
+layout, ``""`` when it is: what ``arrangement.reorder`` and
+``arrangement.rows`` must hold. Which cells the rows hold, and how they are
 kept in step with the plane, is the prog's.
 
 Safe for a worker to import: nothing here pulls in a server.

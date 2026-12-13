@@ -1,5 +1,6 @@
 // What a create made, heard by the browser: a SpaceRef `create` (./ref.ts),
-// or a PlaneRef `add`, answered on the toast ref.
+// answered on the toast ref, or a PlaneRef `membership.add`, answered by its
+// `membership.added` command.
 //
 // The browser never mints node ids. A create (`plane.create`, `cell.create`)
 // goes with a throwaway token, and the server answers on the tab's toast ref

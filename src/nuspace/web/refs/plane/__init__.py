@@ -1,108 +1,70 @@
-"""PlaneRef: a plane's ui, the one ref a prog drives. Protocol only.
+"""PlaneRef: a plane's ui, the one ref a plane's prog drives. Protocol 2, protocol only.
 
 A plane is a node whose prog draws its ui through a PlaneRef, exactly as a
 cell's prog draws the cell's. Its slot (:mod:`..slot`) carries the header
 and fallback the device feeds; the body is the prog's. nuverse's ``plane``
-module holds the driver halves and imports this package without the device.
+module holds the mixins, their State and the executors, and imports this
+package without the device.
 
-- :mod:`.base`: :class:`PlaneBase` (wire type ``Plane``, the first paint,
-  the kept props and their ``prop`` event), the protocol's names.
-- :mod:`.mixins`: ``List``, ``Layout``, ``Edit``, ``Scrollbar``,
-  ``Screen``, the UI half of each capability.
-- :mod:`.ref`: :class:`PlaneRef`, all of them on one class, and
-  :func:`here`, the running plane's own.
-- :mod:`.layout`: the Layout rows' shape and its check, pure.
+Every wire name is ``<category>.<member>``, and each category is a facet on
+the ref, its names next to it:
 
-Wire only: props, events, commands, reads and the protocol's names. Where
-and how a prog keeps anything (its State) is the prog's, never declared
-here. Imports ``nu``, ``nustd``, the other refs and nuspace's worker safe
-utils: no op, no driver, no device.
+- :mod:`.arrangement`: List or Layout, ``ref.arrangement``.
+- :mod:`.membership`: add and remove, ``ref.membership``.
+- :mod:`.viewport`: scroll and screen, ``ref.viewport``.
+- :mod:`.view`: width, frame, gutter, ``ref.view``.
+- :mod:`.rows`: the Layout rows' shape and its check, pure.
+- :mod:`.ref`: :class:`PlaneRef`, :func:`here`, the protocol major.
+
+Wire only: no State, no behaviour. Imports ``nu``, ``nustd``, the other
+refs and nuspace's worker safe utils: no op, no driver, no device.
 """
 
-from .base import (
-    CAP_EDIT,
-    CAP_LAYOUT,
-    CAP_LIST,
-    CAP_SCREEN,
-    CAP_SCROLLBAR,
-    CAPS,
-    EVENT_ADD,
-    EVENT_LAYOUT,
-    EVENT_NEAR_END,
-    EVENT_NEAR_START,
-    EVENT_PROP,
-    EVENT_SCROLL,
-    EVENT_SIZE,
-    EVENTS,
-    FRAME,
-    FRAMES,
-    KEPT,
-    PROTOCOL,
-    WIDTH,
-    WIDTHS,
-    PlaneBase,
-)
-from .layout import KIND_CELL, KIND_STRIP, RowsProblem, rows_problem
-from .mixins import (
-    FOLLOW_BOTTOM,
-    FOLLOW_NONE,
-    FOLLOWS,
-    SCROLL_BOTTOM,
-    SCROLL_CELL,
-    SCROLL_TOP,
-    Created,
-    Edit,
-    Follow,
-    Layout,
-    List,
-    Screen,
-    Scrollbar,
-    ScrollTo,
-)
-from .ref import PlaneRef, here, plane_ref
+from . import arrangement, membership, view, viewport
+from .arrangement import Arrangement
+from .membership import Added, Membership
+from .ref import PROTOCOL, PROTOCOL_PROP, PlaneRef, here, plane_ref
+from .rows import KIND_CELL, KIND_STRIP, RowsProblem, rows_problem
+from .view import View
+from .viewport import Follow, ScrollTo, Viewport
+
+
+#: The Arrangement wire names.
+ARRANGEMENT = arrangement.NAMES
+
+#: The Membership wire names.
+MEMBERSHIP = membership.NAMES
+
+#: The Viewport wire names.
+VIEWPORT = viewport.NAMES
+
+#: The View wire names.
+VIEW = view.NAMES
 
 
 __all__ = [
-    "CAPS",
-    "CAP_EDIT",
-    "CAP_LAYOUT",
-    "CAP_LIST",
-    "CAP_SCREEN",
-    "CAP_SCROLLBAR",
-    "EVENTS",
-    "EVENT_ADD",
-    "EVENT_LAYOUT",
-    "EVENT_NEAR_END",
-    "EVENT_NEAR_START",
-    "EVENT_PROP",
-    "EVENT_SCROLL",
-    "EVENT_SIZE",
-    "FOLLOWS",
-    "FOLLOW_BOTTOM",
-    "FOLLOW_NONE",
-    "FRAME",
-    "FRAMES",
-    "KEPT",
+    "ARRANGEMENT",
     "KIND_CELL",
     "KIND_STRIP",
+    "MEMBERSHIP",
     "PROTOCOL",
-    "SCROLL_BOTTOM",
-    "SCROLL_CELL",
-    "SCROLL_TOP",
-    "WIDTH",
-    "WIDTHS",
-    "Created",
-    "Edit",
+    "PROTOCOL_PROP",
+    "VIEW",
+    "VIEWPORT",
+    "Added",
+    "Arrangement",
     "Follow",
-    "Layout",
-    "List",
-    "PlaneBase",
+    "Membership",
     "PlaneRef",
     "RowsProblem",
-    "Screen",
     "ScrollTo",
-    "Scrollbar",
+    "View",
+    "Viewport",
+    "arrangement",
     "here",
+    "membership",
     "plane_ref",
     "rows_problem",
+    "view",
+    "viewport",
 ]

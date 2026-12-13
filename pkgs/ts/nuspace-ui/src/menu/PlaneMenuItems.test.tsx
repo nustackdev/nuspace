@@ -107,7 +107,6 @@ function all(place: Place): PlaneMenuProps {
 		add: act,
 		edit: { name: "Notes", icon: "", rename: act, setIcon: act },
 		restart: act,
-		view: { values: { editable: true, width: "doc" }, onChange: act },
 		remove: act,
 		desktop: DESKTOP_MOVES,
 	};
@@ -149,7 +148,6 @@ const INFO = ["Copy plane ID"];
 const RUN = [...INFO, "(run)"];
 const LINKS = [COPY_LINK, COPY_PERMALINK];
 const PLANE = ["Rename…", "Change icon…", "Add plane inside"];
-const VIEW = ["Editable", "Doc", "Board", "Full"];
 const DELETE = "Delete plane";
 const OPEN = ["Open", "Open in full", "Open to the side", "Open in a new desk", "Open in tray"];
 // A tree row's Open is full: no Open in full beside it. Elsewhere no Open: the plane is open.
@@ -160,10 +158,10 @@ const PANE_OPEN = OPEN.filter((r) => r !== "Open");
 // info, links, opens, actions, edits.
 const TABLE: Record<Place, string[][]> = {
 	sidebar: [INFO, LINKS, TREE_OPEN, [DELETE], PLANE],
-	strip: [RUN, LINKS, PANE_OPEN, ["Restart", "Close", DELETE], [...PLANE, ...VIEW]],
-	item: [RUN, LINKS, PANE_OPEN, ["Restart", "Close", DELETE], [...PLANE, ...VIEW]],
-	solo: [RUN, LINKS, PANE_OPEN, ["Restart", DELETE], [...PLANE, ...VIEW]],
-	tray: [RUN, LINKS, PANE_OPEN, ["Restart", "Close", DELETE], [...PLANE, ...VIEW]],
+	strip: [RUN, LINKS, PANE_OPEN, ["Restart", "Close", DELETE], PLANE],
+	item: [RUN, LINKS, PANE_OPEN, ["Restart", "Close", DELETE], PLANE],
+	solo: [RUN, LINKS, PANE_OPEN, ["Restart", DELETE], PLANE],
+	tray: [RUN, LINKS, PANE_OPEN, ["Restart", "Close", DELETE], PLANE],
 };
 
 describe("the plane menu, place by place", () => {
@@ -177,15 +175,12 @@ describe("the plane menu, place by place", () => {
 		for (const label of Object.values(OPEN_ROWS)) expect(label.startsWith("Open")).toBe(true);
 		expect(PLACE_ROWS.sidebar.close).toBeUndefined();
 		expect(PLACE_ROWS.solo.close).toBeUndefined();
-		expect(PLACE_ROWS.sidebar.view).toBeUndefined();
-		expect(PLACE_ROWS.tray.view).toBe("View");
 	});
 
 	it("shows a place's own row only where the place hands its action", () => {
-		draw({ ...all("solo"), restart: undefined, remove: null, view: undefined });
+		draw({ ...all("solo"), restart: undefined, remove: null });
 		expect(row("Restart")).toBeUndefined();
 		expect(row("Delete plane")).toBeUndefined();
-		expect(row("Editable")).toBeUndefined();
 	});
 
 	it("gives a plane that has not landed its head, its links and Close only", () => {
@@ -204,7 +199,7 @@ const KINDS: Record<string, [Partial<PlaneMenuProps>, string[][]]> = {
 		{ viewer: "explorer" },
 		[INFO, LINKS, PANE_OPEN, ["Close", DELETE], ["Add plane inside"]],
 	],
-	system: [{ remove: null }, [RUN, LINKS, PANE_OPEN, ["Restart", "Close"], [...PLANE, ...VIEW]]],
+	system: [{ remove: null }, [RUN, LINKS, PANE_OPEN, ["Restart", "Close"], PLANE]],
 	"system explorer": [
 		{ viewer: "explorer", remove: null },
 		[INFO, LINKS, PANE_OPEN, ["Close"], ["Add plane inside"]],
@@ -219,14 +214,13 @@ describe("the plane menu, plane by plane", () => {
 	});
 
 	it("gives a plane that draws itself every viewer row, the explorer's none", () => {
-		expect(VIEWER_ROWS.plane).toEqual(["edit", "run", "view"]);
+		expect(VIEWER_ROWS.plane).toEqual(["edit", "run"]);
 		expect(VIEWER_ROWS.explorer).toEqual([]);
 	});
 
 	it("goes by the place alone where the viewer is not known: a tree row", () => {
 		draw({ ...all("sidebar"), viewer: undefined });
 		expect(row("Rename…")).toBeDefined();
-		expect(row("Editable")).toBeUndefined();
 	});
 });
 
@@ -397,11 +391,11 @@ describe("the plane menu on the phone", () => {
 
 	it("adds Edit cells to the edits where the place hands it", () => {
 		const editCells = vi.fn();
-		draw({ ...phone("solo"), view: undefined, editCells });
+		draw({ ...phone("solo"), editCells });
 		expect(groups().at(-1)).toEqual([...PLANE, "Edit cells"]);
 		act(() => row("Edit cells")?.click());
 		expect(editCells).toHaveBeenCalledOnce();
-		draw({ ...phone("solo"), view: undefined });
+		draw({ ...phone("solo") });
 		expect(row("Edit cells")).toBeUndefined();
 	});
 });

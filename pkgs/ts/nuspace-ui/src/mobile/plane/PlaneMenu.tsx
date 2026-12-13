@@ -2,8 +2,8 @@
 // screen): the plane menu every desktop slot draws (../../menu/PlaneMenuItems.tsx),
 // in a kit DropdownMenu, which the kit draws as a bottom sheet on the phone.
 // The same head, facts, run, links, opens and actions, with the phone's own
-// policy: no desktop rows (Open to the side, Open in tray), no Close, no view
-// group, no key hints, and a delete that asks first.
+// policy: no desktop rows (Open to the side, Open in tray), no Close, no key
+// hints, and a delete that asks first.
 //
 // The props are the slot's (../../slot/menu.ts): every action a SpaceRef core
 // op, as on desktop. Rename... and Change icon... open the plane dialog
@@ -78,5 +78,5 @@ function usePhoneMenu(shell: Path, planeId: string, place: Place): PlaneMenuProp
 			}
 		: null;
 	const edit = offers.cells && menu.viewer === "plane" ? () => editCells(planeId) : undefined;
-	return { ...menu, place, close: undefined, view: undefined, remove, editCells: edit };
+	return { ...menu, place, close: undefined, remove, editCells: edit };
 }

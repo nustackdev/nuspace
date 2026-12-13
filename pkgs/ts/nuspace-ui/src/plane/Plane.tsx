@@ -1,14 +1,16 @@
 // A plane's editor: its cells, as a document you write in. The body of the
 // PlaneRef (./PlaneRef.tsx), which reads the props the plane's prog paints
-// and hands them in: the ids it shows and how they are arranged, its width,
-// its frame and its lock.
+// and hands them in: the ids it shows and how they are arranged, its View
+// settings, and what its switches offer (`can`, ./ref.ts `canOf`).
 //
-// `editable` is the lock and Edit together: with them you get the insert
-// affordances, delete and transfer, a source you can edit and the keyboard.
-// The arrangement (List or Layout, ./writes.ts) brings the drag, the
-// keyboard move and, for Layout, strips and their resize, all behind the
-// same lock. Without it the same cells render their output and keep a
-// reduced gutter: copy the id, and read the source.
+//   can.arrange  the drag, the keyboard move and, for Layout, drops beside a
+//                cell and strip resize. Off, the grip is the menu icon
+//   can.insert   input lines between cells, the `+`, the `/` menu there,
+//                the prose split
+//   can.append   the end line alone (an add with the arrangement off)
+//   can.remove   delete in the menu and the keys, the prose merge, transfer
+//
+// Every source stays editable and every cell selectable, whatever is off.
 //
 // Everything structural lives in this directory and nowhere else: ordering,
 // keyboard, selection, focus, the input lines and the slash menu, drag
@@ -80,6 +82,7 @@ import { DropMarks } from "./layout/DropMarks";
 import { LAYOUT_PLANE, type Mark, startDrag, useDragged, useDragMark } from "./layout/drag";
 import { inReadingOrder, linesAbove, resized, rowKey } from "./layout/model";
 import { Strip } from "./layout/Strip";
+import type { Can } from "./ref";
 import { useBoxSelect } from "./selection/useBoxSelect";
 import { useCellKeys } from "./selection/useCellKeys";
 import {
@@ -106,17 +109,15 @@ export function Plane({
 	ids,
 	layout,
 	cellSpecs = NO_CELL_SPECS,
-	editable,
-	arrange,
+	can,
 	width,
 	frame = "full",
+	gutter = true,
 	writes,
 	handleRef,
 	onTitle,
 	focused = false,
 	sugars = SUGARS,
-	header,
-	footer,
 }: {
 	/** The ShellRef node: the slot and every cell's ui hang under it. */
 	shell: Path;
@@ -128,14 +129,14 @@ export function Plane({
 	layout: LayoutRow[];
 	/** The registered Cells, in order: the `/` menu's rows. */
 	cellSpecs?: CellSpec[];
-	/** The lock and Edit: false draws the same cells, output only. */
-	editable: boolean;
-	/** The arrangement takes a reorder (drag, keys, resize), under the same lock. */
-	arrange: boolean;
+	/** What the switches offer (./ref.ts `canOf`). */
+	can: Can;
 	/** The plane's width setting: how wide its grid runs, at most. */
 	width: PlaneWidth;
 	/** How much of each CellFrame shows. */
 	frame?: Frame;
+	/** The bottom gutter: the empty run-off under the last cell. */
+	gutter?: boolean;
 	writes: PlaneWrites;
 	/** Filled with what the slot above holds of this plane (./api.ts). */
 	handleRef?: React.RefObject<PlaneHandle | null>;
@@ -146,10 +147,6 @@ export function Plane({
 	focused?: boolean;
 	/** The sugar sets. The registry's (./sugar) unless a test hands its own. */
 	sugars?: readonly Sugar[];
-	/** Drawn first, over the cells: a List window's more line. */
-	header?: React.ReactNode;
-	/** Drawn right under the last cell: a List window's more line. */
-	footer?: React.ReactNode;
 }) {
 	const shown = usePlaneCells(slot, ids);
 	// The layout's reading order: what the caret, the selection and the keys walk.
@@ -185,6 +182,7 @@ export function Plane({
 		planeId,
 		cells,
 		layout,
+		can,
 		editor,
 		patch,
 		read,
@@ -221,7 +219,7 @@ export function Plane({
 		focus,
 		select,
 	});
-	const onCellKeys = useCellKeys(model, editable, arrange, {
+	const onCellKeys = useCellKeys(model, can, {
 		focusCell,
 		enterCell,
 		remove,
@@ -238,7 +236,7 @@ export function Plane({
 			{ kind: "cell", plane: planeId, cell: id },
 			{
 				layout: () => rows.current,
-				sides: writes.arrangement === "layout",
+				sides: can.sides,
 				onDrop: (op) =>
 					op.kind === "arrange"
 						? writes.arrange(rows.current, op.rows)
@@ -272,10 +270,11 @@ export function Plane({
 		wake,
 		slashKey,
 		route,
-		hint: editable ? inputHint(sugars, cellSpecs) : undefined,
+		hint: can.append ? inputHint(sugars, cellSpecs) : undefined,
 	});
 
 	const api: PlaneApi = {
+		can,
 		cells,
 		index,
 		editor: editorOf,
@@ -304,13 +303,12 @@ export function Plane({
 	routing.current = router({
 		sugars,
 		cellSpecs,
-		editable,
 		cells,
 		api,
 		core: { step: (c, dir) => step(c, dir), enterTop },
 	});
 
-	const { caret } = useCaret(model, { sugars, editable, focus });
+	const { caret } = useCaret(model, { sugars, hints: can.insert, focus });
 
 	// The cell whose "Move to plane" picker is open, null for none. Opening
 	// asks SpaceRef for the list afresh; it loads until the answer lands. A
@@ -375,8 +373,6 @@ export function Plane({
 		else elRefs.current.delete(id);
 	}, []);
 
-	// A read-only plane keeps its selection (a box selects there too, to copy)
-	// and its open sources, which show read-only.
 	const selectedIds = editor.selected;
 	const multi = selectedIds.length > 1;
 	const editingIds = editor.editing;
@@ -413,7 +409,6 @@ export function Plane({
 					plane={planeId}
 					id={cell.id}
 					frame={frame}
-					editable={editable}
 					hidden={fed || editor.ghost?.replace === cell.id || editor.leaving.includes(cell.id)}
 					selected={selected}
 					selectedStrong={selected && multi}
@@ -427,27 +422,29 @@ export function Plane({
 						if (editor.selected.length > 0) patch({ selected: [], anchor: null });
 					}}
 					onSetEditing={(on) => setEditing(cell.id, on)}
-					onDrag={arrange ? (e, onClick) => dragCell(e, cell.id, onClick) : undefined}
-					onDelete={() => {
-						remove([cell.id]);
-						deletedCells([cell.id], planeId);
-					}}
-					onTransfer={editable ? () => openTransfer(cell.id) : undefined}
-					// A text selection dragged out of what a document draws
-					// becomes a cell selection. The grip has its own drag.
-					onPress={
-						editable
-							? (e) => {
-									const inUi = (e.target as Element).closest?.("[data-cell-ui]");
-									if (inUi && editorOf(cell.id)) startRange(e, cell.id);
+					onDrag={can.arrange ? (e, onClick) => dragCell(e, cell.id, onClick) : undefined}
+					onDelete={
+						can.remove
+							? () => {
+									remove([cell.id]);
+									deletedCells([cell.id], planeId);
 								}
 							: undefined
 					}
+					onTransfer={can.remove ? () => openTransfer(cell.id) : undefined}
+					// A text selection dragged out of what a document draws
+					// becomes a cell selection. The grip has its own drag.
+					onPress={(e) => {
+						const inUi = (e.target as Element).closest?.("[data-cell-ui]");
+						if (inUi && editorOf(cell.id)) startRange(e, cell.id);
+					}}
 					// Make room, do not make a cell. What goes here is
 					// whatever gets picked next.
-					onPlus={editable ? () => openInput(cell.id) : undefined}
+					onPlus={can.insert ? () => openInput(cell.id) : undefined}
 					onPlusAbove={
-						editable && above.has(cell.id) ? () => openInput(above.get(cell.id) ?? null) : undefined
+						can.insert && above.has(cell.id)
+							? () => openInput(above.get(cell.id) ?? null)
+							: undefined
 					}
 					onSelect={() => select([cell.id])}
 					// Drawn, and its markdown editor (if it has one) mounted in the same
@@ -464,7 +461,7 @@ export function Plane({
 					onExit={(dir, column) => step(cell.id, dir, column)}
 					onCaret={(where, nowhere) => caret(cell, where, nowhere)}
 				/>
-				{editable && editor.ghost?.after === cell.id ? (
+				{can.insert && editor.ghost?.after === cell.id ? (
 					<div className={docRow}>
 						<Ghost {...ghostProps(cell.id, true)} />
 					</div>
@@ -482,8 +479,7 @@ export function Plane({
 			className={`${docColumn(width)} outline-none`}
 			{...{ [LAYOUT_PLANE]: planeId }}
 		>
-			{header}
-			{editable && editor.ghost?.after === null ? (
+			{can.insert && editor.ghost?.after === null ? (
 				<div className={docRow}>
 					<Ghost {...ghostProps(null, true)} />
 				</div>
@@ -495,7 +491,7 @@ export function Plane({
 					<Strip
 						key={rowKey(row)}
 						row={row}
-						editable={arrange}
+						resizable={can.arrange}
 						dropAbove={mark?.kind === "strip" && mark.row === rowKey(row)}
 						renderCell={(id) => renderCell(id)}
 						onResize={(shares) => {
@@ -512,34 +508,36 @@ export function Plane({
 					</div>
 				</div>
 			) : null}
-			{footer}
-			{/* The permanent ghost is how an empty Plane is written on without
-			    hunting for a control, so it goes with the rest of the authoring
-			    affordances. */}
+			{/* The end line is how an empty Plane is written on without hunting
+			    for a control: the one add an append-only plane keeps. */}
 			{/* Not while a stand-in holds the last cell's place: one line there, not two. */}
-			{editable && !(lastId && editor.ghost?.replace === lastId) ? (
+			{can.append && !(lastId && editor.ghost?.replace === lastId) ? (
 				<div className={docRow}>
 					<Ghost {...ghostProps(lastId, false)} hinted={cells.length === 0} />
 				</div>
 			) : null}
-			{/* The run-off under the last cell, on every plane, editable or not.
-			    Clicking it aims at the ghost when there is one. It spans all three
-			    tracks: the whole width under the plane is somewhere to click. */}
-			{/* biome-ignore lint/a11y/noStaticElementInteractions: the run-off under a document is a click target, not a control -- the keyboard reaches the same ghost by arrowing down */}
-			<div
-				className={docTail(editable)}
-				onMouseDown={(e) => {
-					// mousedown and not click, and preventDefault: the caret has to
-					// land in the ghost, not in the empty div that was clicked.
-					if (!editable || e.button !== 0) return;
-					e.preventDefault();
-					endGhost.current?.focus();
-				}}
-			/>
+			{/* The bottom gutter, the run-off under the last cell, while View
+			    keeps it. Clicking it aims at the end line when there is one. It
+			    spans all three tracks: the whole width under the plane is
+			    somewhere to click. */}
+			{gutter ? (
+				// biome-ignore lint/a11y/noStaticElementInteractions: the run-off under a document is a click target, not a control -- the keyboard reaches the same ghost by arrowing down
+				<div
+					className={docTail(can.append)}
+					data-plane-gutter=""
+					onMouseDown={(e) => {
+						// mousedown and not click, and preventDefault: the caret has to
+						// land in the ghost, not in the empty div that was clicked.
+						if (!can.append || e.button !== 0) return;
+						e.preventDefault();
+						endGhost.current?.focus();
+					}}
+				/>
+			) : null}
 
 			{box ? <div className={docBoxSelect} style={box} /> : null}
 
-			{editable && slash ? (
+			{can.append && slash ? (
 				<SlashMenu
 					query={slash.query}
 					cellSpecs={cellSpecs}

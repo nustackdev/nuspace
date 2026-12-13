@@ -3,12 +3,12 @@
 // create sends.
 //
 // The layout is the plane's State, painted by its prog as the PlaneRef's
-// `layout` prop, reconciled with its cells (../types.ts `LayoutRow`): rows
+// `arrangement.rows` prop, reconciled with its cells (../types.ts `LayoutRow`): rows
 // top to bottom, each one cell alone or a strip of columns at their shares,
 // cells stacked in a column. No row carries an id: a row is named by the
 // first cell it holds (`rowKey`), a column by its place in its row. Every
 // change is worked out here as the whole new rows and sent whole (the
-// PlaneRef's `layout` event, or Edit's `add` with them); the next paint
+// PlaneRef's `arrangement.reorder`, or `membership.add` with them); the next paint
 // draws what the prog made of them, reconciled again there. A List plane
 // draws the same functions over one row per cell (`plainLayout`).
 //

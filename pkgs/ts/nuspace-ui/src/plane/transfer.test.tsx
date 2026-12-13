@@ -118,8 +118,8 @@ describe("Move to plane", () => {
 		expect(selected()).toEqual(["c1"]);
 	});
 
-	it("is not offered on a read-only plane", () => {
-		render([cell("c1")], { editable: false });
+	it("is not offered without the remove switch", () => {
+		render([cell("c1")], { remove: false });
 		press(grip("c1"), "Enter");
 		expect(menuItem("Restart cell")).toBeDefined();
 		expect(menuItem(MOVE)).toBeUndefined();

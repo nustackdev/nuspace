@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from nuverse.plane import Kept
 
 from nuspace.web.refs import desks, explorer, shell, sidebar, slot, space, toast, tray
 from nuspace.web.refs import plane as planes
@@ -73,6 +72,25 @@ def str_array(rel: str, name: str) -> set[str]:
     m = re.search(rf"const {name}\b[^=]*=\s*\[(.*?)\]", ts(rel), re.S)
     assert m, f"{name} not found in {rel}"
     return set(re.findall(r'"([^"]+)"', m.group(1)))
+
+
+def const_object(rel: str, name: str) -> dict[str, str]:
+    """``export const <name> = { key: "value", ... }``, as written."""
+    body = _block(ts(rel), f"export const {name} =")
+    return dict(re.findall(r'(\w+):\s*"([^"]+)"', body))
+
+
+def computed_keys(rel: str, opener: str) -> set[str]:
+    """The ``[<OBJECT>.<key>]:`` keys of the object right after ``opener``, resolved against ``plane/wire.ts``."""
+    body = _block(ts(rel), opener)
+    keys, depth = set(), 0
+    for line in body.splitlines():
+        if depth == 0:
+            m = re.match(r"\s*\[(\w+)\.(\w+)\]:", line)
+            if m:
+                keys.add(const_object("plane/wire.ts", m.group(1))[m.group(2)])
+        depth += line.count("{") - line.count("}") + line.count("(") - line.count(")")
+    return keys
 
 
 def object_keys(rel: str, opener: str) -> set[str]:
@@ -167,39 +185,39 @@ def test_slot_paths_are_the_browsers():
 
 
 def test_plane_wire_type_and_protocol():
-    plane_ts = ts("plane/ref.ts")
-    assert f'PLANE_REF = "{planes.PlaneRef._wire_type}"' in plane_ts
-    assert f"PROTOCOL = {planes.PROTOCOL};" in plane_ts
+    assert f'PLANE_REF = "{planes.PlaneRef._wire_type}"' in ts("plane/ref.ts")
+    assert f"PROTOCOL = {planes.PROTOCOL};" in ts("plane/wire.ts")
 
 
-def test_plane_caps_widths_frames_are_the_browsers():
-    assert set(planes.CAPS) == str_array("plane/ref.ts", "CAPS")
-    assert set(planes.WIDTHS) == str_array("design/document.ts", "PLANE_WIDTHS")
-    assert set(planes.FRAMES) == {"full", "bare"}
-    assert 'props.frame === "bare"' in ts("plane/ref.ts")
+@pytest.mark.parametrize(
+    ("name", "names"),
+    [
+        ("ARRANGEMENT", planes.ARRANGEMENT),
+        ("MEMBERSHIP", planes.MEMBERSHIP),
+        ("VIEWPORT", planes.VIEWPORT),
+        ("VIEW", planes.VIEW),
+    ],
+)
+def test_plane_wire_names_are_the_browsers_one_list(name, names):
+    """One constants list per category on each side, the same names."""
+    assert set(names) == set(const_object("plane/wire.ts", name).values())
 
 
-def test_plane_events_are_the_browsers():
-    assert set(planes.EVENTS) == type_keys("plane/ref.ts", "PlaneEvents")
+def test_plane_values_are_the_browsers():
+    assert set(planes.view.WIDTHS) == str_array("design/document.ts", "PLANE_WIDTHS")
+    assert set(planes.view.FRAMES) == {"full", "bare"}
+    assert '=== "bare"' in ts("plane/ref.ts")
 
 
 def test_plane_commands_have_handlers():
-    commands = {op_of(cls) for cls in (planes.ScrollTo, planes.Follow, planes.Created)}
-    assert commands == object_keys("plane/ref.ts", "handlers:")
+    commands = {cls._op for cls in (planes.ScrollTo, planes.Follow, planes.Added)}
+    assert commands == computed_keys("plane/ref.ts", "handlers:")
     assert set(planes.ScrollTo._payload_fields) == type_keys("plane/ref.ts", "ScrollCommand")
 
 
 def test_plane_reads_have_readers():
-    assert object_keys("plane/ref.ts", "reads:") == {"scroll", "size"}
-    src = Path(planes.mixins.__file__ or "").read_text()
-    assert set(re.findall(r'_read\("(\w+)"\)', src)) == {"scroll", "size"}
-
-
-def test_plane_props_are_read():
-    painted = {"protocol", "caps", *planes.KEPT, "cells", "layout", "more_before", "more_after"}
-    assert painted == type_keys("plane/ref.ts", "PlaneProps")
-    # The base half keeps each kept prop under the name the wire gives it.
-    assert set(planes.KEPT) == set(Kept._slots)
+    reads = {planes.viewport.SCROLL, planes.viewport.SIZE}
+    assert computed_keys("plane/ref.ts", "reads:") == reads
 
 
 # --- The other static refs ------------------------------------------------------

@@ -48,24 +48,23 @@ def _entry(ev: nu.Nu) -> Cell:
 
 
 def _created(arms: Arms, sid: nu.StrArg, ev: nu.Nu) -> nu.Nu:
-    """A ``create``: made, put at its anchor when one is given, then the tab told under its token."""
-    parent = field_str(ev, "parent")
+    """A ``create``: made at its anchor in one commit, then the tab told under its token."""
 
     def make(id_into: nu.Ref, name_into: nu.Ref) -> nu.Nu:
-        return ops.create(
-            field_str(ev, "kind"),
-            parent,
-            field_opt(ev, "spec"),
-            field_opt(ev, "name"),
-            id_into=id_into,
-            name_into=name_into,
-        )
+        def at(**anchor: nu.Str) -> nu.Nu:
+            return ops.create(
+                field_str(ev, "kind"),
+                field_str(ev, "parent"),
+                field_opt(ev, "spec"),
+                field_opt(ev, "name"),
+                id_into=id_into,
+                name_into=name_into,
+                **anchor,
+            )
 
-    def put(made: nu.Str) -> nu.Nu:
-        at = Cell.from_entry(store_id(parent), made)
-        return placed(ev, lambda **a: atomic(nuspace.cell.move(at, **a)), end=nu.Noop())
+        return placed(ev, at)
 
-    return arms.created(sid, field_str(ev, "token"), make, put)
+    return arms.created(sid, field_str(ev, "token"), make)
 
 
 def _asked(space: SpaceRef, ev: nu.Nu, read: nu.Nu) -> nu.Nu:

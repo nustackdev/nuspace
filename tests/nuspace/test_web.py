@@ -166,7 +166,7 @@ async def test_the_slots_plane_draws_its_planeref_unrooted_and_unerased(monkeypa
     monkeypatch.setattr(web_selectors, "piped_session", lambda _at, _sid, body, **_: body)
     env = {"web": {"sid": "tab-7", "slot": "left", "plane": "p1"}}
     (on_tab,) = OnTab("127.0.0.1:9")(Cell.from_entry([ROOT, "p1"]), env)
-    painted = refs_plane.here().set_caps(["list", "edit"])
+    painted = refs_plane.here().paint_protocol()
     bare = nustd.ui.TextRef("t").set("hi")
     session = FakeSession()
     term = nu.let(Here, on_tab(painted >> bare), cell=[ROOT, "p1"], run="", env=env)
@@ -174,7 +174,7 @@ async def test_the_slots_plane_draws_its_planeref_unrooted_and_unerased(monkeypa
     assert not any(f.op == "remove" for f in session.frames)
     first, second = session.frames
     assert tuple(first.ref) == ("shell", "ui", "left", "p1")
-    assert first.payload == {"protocol": 1, "caps": ["list", "edit"]}
+    assert first.payload == {"protocol": 2}
     assert first.chain[-1][1] == "Plane"
     # Not rerooted: a plane's bare ref is its own business, at the path it names.
     assert tuple(second.ref) == ("t",)
@@ -757,8 +757,9 @@ async def test_tab_live(store):
         assert session.statuses("xp1")["c1"]["state"] == "idle"
         assert await store.read(nu.list(tabs["s1"].slots["xp1"].shown)) == ["c1"]
 
-        # NodeActions: a cell from a spec, a starter cell after c1, a move, a rename, an icon.
-        session.create("t1", parent="p1", kind="cell", spec=TEXT)
+        # NodeActions: a cell from a spec after c1, a starter cell before c1, each made
+        # at its anchor in one commit; a move, a rename, an icon.
+        session.create("t1", parent="p1", kind="cell", spec=TEXT, after="c1")
         await _until(lambda: len(session.created()) == 1)
         c2 = session.created()[-1]["id"]
         assert session.created()[-1] == {"op": "created", "token": "t1", "id": c2, "name": "text"}

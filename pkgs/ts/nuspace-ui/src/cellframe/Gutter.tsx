@@ -1,15 +1,17 @@
 // A cell's controls, one per gutter, each in its gutter's 20px slot
 // (a + b + a, tokens.css "Plane grid").
 //
-// Left, the grip (`LeftGutter`): it drags and, clicked, opens the cell's
-// menu. The menu opens on the cell's facts (./InfoBlock.tsx), asked for as
-// it opens, then its id, a row that copies, then what to do: insert a line
-// above or below, the source, restart, move the cell to another plane
-// (../transfer.ts), delete. A broken cell says so in its body. A read-only
-// plane has no place to change, so its gutter keeps only the menu.
+// Left, the chip (`LeftGutter`): with a drag it is the six-dot grip, which
+// drags and, clicked, opens the cell's menu; with none (the arrangement
+// off) it is the menu icon and only opens the menu. The menu opens on the
+// cell's facts (./InfoBlock.tsx), asked for as it opens, then its id, a row
+// that copies, then what to do: insert a line above or below (an insert),
+// the source, restart, move the cell to another plane (../transfer.ts) and
+// delete (a remove). Each shows only when handed. A broken cell says so in
+// its body.
 //
 // Right, the add (`RightGutter`): a + that opens a line below the cell, the
-// grip's twin, on the same first line. A read-only plane has none.
+// grip's twin, on the same first line. Only where the plane takes an insert.
 //
 // Each is one control tall, never taller than the shortest cell
 // (`docCellRow` holds every row to it), so it never reaches into its
@@ -55,7 +57,6 @@ import { CellInfoBlock } from "./InfoBlock";
 
 /** The left gutter: the grip, with the cell's menu. */
 export function LeftGutter({
-	editable,
 	info,
 	state,
 	error,
@@ -69,8 +70,6 @@ export function LeftGutter({
 	onTransfer,
 	onSelect,
 }: {
-	/** The plane's setting. Off, only the menu remains, and it cannot delete or move. */
-	editable: boolean;
 	/** The cell, its plane and the slot whose run: what its menu asks `info` about. */
 	info: InfoAsk;
 	/** Its live status, which heads the menu. */
@@ -84,7 +83,8 @@ export function LeftGutter({
 	onPlus?: () => void;
 	/** Open a line above it. None where the plane cannot put one there. */
 	onPlusAbove?: () => void;
-	onDelete: () => void;
+	/** Delete the cell. None where the plane takes no remove. */
+	onDelete?: () => void;
 	/** Run the cell again. */
 	onRestart: () => void;
 	/** Open the plane picker for this cell. None where the plane offers no transfer. */
@@ -113,7 +113,7 @@ export function LeftGutter({
 	// The bare cell id: what every op on the wire is keyed by.
 	const copy = useCopyRow(cellId);
 
-	const label = editable && onDrag ? "Drag to reorder, click for options" : "Cell options";
+	const label = onDrag ? "Drag to reorder, click for options" : "Cell options";
 	return (
 		<div className={docGutterLane("left")} data-cell-gutter="">
 			<div className={docGutterControls}>
@@ -129,12 +129,10 @@ export function LeftGutter({
 									// Its own mark: the tooltip's `data-state` wins the merge on this button.
 									data-menu={menu ? "open" : undefined}
 									// Prevented here, so the menu's own press never opens it.
-									onPointerDown={
-										editable && onDrag ? (e) => onDrag(e, () => openMenu(true)) : undefined
-									}
-									className={editable && onDrag ? docDragHandle : undefined}
+									onPointerDown={onDrag ? (e) => onDrag(e, () => openMenu(true)) : undefined}
+									className={onDrag ? docDragHandle : undefined}
 								>
-									{editable && onDrag ? <GripVertical /> : <Ellipsis />}
+									{onDrag ? <GripVertical /> : <Ellipsis />}
 								</IconButton>
 							</DropdownMenuTrigger>
 						</TooltipTrigger>
@@ -157,7 +155,7 @@ export function LeftGutter({
 							<DropdownMenuShortcut>{copy.copied ? "Copied" : "Copy"}</DropdownMenuShortcut>
 						</DropdownMenuItem>
 						<DropdownMenuSeparator />
-						{editable ? (
+						{onPlusAbove || onPlus ? (
 							<>
 								{onPlusAbove ? (
 									<DropdownMenuItem
@@ -197,7 +195,7 @@ export function LeftGutter({
 							<RotateCw />
 							Restart cell
 						</DropdownMenuItem>
-						{editable ? (
+						{onTransfer || onDelete ? (
 							<>
 								<DropdownMenuSeparator />
 								{onTransfer ? (
@@ -211,16 +209,18 @@ export function LeftGutter({
 										Move to plane…
 									</DropdownMenuItem>
 								) : null}
-								<DropdownMenuItem
-									variant="danger"
-									onSelect={() => {
-										sent.current = true;
-										onDelete();
-									}}
-								>
-									<Trash2 />
-									Delete
-								</DropdownMenuItem>
+								{onDelete ? (
+									<DropdownMenuItem
+										variant="danger"
+										onSelect={() => {
+											sent.current = true;
+											onDelete();
+										}}
+									>
+										<Trash2 />
+										Delete
+									</DropdownMenuItem>
+								) : null}
 							</>
 						) : null}
 					</DropdownMenuContent>

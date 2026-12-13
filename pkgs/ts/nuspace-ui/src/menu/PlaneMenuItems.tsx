@@ -21,8 +21,7 @@
 //               the spot the plane is in
 //   actions     Restart, Close, Delete plane
 //   edits       Rename..., Change icon..., Add plane inside, Edit cells
-//               (the phone's, where it hands one), then the plane's view
-//               flags (./ViewRows.tsx), on a slot only
+//               (the phone's, where it hands one)
 //
 // A group with nothing in it takes no separator.
 //
@@ -39,9 +38,8 @@
 //
 // Where the other rows show is the place's (`PLACE_ROWS`) and the plane's
 // viewer's (`VIEWER_ROWS`), and then only when the caller hands its action:
-// a system plane has no delete. The view group is a slot's: a Planes tree
-// row has none. A plane the inspector draws has no Rename..., Change
-// icon..., restart or view group; a place that does not know the viewer (a
+// a system plane has no delete. A plane the explorer draws has no
+// Rename..., Change icon... or restart; a place that does not know the viewer (a
 // tree row) goes by its own rows alone. A system plane keeps Rename... and
 // Change icon...: system only protects it from a delete and a transfer,
 // server side too. A plane that has not landed (`landed` false: loading, or
@@ -81,32 +79,31 @@ import {
 } from "./openRows";
 import { PlaneFacts, RunFacts } from "./PlaneInfoBlock";
 import type { MenuParts } from "./parts";
-import { type PlaneView, viewRows } from "./ViewRows";
 
 /** Where a plane's menu is: a Planes tree row, or a slot in a strip, a plane item, solo or a tray. */
 export type Place = "sidebar" | "strip" | "item" | "solo" | "tray";
 
 /** A row a place may show. The rest every place shows. */
-export type PlaceRow = "close" | "run" | "view";
+export type PlaceRow = "close" | "run";
 
-/** Each place's own rows, each with its label where it has one (`view` names its group). */
+/** Each place's own rows, each with its label. */
 export const PLACE_ROWS: Record<Place, Partial<Record<PlaceRow, string>>> = {
 	sidebar: {},
-	strip: { close: "Close", run: RESTART, view: "View" },
-	item: { close: "Close", run: RESTART, view: "View" },
-	solo: { run: RESTART, view: "View" },
-	tray: { close: "Close", run: RESTART, view: "View" },
+	strip: { close: "Close", run: RESTART },
+	item: { close: "Close", run: RESTART },
+	solo: { run: RESTART },
+	tray: { close: "Close", run: RESTART },
 };
 
 /** A row only some viewers' planes take. */
-export type ViewerRow = "edit" | "run" | "view";
+export type ViewerRow = "edit" | "run";
 
 /**
  * Each viewer's rows: a plane that draws itself takes them all; one the
  * explorer draws none, as it runs nothing and keeps no plane props.
  */
 export const VIEWER_ROWS: Record<ViewerKind, readonly ViewerRow[]> = {
-	plane: ["edit", "run", "view"],
+	plane: ["edit", "run"],
 	explorer: [],
 };
 
@@ -140,8 +137,6 @@ export type PlaneMenuProps = {
 	/** Rename... and Change icon...: the plane dialog, writing the place's way. */
 	edit?: PlaneEdit;
 	restart?: () => void;
-	/** The view group: the plane's kept props, on a slot that can read and set them (`VIEWER_ROWS`). */
-	view?: PlaneView;
 	/** Null or left out for a plane that cannot be deleted. */
 	remove?: (() => void) | null;
 	/** Open to the side and Open in tray: a desktop menu's alone. Left out, neither row shows. */
@@ -276,9 +271,6 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 				]
 			: [];
 
-	const view =
-		landed && rows.view !== undefined && takes("view") && a.view ? viewRows(parts, a.view) : [];
-
 	const remove =
 		landed && a.remove
 			? [
@@ -289,14 +281,8 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 				]
 			: [];
 
-	// Info, links, opens, actions, then the edits to the plane's name, icon, children and view.
-	const groups = [
-		[...info, ...run],
-		links,
-		open,
-		[...restart, ...place, ...remove],
-		[...plane, ...view],
-	]
+	// Info, links, opens, actions, then the edits to the plane's name, icon and children.
+	const groups = [[...info, ...run], links, open, [...restart, ...place, ...remove], plane]
 		.map((g) => g.filter(Boolean))
 		.filter((g) => g.length > 0);
 
@@ -347,5 +333,5 @@ function PlaneHead({ parts, ...a }: PlaneMenuProps & { parts: MenuParts }) {
 }
 
 /** What callers build the props from. */
-export type { PlaneEdit, PlaneView };
+export type { PlaneEdit };
 export { OPEN_ROWS, type OpenRow };

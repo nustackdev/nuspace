@@ -1,6 +1,6 @@
 // Where a plane's writes go: the arrangement picks. Under Layout a reorder
-// is the PlaneRef's `layout` event with the whole rows and an add is its
-// `add` with the token in place; under List a reorder is a SpaceRef `move`
+// is the PlaneRef's `arrangement.reorder` with the whole rows and an add is
+// its `membership.add` with the token in place; under List a reorder is a SpaceRef `move`
 // per cell out of place and an add a SpaceRef `create` anchored on its
 // neighbour. Remove and transfer are SpaceRef either way.
 
@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mountSpace } from "../space/testing";
 import { plainLayout } from "./layout/model";
 import type { LayoutRow } from "./types";
-import { arrangementOf, movesTo, planeWrites } from "./writes";
+import { movesTo, planeWrites } from "./writes";
 
 const PATH = ["shell", "ui", "p1", "p1"];
 const one = (cell: string): LayoutRow => ({ kind: "cell", cell });
@@ -37,15 +37,6 @@ afterEach(() => {
 	tree.getState().remove(["space"]);
 	tree.getState().setSender(null);
 	tree.getState().setWatchAll(false);
-});
-
-describe("the arrangement", () => {
-	it("is Layout or List as the caps say, Layout over both, none for neither", () => {
-		expect(arrangementOf(new Set(["layout", "edit"]))).toBe("layout");
-		expect(arrangementOf(new Set(["list", "scrollbar"]))).toBe("list");
-		expect(arrangementOf(new Set(["list", "layout"]))).toBe("layout");
-		expect(arrangementOf(new Set(["edit"]))).toBeNull();
-	});
 });
 
 describe("movesTo", () => {
@@ -78,9 +69,11 @@ describe("movesTo", () => {
 describe("under Layout", () => {
 	const writes = planeWrites(PATH, "p1", "layout");
 
-	it("sends a reorder as the PlaneRef's layout, whole", () => {
+	it("sends a reorder as the PlaneRef's arrangement.reorder, whole rows", () => {
 		writes.arrange(plain("a", "b"), plain("b", "a"));
-		expect(events()).toEqual([["shell/ui/p1/p1", "layout", { layout: [one("b"), one("a")] }]]);
+		expect(events()).toEqual([
+			["shell/ui/p1/p1", "arrangement.reorder", { rows: [one("b"), one("a")] }],
+		]);
 	});
 
 	it("sends an add to the prog with the token on its own row after its cell, the end too", () => {
@@ -89,10 +82,10 @@ describe("under Layout", () => {
 		expect(events()).toEqual([
 			[
 				"shell/ui/p1/p1",
-				"add",
+				"membership.add",
 				{ token: "t1", at: [one("a"), one("b"), one("t1")], spec: "nuverse.prose" },
 			],
-			["shell/ui/p1/p1", "add", { token: "t2", at: [one("t2"), one("a")] }],
+			["shell/ui/p1/p1", "membership.add", { token: "t2", at: [one("t2"), one("a")] }],
 		]);
 	});
 });

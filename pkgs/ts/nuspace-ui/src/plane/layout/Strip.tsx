@@ -3,7 +3,8 @@
 //
 // The columns are the kit's resizable group. Dragging a handle between two
 // previews locally and, on release, hands the new shares up (`onResize`),
-// one `layout.set` of the whole rows; a read-only plane draws no handles. The shares the
+// one `arrangement.reorder` of the whole rows; with the arrangement off it
+// draws no handles. The shares the
 // server ships are what the group shows: a new set (this tab's write
 // landing, or another tab's) is laid on it as it comes, and that echo is
 // not sent back.
@@ -36,13 +37,14 @@ const MIN_COLUMN = 15;
 
 export function Strip({
 	row,
-	editable,
+	resizable,
 	dropAbove,
 	renderCell,
 	onResize,
 }: {
 	row: StripRow;
-	editable: boolean;
+	/** The column handles drag: the arrangement is enabled. */
+	resizable: boolean;
 	/** A drop would land right above it. */
 	dropAbove: boolean;
 	/** One cell's row, and anything the plane draws after it (an input line). */
@@ -81,7 +83,7 @@ export function Strip({
 			>
 				{/* Flat: the group reads its panels and handles off its direct children. */}
 				{row.columns.flatMap((column, k) => [
-					k > 0 && editable ? (
+					k > 0 && resizable ? (
 						<ResizableHandle
 							// biome-ignore lint/suspicious/noArrayIndexKey: a column is its place in the strip; its cells move between them.
 							key={`handle-${k}`}

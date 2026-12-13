@@ -1,34 +1,53 @@
-// The PlaneRef's props, narrowed: the width doc, board or full and anything
-// else (the old `page` among them) read as doc; caps this build does not
-// know dropped; a Layout's ids read off its rows in reading order, a List's
-// as painted; and which protocol majors this build reads.
+// The PlaneRef's props, narrowed by category (protocol v2): View settings
+// fall back to doc, full and a kept gutter; switches are off until the prog
+// turns them on; a Layout's ids are read off its rows; and what the browser
+// offers follows from the switches and their combinations (`canOf`).
 
 import { describe, expect, it } from "vitest";
-import { coercePlane, readable } from "./ref";
+import { canOf, coercePlane, readable } from "./ref";
+import { ARRANGEMENT, MEMBERSHIP, PROTOCOL, VIEW, VIEWPORT } from "./wire";
 
-describe("plane width on the wire", () => {
-	it("reads doc, board and full as they are, and anything unknown as doc", () => {
-		expect(coercePlane({ width: "doc" }).width).toBe("doc");
-		expect(coercePlane({ width: "board" }).width).toBe("board");
-		expect(coercePlane({ width: "full" }).width).toBe("full");
-		expect(coercePlane({ width: "page" }).width).toBe("doc");
-		expect(coercePlane({}).width).toBe("doc");
+describe("coercePlane", () => {
+	it("reads the widths it knows and falls back to doc", () => {
+		for (const w of ["doc", "board", "full"])
+			expect(coercePlane({ [VIEW.width]: w }).view.width).toBe(w);
+		expect(coercePlane({ [VIEW.width]: "page" }).view.width).toBe("doc");
+		expect(coercePlane({}).view.width).toBe("doc");
 	});
-});
 
-describe("the PlaneRef's props", () => {
-	it("keeps only the caps it knows, locked and full by default", () => {
-		const p = coercePlane({ caps: ["list", "zones", "edit"] });
-		expect([...p.caps]).toEqual(["list", "edit"]);
-		expect(p.editable).toBe(false);
-		expect(p.frame).toBe("full");
-		expect(coercePlane({ frame: "bare" }).frame).toBe("bare");
+	it("is full framed with its gutter by default, every switch off", () => {
+		const p = coercePlane({});
+		expect(p.view).toEqual({ width: "doc", frame: "full", gutter: true });
+		expect(p.arrangement.kind).toBeNull();
+		expect(p.arrangement.enabled).toBe(false);
+		expect(p.membership).toEqual({ add: false, remove: false });
+		expect(p.viewport).toEqual({ scroll: false, screen: false });
+		expect(coercePlane({ [VIEW.frame]: "bare", [VIEW.gutter]: false }).view).toMatchObject({
+			frame: "bare",
+			gutter: false,
+		});
+	});
+
+	it("reads each switch by its whole wire name", () => {
+		const p = coercePlane({
+			[ARRANGEMENT.kind]: "list",
+			[ARRANGEMENT.enabled]: true,
+			[MEMBERSHIP.addEnabled]: true,
+			[MEMBERSHIP.removeEnabled]: true,
+			[VIEWPORT.scrollEnabled]: true,
+			[VIEWPORT.screenEnabled]: true,
+		});
+		expect(p.arrangement.kind).toBe("list");
+		expect(p.arrangement.enabled).toBe(true);
+		expect(p.membership).toEqual({ add: true, remove: true });
+		expect(p.viewport).toEqual({ scroll: true, screen: true });
+		expect(coercePlane({ [ARRANGEMENT.kind]: "zones" }).arrangement.kind).toBeNull();
 	});
 
 	it("reads a Layout's ids off its rows, in reading order", () => {
 		const p = coercePlane({
-			caps: ["layout"],
-			layout: [
+			[ARRANGEMENT.kind]: "layout",
+			[ARRANGEMENT.rows]: [
 				{
 					kind: "strip",
 					columns: [
@@ -39,30 +58,79 @@ describe("the PlaneRef's props", () => {
 				{ kind: "cell", cell: "d" },
 			],
 		});
-		expect(p.cells).toEqual(["b", "c", "a", "d"]);
-		expect(p.layout).toHaveLength(2);
+		expect(p.arrangement.cells).toEqual(["b", "c", "a", "d"]);
+		expect(p.arrangement.rows).toHaveLength(2);
 	});
 
-	it("draws a List one row per id, in core order", () => {
+	it("draws a List one row per id, in core order, whatever rows say", () => {
 		const p = coercePlane({
-			caps: ["list"],
-			cells: ["b", "a"],
-			layout: [{ kind: "cell", cell: "a" }],
+			[ARRANGEMENT.kind]: "list",
+			[ARRANGEMENT.cells]: ["b", "a"],
+			[ARRANGEMENT.rows]: [{ kind: "cell", cell: "a" }],
 		});
-		expect(p.cells).toEqual(["b", "a"]);
-		expect(p.layout).toEqual([
+		expect(p.arrangement.cells).toEqual(["b", "a"]);
+		expect(p.arrangement.rows).toEqual([
 			{ kind: "cell", cell: "b" },
 			{ kind: "cell", cell: "a" },
 		]);
 	});
 });
 
+describe("canOf, the combinations", () => {
+	const can = (kind: string | null, enabled: boolean, add: boolean, remove: boolean) =>
+		canOf(
+			coercePlane({
+				[ARRANGEMENT.kind]: kind,
+				[ARRANGEMENT.enabled]: enabled,
+				[MEMBERSHIP.addEnabled]: add,
+				[MEMBERSHIP.removeEnabled]: remove,
+			}),
+		);
+
+	it("offers everything with every switch on, sides for a Layout only", () => {
+		expect(can("layout", true, true, true)).toEqual({
+			arrange: true,
+			sides: true,
+			append: true,
+			insert: true,
+			remove: true,
+		});
+		expect(can("list", true, true, true).sides).toBe(false);
+	});
+
+	it("adds only at the end with the arrangement off", () => {
+		expect(can("list", false, true, true)).toEqual({
+			arrange: false,
+			sides: false,
+			append: true,
+			insert: false,
+			remove: true,
+		});
+	});
+
+	it("offers no add with add off, no delete with remove off", () => {
+		expect(can("layout", true, false, true)).toMatchObject({ append: false, insert: false });
+		expect(can("layout", true, true, false).remove).toBe(false);
+	});
+
+	it("offers nothing without an arrangement: membership needs one", () => {
+		expect(can(null, true, true, true)).toEqual({
+			arrange: false,
+			sides: false,
+			append: false,
+			insert: false,
+			remove: false,
+		});
+	});
+});
+
 describe("the protocol", () => {
-	it("reads major 1, and a prog that has not said yet", () => {
-		expect(readable(1)).toBe(true);
-		expect(readable(1.2)).toBe(true);
+	it("reads major 2, and a prog that has not said yet", () => {
+		expect(PROTOCOL).toBe(2);
+		expect(readable(2)).toBe(true);
+		expect(readable(2.3)).toBe(true);
 		expect(readable(null)).toBe(true);
-		expect(readable(2)).toBe(false);
-		expect(readable(0)).toBe(false);
+		expect(readable(1)).toBe(false);
+		expect(readable(3)).toBe(false);
 	});
 });

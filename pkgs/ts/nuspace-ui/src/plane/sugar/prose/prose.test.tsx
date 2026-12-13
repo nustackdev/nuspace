@@ -58,14 +58,22 @@ register("TestFocusDoc", {
 /** A plane with the prose set and the prose default installed. */
 function plane(
 	cells: Cell[],
-	opts: { specs?: typeof PLAIN; editable?: boolean; title?: boolean; sugars?: Sugar[] } = {},
+	opts: {
+		specs?: typeof PLAIN;
+		enabled?: boolean;
+		add?: boolean;
+		remove?: boolean;
+		title?: boolean;
+		sugars?: Sugar[];
+	} = {},
 ) {
 	render(cells, { specs: WITH_DEFAULT, sugars: [prose], ...opts });
 }
 
 const leave = (dir: "up" | "down" | "left" | "right", x = 0, extend = false) =>
 	({ kind: "leave", dir, extend, x }) as const;
-const created = () => notify.mock.calls.filter(([op]) => op === "add").map(([, a]) => createdAt(a));
+const created = () =>
+	notify.mock.calls.filter(([op]) => op === "membership.add").map(([, a]) => createdAt(a));
 const plus = (id: string) =>
 	act(() =>
 		row(id).querySelector<HTMLButtonElement>("button[aria-label='Add a line below']")?.click(),
@@ -239,13 +247,11 @@ describe("A. the input line", () => {
 		expect(readEditor(SLOT).requests).toEqual([]);
 	});
 
-	it("row 25 read_only_no_sugar: a read-only plane routes nothing to the set", () => {
-		plane([cell("a"), cell("b")], { editable: false });
+	it("row 25 add_off_no_lines: with add off there is no line, and the set makes nothing", () => {
+		plane([cell("a"), cell("b")], { add: false });
 		expect(lines()).toHaveLength(0);
-		const b = mountDoc("b", fakeDoc(true));
-		expect(b.say({ kind: "erase", dir: "back" })).toBe(false);
-		expect(b.say(leave("up"))).toBe(false);
-		expect(title({ kind: "enter", end: true })).toBe(false);
+		expect(title({ kind: "enter", end: true })).toBe(true);
+		expect(lines()).toHaveLength(0);
 		expect(notify).not.toHaveBeenCalled();
 	});
 });
@@ -419,12 +425,12 @@ describe("C. a blank prose cell", () => {
 		press(lines()[0], "Enter");
 		// The delete waits for the new cell: sent together, it can land first
 		// and leave the create anchored on a removed cell.
-		expect(ops().map(([op]) => op)).toEqual(["add"]);
+		expect(ops().map(([op]) => op)).toEqual(["membership.add"]);
 		const args = notify.mock.calls[0][1];
 		expect(createdAt(args)).toMatchObject({ after: "a" });
 		const made = answer(args);
 		plane([cell("a"), cell(made), cell("b")]);
-		expect(ops().map(([op]) => op)).toEqual(["add", "remove"]);
+		expect(ops().map(([op]) => op)).toEqual(["membership.add", "remove"]);
 		expect(notify.mock.calls[1][1]).toEqual({ ids: ["a"], parent: "p1" });
 	});
 
@@ -778,6 +784,55 @@ function onlyCut(p: ReturnType<typeof paper>): Cut {
 	expect(p.cuts).toHaveLength(1);
 	return p.cuts[0] as Cut;
 }
+
+describe("the switches each action needs (protocol v2, section 5)", () => {
+	it("remove off: Backspace in a blank cell removes nothing", () => {
+		plane([cell("a"), cell("b")], { remove: false });
+		mountDoc("a", fakeDoc(false));
+		expect(mountDoc("b", fakeDoc(true)).say({ kind: "erase", dir: "back" })).toBe(false);
+		expect(notify).not.toHaveBeenCalled();
+	});
+
+	it("remove off: no merge, the text stays where it is", () => {
+		plane([cell("a"), cell("b")], { remove: false });
+		const a = mountDoc("a", paper(["one"]));
+		const b = mountDoc("b", paper(["two"]));
+		expect(b.say({ kind: "erase", dir: "back" })).toBe(false);
+		expect(a.doc.append).not.toHaveBeenCalled();
+		expect(notify).not.toHaveBeenCalled();
+	});
+
+	it("arrangement off: no split, no line below, no menu in a blank cell", () => {
+		plane([cell("a"), cell("b")], { enabled: false });
+		const a = mountDoc("a", paper(["one", "two"], 1));
+		expect(a.say({ kind: "break", at: "mid" })).toBe(false);
+		expect(a.say({ kind: "break", at: "end" })).toBe(false);
+		expect(mountDoc("b", fakeDoc(true)).say({ kind: "slash" })).toBe(false);
+		expect(notify).not.toHaveBeenCalled();
+		expect(a.doc.cut).not.toHaveBeenCalled();
+		expect(lines()).toEqual([endLine()]);
+	});
+
+	it("arrangement off: typing in the end line still appends", () => {
+		plane([cell("a")], { enabled: false });
+		typeInto(endLine(), "hi");
+		expect(created()).toHaveLength(1);
+		expect(created()[0]).toMatchObject({ after: "a" });
+	});
+
+	it("arrangement off: Enter in the title opens no line over the cells", () => {
+		plane([cell("a")], { enabled: false });
+		title({ kind: "enter", end: true });
+		expect(lines()).toEqual([endLine()]);
+	});
+
+	it("every switch off: the arrows still cross prose cells", () => {
+		plane([cell("a"), cell("b")], { enabled: false, add: false, remove: false });
+		const a = mountDoc("a", fakeDoc(false));
+		expect(mountDoc("b").say(leave("up", 5))).toBe(true);
+		expect(a.doc.focus).toHaveBeenCalled();
+	});
+});
 
 describe("J. merge", () => {
 	it("row 154 merge_into_prose_above: the text goes onto the end above, saved, then this cell goes, caret at the join", () => {
@@ -1259,7 +1314,7 @@ describe("M. live writes", () => {
 		a.say({ kind: "slash" });
 		vi.mocked(d.doc.blank).mockReturnValue(false);
 		press(lines()[0], "Enter");
-		expect(ops().map(([op]) => op)).toEqual(["add"]);
+		expect(ops().map(([op]) => op)).toEqual(["membership.add"]);
 		expect(createdAt(notify.mock.calls[0][1])).toMatchObject({ after: "a" });
 		expect(row("a").hidden).toBe(false);
 	});

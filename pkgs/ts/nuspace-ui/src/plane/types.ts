@@ -1,6 +1,6 @@
 // The plane editor's types: a cell as the editor reads it (./cells.ts builds
 // it off the space store), its status, the `/` menu's entries, and the
-// layout the PlaneRef's `layout` prop carries, with its coercion (./ref.ts
+// layout the PlaneRef's `arrangement.rows` prop carries, with its coercion (./ref.ts
 // reads the props through it).
 //
 // A cell carries its classes, the protocols it keeps, read off its node. The
@@ -65,7 +65,7 @@ export function isBad(s: CellState): boolean {
 // -- Layout ------------------------------------------------------------------
 //
 // How a Layout plane arranges its cells, as its prog paints the PlaneRef's
-// `layout` prop (`nuspace/web/refs/plane/layout.py` checks the shape): rows
+// `arrangement.rows` prop (`nuspace/web/refs/plane/layout.py` checks the shape): rows
 // top to bottom, each one cell alone or a strip of columns side by side at
 // their shares, the cells of a column stacked. Reconciled by the prog
 // against the same cells, so every cell sits in exactly one row. No ids: a

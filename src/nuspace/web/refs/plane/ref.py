@@ -1,31 +1,76 @@
-"""The PlaneRef, every mixin on one class, and where a plane's prog finds its own.
+"""The PlaneRef: one leaf, one facet per category, and where a plane's prog finds its own.
 
-One wire type, so one class: which capabilities a plane uses is said at run
-time, in ``caps``, never by a class per plane.
+One wire type, so one class: which categories a plane uses is said by its
+first paint (each facet's ``enable``), never by a class per plane.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
 import nu
+from nuspace.web.refs._base import MountedRef
 from nuspace.web.refs.shell import Shell
 from nuspace.web.refs.slot import slot_ui
+from nustd.ui.core import Emits, Readable, Write
 
-from .base import PlaneBase
-from .mixins import Edit, Layout, List, Screen, Scrollbar
+from .arrangement import Arrangement
+from .membership import Membership
+from .view import View
+from .viewport import Viewport
 
 
 if TYPE_CHECKING:
-    from nu.lang import StrArg
+    from nu.lang import Nu, StrArg
     from nustd.ui.core import Ref
 
 
-__all__ = ["PlaneRef", "here", "plane_ref"]
+__all__ = ["PROTOCOL", "PROTOCOL_PROP", "PlaneRef", "here", "plane_ref"]
 
 
-class PlaneRef(List, Layout, Edit, Scrollbar, Screen, PlaneBase):
-    """A plane's ui, driven by its prog: protocol 1, every mixin."""
+#: The protocol major this build speaks. The browser draws its ``protocol``
+#: fallback for a major it does not know, never a guess.
+PROTOCOL = 2
+
+#: The base prop that carries :data:`PROTOCOL`.
+PROTOCOL_PROP = "protocol"
+
+
+class PlaneRef(Readable, Emits, MountedRef):
+    """A plane's ui, driven by its prog: protocol 2, a facet per category.
+
+    A leaf: the cells it shows draw at their own paths beside it
+    (``shell/ui/<slot>/<cell>``), never under it. Rooted on the shell, a
+    mounted ref, so no selector's reroot moves it. The device writes
+    ``shell/slots/<slot>``, only the plane's prog writes this node.
+    """
+
+    _wire_type: ClassVar[str] = "Plane"
+    _leaf: ClassVar[bool] = True
+
+    @property
+    def arrangement(self) -> Arrangement:
+        """How the cells sit: List or Layout."""
+        return Arrangement(self)
+
+    @property
+    def membership(self) -> Membership:
+        """Which cells the plane holds: add and remove."""
+        return Membership(self)
+
+    @property
+    def viewport(self) -> Viewport:
+        """The scroll and the size on screen."""
+        return Viewport(self)
+
+    @property
+    def view(self) -> View:
+        """Width, frame and gutter."""
+        return View(self)
+
+    def paint_protocol(self) -> Nu:
+        """The first paint's base: :data:`PROTOCOL`."""
+        return Write(self, nu.Dict.of(**{PROTOCOL_PROP: PROTOCOL}))
 
 
 def plane_ref(shell: Ref, slot: StrArg, plane: StrArg) -> PlaneRef:

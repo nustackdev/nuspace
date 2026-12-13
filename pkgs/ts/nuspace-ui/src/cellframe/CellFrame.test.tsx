@@ -38,7 +38,7 @@ function draw(ids: string[], frame: Frame = "full") {
 		root.render(
 			<TooltipProvider>
 				{ids.map((id) => (
-					<CellFrame key={id} shell={SHELL} slot={SLOT} plane="p1" id={id} frame={frame} editable />
+					<CellFrame key={id} shell={SHELL} slot={SLOT} plane="p1" id={id} frame={frame} />
 				))}
 			</TooltipProvider>,
 		),

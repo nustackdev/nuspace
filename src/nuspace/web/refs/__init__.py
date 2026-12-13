@@ -5,8 +5,8 @@
 - :mod:`.slot`: one open slot's device data; :mod:`.explorer`, what the
   explorer is handed on it.
 - :mod:`.space`: SpaceRef, the core ops and the browser's space store.
-- :mod:`.plane`: PlaneRef, the one ref a plane's prog drives, its mixins,
-  the State its kept props and layout live in.
+- :mod:`.plane`: PlaneRef, the one ref a plane's prog drives, a facet per
+  category (arrangement, membership, viewport, view).
 - :mod:`.sidebar`, :mod:`.desks`, :mod:`.toast`, :mod:`.tray`: each region's
   node, what it says and what it hears.
 - :mod:`._base`: the mark every one of them carries and the two halves

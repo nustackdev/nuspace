@@ -8,8 +8,6 @@ here and opens the space with ``extensions=["testing"]``.
 
 from __future__ import annotations
 
-from nuverse.plane import Kept, state_of
-
 import nu
 import nuspace
 from nu.lang import UNSET
@@ -24,7 +22,7 @@ from .entities import Note, Plain
 TEXT_SRC = "def out():\n    return prose()\n"
 
 #: A cell that appends a line every second, for a plane that follows its
-#: end (its prog's Scrollbar). Add it from the ``/`` menu (``Tail``) in a
+#: end (its viewport follows the bottom). Add it from the ``/`` menu (``Tail``) in a
 #: space run with ``NUSPACE_TESTING=1``.
 TAIL_SRC = """\
 import nu
@@ -86,10 +84,9 @@ def plane_install(
     prog: str = "",
     cells: tuple[tuple[str, str], ...] = (),
     *,
-    shown: bool = True,
     own: str | None = None,
 ):
-    """A test PlaneSpec's install: its plane and ``cells`` in one commit, then its view when ``shown``.
+    """A test PlaneSpec's install: its plane and ``cells`` in one commit, at the anchor given.
 
     Placed in ``parent`` (root when absent), named the wanted ``name``,
     else ``own`` when free, else its id. With no placement, under root:
@@ -97,7 +94,7 @@ def plane_install(
     """
     source = prog or PLANE_SRC
 
-    def install(spec, *, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET):
+    def install(spec, *, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET, **anchor):
         def run(up):
             return nu.let(
                 _Made,
@@ -119,13 +116,11 @@ def plane_install(
                 spec=registered_name(spec),
                 id_into=pid,
                 name_into=name_into,
+                **anchor,
             )
             for n, src in cells:
                 adds = adds >> nuspace.cell.add(nu.Str(pid), src, name=n)
             steps = nuspace.atomic(adds)
-            if shown:
-                held = state_of(Kept, nu.Str(pid))
-                steps = steps >> nuspace.atomic(held.editable.set(True) >> held.width.set("doc"))
             if id_into is not UNSET:
                 steps = steps >> nuspace.atomic(id_into.set(nu.Str(pid)))
             return steps
@@ -143,7 +138,7 @@ def plane_install(
 def cell_install(source: str, classes: tuple[str, ...] = ()):
     """A test CellSpec's install: one cell in plane ``parent``, named ``name``, else its short name when free, else its id."""
 
-    def install(spec, *, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET):
+    def install(spec, *, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET, **anchor):
         short = free_name(parent, spec.name.rpartition(".")[2])
         called = short if name is UNSET else nu.If(nu.Str(name) == "", short, name)
         return nuspace.atomic(
@@ -155,6 +150,7 @@ def cell_install(source: str, classes: tuple[str, ...] = ()):
                 spec=registered_name(spec),
                 id_into=id_into,
                 name_into=name_into,
+                **anchor,
             )
         )
 

@@ -13,11 +13,12 @@
 //                    it last had a moment, so a cell never blanks: there is
 //                    no all-or-nothing gate over the plane
 //   No view          a cell that draws nothing keeps one quiet line
-//   its source       the editor, saved as SpaceRef `set_prog`, read-only on a
-//                    plane that is not editable
-//   its gutter       the grip and the menu: info, copy id, source, restart,
-//                    delete (all SpaceRef), plus what the PlaneRef hands it:
-//                    the drag (its arrangement's), add and transfer (Edit)
+//   its source       the editor, saved as SpaceRef `set_prog`
+//   its gutter       the chip and the menu: info, copy id, source, restart
+//                    (all SpaceRef), plus what the PlaneRef hands it: the
+//                    drag (an enabled arrangement's; none, the chip is the
+//                    menu icon), add (Membership add), delete and transfer
+//                    (Membership remove)
 //
 // `frame` is the prog's: `full` draws the row with its gutters, `bare` the
 // cell's body alone, no gutter, no chrome (a chat's bubbles, the phone).
@@ -25,7 +26,7 @@
 // The editor's own wiring (caret, selection, the source a plane opens, a
 // press in the row, the drop marks of a drag) is the PlaneRef's to hand in
 // (../plane/Plane.tsx); left out, the frame keeps its source toggle to
-// itself and its delete is a plain SpaceRef remove.
+// itself and offers no delete.
 //
 // Nothing here knows what the cell draws. A press inside it is reported
 // (`onPress`) and the plane decides what a drag from there means; the keys
@@ -50,10 +51,9 @@ import {
 import { LAYOUT_ROW } from "../plane/layout/attrs";
 import type { FocusReq } from "../plane/state";
 import type { CellStatus, ExitDir } from "../plane/types";
-import { deletedCells } from "../refs/toast";
 import { uiPath } from "../slot/address";
 import type { SlotId } from "../slot/id";
-import { removeNodes, restartNode, setProg } from "../space/ref";
+import { restartNode, setProg } from "../space/ref";
 import { useSpaceGone, useSpaceNode, useSpaceStatus } from "../space/store";
 import { LeftGutter, RightGutter } from "./Gutter";
 import { ProgramCell } from "./Program";
@@ -70,14 +70,12 @@ export type CellFrameProps = {
 	plane: string;
 	id: string;
 	frame?: Frame;
-	/** The plane takes edits: delete, add and drag show. Off, read-only. */
-	editable?: boolean;
 	/** The arrangement's drag, from the grip. `onClick` runs when it never becomes a drag. */
 	onDrag?: (e: React.PointerEvent, onClick: () => void) => void;
-	/** Edit's add below the cell, and above it where the plane can put one. */
+	/** Membership's add below the cell, and above it where the plane can put one. */
 	onPlus?: () => void;
 	onPlusAbove?: () => void;
-	/** Edit's transfer: open the plane picker for this cell. */
+	/** The transfer: open the plane picker for this cell. */
 	onTransfer?: () => void;
 	/** Select the cell and hand the plane the keyboard. */
 	onSelect?: () => void;
@@ -109,14 +107,14 @@ export type CellFrameProps = {
 	 * row, or left it (null); `nowhere` when it left for no other element.
 	 */
 	onCaret?: (where: "ui" | "row" | null, nowhere?: boolean) => void;
-	/** The plane's delete, in place of a plain SpaceRef remove. */
+	/** The plane's delete. None: the menu offers no delete. */
 	onDelete?: () => void;
 };
 
 const IDLE = (id: string): CellStatus => ({ cell_id: id, state: "idle", error: null });
 
 export function CellFrame(props: CellFrameProps) {
-	const { shell, slot, plane, id, frame = "full", editable = false } = props;
+	const { shell, slot, plane, id, frame = "full" } = props;
 	useShown(slot, id);
 	const node = useSpaceNode(id);
 	const gone = useSpaceGone(id);
@@ -150,7 +148,6 @@ export function CellFrame(props: CellFrameProps) {
 				onExit={props.onExit ?? nothing}
 				onSelectSelf={props.onSelect ?? nothing}
 				onSetEditing={setEditing}
-				readOnly={!editable}
 			/>
 		) : gone ? null : (
 			<FrameWait name={held.current} />
@@ -166,12 +163,6 @@ export function CellFrame(props: CellFrameProps) {
 		);
 	}
 
-	const remove =
-		props.onDelete ??
-		(() => {
-			removeNodes([id], plane);
-			deletedCells([id], plane);
-		});
 	const { onCaret, onPointerIn } = props;
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: a mousedown anywhere in a cell hands control to that cell's own editor
@@ -199,7 +190,6 @@ export function CellFrame(props: CellFrameProps) {
 			}}
 		>
 			<LeftGutter
-				editable={editable}
 				info={{ id, parent: plane, slot }}
 				state={status.state}
 				error={status.error}
@@ -208,7 +198,7 @@ export function CellFrame(props: CellFrameProps) {
 				onDrag={props.onDrag}
 				onPlus={props.onPlus}
 				onPlusAbove={props.onPlusAbove}
-				onDelete={remove}
+				onDelete={props.onDelete}
 				onRestart={() => restartNode(slot, id)}
 				onTransfer={props.onTransfer}
 				onSelect={props.onSelect}
@@ -218,7 +208,7 @@ export function CellFrame(props: CellFrameProps) {
 				{glyph}
 				{body}
 			</div>
-			{editable && props.onPlus ? <RightGutter onPlus={props.onPlus} /> : null}
+			{props.onPlus ? <RightGutter onPlus={props.onPlus} /> : null}
 		</div>
 	);
 }

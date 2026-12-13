@@ -2,33 +2,29 @@
 //
 //   the space (membership, core order)
 //       SpaceRef, whatever the plane: remove, transfer, and under List
-//       create and move (a cell's source and its run are its frame's,
-//       ../cellframe/CellFrame.tsx, SpaceRef too)
-//   the plane's State (its layout)
-//       the PlaneRef's own events, which its prog handles: `layout`, and
-//       under Layout Edit's `add`, which writes both (the prog makes the
-//       cell and places it)
+//       create (at an anchor, one core commit) and move (a cell's source
+//       and its run are its frame's, ../cellframe/CellFrame.tsx, SpaceRef
+//       too)
+//   the plane's State (its rows)
+//       the PlaneRef's own requests, which its prog handles:
+//       `arrangement.reorder`, and under Layout `membership.add`, which
+//       writes both (the prog makes the cell and places it), answered by
+//       `membership.added`
 //
 // So the arrangement decides two things: what a reorder sends (Layout the
 // whole new rows, List one SpaceRef `move` per cell that changes place)
-// and where an add goes. The editor (./Plane.tsx) and the phone's face
+// and where an add goes (List an anchor, Layout the rows). The editor (./Plane.tsx) and the phone's face
 // (./phone/PhonePlane.tsx) only call these.
 
 import type { Path } from "@nustackdev/ui-core";
 import { type Anchor, removeNodes, send } from "../space/ref";
 import { readingOrder, withNewCell } from "./layout/model";
-import { type Cap, emitPlane } from "./ref";
+import { type ArrangementKind, emitPlane } from "./ref";
 import type { LayoutRow } from "./types";
+import { ARRANGEMENT, MEMBERSHIP } from "./wire";
 
-/** How the cells are arranged: the one of List and Layout the prog uses, none for neither. */
-export type Arrangement = "layout" | "list" | null;
-
-/** The arrangement `caps` name: Layout wins a prog that names both. */
-export function arrangementOf(caps: ReadonlySet<Cap>): Arrangement {
-	if (caps.has("layout")) return "layout";
-	if (caps.has("list")) return "list";
-	return null;
-}
+/** How the cells are arranged: List or Layout, none for a plane that only runs. */
+export type Arrangement = ArrangementKind | null;
 
 /** One cell's move in a List: where it goes among its siblings. */
 export type Move = { id: string } & Anchor;
@@ -69,7 +65,7 @@ export function planeWrites(path: Path, plane: string, arrangement: Arrangement)
 		create: (token, spec, after, layout) => {
 			const named = spec ? { spec } : {};
 			if (arrangement === "layout") {
-				emitPlane(path, "add", { token, at: withNewCell(layout, token, after), ...named });
+				emitPlane(path, MEMBERSHIP.add, { token, at: withNewCell(layout, token, after), ...named });
 				return;
 			}
 			const first = readingOrder(layout)[0];
@@ -78,7 +74,7 @@ export function planeWrites(path: Path, plane: string, arrangement: Arrangement)
 		},
 		remove: (ids) => removeNodes(ids, plane),
 		arrange: (from, to) => {
-			if (arrangement === "layout") emitPlane(path, "layout", { layout: [...to] });
+			if (arrangement === "layout") emitPlane(path, ARRANGEMENT.reorder, { rows: [...to] });
 			else if (arrangement === "list")
 				for (const m of movesTo(readingOrder(from), readingOrder(to)))
 					send("move", { parent: plane, ...m });

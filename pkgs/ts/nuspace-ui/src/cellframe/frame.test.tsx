@@ -1,9 +1,9 @@
 // A full CellFrame's row and a program that draws nothing, rendered in
-// jsdom: one quiet "No view" line on an editable plane and a read-only one
+// jsdom: one quiet "No view" line with its gutter controls handed or not
 // alike, and an error stands in for it. A cell that draws but whose view has
 // not arrived waits quietly, then shows a skeleton; one that drew and
 // cleared its view shows the chip. The gutters: the grip left, the add
-// right, only the menu on a read-only plane.
+// right, the menu icon alone where the plane hands no drag.
 
 import { OPS } from "@nustackdev/ui-core";
 import { TooltipProvider, tree } from "@nustackdev/ui-kit";
@@ -20,8 +20,9 @@ import { VIEW_LOADER_DELAY_MS } from "./Program";
 let host: HTMLDivElement;
 let root: Root;
 
+/** `handed`: the plane hands its drag and add (an enabled arrangement that takes an insert). */
 function render(
-	editable: boolean,
+	handed: boolean,
 	state: CellState = "idle",
 	error = "",
 	draws: boolean | null = false,
@@ -41,13 +42,12 @@ function render(
 					slot="p1"
 					plane="p1"
 					id="c1"
-					editable={editable}
 					selected={selection.selected ?? false}
 					selectedStrong={(selection.selected ?? false) && (selection.multi ?? false)}
 					editing={editing}
 					onSetEditing={noop}
-					onDrag={noop}
-					onPlus={noop}
+					onDrag={handed ? noop : undefined}
+					onPlus={handed ? noop : undefined}
 					onTransfer={noop}
 				/>
 			</TooltipProvider>,
@@ -74,19 +74,19 @@ afterEach(() => {
 });
 
 describe("a cell with no view", () => {
-	it.each([true, false])("shows the chip, editable=%s", (editable) => {
-		render(editable);
+	it.each([true, false])("shows the chip, handed=%s", (handed) => {
+		render(handed);
 		expect(body()).toBe("No view");
 	});
 
-	it("keeps the gutter beside it on an editable plane", () => {
+	it("keeps the gutter beside it", () => {
 		render(true, "running");
 		expect(body()).toBe("No view");
 		expect(host.querySelector("[data-cell] > :not([data-cell-body])")).not.toBeNull();
 	});
 
-	it.each([true, false])("gives way to an error, editable=%s", (editable) => {
-		render(editable, "failed", "boom");
+	it.each([true, false])("gives way to an error, handed=%s", (handed) => {
+		render(handed, "failed", "boom");
 		expect(body()).toContain("boom");
 		expect(body()).not.toContain("No view");
 	});
@@ -112,7 +112,7 @@ describe("the controls", () => {
 		);
 	});
 
-	it("keeps only the menu on a read-only plane, and no add", () => {
+	it("shows the menu icon, not the grip, with no drag, and no add", () => {
 		render(false, "running");
 		expect(labels()).toEqual(["Cell options"]);
 		expect(host.querySelector("[data-cell-grip]")?.classList.contains("cursor-grab")).toBe(false);
@@ -140,8 +140,8 @@ describe("a cell whose view is on the way", () => {
 		[false, true],
 		[true, null],
 		[false, null],
-	])("waits, then shows a skeleton, editable=%s draws=%s", (editable, hasUi) => {
-		render(editable, "running", "", hasUi);
+	])("waits, then shows a skeleton, handed=%s draws=%s", (handed, hasUi) => {
+		render(handed, "running", "", hasUi);
 		expect(body()).toBe("");
 		expect(loading()).toBe(false);
 		wait(VIEW_LOADER_DELAY_MS - 1);
@@ -157,10 +157,10 @@ describe("a cell whose view is on the way", () => {
 		expect(loading()).toBe(false);
 	});
 
-	it.each([true, false])("gives way to an error, editable=%s", (editable) => {
-		render(editable, "running", "", true);
+	it.each([true, false])("gives way to an error, handed=%s", (handed) => {
+		render(handed, "running", "", true);
 		wait(VIEW_LOADER_DELAY_MS);
-		render(editable, "failed", "boom", true);
+		render(handed, "failed", "boom", true);
 		expect(loading()).toBe(false);
 		expect(body()).toContain("boom");
 		expect(body()).not.toContain("No view");

@@ -9,7 +9,8 @@
 //
 // What it selects is the plane's own cell selection (./state.ts), so the
 // keyboard that acts on a selection (./useCellKeys.ts) acts on it too. It
-// works on read-only planes, where that keyboard only copies.
+// works whatever the switches say: with remove off that keyboard copies
+// and walks.
 //
 // A range select starts inside a cell instead (`startRange`): once the
 // pointer leaves that cell's row, any text selection goes and the cells from

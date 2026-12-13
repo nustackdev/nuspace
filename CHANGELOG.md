@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Plane abilities group into four categories; the UI offers only what each plane allows
 - Plane lists can show a slice and ask for more at either end
 - Tests check both wire sides match and open real planes end to end
 - Drop the old pane and viewer screens now that slots and planes replace them

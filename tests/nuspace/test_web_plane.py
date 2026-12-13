@@ -1,4 +1,4 @@
-"""``nuspace.web.refs.plane``: the PlaneRef protocol and the Layout rows' shape.
+"""``nuspace.web.refs.plane``: the PlaneRef protocol 2, its facets, and the Layout rows' shape.
 
 The protocol is checked over a session with no socket: what each prop
 write, command and read puts on the wire, at the path ``here()`` names,
@@ -20,7 +20,7 @@ from nuspace.kernel.here import Here
 from nuspace.shapes import ROOT
 from nuspace.web.refs import plane
 from nuspace.web.refs._base import MountedRef
-from nuspace.web.refs.plane import PlaneRef, here, plane_ref, rows_problem
+from nuspace.web.refs.plane import PlaneRef, here, plane_ref, rows_problem, viewport
 from nuspace.web.refs.shell import Shell
 from nustd.ui.core.session import Session
 
@@ -32,8 +32,8 @@ CHAIN = [ROOT, "p1"]
 #: Where its PlaneRef sits.
 AT = ("shell", "ui", "left", "p1")
 
-#: The mixins, in the class line's order.
-MIXINS = (plane.List, plane.Layout, plane.Edit, plane.Scrollbar, plane.Screen)
+#: The facets, one per category.
+FACETS = (plane.Arrangement, plane.Membership, plane.Viewport, plane.View)
 
 
 class Tab(FakeSession):
@@ -64,81 +64,93 @@ def frames(tab: Tab) -> list[tuple[str, tuple[str, ...], object]]:
 # --- The ref ----------------------------------------------------------------------------
 
 
-def test_one_class_carries_every_mixin_on_a_mounted_leaf_of_wire_type_plane():
+def test_one_mounted_leaf_of_wire_type_plane_with_a_facet_per_category():
     assert PlaneRef._wire_type == "Plane"
-    assert all(issubclass(PlaneRef, m) for m in (*MIXINS, plane.PlaneBase, MountedRef))
+    assert issubclass(PlaneRef, MountedRef)
+    ref = plane_ref(Shell.shell, "left", "p1")
+    got = (ref.arrangement, ref.membership, ref.viewport, ref.view)
+    assert tuple(type(f) for f in got) == FACETS
     with pytest.raises(TypeError, match="leaf"):
-        nustd.ui.TextRef("t", parent_ref=plane_ref(Shell.shell, "left", "p1"))
+        nustd.ui.TextRef("t", parent_ref=ref)
 
 
-def test_no_two_mixins_name_one_thing_and_none_shadows_a_ref():
-    """The first definition wins silently, so a name defined twice would lose one side."""
-    owned = [{n for n in vars(m) if not n.startswith("_")} for m in (*MIXINS, plane.PlaneBase)]
-    seen: set[str] = set()
-    for names in owned:
-        assert not names & seen
-        seen |= names
-    assert not seen & {n for n in dir(MountedRef) if not n.startswith("_")}
+def test_no_facet_shadows_a_ref_name():
+    assert not {"arrangement", "membership", "viewport", "view"} & set(dir(MountedRef))
 
 
-def test_the_protocol_names_match_the_browsers():
-    assert plane.PROTOCOL == 1
-    assert plane.CAPS == ("list", "layout", "edit", "scrollbar", "screen")
-    assert plane.EVENTS == ("prop", "layout", "near_start", "near_end", "add", "scroll", "size")
-    assert plane.KEPT == ("width", "frame", "editable")
+def test_every_wire_name_is_its_category_dot_member_and_none_repeats():
+    groups = {
+        "arrangement": plane.ARRANGEMENT,
+        "membership": plane.MEMBERSHIP,
+        "viewport": plane.VIEWPORT,
+        "view": plane.VIEW,
+    }
+    seen: list[str] = []
+    for category, names in groups.items():
+        assert all(n.startswith(f"{category}.") for n in names)
+        seen += names
+    assert len(seen) == len(set(seen))
+    assert plane.PROTOCOL == 2
 
 
 async def test_here_is_the_running_plane_in_the_slot_its_run_draws_in():
     """Read where the prog runs: one built prog draws in whichever slot runs it."""
-    prog = here().set_caps(["layout", "edit"])
+    prog = here().paint_protocol()
     for slot in ("left", "right"):
         env = {"web": {**ENV["web"], "slot": slot}}
         tab = await drawn(prog, env=env)
         ((op, ref, payload),) = frames(tab)
         assert (op, ref) == ("write", ("shell", "ui", slot, "p1"))
-        assert payload == {"protocol": 1, "caps": ["layout", "edit"]}
+        assert payload == {"protocol": 2}
         assert [step[1] for step in tab.frames[0].chain][-1] == "Plane"
 
 
 async def test_here_outside_a_run_raises():
     with pytest.raises(LookupError):
-        await nu.arun(here().set_caps([]), nu.Context().bind(Session, Tab()))
+        await nu.arun(here().paint_protocol(), nu.Context().bind(Session, Tab()))
 
 
 # --- Props ------------------------------------------------------------------------------
 
 
-async def test_each_prop_is_a_write_by_key():
+async def test_each_prop_is_a_write_by_whole_key():
     ref = here()
     rows = [{"kind": "cell", "cell": "c1"}]
     tab = await drawn(
-        ref.set_width("board")
-        >> ref.set_frame("bare")
-        >> ref.set_editable(False)
-        >> ref.set_cells(["c1", "c2"])
-        >> ref.set_layout(rows)
-        >> ref.set_more(True, False)
-        >> ref.set_props({"width": "full", "editable": True})
+        ref.arrangement.enable("layout", True)
+        >> ref.arrangement.set_enabled(False)
+        >> ref.arrangement.show_cells(["c1", "c2"])
+        >> ref.arrangement.show_rows(rows)
+        >> ref.membership.enable(True, False)
+        >> ref.membership.set_add(False)
+        >> ref.membership.set_remove(True)
+        >> ref.viewport.enable(True, False)
+        >> ref.view.set("board", "bare", False)
     )
     assert frames(tab) == [
-        ("write", AT, {"width": "board"}),
-        ("write", AT, {"frame": "bare"}),
-        ("write", AT, {"editable": False}),
-        ("write", AT, {"cells": ["c1", "c2"]}),
-        ("write", AT, {"layout": rows}),
-        ("write", AT, {"more_before": True, "more_after": False}),
-        ("write", AT, {"width": "full", "editable": True}),
+        ("write", AT, {"arrangement.kind": "layout", "arrangement.enabled": True}),
+        ("write", AT, {"arrangement.enabled": False}),
+        ("write", AT, {"arrangement.cells": ["c1", "c2"]}),
+        ("write", AT, {"arrangement.rows": rows}),
+        ("write", AT, {"membership.add.enabled": True, "membership.remove.enabled": False}),
+        ("write", AT, {"membership.add.enabled": False}),
+        ("write", AT, {"membership.remove.enabled": True}),
+        ("write", AT, {"viewport.scroll.enabled": True, "viewport.screen.enabled": False}),
+        ("write", AT, {"view.width": "board", "view.frame": "bare", "view.gutter": False}),
     ]
 
 
 @pytest.mark.parametrize(
     ("bad", "said"),
     [
-        (lambda r: r.set_width("wide"), "a width is doc, board, full, not wide"),
-        (lambda r: r.set_frame("thin"), "a frame is full, bare, not thin"),
+        (lambda r: r.arrangement.enable("grid", True), "a kind is list, layout, not grid"),
+        (lambda r: r.view.set("wide", "full", True), "a width is doc, board, full, not wide"),
+        (lambda r: r.view.set("doc", "thin", True), "a frame is full, bare, not thin"),
+        (lambda r: r.viewport.follow("top"), "a follow mode is bottom, none, not top"),
+        (lambda r: r.viewport.scroll_to("left"), "a scroll target is top, bottom, cell"),
     ],
 )
-async def test_a_width_or_frame_off_its_list_raises_when_it_runs_and_sends_nothing(bad, said):
+async def test_a_value_off_its_list_raises_when_it_runs_and_sends_nothing(bad, said):
     tab = Tab()
     with pytest.raises(ValueError, match=said):
         await drawn(bad(here()), tab=tab)
@@ -148,19 +160,22 @@ async def test_a_width_or_frame_off_its_list_raises_when_it_runs_and_sends_nothi
 # --- Commands ---------------------------------------------------------------------------
 
 
-async def test_commands_ship_as_their_own_ops():
+async def test_commands_ship_as_their_namespaced_ops():
     ref = here()
     tab = await drawn(
-        ref.to_top()
-        >> ref.to_bottom(smooth=True)
-        >> ref.to_cell("c3")
-        >> ref.follow(plane.FOLLOW_BOTTOM)
-        >> ref.created("t1", "c9", "Notes")
+        ref.viewport.to_top()
+        >> ref.viewport.to_bottom(smooth=True)
+        >> ref.viewport.to_cell("c3")
+        >> ref.viewport.follow(viewport.FOLLOW_BOTTOM)
+        >> ref.membership.added("t1", "c9", "Notes")
     )
     got = frames(tab)
-    assert [op for op, _, _ in got] == ["scroll_to"] * 3 + ["follow", "created"]
+    assert [op for op, _, _ in got] == ["viewport.scroll_to"] * 3 + [
+        "viewport.follow",
+        "membership.added",
+    ]
     assert {ref for _, ref, _ in got} == {AT}
-    scrolls = [p for op, _, p in got if op == "scroll_to"]
+    scrolls = [p for op, _, p in got if op == "viewport.scroll_to"]
     assert [(p["to"], p["cell"], p["smooth"]) for p in scrolls] == [
         ("top", "", False),
         ("bottom", "", True),
@@ -172,33 +187,37 @@ async def test_commands_ship_as_their_own_ops():
     assert got[4][2] == {"token": "t1", "id": "c9", "name": "Notes"}
 
 
-# --- State ------------------------------------------------------------------------------
+# --- Reads ------------------------------------------------------------------------------
 
 
-async def test_state_is_a_round_trip_read_of_what_the_browser_kept():
+async def test_reads_are_a_round_trip_of_what_the_browser_kept():
     ref = here()
-    tab = Tab(scroll={"top": 10, "height": 400, "max": 900}, size={"w": 800, "h": 600})
+    kept = {"viewport.scroll": {"top": 10, "height": 400, "max": 900}, "viewport.size": {"w": 8}}
+    tab = Tab(**kept)
     got = await nu.arun(
-        nu.let(Here, nu.List.of(ref.current(), ref.size()), cell=CHAIN, run="", env=ENV),
+        nu.let(
+            Here,
+            nu.List.of(ref.viewport.scroll(), ref.viewport.size()),
+            cell=CHAIN,
+            run="",
+            env=ENV,
+        ),
         nu.Context().bind(Session, tab),
     )
-    assert got[0] == [{"top": 10, "height": 400, "max": 900}, {"w": 800, "h": 600}]
-    assert tab.asked == [(AT, "scroll"), (AT, "size")]
+    assert got[0] == [kept["viewport.scroll"], kept["viewport.size"]]
+    assert tab.asked == [(AT, "viewport.scroll"), (AT, "viewport.size")]
 
 
-# --- Events -----------------------------------------------------------------------------
+# --- Requests and reports ---------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
     ("hear", "event", "fields"),
     [
-        (lambda r: r.on_prop(), "prop", {"name": "width", "value": "full"}),
-        (lambda r: r.on_layout(), "layout", {"layout": [{"kind": "cell", "cell": "c1"}]}),
-        (lambda r: r.on_near_start(), "near_start", {}),
-        (lambda r: r.on_near_end(), "near_end", {}),
-        (lambda r: r.on_add(), "add", {"token": "t1", "at": []}),
-        (lambda r: r.on_scroll(), "scroll", {"top": 0, "height": 10, "max": 20}),
-        (lambda r: r.on_size_change(), "size", {"w": 1, "h": 2}),
+        (lambda r: r.arrangement.on_reorder(), "arrangement.reorder", {"rows": []}),
+        (lambda r: r.membership.on_add(), "membership.add", {"token": "t1", "at": []}),
+        (lambda r: r.viewport.on_scrolled(), "viewport.scrolled", {"top": 0, "max": 20}),
+        (lambda r: r.viewport.on_resized(), "viewport.resized", {"w": 1, "h": 2}),
     ],
 )
 async def test_the_prog_hears_each_event_by_name_and_no_other(hear, event, fields):
@@ -220,7 +239,7 @@ async def test_the_prog_hears_each_event_by_name_and_no_other(hear, event, field
                 break
             await asyncio.sleep(0.01)
         assert list(tab._watching) == [(AT, event)]
-        other = "size" if event != "size" else "scroll"
+        other = "viewport.resized" if event != "viewport.resized" else "viewport.scrolled"
         tab.notify(AT, {"event": other})
         tab.notify(AT, {"event": event, **fields})
         for _ in range(200):

@@ -32,11 +32,12 @@ export function useCaret(
 	{ planeId, cells, read, editorOf, rootRef }: PlaneModel,
 	{
 		sugars,
-		editable,
+		hints,
 		focus,
 	}: {
 		sugars: readonly Sugar[];
-		editable: boolean;
+		/** The editors' writing hints show: the plane takes an insert. */
+		hints: boolean;
 		focus: (target: FocusTarget) => void;
 	},
 ) {
@@ -51,14 +52,14 @@ export function useCaret(
 	 */
 	const caret = useCallback(
 		(cell: Cell, where: "ui" | "row" | null, nowhere = false) => {
-			const hint = where === "ui" && editable ? editorHint(sugars, cell.classes) : undefined;
+			const hint = where === "ui" && hints ? editorHint(sugars, cell.classes) : undefined;
 			const doc = editorOf(cell.id);
 			doc?.hint(hint?.blank ?? null, "blank");
 			doc?.hint(hint?.tail ?? null, "tail");
 			if (where) at.current = cell.id;
 			else if (at.current === cell.id && !nowhere) at.current = null;
 		},
-		[editorOf, editable, sugars],
+		[editorOf, hints, sugars],
 	);
 
 	useEffect(() => {

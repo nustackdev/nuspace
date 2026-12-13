@@ -1,42 +1,51 @@
-// Scrollbar: the prog reads and drives the slot's scroll. The UI half of
-// the mixin (../ref.ts); the viewport is the slot's (../../slot/host.ts).
+// Viewport: the prog reads and drives the slot's scroll and hears its size.
+// The UI half of the category (../ref.ts, names in ../wire.ts); the viewport
+// is the slot's (../../slot/host.ts).
 //
-//   follow     command {mode}: "bottom" keeps the body at its end as it
-//              grows. The person scrolling up pauses it, coming back to the
-//              end resumes it. The pause is the browser's alone
-//   scroll_to  command {to: top|bottom|cell, cell?, seq}: one shot, applied
-//              once per new seq; the seq applied last is kept on the node
-//              too (`scrolled`), so a remount or the same command landing
-//              again moves nothing
-//   scroll     event {top, height, max}, throttled, sent only while the
-//              prog listens; the same is kept for the prog's `scroll` read
+//   viewport.follow     command {mode}: "bottom" keeps the body at its end as
+//                       it grows. The person scrolling up pauses it, coming
+//                       back to the end resumes it. The pause is the browser's
+//   viewport.scroll_to  command {to: top|bottom|cell, cell?, smooth, seq}:
+//                       one shot, applied once per new seq; the seq applied
+//                       last is kept on the node too, so a remount or the
+//                       same command landing again moves nothing
+//   viewport.scrolled   report {top, height, max}, throttled, while
+//                       `viewport.scroll.enabled`; the same is kept for the
+//                       prog's `viewport.scroll` read
+//   viewport.resized    report {w, h} while `viewport.screen.enabled`; kept
+//                       for the `viewport.size` read
 //
 // Growth is heard with a ResizeObserver on the plane's content and on the
 // viewport itself (a slot made shorter is growth too). A scroll that moves
 // the body down never pauses: only a move up does, so a smooth scroll to the
 // end, or the browser clamping the top when content shrinks, keeps following.
 //
-// Commands apply whatever `caps` says: a prog that sends one means it. The
-// event and the read are the cap's.
+// Commands apply whatever the switches say: a prog that sends one means it.
+//
+// Built in for a List, not a prop: ids landing above the viewport keep what
+// was on screen where it was (`useAnchor`), so a lazy list executor can grow
+// its window upward.
 
 import type { Path } from "@nustackdev/ui-core";
-import { type RefObject, useCallback, useEffect, useRef } from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import {
 	emitPlane,
 	type Follow,
 	keepScroll,
-	markScrolled,
+	keepSize,
+	markApplied,
 	type ScrollCommand,
 	type ScrollState,
+	usePlaneApplied,
 	usePlaneCommand,
 	usePlaneFollow,
-	usePlaneScrolled,
 } from "../ref";
+import { VIEWPORT } from "../wire";
 
 /** Within this many px of the end reads as at the end: subpixel rounding, zoom. */
 const AT_END_SLACK = 2;
 
-/** At most one `scroll` event per this many ms; the last position always goes. */
+/** At most one `viewport.scrolled` report per this many ms; the last position always goes. */
 export const SCROLL_THROTTLE_MS = 100;
 
 /** Whether the viewport shows its end. */
@@ -148,21 +157,21 @@ export function useScroller({
 	}, [scroll, applied, ready, viewport, content, onApplied]);
 }
 
-/** The Scrollbar mixin on the PlaneRef at `path`: its commands, and with `on` its event and read. */
-export function useScrollbar(
+/** Viewport on the PlaneRef at `path`: its commands always, and with `scroll` its report and read. */
+export function useScroll(
 	path: Path,
 	viewport: RefObject<HTMLElement | null>,
 	content: RefObject<HTMLElement | null>,
-	{ on, ready }: { on: boolean; ready: boolean },
+	{ scroll, ready }: { scroll: boolean; ready: boolean },
 ): void {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
-	const onApplied = useCallback((seq: string) => markScrolled(path, seq), [path.join("\0")]);
+	const onApplied = useCallback((seq: string) => markApplied(path, seq), [path.join("\0")]);
 	useScroller({
 		viewport,
 		content,
 		follow: usePlaneFollow(path),
 		scroll: usePlaneCommand(path),
-		applied: usePlaneScrolled(path),
+		applied: usePlaneApplied(path),
 		ready,
 		onApplied,
 	});
@@ -171,7 +180,7 @@ export function useScrollbar(
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
 	useEffect(() => {
 		const vp = viewport.current;
-		if (!on || !vp) return;
+		if (!scroll || !vp) return;
 		let timer: ReturnType<typeof setTimeout> | null = null;
 		let last = 0;
 		const report = () => {
@@ -179,7 +188,7 @@ export function useScrollbar(
 			last = Date.now();
 			const state = scrollOf(vp);
 			keepScroll(path, state);
-			emitPlane(path, "scroll", state);
+			emitPlane(path, VIEWPORT.scrolled, state);
 		};
 		const onScroll = () => {
 			if (timer !== null) return;
@@ -191,5 +200,49 @@ export function useScrollbar(
 			vp.removeEventListener("scroll", onScroll);
 			if (timer !== null) clearTimeout(timer);
 		};
+	}, [scroll, key, viewport]);
+}
+
+/** Viewport's screen on the PlaneRef at `path`, while `on`: its size report and read. */
+export function useScreen(path: Path, viewport: RefObject<HTMLElement | null>, on: boolean): void {
+	const key = path.join("\0");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
+	useEffect(() => {
+		const vp = viewport.current;
+		if (!on || !vp || typeof ResizeObserver === "undefined") return;
+		let w = -1;
+		let h = -1;
+		const report = () => {
+			const nw = Math.round(vp.clientWidth);
+			const nh = Math.round(vp.clientHeight);
+			if (nw === w && nh === h) return;
+			w = nw;
+			h = nh;
+			keepSize(path, { w, h });
+			emitPlane(path, VIEWPORT.resized, { w, h });
+		};
+		const seen = new ResizeObserver(report);
+		seen.observe(vp);
+		report();
+		return () => seen.disconnect();
 	}, [on, key, viewport]);
+}
+
+/** A List's anchor, while `on`: ids landing above keep the view where it was. */
+export function useAnchor(
+	viewport: RefObject<HTMLElement | null>,
+	ids: readonly string[],
+	on: boolean,
+): void {
+	const first = ids[0] ?? "";
+	const was = useRef<{ first: string; height: number }>({ first: "", height: 0 });
+	useLayoutEffect(() => {
+		const vp = viewport.current;
+		if (!vp) return;
+		const { first: old, height } = was.current;
+		if (on && old && first !== old && ids.includes(old)) {
+			vp.scrollTop += vp.scrollHeight - height;
+		}
+		was.current = { first, height: vp.scrollHeight };
+	});
 }

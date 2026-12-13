@@ -13,7 +13,7 @@
 // (./desk/MobileDesk.tsx), so a page there wears no header (`titled` off).
 //
 // It hosts the PlaneRef as desktop's slot does (../slot/host.ts): its own
-// scroller is the one the plane's List window, Scrollbar and Screen drive,
+// scroller is the one the plane's Viewport drives and a List anchors,
 // and `active` says whether it is the plane on screen. `data-pane` is the slot's id, so a link tapped in a cell
 // navigates this screen in place, as it would its slot.
 //

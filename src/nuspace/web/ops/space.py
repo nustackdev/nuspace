@@ -13,9 +13,11 @@ from __future__ import annotations
 
 import nu
 import nuspace
+from nu.lang import UNSET, Unset
 from nuspace.cell import Cell
 from nuspace.ops.brackets import atomic
 from nuspace.utils.fabrics import written
+from nuspace.utils.placement import anchor_of
 from nuspace.utils.tree import parent_of
 
 from ..shapes import CLASS
@@ -42,6 +44,8 @@ def create(
     spec: nu.StrArg,
     name: nu.StrArg,
     *,
+    before: nu.StrArg | Unset = UNSET,
+    after: nu.StrArg | Unset = UNSET,
     id_into: nu.Ref,
     name_into: nu.Ref,
 ) -> nu.Nu:
@@ -55,25 +59,32 @@ def create(
     found and its install built only when this runs
     (:func:`~nuspace.web.ops.specs.installed`): a package installed since
     the tab opened is found. ``id_into`` and ``name_into`` are set to what
-    it made.
+    it made. An anchor lands it there in the same commit that makes it:
+    no create then move.
 
     Args:
         kind: ``plane`` or ``cell`` (:data:`KINDS`).
         parent: A plane id, or the browser's id for the top level.
         spec: The installed spec's registered name, ``""`` for a starter cell.
         name: The name wanted, ``""`` for the install's own.
+        before: A sibling in ``parent`` to land before. Unset: none.
+        after: A sibling in ``parent`` to land after. Unset: none. Neither: the end.
         id_into: Set to the id it made.
         name_into: Set to the name it got.
 
     Raises:
         Missing: No installed spec of that name.
         ValueError: ``kind`` is neither.
+        TypeError: Both ``before`` and ``after``, at build.
     """
     under = store_id(parent)
+    anchor_of(before, after)
+    anchor = {"before": before} if before is not UNSET else {}
+    anchor |= {"after": after} if after is not UNSET else {}
     plane = installed(
-        "planes", spec, parent=under, title=name, id_into=id_into, name_into=name_into
+        "planes", spec, parent=under, title=name, id_into=id_into, name_into=name_into, **anchor
     )
-    install = installed("cells", spec, parent=under, id_into=id_into, name_into=name_into)
+    install = installed("cells", spec, parent=under, id_into=id_into, name_into=name_into, **anchor)
 
     def starter(fabrics: nu.ObjectRef) -> nu.Nu:
         # ``""`` names it by its id: the add's own rule.
@@ -83,6 +94,8 @@ def create(
                 PROGRAM,
                 name=name,
                 classes=[CLASS],
+                before=before,
+                after=after,
                 fabrics=nu.Object(fabrics),
                 id_into=id_into,
                 name_into=name_into,

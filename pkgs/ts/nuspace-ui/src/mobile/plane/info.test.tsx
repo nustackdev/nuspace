@@ -235,13 +235,13 @@ describe("a cell's options", () => {
 		status: { state: "idle", error: null },
 	} as unknown as Cell;
 
-	function open(editable: boolean, onDelete = vi.fn()) {
+	function open(removable: boolean, onDelete = vi.fn()) {
 		draw(
 			<CellMenu
 				plane={PLANE}
 				slot={PLANE}
 				cell={cell}
-				editable={editable}
+				removable={removable}
 				onClose={() => {}}
 				onRestart={() => {}}
 				onSource={() => {}}

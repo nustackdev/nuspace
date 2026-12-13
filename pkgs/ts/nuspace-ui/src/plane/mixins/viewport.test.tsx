@@ -1,12 +1,11 @@
-// The PlaneRef's browser-only mixins, driven off its node. Scrollbar:
-// follow pins the body to its end as it grows, the person scrolling up
-// pauses it and coming back resumes it, a one shot `scroll_to` applies once
-// per seq (a replay or a remount moving nothing), and the scroll goes out
-// throttled and is kept for the prog's read. Screen: the size, sent when it
-// moves. List's window: `near_start` off the top and `near_end` off the
-// bottom while there is more past them, once per end id, and the view kept
-// as ids land above. Rendered through a
-// body wired as a slot wires the PlaneRef, with jsdom's missing layout faked
+// The PlaneRef's Viewport category, driven off its node: `viewport.follow`
+// pins the body to its end as it grows, the person scrolling up pauses it
+// and coming back resumes it, a one shot `viewport.scroll_to` applies once
+// per seq (a replay or a remount moving nothing), `viewport.scrolled` goes
+// out throttled and is kept for the `viewport.scroll` read, and
+// `viewport.resized` is sent when the size moves, kept for `viewport.size`.
+// A List's anchor keeps the view as ids land above. Rendered through a body
+// wired as a slot wires the PlaneRef, with jsdom's missing layout faked
 // on the viewport: its heights and scrollTop, and the ResizeObserver.
 
 import { OPS, readNode, type TreeFrame } from "@nustackdev/ui-core";
@@ -15,9 +14,8 @@ import { act, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { coerceScroll, PLANE_REF, planeEntry } from "../ref";
-import { useScreen } from "./screen";
-import { applyScroll, SCROLL_THROTTLE_MS, useScrollbar } from "./scrollbar";
-import { NEAR_PX, useWindow } from "./window";
+import { VIEWPORT } from "../wire";
+import { applyScroll, SCROLL_THROTTLE_MS, useAnchor, useScreen, useScroll } from "./viewport";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -108,28 +106,19 @@ const events = () =>
 		});
 
 type Wiring = {
-	scrollbar?: boolean;
+	scroll?: boolean;
 	screen?: boolean;
 	list?: boolean;
-	before?: boolean;
-	after?: boolean;
 	ids?: string[];
 };
 
 /** A body wired as a slot wires its PlaneRef. */
-function Body({
-	scrollbar = true,
-	screen = false,
-	list = false,
-	before = false,
-	after = false,
-	ids = [],
-}: Wiring) {
+function Body({ scroll = true, screen = false, list = false, ids = [] }: Wiring) {
 	const viewport = useRef<HTMLDivElement | null>(null);
 	const content = useRef<HTMLDivElement | null>(null);
-	useScrollbar(PATH, viewport, content, { on: scrollbar, ready: true });
+	useScroll(PATH, viewport, content, { scroll, ready: true });
 	useScreen(PATH, viewport, screen);
-	useWindow(PATH, viewport, ids, { on: list, before, after });
+	useAnchor(viewport, ids, list);
 	return (
 		<ScrollArea viewportRef={viewport}>
 			<div ref={content} />
@@ -182,7 +171,7 @@ afterEach(() => {
 
 describe("follow", () => {
 	it("pins the body to its end as it grows", () => {
-		mount(["follow", { mode: "bottom" }]);
+		mount([VIEWPORT.follow, { mode: "bottom" }]);
 		grow(300);
 		expect(box.top).toBe(200);
 		grow(500);
@@ -190,7 +179,7 @@ describe("follow", () => {
 	});
 
 	it("pauses when the user scrolls up, and resumes at the end", () => {
-		mount(["follow", { mode: "bottom" }]);
+		mount([VIEWPORT.follow, { mode: "bottom" }]);
 		grow(300);
 		userScroll(120);
 		grow(500);
@@ -204,33 +193,33 @@ describe("follow", () => {
 		mount();
 		grow(300);
 		expect(box.top).toBe(0);
-		command("follow", { mode: "bottom" });
+		command(VIEWPORT.follow, { mode: "bottom" });
 		grow(400);
 		expect(box.top).toBe(300);
-		command("follow", { mode: "none" });
+		command(VIEWPORT.follow, { mode: "none" });
 		grow(600);
 		expect(box.top).toBe(300);
 	});
 });
 
-describe("a one shot scroll_to", () => {
+describe("a one shot viewport.scroll_to", () => {
 	it("applies once per seq: the same command again moves nothing", () => {
 		box.height = 500;
-		mount(["scroll_to", { to: "bottom", seq: "s1" }]);
+		mount([VIEWPORT.scrollTo, { to: "bottom", seq: "s1" }]);
 		expect(box.top).toBe(400);
 		userScroll(50);
-		command("scroll_to", { to: "bottom", seq: "s1" });
+		command(VIEWPORT.scrollTo, { to: "bottom", seq: "s1" });
 		expect(box.top).toBe(50);
-		command("scroll_to", { to: "top", seq: "s2" });
+		command(VIEWPORT.scrollTo, { to: "top", seq: "s2" });
 		expect(box.top).toBe(0);
 		userScroll(70);
-		command("scroll_to", { to: "top", seq: "s3" });
+		command(VIEWPORT.scrollTo, { to: "top", seq: "s3" });
 		expect(box.top).toBe(0);
 	});
 
 	it("does not replay on a remount", () => {
 		box.height = 500;
-		mount(["scroll_to", { to: "bottom", seq: "s1" }]);
+		mount([VIEWPORT.scrollTo, { to: "bottom", seq: "s1" }]);
 		expect(box.top).toBe(400);
 		userScroll(10);
 		act(() => root.unmount());
@@ -268,7 +257,7 @@ describe("a one shot scroll_to", () => {
 	});
 });
 
-describe("the scroll event and read", () => {
+describe("viewport.scrolled and the viewport.scroll read", () => {
 	it("sends where the body is, throttled, and keeps it for the read", () => {
 		vi.useFakeTimers();
 		box.height = 500;
@@ -278,107 +267,59 @@ describe("the scroll event and read", () => {
 		userScroll(30);
 		expect(events()).toEqual([]);
 		act(() => vi.advanceTimersByTime(SCROLL_THROTTLE_MS));
-		expect(events()).toEqual([["scroll", { top: 30, height: 100, max: 400 }]]);
-		expect(read("scroll")).toEqual({ top: 30, height: 100, max: 400 });
+		expect(events()).toEqual([[VIEWPORT.scrolled, { top: 30, height: 100, max: 400 }]]);
+		expect(read(VIEWPORT.scroll)).toEqual({ top: 30, height: 100, max: 400 });
 	});
 
-	it("sends nothing without the cap", () => {
+	it("sends nothing with the switch off", () => {
 		vi.useFakeTimers();
 		box.height = 500;
 		mount();
-		draw({ scrollbar: false });
+		draw({ scroll: false });
 		userScroll(30);
 		act(() => vi.advanceTimersByTime(SCROLL_THROTTLE_MS));
 		expect(events()).toEqual([]);
 	});
 });
 
-describe("Screen", () => {
+describe("viewport.resized and the viewport.size read", () => {
 	it("sends the size as it lands and when it moves, and keeps it for the read", () => {
 		mount();
 		draw({ screen: true });
-		expect(events()).toEqual([["size", { w: 400, h: 100 }]]);
+		expect(events()).toEqual([[VIEWPORT.resized, { w: 400, h: 100 }]]);
 		box.width = 300;
 		grow(100);
-		expect(events().at(-1)).toEqual(["size", { w: 300, h: 100 }]);
-		expect(read("size")).toEqual({ w: 300, h: 100 });
+		expect(events().at(-1)).toEqual([VIEWPORT.resized, { w: 300, h: 100 }]);
+		expect(read(VIEWPORT.size)).toEqual({ w: 300, h: 100 });
 	});
 
-	it("sends nothing without the cap", () => {
+	it("sends nothing with the switch off", () => {
 		mount();
 		draw({ screen: false });
 		expect(events()).toEqual([]);
 	});
 });
 
-describe("List's window", () => {
-	it("asks for earlier near the top while there is more before, once per first id", () => {
-		box.height = 1000;
-		box.top = 900;
-		mount();
-		draw({ list: true, before: true, ids: ["c5", "c6"] });
-		expect(events()).toEqual([]);
-		userScroll(NEAR_PX + 50);
-		expect(events()).toEqual([]);
-		userScroll(NEAR_PX - 50);
-		userScroll(10);
-		expect(events()).toEqual([["near_start", {}]]);
-		// Earlier landed: a new first id may ask again.
-		draw({ list: true, before: true, ids: ["c3", "c4", "c5", "c6"] });
-		userScroll(0);
-		expect(events()).toEqual([
-			["near_start", {}],
-			["near_start", {}],
-		]);
-	});
-
-	it("asks for later near the end while there is more after, once per last id", () => {
-		box.height = 1000;
-		box.top = 0;
-		mount();
-		draw({ list: true, after: true, ids: ["c1", "c2"] });
-		expect(events()).toEqual([]);
-		userScroll(900 - NEAR_PX - 50);
-		expect(events()).toEqual([]);
-		userScroll(900 - NEAR_PX + 50);
-		userScroll(890);
-		expect(events()).toEqual([["near_end", {}]]);
-		// Later landed: a new last id may ask again.
-		box.height = 1400;
-		draw({ list: true, after: true, ids: ["c1", "c2", "c3", "c4"] });
-		userScroll(1300);
-		expect(events()).toEqual([
-			["near_end", {}],
-			["near_end", {}],
-		]);
-	});
-
-	it("asks nothing where there is no more", () => {
-		mount();
-		draw({ list: true, ids: ["c1"] });
-		userScroll(0);
-		expect(events()).toEqual([]);
-	});
-
+describe("a List's anchor", () => {
 	it("keeps the view where it was as ids land above", () => {
 		box.height = 1000;
 		box.top = 900;
 		mount();
-		draw({ list: true, before: true, ids: ["c5", "c6"] });
+		draw({ list: true, ids: ["c5", "c6"] });
 		userScroll(300);
 		box.height = 1400;
-		draw({ list: true, before: true, ids: ["c3", "c4", "c5", "c6"] });
+		draw({ list: true, ids: ["c3", "c4", "c5", "c6"] });
 		expect(box.top).toBe(700);
 	});
 
-	it("keeps the view as ids prepend with nothing more before", () => {
+	it("leaves the view alone off a List", () => {
 		box.height = 1000;
 		box.top = 0;
 		mount();
-		draw({ list: true, ids: ["c5", "c6"] });
+		draw({ ids: ["c5", "c6"] });
 		userScroll(500);
 		box.height = 1200;
-		draw({ list: true, ids: ["c4", "c5", "c6"] });
-		expect(box.top).toBe(700);
+		draw({ ids: ["c4", "c5", "c6"] });
+		expect(box.top).toBe(500);
 	});
 });

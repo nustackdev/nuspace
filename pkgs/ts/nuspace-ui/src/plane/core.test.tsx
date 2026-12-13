@@ -28,6 +28,7 @@ import {
 	menu,
 	mountDoc,
 	notify,
+	OFF,
 	onTitle,
 	ops,
 	planeRoot,
@@ -141,7 +142,7 @@ describe("the input line, with no sugar", () => {
 		press(endLine(), "/");
 		press(endLine(), "Enter");
 		const [op, args] = notify.mock.calls.at(-1) ?? [];
-		expect(op).toBe("add");
+		expect(op).toBe("membership.add");
 		expect(args).not.toHaveProperty("spec");
 		expect(createdAt(args)).toMatchObject({ after: "b" });
 		expect(menu()).toBeNull();
@@ -166,7 +167,7 @@ describe("the input line, with no sugar", () => {
 		press(lines()[0], "/");
 		press(lines()[0], "Enter");
 		const [op, args] = notify.mock.calls.at(-1) ?? [];
-		expect(op).toBe("add");
+		expect(op).toBe("membership.add");
 		const id = args.token as string;
 		expect(args.at).toEqual([
 			{ kind: "cell", cell: "a" },
@@ -186,7 +187,7 @@ describe("the input line, with no sugar", () => {
 		press(endLine(), "/");
 		press(endLine(), "Enter");
 		const [op, args] = notify.mock.calls.at(-1) ?? [];
-		expect(op).toBe("add");
+		expect(op).toBe("membership.add");
 		expect(args).not.toHaveProperty("id");
 		expect(args.at).toEqual([
 			{ kind: "cell", cell: "a" },
@@ -261,9 +262,17 @@ describe("the input line, with no sugar", () => {
 		expect(lines()).toHaveLength(1);
 	});
 
-	it("draws no lines on a read-only plane (read_only_no_sugar)", () => {
-		render([cell("a")], { editable: false });
+	it("draws no lines and no + with add off (add_off_no_lines)", () => {
+		render([cell("a")], { add: false });
 		expect(lines()).toHaveLength(0);
+		expect(row("a").querySelector("[data-cell-add]")).toBeNull();
+	});
+
+	it("keeps only the end line with the arrangement off (append_only)", () => {
+		render([cell("a"), cell("b")], { enabled: false });
+		expect(lines()).toHaveLength(1);
+		expect(lines()[0]).toBe(endLine());
+		expect(row("a").querySelector("[data-cell-add]")).toBeNull();
 	});
 });
 
@@ -338,10 +347,10 @@ describe("the title's intents, core defaults", () => {
 		expect(document.activeElement).toBe(endLine());
 	});
 
-	it("stays the title's on a read-only plane (title_read_only_stays)", () => {
-		render([cell("a")], { editable: false });
-		expect(title({ kind: "leave", dir: "down" })).toBe(false);
-		expect(title({ kind: "enter", end: true })).toBe(false);
+	it("walks into the cells with every switch off (title_off_walks)", () => {
+		render([cell("a")], { ...OFF });
+		expect(title({ kind: "leave", dir: "down" })).toBe(true);
+		expect(selected()).toEqual(["a"]);
 	});
 });
 
@@ -368,10 +377,11 @@ describe("a document's intents, core defaults", () => {
 		expect(a.say({ kind: "leave", dir: "left", extend: false, x: 0 })).toBe(false);
 	});
 
-	it("routes nothing on a read-only plane", () => {
-		render([cell("a"), cell("b")], { editable: false });
+	it("still steps between cells with every switch off", () => {
+		render([cell("a", []), cell("b", [])], { ...OFF });
 		const b = mountDoc("b");
-		expect(b.say({ kind: "leave", dir: "up", extend: false, x: 0 })).toBe(false);
+		expect(b.say({ kind: "leave", dir: "up", extend: false, x: 10 })).toBe(true);
+		expect(selected()).toEqual(["a"]);
 	});
 
 	it("stops hearing a document once it leaves, and hears the next one", () => {
@@ -395,12 +405,12 @@ describe("cell selection", () => {
 		press(plane, "ArrowDown", { shiftKey: true });
 		expect(selected()).toEqual(["b", "c"]);
 		press(plane, "ArrowUp", { metaKey: true });
-		// [b, c] up past a, as a block: the whole new rows in one Layout event.
+		// [b, c] up past a, as a block: the whole new rows in one arrangement.reorder.
 		// No layout painted: each cell is its own row.
 		expect(notify.mock.calls.at(-1)).toEqual([
-			"layout",
+			"arrangement.reorder",
 			{
-				layout: [
+				rows: [
 					{ kind: "cell", cell: "b" },
 					{ kind: "cell", cell: "c" },
 					{ kind: "cell", cell: "a" },
@@ -616,8 +626,8 @@ describe("the plane api, from a sugar", () => {
 			],
 		});
 		poke(mountDoc("a"));
-		const [op, args] = notify.mock.calls.find(([o]) => o === "add") ?? [];
-		expect(op).toBe("add");
+		const [op, args] = notify.mock.calls.find(([o]) => o === "membership.add") ?? [];
+		expect(op).toBe("membership.add");
 		expect(createdAt(args)).toMatchObject({ after: "a" });
 		// A set_order without the new cell yet must not drop its request.
 		render([cell("a"), cell("z")], { sugars: [] });
@@ -657,14 +667,14 @@ describe("the plane api, from a sugar", () => {
 		press(lines()[0], "Enter");
 		// The create is anchored on "a": its delete waits for the new cell,
 		// since the server may run the two in either order.
-		expect(ops().map(([op]) => op)).toEqual(["add"]);
+		expect(ops().map(([op]) => op)).toEqual(["membership.add"]);
 		const args = notify.mock.calls[0][1];
 		expect(createdAt(args)).toMatchObject({ after: "a" });
 		expect(row("a").hidden).toBe(true);
 		const made = answer(args);
-		expect(ops().map(([op]) => op)).toEqual(["add"]);
+		expect(ops().map(([op]) => op)).toEqual(["membership.add"]);
 		render([cell("a"), cell(made), cell("b")], { sugars });
-		expect(ops().map(([op]) => op)).toEqual(["add", "remove"]);
+		expect(ops().map(([op]) => op)).toEqual(["membership.add", "remove"]);
 		expect(notify.mock.calls[1][1]).toEqual({ ids: ["a"], parent: "p1" });
 		expect(row("a").hidden).toBe(true);
 	});
@@ -698,7 +708,7 @@ describe("a create fed by the input line", () => {
 		act(() => endLine().focus());
 		typeInto(endLine(), "h");
 		const [op, args] = notify.mock.calls[0];
-		expect(op).toBe("add");
+		expect(op).toBe("membership.add");
 		expect(args).toMatchObject({ spec: "text" });
 		expect(args).not.toHaveProperty("before");
 		expect(endLine().value).toBe("h");
