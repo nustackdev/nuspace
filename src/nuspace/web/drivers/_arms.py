@@ -1,31 +1,10 @@
-"""The small things the shell, the regions and the device are built out of. Helpers, not concepts.
-
-A mark for the refs nuspace mounts on a browser, the two halves idiom the
-wire vocabulary is spelled in, where a cell's own ui lands under the viewer,
-the arm factory, and the strict readers an arm reads a browser event with.
-
-**The two halves**, stated once so neither region respells them:
-
-- An event rides a path of its own, ``(*<ref>, "ops", <op>)``, so the path is
-  the discrimination and a feed binds one arm per op. The op name is one
-  segment and keeps its dots: ``planes.open`` is a name, not two levels.
-- A write rides the ref's own path, tagged with an ``op`` key in the payload,
-  because the browser registers one handler per node and a write to a path
-  with no handler is dropped.
-
-**Where a cell's ui lands.** A program names its ui refs bare. The ``.web``
-selector's transform, :class:`CellRoot`, splices every bare ui chain under the
-cell's own node in its pane on the viewer, and :func:`rooted` keeps store chains (and
-nuspace's own refs) out of it.
+"""What the drivers are built out of: the arm factory, and the strict readers an arm reads a browser event with.
 
 **A failed interaction toasts.** Every browser event runs under one guard
 (:meth:`Arms.event`): a raise is reported on stdout and shown on the tab as
 a toast with the error's type and message, and the arm keeps listening.
 A malformed event raises like any other failure: the field readers here
 are strict.
-
-A worker unpickles :class:`CellRoot` and the refs it holds, so this module
-imports no web server, at module scope or through anything it imports.
 """
 
 from __future__ import annotations
@@ -34,155 +13,28 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.kv
-import nustd.ui
 from nu.lang import UNSET, Unset
 from nuspace.utils.policies import isolated, kept, report
-from nustd.ui.core import Changed, Ref, SectionRef, Write
 
-from .interactions import ErrorMessage, ErrorType, EventField
+from ..ops import created
+from ..refs._base import toast, write
+from ._fields import ErrorMessage, ErrorType, EventField
 
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from nu.domains.shape import StructuredRef
+    from nustd.ui.core import Ref
 
 
 __all__ = [
-    "CELLS",
-    "OPS",
-    "PANES",
     "Arms",
-    "CellRoot",
-    "ChannelRef",
-    "SpaceRef",
-    "cell_ui",
-    "cells_ui",
-    "event",
     "field_dict",
     "field_dicts",
     "field_ids",
     "field_str",
     "placed",
-    "rooted",
-    "toast",
-    "write",
 ]
-
-
-#: The segment every event path sits under, so the ops namespace never
-#: collides with a write path or a nested field of the ref.
-OPS = "ops"
-
-#: The segment cells' nodes sit under, one level below the viewer:
-#: ``viewer/cells/<pane>/<cell>``. The browser's spelling (``pkgs/ts/nuspace-ui/src/plane/cell/address.ts``):
-#: moving it here without moving it there breaks drawing.
-CELLS = "cells"
-
-#: The segment every open pane's node sits under, one level below the viewer:
-#: ``viewer/panes/<pane>``. The browser's spelling is
-#: ``pkgs/ts/nuspace-ui/src/pane/state.ts``.
-PANES = "panes"
-
-
-class SpaceRef(Ref):
-    """Base for every ref nuspace itself mounts on a browser. A mark.
-
-    A chain rooted on one of these was put there by nuspace, which is what
-    tells it from a cell's own bare chain.
-    """
-
-
-class ChannelRef(SpaceRef):
-    """One wire path under a ref, and nothing else.
-
-    Only ever subscribed through: nothing reads or writes one, so the browser
-    never makes a node for it.
-    """
-
-
-def event(ref: Ref, op: str) -> Changed:
-    """Subscribe to ``(*<ref>, "ops", <op>)``."""
-    return Changed(ChannelRef(op, parent_ref=ChannelRef(OPS, parent_ref=ref)))
-
-
-def write(ref: Ref, op: str, **fields: object) -> nu.Nu:
-    """One tagged write frame on the ref's own path."""
-    return Write(ref, nu.Dict.of(op=op, **fields))
-
-
-def toast(ref: Ref, kind: nu.StrArg, message: nu.StrArg) -> nu.Nu:
-    """Show a toast on the tab: an error's type as its title, its message under it."""
-    return write(ref, "show", type=kind, message=message)
-
-
-# --- Where a cell's ui lands -------------------------------------------------
-
-
-def rooted(ref: StructuredRef) -> bool:
-    """Whether a chain is left where it is by :class:`CellRoot`.
-
-    A chain that is not a ui chain named its own root (the store, most of
-    all). A ui chain rooted on a :class:`SpaceRef` named a nuspace region out
-    loud, which is how one cell reaches another's ui.
-    """
-    return not isinstance(ref, Ref) or isinstance(ref, SpaceRef)
-
-
-def cells_ui(viewer: Ref, pane: nu.StrArg) -> SectionRef:
-    """Every drawn cell's node of one pane under ``viewer``, as one ref: the plane, as that pane drew it.
-
-    ``viewer/cells/<pane>``: under the pane, so two panes on one plane never
-    draw over each other. Erasing it takes the pane's cells off screen in
-    one frame.
-    """
-    return SectionRef(
-        pane,
-        section_cls=nustd.ui.Column,
-        parent_ref=SectionRef(CELLS, section_cls=nustd.ui.Column, parent_ref=viewer),
-    )
-
-
-def cell_ui(viewer: Ref, pane: nu.StrArg, cell: nu.StrArg) -> SectionRef:
-    """One cell's own node in one pane under ``viewer``: a Column with no gap.
-
-    ``viewer/cells/<pane>/<cell>``. It holds what the program draws, one
-    ref under another, and adds no spacing of its own: a program that wants
-    air between its refs draws its own Column (or Container) around them.
-
-    Args:
-        viewer: The ref cells are drawn on, bound to its place on the shell.
-        pane: The pane id the run draws in (``env["web"]["pane"]``).
-        cell: The cell id, any ``StrArg`` (eg ``Here.cell``).
-    """
-    return SectionRef(
-        cell, section_cls=nustd.ui.Column, parent_ref=cells_ui(viewer, pane), props={"gap": 0}
-    )
-
-
-class CellRoot:
-    """Splice a program's bare ui chains under its cell's node in its pane on ``viewer``.
-
-    A ``nu.Transform``: the ``.web`` selector applies it where the program
-    loads.
-
-    Args:
-        viewer: The ref cells are drawn on.
-        pane: The pane id the run draws in.
-        cell: The cell id, as whatever the worker binds it to.
-    """
-
-    __slots__ = ("_under",)
-
-    def __init__(self, viewer: Ref, pane: nu.StrArg, cell: nu.StrArg) -> None:
-        self._under = cell_ui(viewer, pane, cell)
-
-    def __call__(self, term: nu.Nu) -> nu.Nu:
-        """The term, every bare ui chain landing under the cell."""
-        return nu.shape.reroot(term, self._under, rooted=rooted)
-
-
-# --- Arms ----------------------------------------------------------------------
 
 
 class _Made(nu.Shape):
@@ -197,7 +49,7 @@ class Arms:
 
     Args:
         label: What its failures print under.
-        toasts: The tab's :class:`~nuspace.web.ui.toaster.ToastRef`. Not given for a feed with no events.
+        toasts: The tab's :class:`~nuspace.web.refs.toast.ToastRef`. Not given for a feed with no events.
     """
 
     __slots__ = ("label", "toasts")
@@ -266,8 +118,6 @@ class Arms:
         ref as ``{op: "created", token, id, name}``, which the browser's
         create hook reads to focus, navigate or open it.
         """
-        from ..ops import created  # ops reads this module
-
         id, name = nu.Str(_Made.id), nu.Str(_Made.name)
         steps = make(_Made.id, _Made.name)
         if then is not UNSET:

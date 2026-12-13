@@ -20,8 +20,8 @@ Safe for a worker to import: it pulls in no server.
 from __future__ import annotations
 
 from ..ops import pane_id
-from ..ui.shell import Shell
-from ..ui.viewer.ref import PaneRef, pane_ref
+from ..refs.shell import Shell
+from ..refs.viewer import PaneRef, pane_ref
 
 
 __all__ = ["pane"]

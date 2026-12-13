@@ -1,23 +1,37 @@
-"""Everything the sidebar says and hears, in the browser's own words.
+"""The sidebar as one node on the browser's tree.
+
+A component ref like ``ButtonRef``, only wider: it renders the tree of web
+planes. It holds no state and knows no store; everything it ships is
+handed to it.
+
+It holds one prop off the registry: ``registered``, what the add plane
+popup offers, in order. Written after the shell boots and after every
+rescan (``set_registered``), like the viewer's ``/`` menu.
+
+Everything the sidebar says and hears, in the browser's own words.
 
 - **Events**, browser to host. One path per op under ``<sidebar>.ops.``.
 - **Writes**, host to browser, on the sidebar's own path, tagged with an
   ``op`` key: a branch of the tree, the add plane popup, a row's facts.
 
 Nothing here reads or writes a store. Which op an event runs is
-:mod:`.feed`. The browser never mints ids: ``plane.create`` carries a
+:mod:`nuspace.web.drivers.sidebar`. The browser never mints ids: ``plane.create`` carries a
 throwaway token, and what it made comes back on the tab's toast ref as
 ``created`` under that token.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, ClassVar
 
-from nuspace.web.ui.utils import event, write
+from typing_extensions import Self
+
+from nuspace.web.refs._base import MountedRef, event, write
 
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping, Sequence
+
     from nu.lang import ListArg, Nu, StrArg
     from nustd.ui.core import Changed, Ref
 
@@ -27,6 +41,7 @@ __all__ = [
     "KIND_PLANE",
     "KIND_SPACE",
     "ROOT_ID",
+    "SidebarRef",
     "on_collapse",
     "on_create_plane",
     "on_delete_plane",
@@ -89,7 +104,7 @@ def set_plane_info(sidebar: Ref, info: Nu) -> Nu:
     """The answer to a ``plane.info``: what the plane is, with no pane and no run.
 
     ``{plane_id, spec, label, cells, children, created_at, modified_at}``
-    (:func:`nuspace.web.ui.viewer.feed.plane_facts`).
+    (:func:`nuspace.web.drivers.viewer.plane_facts`).
     """
     return write(sidebar, "set_plane_info", info=info)
 
@@ -147,3 +162,50 @@ def on_reload_specs(sidebar: Ref) -> Changed:
 def on_collapse(sidebar: Ref) -> Changed:
     """``{plane_id}``. The tab closed the branch."""
     return event(sidebar, "plane.collapse")
+
+
+class SidebarRef(MountedRef):
+    """The web planes, as one browser node."""
+
+    _wire_type: ClassVar[str] = "SidebarRef"
+
+    @classmethod
+    def slot(cls, *, registered: Sequence[Mapping[str, object]] = ()) -> Self:
+        """Mount the sidebar, seeded with registered Planes (the device writes the listing's after boot)."""
+        return super().slot(registered=[dict(r) for r in registered])
+
+    def set_branch(self, parent: StrArg, ids: ListArg[str], rows: ListArg[dict]) -> Nu:
+        """Replace one branch of the tree."""
+        return set_branch(self, parent, ids, rows)
+
+    def on_create_plane(self) -> Changed:
+        """``{plane_id, parent_id, spec, title}``."""
+        return on_create_plane(self)
+
+    def on_rename_plane(self) -> Changed:
+        """``{plane_id, title}``."""
+        return on_rename_plane(self)
+
+    def on_delete_plane(self) -> Changed:
+        """``{plane_id}``."""
+        return on_delete_plane(self)
+
+    def on_move_plane(self) -> Changed:
+        """``{plane_id, parent_id, before?, after?}``."""
+        return on_move_plane(self)
+
+    def on_set_icon(self) -> Changed:
+        """``{plane_id, icon}``."""
+        return on_set_icon(self)
+
+    def on_plane_info(self) -> Changed:
+        """``{plane_id}``."""
+        return on_plane_info(self)
+
+    def on_expand(self) -> Changed:
+        """``{plane_id}``."""
+        return on_expand(self)
+
+    def on_collapse(self) -> Changed:
+        """``{plane_id}``."""
+        return on_collapse(self)

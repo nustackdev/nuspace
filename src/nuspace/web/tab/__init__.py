@@ -6,7 +6,7 @@
   connection as a worker reaches it.
 - :mod:`.here`: what a cell on a web pane reaches of its own pane.
 
-Imports no web server and nothing of :mod:`nuspace.web.server`: a worker
+Imports no web server and nothing of :mod:`nuspace.web.device`: a worker
 unpickling a body would otherwise load uvicorn and starlette for a server it
 never runs. It uses the shapes, the ui nodes and the ops, nothing more.
 """

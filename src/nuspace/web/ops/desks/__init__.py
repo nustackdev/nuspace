@@ -7,7 +7,7 @@ The ops a program calls are re-exported here::
     nuspace.atomic(desks.add_plane(desk_id, plane))
 
 Store-side only: what the tab draws of the desks (its node, its feed, what
-it says and hears) is the region :mod:`nuspace.web.ui.desks`.
+it says and hears) is the region :mod:`nuspace.web.refs.desks`.
 """
 
 from __future__ import annotations

@@ -40,9 +40,9 @@ from typing import TYPE_CHECKING
 import nu
 from nu.lang import UNSET, Unset
 
+from ..refs.shell import Shell
 from ..shapes import CLASS
-from ..ui.shell import Shell
-from ..ui.utils import CellRoot, cell_ui
+from .rooting import CellRoot, cell_ui
 from .session import piped_session
 
 
