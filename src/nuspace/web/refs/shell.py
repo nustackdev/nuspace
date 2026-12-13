@@ -15,7 +15,7 @@ nothing reads them off the browser.
 shell is a static class, because a worker unpickles cell chains rooted on
 it, so what varies per space (the viewer's ``/`` menu, the sidebar's
 registered Planes) is no prop of a slot: the device writes it after the
-boot, from the listing the store holds (:func:`~nuspace.web.server.device.listing_feed`).
+boot, from the listing the store holds (:func:`~nuspace.web.drivers.shell.listing_feed`).
 """
 
 from __future__ import annotations
@@ -25,10 +25,10 @@ from typing import TYPE_CHECKING
 import nu
 from nu.engine.structure import Declared
 from nu.lang import Command
-from nuspace.web.ui.desks.ref import DesksRef
-from nuspace.web.ui.sidebar.ref import SidebarRef
-from nuspace.web.ui.toaster import ToastRef
-from nuspace.web.ui.viewer.ref import ViewerRef
+from nuspace.web.refs.desks import DesksRef
+from nuspace.web.refs.sidebar import SidebarRef
+from nuspace.web.refs.toast import ToastRef
+from nuspace.web.refs.viewer import ViewerRef
 from nustd.ui.core import boot_chains
 from nustd.ui.core.protocol import OP_INIT, OP_REMOVE, Frame
 from nustd.ui.core.session import Session

@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Web code splits into protocol refs, device drivers, shared ops and the device
 - Phone menus and dialogs use the kit's touch forms; trays stay off the phone
 - Plane links in content drag like sidebar rows; the tray holds five planes
 - Drop a node's version slot; old spaces keep a stray key nothing reads

@@ -16,9 +16,9 @@ import pytest
 import nu
 import nuspace.web as web
 from nuspace.kernel.here import Here, here_id
-from nuspace.web.ui.shell import Shell
-from nuspace.web.ui.utils import CellRoot
-from nuspace.web.ui.viewer import PaneRef
+from nuspace.web.refs.shell import Shell
+from nuspace.web.refs.viewer import PaneRef
+from nuspace.web.tab.rooting import CellRoot
 from nustd.ui.core import Frame, WsSession
 from nustd.ui.core.session import Session
 

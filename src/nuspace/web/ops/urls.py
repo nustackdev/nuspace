@@ -5,7 +5,7 @@
 - :data:`Unquote`: a URL's path percent-decoded, as a term.
 - :data:`LinkIcon`: a node's icon as a page link takes it, the gricon of its id for none.
 
-Small reads over plain values, what :mod:`.conn`'s links are built with.
+Small reads over plain values, what :mod:`.links` builds links with.
 Safe for a worker to import: nothing here pulls in a server.
 """
 
