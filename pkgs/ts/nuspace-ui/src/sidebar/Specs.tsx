@@ -91,17 +91,15 @@ export function Specs({
 	lines,
 	expanded,
 	onToggle,
-	notify,
 }: {
 	groups: SpecGroup[];
 	/** `specLines` of `groups`, worked out once in ./Sidebar.tsx for the body's focus order. */
 	lines: SpecLine[];
 	expanded: Set<string>;
 	onToggle: (key: string) => void;
-	notify: Notify;
 }) {
 	const { focusKey } = useSidebarNav();
-	const make = (entry: Registered) => createPlane(notify, entry, undefined, openPlane);
+	const make = (entry: Registered) => createPlane(entry, undefined, openPlane);
 
 	return lines.map(({ key, group, entry }) => {
 		const gKey = groupKey(group.pkg);

@@ -1,7 +1,7 @@
 // A plane's menu: the one item list behind every menu that acts on a plane,
 // wherever the plane shows. A Planes tree row's (`...` and right-click,
-// ../sidebar/PlanesTree.tsx), a pane's header (`...`, right-click, and a
-// click on its own name or icon, ../pane/PaneHeader.tsx), a tray pane's
+// ../sidebar/PlanesTree.tsx), a slot's header (`...`, right-click, and a
+// click on its own name or icon, ../slot/SlotHeader.tsx), a tray slot's
 // header (`...` and right-click, ../tray/TrayLayer.tsx), and on the phone a
 // sidebar row's long-press and a plane screen's ⋯ (../mobile/) all draw this
 // list. On the phone the kit draws the same menu as a bottom sheet.
@@ -11,18 +11,17 @@
 //
 //   info        icon and name, path, the id (a click copies it), and the
 //               plane's facts where the place asks for them
-//               (../pane/PlaneInfoBlock.tsx); then the run's state and
-//               rows, where a pane runs it
+//               (./PlaneInfoBlock.tsx); then the run's state and
+//               rows, where a slot runs it
 //   links       Copy link (the path url), Copy permalink (the `/c/@<id>`
 //               url, which survives renames and moves), each with the
-//               pane's params, a toast saying so
+//               slot's params, a toast saying so
 //   open        Open (a tree row's alone) or Open in full, Open to the
 //               side, Open in a new desk, Open in tray (`OPEN_ROWS`), but
 //               the spot the plane is in
 //   actions     Restart, Close, Delete plane
 //   edits       Rename..., Change icon..., Add plane inside, Edit cells
-//               (the phone's, where it hands one), then the plane's view
-//               flags (./ViewRows.tsx), on a pane only
+//               (the phone's, where it hands one)
 //
 // A group with nothing in it takes no separator.
 //
@@ -39,9 +38,8 @@
 //
 // Where the other rows show is the place's (`PLACE_ROWS`) and the plane's
 // viewer's (`VIEWER_ROWS`), and then only when the caller hands its action:
-// a system plane has no delete. The view group is a pane's: a Planes tree
-// row has none. A plane the inspector draws has no Rename..., Change
-// icon..., restart or view group; a place that does not know the viewer (a
+// a system plane has no delete. A plane the explorer draws has no
+// Rename..., Change icon... or restart; a place that does not know the viewer (a
 // tree row) goes by its own rows alone. A system plane keeps Rename... and
 // Change icon...: system only protects it from a delete and a transfer,
 // server side too. A plane that has not landed (`landed` false: loading, or
@@ -51,24 +49,22 @@
 // on the name or on the picker, with the place's way to write them.
 //
 // The facts and the run are asked for as the list mounts, which is as its
-// menu opens: each open asks again (../plane/info.ts). A pane asks its own
-// node, which answers with the run too; a tree row asks the sidebar, which
-// answers with the facts alone. Until the answer lands they are skeletons.
+// menu opens: each open asks SpaceRef `info` again (../space/info.ts). A
+// slot asks with its slot, so the answer carries the run too; a tree row
+// asks with none and hears the facts alone. Until it lands they are skeletons.
 
-import type { Path } from "@nustackdev/ui-core";
 import { DropdownMenuDetail, DropdownMenuDetails } from "@nustackdev/ui-kit";
 import { Check, Hash, Link, Link2, Pen, Plus, SmilePlus, SquarePen, Trash2, X } from "lucide-react";
-import { Fragment, useEffect } from "react";
+import { Fragment } from "react";
 import { copyWithToast, useCopyRow } from "../core/clipboard";
 import { hrefFor, type Params, pathHref, useRoute } from "../core/router";
 import { planeMenuHead, planeMenuId } from "../design";
 import { NodeIcon } from "../icon/NodeIcon";
-import { PlaneFacts, RunFacts } from "../pane/PlaneInfoBlock";
-import { clearPanePlaneInfo } from "../pane/state";
-import { TITLE_FALLBACK } from "../pane/titles";
-import type { ViewerKind } from "../plane/types";
 import { NEW_INSIDE_KEYS, openAddPlane } from "../sidebar/add";
 import { OPEN_KEYS } from "../sidebar/keys";
+import { TITLE_FALLBACK } from "../slot/titles";
+import type { ViewerKind } from "../slot/viewer";
+import { coercePlaneInfo, type PlaneInfo, useInfo } from "../space/info";
 import { openPlaneDialog, type PlaneEdit } from "./dialog";
 import {
 	type DesktopMoves,
@@ -81,34 +77,34 @@ import {
 	RESTART,
 	RestartIcon,
 } from "./openRows";
+import { PlaneFacts, RunFacts } from "./PlaneInfoBlock";
 import type { MenuParts } from "./parts";
-import { type PlaneView, viewRows } from "./ViewRows";
 
-/** Where a plane's menu is: a Planes tree row, or a pane in a strip, a plane item, solo or a tray. */
+/** Where a plane's menu is: a Planes tree row, or a slot in a strip, a plane item, solo or a tray. */
 export type Place = "sidebar" | "strip" | "item" | "solo" | "tray";
 
 /** A row a place may show. The rest every place shows. */
-export type PlaceRow = "close" | "run" | "view";
+export type PlaceRow = "close" | "run";
 
-/** Each place's own rows, each with its label where it has one (`view` names its group). */
+/** Each place's own rows, each with its label. */
 export const PLACE_ROWS: Record<Place, Partial<Record<PlaceRow, string>>> = {
 	sidebar: {},
-	strip: { close: "Close", run: RESTART, view: "View" },
-	item: { close: "Close", run: RESTART, view: "View" },
-	solo: { run: RESTART, view: "View" },
-	tray: { close: "Close", run: RESTART, view: "View" },
+	strip: { close: "Close", run: RESTART },
+	item: { close: "Close", run: RESTART },
+	solo: { run: RESTART },
+	tray: { close: "Close", run: RESTART },
 };
 
 /** A row only some viewers' planes take. */
-export type ViewerRow = "edit" | "run" | "view";
+export type ViewerRow = "edit" | "run";
 
 /**
- * Each viewer's rows: a plane the web viewer draws takes them all; one the
- * inspector draws (no web ui) none, as it runs nothing and has no web flags.
+ * Each viewer's rows: a plane that draws itself takes them all; one the
+ * explorer draws none, as it runs nothing and keeps no plane props.
  */
 export const VIEWER_ROWS: Record<ViewerKind, readonly ViewerRow[]> = {
-	web: ["edit", "run", "view"],
-	inspector: [],
+	plane: ["edit", "run"],
+	explorer: [],
 };
 
 /** The link rows. */
@@ -124,11 +120,11 @@ export type PlaneMenuProps = {
 	icon?: unknown;
 	/** Its path's names from the top, root left out: the head's path and Copy link. Null while unknown. */
 	names: readonly string[] | null;
-	/** The params its links carry, read as one is copied: the pane's. None for a tree row. */
+	/** The params its links carry, read as one is copied: the slot's. None for a tree row. */
 	params?: () => Params;
 	/**
-	 * Where the plane's info lands (`path`, the facts, and on a pane its run)
-	 * and how to ask for it (`ask`), as the menu opens. Left out for none.
+	 * Ask for the plane's info as the menu opens: its facts, and with a
+	 * `slot` its run there. Left out for none.
 	 */
 	info?: PlaneInfoAsk;
 	/** Which viewer draws the plane (`VIEWER_ROWS`). Left out where the place does not know. */
@@ -141,8 +137,6 @@ export type PlaneMenuProps = {
 	/** Rename... and Change icon...: the plane dialog, writing the place's way. */
 	edit?: PlaneEdit;
 	restart?: () => void;
-	/** The view group: the plane's flags, on a pane that can read and set them (`VIEWER_ROWS`). */
-	view?: PlaneView;
 	/** Null or left out for a plane that cannot be deleted. */
 	remove?: (() => void) | null;
 	/** Open to the side and Open in tray: a desktop menu's alone. Left out, neither row shows. */
@@ -155,8 +149,8 @@ export type PlaneMenuProps = {
 	onDialogDone?: () => void;
 };
 
-/** Where a plane's info lands, and how a menu opening asks for it. */
-export type PlaneInfoAsk = { path: Path; ask: () => void };
+/** What a menu opening asks `info` with: the plane's parent where known, the slot whose run where there is one. */
+export type PlaneInfoAsk = { parent?: string; slot?: string };
 
 /** A plane's path link: its path url with `params`, absolute. */
 export function pathLink(names: readonly string[], params: Params = {}): string {
@@ -185,14 +179,15 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 	const dialog = (focus: "name" | "icon") =>
 		edit && openPlaneDialog({ planeId: id, ...edit, focus, onDone: a.onDialogDone });
 
+	const asked = usePlaneInfo(landed && a.info ? { id, ...a.info } : null);
 	const info = [
 		<PlaneHead key="head" parts={parts} {...a} />,
-		landed && a.info ? <PlaneFacts key="facts" path={a.info.path} planeId={id} /> : null,
+		landed && a.info ? <PlaneFacts key="facts" info={asked} planeId={id} /> : null,
 	];
 
 	const run =
-		landed && a.info && rows.run !== undefined && takes("run")
-			? [<RunFacts key="run" panePath={a.info.path} Label={parts.Label} />]
+		landed && a.info?.slot && rows.run !== undefined && takes("run")
+			? [<RunFacts key="run" info={asked} Label={parts.Label} />]
 			: [];
 
 	const links = [
@@ -227,7 +222,7 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 			})
 		: [];
 
-	// Close is there for a plane that has not landed too: an absent pane leaves by it.
+	// Close is there for a plane that has not landed too: an absent slot leaves by it.
 	const place =
 		rows.close !== undefined && a.close
 			? [
@@ -276,9 +271,6 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 				]
 			: [];
 
-	const view =
-		landed && rows.view !== undefined && takes("view") && a.view ? viewRows(parts, a.view) : [];
-
 	const remove =
 		landed && a.remove
 			? [
@@ -289,20 +281,13 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 				]
 			: [];
 
-	// Info, links, opens, actions, then the edits to the plane's name, icon, children and view.
-	const groups = [
-		[...info, ...run],
-		links,
-		open,
-		[...restart, ...place, ...remove],
-		[...plane, ...view],
-	]
+	// Info, links, opens, actions, then the edits to the plane's name, icon and children.
+	const groups = [[...info, ...run], links, open, [...restart, ...place, ...remove], plane]
 		.map((g) => g.filter(Boolean))
 		.filter((g) => g.length > 0);
 
 	return (
 		<>
-			{a.info && landed ? <AskInfo info={a.info} /> : null}
 			{groups.map((g, i) => (
 				// biome-ignore lint/suspicious/noArrayIndexKey: the groups are fixed, in a fixed order.
 				<Fragment key={i}>
@@ -314,14 +299,11 @@ export function PlaneMenuItems({ parts, ...a }: PlaneMenuProps & { parts: MenuPa
 	);
 }
 
-/** Ask for the plane's info, once per mount: the menu is opening. Loading until it lands. */
-function AskInfo({ info }: { info: PlaneInfoAsk }) {
-	// biome-ignore lint/correctness/useExhaustiveDependencies: once per open, as it opened.
-	useEffect(() => {
-		clearPanePlaneInfo(info.path);
-		info.ask();
-	}, []);
-	return null;
+/** The plane's info, asked once as the menu mounts: it is opening. Null until it lands. */
+function usePlaneInfo(
+	ask: { id: string; parent?: string; slot?: string } | null,
+): PlaneInfo | null {
+	return useInfo(ask, coercePlaneInfo);
 }
 
 /** The plane's head: its icon and name, its path, and its id, a row that copies it. */
@@ -351,5 +333,5 @@ function PlaneHead({ parts, ...a }: PlaneMenuProps & { parts: MenuParts }) {
 }
 
 /** What callers build the props from. */
-export type { PlaneEdit, PlaneView };
+export type { PlaneEdit };
 export { OPEN_ROWS, type OpenRow };

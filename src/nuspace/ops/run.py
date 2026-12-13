@@ -1,6 +1,6 @@
 """``nuspace.run``: the ops over ``Space.runs``, one per lifecycle slot.
 
-A run is one kernel-dispatched execution of a cell: ``/.init``, a pane's
+A run is one kernel-dispatched execution of a cell: ``/.init``, a slot's
 plane, a boot-list plane, an agent's cell. ``add`` writes ``created_at``,
 ``start`` ``started_at``, ``interrupt`` ``interrupt_at``, ``kill``
 ``kill_at``, ``end`` ``ended_at``; ``stop`` writes two. ``add``,
@@ -87,7 +87,7 @@ def add(
         cell: What to run: the chain through the entry it reaches
             (``Cell.from_id(id)``: the node's canonical one).
         env: A plain dict, like environment variables, read by selector entries
-            (``{"web": {"sid": sid, "pane": pane}}``). Picklable data only.
+            (``{"web": {"sid": sid, "slot": slot, "plane": plane}}``). Picklable data only.
             Absent: an empty one.
         by: Who asked, eg ``nav``, ``init``.
         into: A ref set to the new run's id in the same commit.

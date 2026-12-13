@@ -4,11 +4,14 @@
 //
 // SidebarRef keeps desktop's write body (the sidebar's state is shared) and
 // draws nothing in the tree: the mobile shell puts its sidebar screen where it
-// wants it and reads the node by its path. ViewerRef keeps desktop's write
-// body too (../core/paths.ts).
+// wants it and reads the node by its path. ShellRef keeps desktop's write
+// body too (../core/paths.ts). The PlaneRef draws its phone face
+// (../plane/phone/PhonePlane.tsx), desktop's protocol and handlers.
 
 import { type NodeEntry, register } from "@nustackdev/ui-kit";
-import { applyViewerWrite } from "../core/paths";
+import { applyShellWrite } from "../core/paths";
+import { PhonePlane } from "../plane/phone/PhonePlane";
+import { PLANE_REF, planeEntry } from "../plane/ref";
 import { applySidebarWrite } from "../sidebar/state";
 import { MobileStage } from "./Stage";
 
@@ -19,12 +22,14 @@ export const mobileEntries: Record<string, NodeEntry> = {
 			write: (ctx, payload) => ctx.update((props) => applySidebarWrite(props, payload)),
 		},
 	},
-	ViewerRef: {
+	ShellRef: {
 		component: MobileStage,
 		handlers: {
-			write: (ctx, payload) => ctx.update((props) => applyViewerWrite(props, payload)),
+			write: (ctx, payload) => ctx.update((props) => applyShellWrite(props, payload)),
 		},
 	},
+	// The PlaneRef's phone face: desktop's protocol, flattened.
+	[PLANE_REF]: planeEntry(PhonePlane),
 };
 
 for (const [type, entry] of Object.entries(mobileEntries)) register(type, entry);

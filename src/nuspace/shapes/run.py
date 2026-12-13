@@ -3,7 +3,7 @@
 Two sheets, like a process table and the threads in each process:
 
 - **runs**, ``Space.runs[id]``: one :class:`Run` per kernel-dispatched run
-  (``run.add``: ``/.init``, a pane's plane, a boot-list plane, an agent's
+  (``run.add``: ``/.init``, a slot's plane, a boot-list plane, an agent's
   cell). No parent: what a prog does with its cells inside a run is not a run.
 - **execs**, ``Space.execs[run]``: one :class:`Exec` per cell executing
   inside a run, written by ``cell_body``, keyed by the chain below the
@@ -113,7 +113,7 @@ class Run(nu.Shape):
     ``cell`` is the chain of node ids from root to what it runs (the last
     one is the node), so relative paths and ``..`` follow the way it was
     reached. ``version`` is the node's ``prog_version`` when it was asked
-    for. ``by`` says who asked (a pane, ``/.init``, an agent, a test).
+    for. ``by`` says who asked (a slot, ``/.init``, an agent, a test).
     ``env`` is a plain dict like environment variables, read by selector entries.
     ``carrier`` is the pool handle the dispatcher hosts it on (reap, kill).
 

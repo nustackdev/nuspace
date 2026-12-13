@@ -7,7 +7,7 @@
 // shell and a phone never downloads desktop's drag and drop. Below the shells
 // everything is shared: the connection, the router, the desk and pane state,
 // the refs (../refs/register.ts registers the shared node types). Each shell
-// registers the two node types it draws itself (ViewerRef, SidebarRef) when
+// registers the two node types it draws itself (ShellRef, SidebarRef) when
 // its module loads, which is before its root opens the socket.
 
 import type { ComponentType } from "react";

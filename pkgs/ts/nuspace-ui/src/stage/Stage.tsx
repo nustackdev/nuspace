@@ -1,4 +1,4 @@
-// The stage: the working area where planes are drawn, the ViewerRef node's
+// The stage: the working area where planes are drawn, the ShellRef node's
 // component (the wire type keeps that name). It draws the one thing the
 // router shows (../core/router.ts), through its orchestrators:
 //
@@ -11,15 +11,15 @@
 //   desk     an empty desk: a hint to drag a plane in (../desk/Desk.tsx)
 //   pending  a spinner, until the desks, the roles or a path url's answer land
 //   missing  not found: a desk, a desk's item or a url that is none of
-//            them, drawn as a pane (../pane/NotFound.tsx)
+//            them, drawn as a slot (../slot/NotFound.tsx)
 //
 // Solo and desk are exclusive; the third orchestrator, the tray
 // (../tray/TrayLayer.tsx), overlays either and is mounted by the shell over
 // the whole window, outside the route.
 //
-// A pane draws the plane it shows: its recent, else its original. A link
-// inside a desk item navigates that plane item or pane in place, through the
-// router's anchor rule on the shell, which finds the pane by `data-pane`.
+// A slot draws the plane it shows: its recent, else its original. A link
+// inside a desk item navigates that plane item or slot in place, through the
+// router's anchor rule on the shell, which finds the slot by `data-pane`.
 //
 // Focus and scroll are this tab's, in memory, never in the desk. In a strip,
 // focus moves on a click in a pane. A focus change, or a change of its place,
@@ -35,19 +35,18 @@
 // menu's "Open in full". Where it lands is drawn as the region the drop
 // makes (./DropRegion.tsx).
 //
-// The stage reports every shown plane to the server through
-// `useShownPlanes` (../core/shown.ts): the router's, then the open tray
-// panes, with their params, whenever either changes and once on load. A
-// focus move changes neither, so it sends nothing. It also asks the server
-// which plane a path url names, and keeps the bar on the solo plane's path
-// (`usePathUrls`, ../core/paths.ts).
+// The stage reports every shown slot to the server through `useShownSlots`
+// (../slot/shown.ts): the router's, then the open trays, with their params,
+// whenever either changes and once on load. A focus move changes neither,
+// so it sends nothing. It also asks the server which plane a path url
+// names, and keeps the bar on the solo plane's path (`usePathUrls`,
+// ../core/paths.ts).
 //
-// One pane component for every orchestrator, and it never asks what kind of
-// thing it is drawing: each pane reads its own node
-// (`<stage>/panes/<pane>`, ../pane/state.ts) and hands the plane to its
-// viewer (../viewer/). Nothing here reads what a pane shows: the
-// orchestrators only say where each pane sits. A pane is keyed by its id,
-// so one that stays in its column is never remounted.
+// One slot component for every orchestrator (../slot/Slot.tsx), and it
+// never asks what kind of thing it is drawing: each slot is a record, drawn
+// from the space store and its own Slot node. Nothing here reads what a slot
+// shows: the orchestrators only say where each sits. A slot is keyed by its
+// id, so one that stays in its column is never remounted.
 
 import { EmptyState, type NodeProps, Spinner } from "@nustackdev/ui-kit";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -60,15 +59,14 @@ import {
 	useRoute,
 	useRoutes,
 } from "../core/router";
-import { useShownPlanes } from "../core/shown";
-import { useCellSpecs } from "../core/stage";
 import { shellMissing, stageArea, stageOne } from "../design";
 import { Desk } from "../desk/Desk";
-import type { PaneAt, StageView } from "../desk/drag";
+import type { SlotAt, StageView } from "../desk/drag";
 import { locate } from "../desk/model";
-import { paneIdOf } from "../pane/id";
-import { NotFound } from "../pane/NotFound";
-import { Pane } from "../pane/Pane";
+import { slotIdOf } from "../slot/id";
+import { NotFound } from "../slot/NotFound";
+import { Slot } from "../slot/Slot";
+import { useShownSlots } from "../slot/shown";
 import { Solo } from "../solo/Solo";
 import { useStageDrop } from "./drop";
 
@@ -80,24 +78,23 @@ export function stageViewOf(route: Route): StageView | null {
 	return { kind: route.item.kind, desk: route.desk, item: route.item.id };
 }
 
-/** Where the panes the stage shows sit. */
-function paneAt(route: Route): PaneAt {
+/** Where the slots the stage shows sit. */
+function slotAt(route: Route): SlotAt {
 	return route.kind === "item"
 		? { kind: route.item.kind, desk: route.desk, item: route.item.id }
 		: { kind: "solo" };
 }
 
 export function Stage({ path }: NodeProps) {
-	const cellSpecs = useCellSpecs(path);
 	const route = useRoute();
 	const routes = useRoutes();
 	const focused = useFocusedRoute();
-	// The panes in order with their params, as a key.
+	// The slots in order with their params, as a key.
 	const panesKey = JSON.stringify(routes.map((id) => [id, paramsOf(id)]));
 	const areaRef = useRef<HTMLDivElement | null>(null);
 	const drop = useStageDrop(stageViewOf(route));
 
-	useShownPlanes(path);
+	useShownSlots(path);
 	usePathUrls(path);
 
 	// The focused pane on screen. On every focus change, when the panes change
@@ -106,7 +103,7 @@ export function Stage({ path }: NodeProps) {
 	const place = strip ? JSON.stringify(locate(strip, focused)) : "";
 	// biome-ignore lint/correctness/useExhaustiveDependencies: runs on focus, the pane set and the focused pane's place, nothing else.
 	useEffect(() => {
-		if (strip && focused) show(areaRef.current, paneIdOf(focused), false);
+		if (strip && focused) show(areaRef.current, slotIdOf(focused), false);
 	}, [focused, panesKey, place]);
 
 	// A reveal (`openPane` from a sidebar pane row) may switch items first:
@@ -114,19 +111,12 @@ export function Stage({ path }: NodeProps) {
 	const [reveal, setReveal] = useState<{ id: string } | null>(null);
 	useEffect(() => onReveal((id) => setReveal({ id })), []);
 	useEffect(() => {
-		if (reveal) show(areaRef.current, paneIdOf(reveal.id), true);
+		if (reveal) show(areaRef.current, slotIdOf(reveal.id), true);
 	}, [reveal]);
 
-	const at = paneAt(route);
+	const at = slotAt(route);
 	const pane = (plane: string): ReactNode => (
-		<Pane
-			stagePath={path}
-			at={at}
-			paneId={paneIdOf(plane)}
-			planeId={plane}
-			cellSpecs={cellSpecs}
-			focused={plane === focused}
-		/>
+		<Slot shell={path} at={at} slot={slotIdOf(plane)} plane={plane} focused={plane === focused} />
 	);
 
 	if (route.kind === "pending") {

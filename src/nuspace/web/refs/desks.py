@@ -1,14 +1,15 @@
-"""The desks as one node on the browser's tree, beside the sidebar and the viewer.
+"""The desks as one node on the browser's tree, beside the sidebar and the slots.
 
-Write only, like the toaster: the browser keeps what it ships (every desk,
-every role, the title and icon of every plane on a desk) and draws nothing
-for it. The stage, the sidebar and the router read that copy. Roles ride here too: ``/``, the nav section and
+The browser keeps what it ships (every desk, every role) and draws nothing
+for it. The stage, the sidebar and the router read that copy. The title and
+icon of a plane on a desk are the space store's (:mod:`.space`), as for
+every other surface. Roles ride here too: ``/``, the nav section and
 the desks all resolve against them.
 
 Everything the desks node says and hears, in the browser's own words.
 
 - **Events**, browser to host. One path per op under ``<desks>.ops.``.
-- **Writes**, host to browser. Three, on the node's own path, tagged with an
+- **Writes**, host to browser. Two, on the node's own path, tagged with an
   ``op`` key. Each replaces what the browser held: no deltas.
 
 Nothing here reads or writes a store. Which op an event runs is
@@ -38,7 +39,6 @@ __all__ = [
     "on_write_items",
     "set_desks",
     "set_roles",
-    "set_titles",
 ]
 
 
@@ -53,11 +53,6 @@ def set_desks(desks: Ref, held: DictArg, order: ListArg[str]) -> Nu:
 def set_roles(desks: Ref, roles: DictArg) -> Nu:
     """Replace the roles: ``{home, settings, search}``, each a plane id."""
     return write(desks, "set_roles", roles=roles)
-
-
-def set_titles(desks: Ref, titles: DictArg) -> Nu:
-    """Replace the looks of the planes any desk links to: ``{plane_id: {title, icon}}``."""
-    return write(desks, "set_titles", titles=titles)
 
 
 # --- Events: browser -> host --------------------------------------------------
@@ -110,10 +105,6 @@ class DesksRef(MountedRef):
     def set_roles(self, roles: DictArg) -> Nu:
         """Replace the roles: role to plane id."""
         return set_roles(self, roles)
-
-    def set_titles(self, titles: DictArg) -> Nu:
-        """Replace the looks of the desk planes: plane id to ``{title, icon}``."""
-        return set_titles(self, titles)
 
     def on_create_desk(self) -> Changed:
         """``{desk_id, desk}``, ``desk`` as ``{name, items}``."""

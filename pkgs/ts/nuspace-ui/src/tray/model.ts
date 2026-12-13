@@ -7,8 +7,8 @@
 // desktop's: the phone shows none and keeps none (../mobile/App.tsx).
 //
 // The tray holds each plane at most once, keyed by the plane's id, which is
-// also its pane's id (../pane/id.ts): the pane the stage shows it in, so a
-// plane moving between the stage and its tray keeps its pane and its run.
+// also its slot's id (../slot/id.ts): the slot the stage shows it in, so a
+// plane moving between the stage and its tray keeps its slot and its run.
 // Trying a plane already in the tray opens that tray, never a second one.
 //
 // A tray is a regular pane only while its tray pane is open (the kit's
@@ -42,9 +42,9 @@ import {
 	trimTrays,
 } from "@nustackdev/ui-kit";
 import { hrefFor, type Link, type Params, shapeOf } from "../core/router";
-import type { TrayPlane } from "../core/shown";
 import * as M from "../desk/model";
 import type { PlaneTree } from "../sidebar/types";
+import type { TrayPlane } from "../slot/shown";
 
 /** The kit stack's state, keyed by plane, plus the params each tray is shown with. */
 export type TrayState = TrayStackState & {
@@ -61,9 +61,9 @@ export const TRAY_LABEL = "Tray";
 /** Nothing trays. */
 export const NO_TRAYS: TrayState = { ...trayStackState(), params: {} };
 
-/** The trays with their planes and params, in bar order: each tray's pane is its plane's. */
+/** The trays with their planes and params, in bar order: each tray's slot is its plane's. */
 export function trayPlanes(state: TrayState): TrayPlane[] {
-	return state.order.map((plane) => ({ pane: plane, plane, params: state.params[plane] ?? {} }));
+	return state.order.map((plane) => ({ slot: plane, plane, params: state.params[plane] ?? {} }));
 }
 
 /** `params` cut to the trays in `order`; the same object when nothing goes. */
@@ -191,7 +191,7 @@ export function withoutMissing(state: TrayState, known: (plane: string) => boole
  * parent folded, a fresh tab, a reload) is out of it too. Gone only when the
  * branch it sat in still ships open, listing planes and not it; root's
  * branch is always open. Anything else is not known gone: an open tray's pane
- * says so itself (../pane/Pane.tsx).
+ * says so itself (../slot/Slot.tsx).
  */
 export function goneFromTree(tree: PlaneTree, plane: string, parent: string | undefined): boolean {
 	if (plane in tree || parent === undefined) return false;

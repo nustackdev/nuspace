@@ -24,7 +24,6 @@
 // The rail is the sidebar folded, drawn by the shell beside the sidebar's
 // node rather than inside it, so it reads that node's tree by its path.
 
-import type { Path } from "@nustackdev/ui-core";
 import { cn, IconButton, ScrollArea, Shortcut } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { useMemo } from "react";
@@ -50,8 +49,8 @@ import { SidebarToggle } from "./SidebarHeader";
 import { usePlaneTree, useShownTree } from "./state";
 import { childrenOf, KIND_PLANE, type PlaneTree, ROOT_ID, rootId } from "./types";
 
-export function SidebarRail({ sidebar }: { sidebar: Path | null }) {
-	const tree = useShownTree(usePlaneTree(sidebar));
+export function SidebarRail() {
+	const tree = useShownTree(usePlaneTree());
 	const roles = useRoles();
 	const route = useRoute();
 	const desks = useDesks();

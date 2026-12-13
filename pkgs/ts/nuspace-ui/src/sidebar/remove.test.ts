@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deletedPlane } from "../refs/toast";
+import { removeNodes } from "../space/ref";
 import { canDelete, deletePlane } from "./remove";
 import { coerceTree, ROOT_ID } from "./types";
 
 vi.mock("../refs/toast", () => ({ deletedPlane: vi.fn() }));
+vi.mock("../space/ref", () => ({ removeNodes: vi.fn() }));
 
 const tree = coerceTree([
 	{ id: ROOT_ID, kind: "space", title: "", parent: ROOT_ID, children: ["home", "a"] },
@@ -23,12 +25,11 @@ describe("deleting a plane", () => {
 		expect(canDelete(tree, "a")).toBe(true);
 	});
 
-	it("sends one op at once, toasts an Undo, and leaves the tab where it is", () => {
+	it("sends one SpaceRef remove at once, toasts an Undo, and leaves the tab where it is", () => {
 		window.history.replaceState(null, "", "/c/@a1");
-		const notify = vi.fn();
-		deletePlane(notify, "a", "A");
-		expect(notify).toHaveBeenCalledExactlyOnceWith("plane.delete", { plane_id: "a" });
-		expect(deletedPlane).toHaveBeenCalledWith("a", "A");
+		deletePlane("a", ROOT_ID, "A");
+		expect(removeNodes).toHaveBeenCalledExactlyOnceWith(["a"], ROOT_ID);
+		expect(deletedPlane).toHaveBeenCalledWith("a", ROOT_ID, "A");
 		expect(window.location.pathname).toBe("/c/@a1");
 	});
 });

@@ -1,41 +1,25 @@
 // The SidebarRef node: what the wire writes, and the fold state the browser
 // keeps.
 //
-// The wire half is every Plane the open branches hold, a branch at a time by
-// `set_branch` (./types.ts `foldBranch`), joined into one flat `tree`, and the
-// registered Planes the Add plane popup offers, seeded as the `registered`
-// prop at boot and replaced by `set_registered` after a rescan of the specs,
-// and the answer to a row menu's `plane.info` (`set_plane_info`, the plane's
-// facts, ../plane/info.ts). All land in props.
+// The planes tree is not here: the sidebar driver feeds it into the space
+// store (../space/tree.ts), one open branch at a time, and the sidebar reads
+// it there like every other surface naming a plane. What stays on this node
+// is the sidebar's own: the registered Planes the Add plane popup offers,
+// seeded as the `registered` prop at boot and replaced by `set_registered`
+// after a rescan of the specs.
 //
-// The browser half is which branches are open. The server never sees it, none
-// of it survives a reload, and none of it should. It lives in the node's
-// `local` prop (see core/local.ts).
-//
-// ## Why this type keeps a write handler
-//
-// Three ops ride a payload told apart by an `op` key, and the store's default
-// write has nothing to dispatch on. The first top level `set_branch` also sets
-// `loaded`, which is what tells an empty Space from a tree that has not landed.
+// The browser half is which branches are open. The server hears each open
+// and close (`plane.expand`, `plane.collapse`), so it feeds those branches;
+// none of it survives a reload, and none of it should. It lives in the
+// node's `local` prop (see core/local.ts).
 
-import { getNode, type Path, type Props } from "@nustackdev/ui-core";
-import { useProps, useTree } from "@nustackdev/ui-kit";
+import type { Path, Props } from "@nustackdev/ui-core";
+import { useProps } from "@nustackdev/ui-kit";
 import { useMemo } from "react";
 import { useShowDotted } from "../core/dotted";
 import { patchLocal, useLocalSlot } from "../core/local";
-import { coercePlaneInfo } from "../plane/info";
-import {
-	type Branches,
-	coerceRegistered,
-	EMPTY_BRANCHES,
-	EMPTY_TREE,
-	foldBranch,
-	joinBranches,
-	type PlaneTree,
-	ROOT_ID,
-	type SidebarValue,
-	withoutDotted,
-} from "./types";
+import { usePlaneTree, usePlaneTreeLoaded } from "../space/tree";
+import { coerceRegistered, type PlaneTree, type SidebarValue, withoutDotted } from "./types";
 
 // -- Browser-owned state ------------------------------------------------------
 
@@ -51,56 +35,24 @@ export const EMPTY_LOCAL: SidebarState = { expanded: [] };
 /** Apply one inbound payload to this node's props. Pure, so it is testable. */
 export function applySidebarWrite(props: Props, payload: unknown): void {
 	const p = (payload ?? {}) as Record<string, unknown>;
-	const op = String(p.op ?? "");
-	if (op === "set_plane_info") {
-		props.planeInfo = coercePlaneInfo(p.info);
-		return;
-	}
-	if (op === "set_registered") {
+	if (p.op === "set_registered") {
 		props.registered = Array.isArray(p.registered) ? p.registered : [];
-		return;
 	}
-	if (op !== "set_branch") return;
-	const parent = String(p.parent ?? "");
-	if (!parent) return;
-	const ids = Array.isArray(p.ids) ? p.ids.map(String) : [];
-	const kept = foldBranch(
-		(props.branches as Branches | undefined) ?? EMPTY_BRANCHES,
-		parent,
-		ids,
-		p.rows,
-	);
-	props.branches = kept;
-	props.tree = joinBranches(kept, (props.tree as PlaneTree | undefined) ?? EMPTY_TREE);
-	if (parent === ROOT_ID) props.loaded = true;
 }
 
 // -- Reads --------------------------------------------------------------------
 
+/** The tree off the space store, and the registered Planes off this node. */
 export function useSidebarValue(path: Path): SidebarValue {
 	const props = useProps(path);
-	const tree = (props.tree as SidebarValue["tree"] | undefined) ?? EMPTY_TREE;
-	const loaded = props.loaded === true;
+	const tree = usePlaneTree();
+	const loaded = usePlaneTreeLoaded();
 	const raw = props.registered;
 	const registered = useMemo(() => coerceRegistered(raw), [raw]);
 	return useMemo(() => ({ tree, loaded, registered }), [tree, loaded, registered]);
 }
 
-/** The sidebar node's tree, by its path: what the rail draws beside it. Empty until it lands. */
-export function usePlaneTree(sidebar: Path | null): PlaneTree {
-	return useTree((s) => {
-		const props = sidebar ? getNode(s.root, sidebar)?.props : undefined;
-		return (props?.tree as PlaneTree | undefined) ?? EMPTY_TREE;
-	});
-}
-
-/** Whether the sidebar node's tree has landed: an empty tree then is an empty Space. */
-export function usePlaneTreeLoaded(sidebar: Path | null): boolean {
-	return useTree((s) => {
-		const props = sidebar ? getNode(s.root, sidebar)?.props : undefined;
-		return props?.loaded === true;
-	});
-}
+export { usePlaneTree, usePlaneTreeLoaded };
 
 export function useExpanded(path: Path): string[] {
 	return useLocalSlot(path, EMPTY_LOCAL, (s) => s.expanded);

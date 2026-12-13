@@ -1,45 +1,45 @@
-// Dragging cells: off a cell's grip, within a pane,
-// onto another open pane, or onto a plane's row in the sidebar.
+// Dragging cells: off a cell's grip, within its plane, or onto a plane's
+// row in the sidebar.
 //
 // A pointer drag, as the cell grip always was: the grip is also the button
 // that opens the cell's menu, and a press that never travels past the kit's
 // `CLICK_SLOP` is that click. Once it travels, every move reads what is
-// under the pointer (`document.elementFromPoint`), so the drag crosses panes
-// and the sidebar with no drop handlers of their own. The desk's drags are
-// native HTML5 (../../desk/dnd.ts) and never see this one.
+// under the pointer (`document.elementFromPoint`), so the drag reaches the
+// sidebar with no drop handlers of its own. The desk's drags are native
+// HTML5 (../../desk/dnd.ts) and never see this one.
 //
 // What it aims at (`aimAt`):
 //
 //   a Planes tree row (`PLANE_ROW`)   the end of that plane, when it is one
-//                                     the cell may go to: the source pane's
-//                                     `cell.targets` answer, asked as the
-//                                     drag starts (editable web planes, not
-//                                     system, not removed). Its own plane,
-//                                     or one not offered, rings refused
-//   a pane (`data-pane`)              a spot in its plane (`spotIn`), read
-//                                     off the rows as drawn, beside a cell
-//                                     too. Another pane takes a cell only
-//                                     when its plane does (`LAYOUT_TAKES`:
-//                                     editable, not system)
+//                                     the cell may go to: SpaceRef's
+//                                     `targets` answer, asked as the drag
+//                                     starts (live web planes, not system).
+//                                     Its own plane, or one not offered,
+//                                     rings refused
+//   its own plane (`LAYOUT_PLANE`)    a spot in it (`spotIn`), read off the
+//                                     rows as drawn: beside a cell too under
+//                                     Layout, only the gaps under List
 //
-// The spot becomes an op through ./model.ts `dropOp`: the whole new rows of
-// the plane it lands on (`layout.set` within one, `layout.transfer` onto
-// another pane), or a plain `cell.transfer` onto a sidebar row. Null draws
-// no mark and sends nothing. One drag is in flight at most, kept here outside React
-// (`useDragMark`, `useSidebarAim`, `useDragged`), so the source pane, the
-// target pane and the sidebar each draw their own part of it. Escape drops
+// Another open plane takes nothing: a cell moves across planes through the
+// sidebar or Move to, a SpaceRef transfer either way.
+//
+// The spot becomes a drop through ./model.ts `dropOp`: the plane's new rows,
+// which its arrangement sends (../writes.ts), or a transfer onto a sidebar
+// row. Null draws no mark and sends nothing. One drag is in flight at most,
+// kept here outside React (`useDragMark`, `useSidebarAim`, `useDragged`), so
+// the plane and the sidebar each draw their own part of it. Escape drops
 // the drag.
 //
 // Under the pointer, for the whole drag, rides the chip every drag shows
-// (../../desk/drag.ts `dragChipOf`, the sidebar's and the pane headers'),
+// (../../desk/drag.ts `dragChipOf`, the sidebar's and the slot headers'),
 // saying "Cell". A native drag hands it to the browser as its image; this
 // one carries it itself, and takes it away on drop or Escape.
 //
-// Held near the edge of a pane's body or the sidebar, it scrolls them
+// Held near the edge of a slot's body or the sidebar, it scrolls them
 // (../../desk/autoscroll.ts `dragScroll`), and aims again on every scroll,
 // so the mark stays under the pointer while what is under it moves.
 //
-// ## Where in a pane
+// ## Where in a plane
 //
 // Against the rows the plane draws (`LAYOUT_ROW`), top to bottom:
 //
@@ -54,28 +54,18 @@
 //                                         its column
 //   a strip's column under its cells      the column's end
 
-import type { Path } from "@nustackdev/ui-core";
 import { CLICK_SLOP } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { useMemo, useSyncExternalStore } from "react";
 import { dragScroll } from "../../desk/autoscroll";
 import { CHIP_GRAB, dragChipOf } from "../../desk/drag";
-import { paneIdOf } from "../../pane/id";
-import { clearPaneTargets, paneLayout, panePath, paneTargets } from "../../pane/state";
-import { type LayoutOp, type Notify, sendOp } from "../ops";
+import { ask } from "../../space/ref";
+import { coerceTargets, type Target } from "../transfer";
 import type { LayoutRow } from "../types";
-import { dropOp, rowKey, type Side, type Source, type Spot, seatOf } from "./model";
+import { LAYOUT_COLUMN, LAYOUT_PLANE, LAYOUT_ROW, PLANE_ROW } from "./attrs";
+import { type DropOp, dropOp, rowKey, type Side, type Source, type Spot, seatOf } from "./model";
 
-/** On a plane's root: its id. Where a pane's layout is read from. */
-export const LAYOUT_PLANE = "data-layout-plane";
-/** On a plane's root when another plane's cells may land on it: editable, not system. */
-export const LAYOUT_TAKES = "data-layout-takes";
-/** On each row the plane draws: its key, its first cell. A cell alone carries it on its own row. */
-export const LAYOUT_ROW = "data-layout-row";
-/** On each column of a strip: its index. */
-export const LAYOUT_COLUMN = "data-layout-column";
-/** On each Planes tree row: its plane id. A cell dropped on it goes to that plane's end. */
-export const PLANE_ROW = "data-plane-row";
+export { LAYOUT_COLUMN, LAYOUT_PLANE, LAYOUT_ROW, PLANE_ROW };
 
 /** The share of a cell's width, either side, that drops beside it. */
 export const SIDE_BAND = 1 / 4;
@@ -111,7 +101,7 @@ export function zoneAt(box: Box, x: number, y: number, sides: boolean): Side | "
 
 const within = (b: Box, y: number) => b.height > 0 && y >= b.top && y < b.top + b.height;
 
-// -- Reading the pane under the pointer --------------------------------------
+// -- Reading the plane under the pointer -------------------------------------
 
 const boxOf = (el: Element): Box => el.getBoundingClientRect();
 
@@ -178,7 +168,7 @@ export function spotIn(root: Element, plane: string, x: number, y: number, sides
 
 // -- What a drag shows (pure) -------------------------------------------------
 
-/** How a target pane marks a drop: a line on a cell, above a strip (by its key), or under the last row. */
+/** How a plane marks a drop: a line on a cell, above a strip (by its key), or under the last row. */
 export type Mark =
 	| { kind: "above" | "below"; cell: string }
 	| { kind: Side; cell: string; hint: string }
@@ -189,7 +179,7 @@ export type Mark =
 export const SIDE_BY_SIDE = "Side by side";
 export const NEW_COLUMN = "New column";
 
-/** The mark `spot` draws on the pane whose layout is `layout`. Null for none there (the sidebar's end). */
+/** The mark `spot` draws on the plane whose layout is `layout`. Null for none there (the sidebar's end). */
 export function markOf(spot: Spot, layout: readonly LayoutRow[]): Mark | null {
 	if (spot.kind === "gap") {
 		const row = layout[spot.index];
@@ -216,8 +206,8 @@ export function markOf(spot: Spot, layout: readonly LayoutRow[]): Mark | null {
 
 // -- The drag in flight -------------------------------------------------------
 
-/** Where a drag is aimed: the spot, the op a drop sends, or why it is refused (a sidebar row). */
-export type Aim = { spot: Spot; op: LayoutOp | null; refused: string | null };
+/** Where a drag is aimed: the spot, what a drop sends, or why it is refused (a sidebar row). */
+export type Aim = { spot: Spot; op: DropOp | null; refused: string | null };
 
 type Now = { source: Source; aim: Aim | null; mark: Mark | null };
 
@@ -267,39 +257,54 @@ export function useSidebarAim(): SidebarAim | null {
 
 /** What a drag needs of the plane it starts on. */
 export type DragFrom = {
-	/** The ViewerRef node: every pane, and so every layout, hangs under it. */
-	stagePath: Path;
-	/** The source pane's ops: a drop goes out here, a transfer too. */
-	notify: Notify;
+	/** The plane's rows as they are now: what a drop is worked out on. */
+	layout: () => readonly LayoutRow[];
+	/** Spots beside a cell are offered: Layout's, never List's. */
+	sides: boolean;
+	/** The drop, sent where its arrangement says (../writes.ts). */
+	onDrop: (op: DropOp) => void;
 	/** The drag began (past the slop). */
 	onStart?: () => void;
 	/** The press never travelled: a click. */
 	onClick?: () => void;
 };
 
+/** The planes a cell may go to, as `targets` answered this drag; null until it lands. */
+let targets: Target[] | null = null;
+
+/** Ask SpaceRef where a cell may go, for the drag starting now. */
+function askTargets(): void {
+	targets = null;
+	ask("targets", {}, (value) => {
+		if (now) targets = coerceTargets(value);
+	});
+}
+
+/** Set the targets as an answer would: for tests. */
+export function setDragTargets(next: Target[] | null): void {
+	targets = next;
+}
+
 /** Where a drag of `source` at (`x`, `y`) is aimed, null for nowhere. */
-export function aimAt(source: Source, stagePath: Path, x: number, y: number): Aim | null {
+export function aimAt(source: Source, from: DragFrom, x: number, y: number): Aim | null {
 	const el = document.elementFromPoint(x, y);
 	if (!el) return null;
-	const layoutOf = (plane: string) => paneLayout(panePath(stagePath, paneIdOf(plane))) ?? [];
 	const row = el.closest(`[${PLANE_ROW}]`);
 	if (row) {
 		const plane = row.getAttribute(PLANE_ROW) ?? "";
 		if (!plane) return null;
 		const spot: Spot = { kind: "end", plane };
 		if (plane === source.plane) return { spot, op: null, refused: ALREADY_HERE };
-		const targets = paneTargets(panePath(stagePath, paneIdOf(source.plane)));
 		if (!targets) return null;
 		if (!targets.some((t) => t.id === plane)) return { spot, op: null, refused: NOT_A_TARGET };
-		const op = dropOp(source, spot, layoutOf(source.plane), []);
+		const op = dropOp(source, spot, from.layout());
 		return op ? { spot, op, refused: null } : null;
 	}
 	const root = el.closest("[data-pane]")?.querySelector(`[${LAYOUT_PLANE}]`);
 	const plane = root?.getAttribute(LAYOUT_PLANE);
-	if (!root || !plane) return null;
-	if (plane !== source.plane && !root.hasAttribute(LAYOUT_TAKES)) return null;
-	const spot = spotIn(root, plane, x, y, true);
-	const op = dropOp(source, spot, layoutOf(source.plane), layoutOf(plane));
+	if (!root || plane !== source.plane) return null;
+	const spot = spotIn(root, plane, x, y, from.sides);
+	const op = dropOp(source, spot, from.layout());
 	return op ? { spot, op, refused: null } : null;
 }
 
@@ -308,7 +313,7 @@ const sameAim = (a: Aim | null, b: Aim | null) => JSON.stringify(a) === JSON.str
 /**
  * Start a drag of `source` from a press on its grip. Past the slop it is a
  * drag: it asks for the cell's targets, aims on every move, and on release
- * sends the op its aim holds. Short of it, `onClick`.
+ * sends the drop its aim holds. Short of it, `onClick`.
  */
 export function startDrag(e: React.PointerEvent, source: Source, from: DragFrom): void {
 	if (e.button !== 0) return;
@@ -330,12 +335,9 @@ export function startDrag(e: React.PointerEvent, source: Source, from: DragFrom)
 
 	const aim = (x: number, y: number) => {
 		if (!now) return;
-		const next = aimAt(source, from.stagePath, x, y);
+		const next = aimAt(source, from, x, y);
 		if (sameAim(now.aim, next)) return;
-		const layout = next
-			? (paneLayout(panePath(from.stagePath, paneIdOf(next.spot.plane))) ?? [])
-			: [];
-		set({ source, aim: next, mark: next?.op ? markOf(next.spot, layout) : null });
+		set({ source, aim: next, mark: next?.op ? markOf(next.spot, from.layout()) : null });
 	};
 	const move = (ev: PointerEvent) => {
 		if (!on) {
@@ -344,11 +346,10 @@ export function startDrag(e: React.PointerEvent, source: Source, from: DragFrom)
 			body.cursor = "grabbing";
 			set({ source, aim: null, mark: null });
 			chip = dragChipOf(null, CELL_CHIP);
-			// Over the panes and the sidebar, which stack above the page.
+			// Over the slots and the sidebar, which stack above the page.
 			chip.style.zIndex = "50";
 			document.body.append(chip);
-			clearPaneTargets(panePath(from.stagePath, paneIdOf(source.plane)));
-			from.notify("cell.targets", {});
+			askTargets();
 			from.onStart?.();
 		}
 		last = { x: ev.clientX, y: ev.clientY };
@@ -378,7 +379,7 @@ export function startDrag(e: React.PointerEvent, source: Source, from: DragFrom)
 		}
 		const op = ev.type === "pointerup" ? now?.aim?.op : null;
 		set(null);
-		if (op) sendOp(from.notify, op);
+		if (op) from.onDrop(op);
 	};
 	const key = (ev: KeyboardEvent) => {
 		if (ev.key !== "Escape" || !on) return;

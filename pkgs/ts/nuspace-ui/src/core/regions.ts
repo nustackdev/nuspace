@@ -1,7 +1,7 @@
 // Finding a region in the tree.
 //
 // The shell's two regions are nodes like any other, and what identifies one is
-// its type -- "SidebarRef", "ViewerRef" -- exactly the way nudle's router finds
+// its type -- "SidebarRef", "ShellRef" -- exactly the way nudle's router finds
 // its planes by type rather than by a slot name the shell would have to agree
 // with in a second place. The wire type is already the contract both sides
 // keep; a slot name would be a second one.

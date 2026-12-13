@@ -1,4 +1,4 @@
-"""Selectors as data: the syntax, the order ``load`` applies them in, the web device's ``.web`` entry.
+"""Selectors as data: the syntax, the order ``load`` applies them in, the web device's ``.web`` and ``*`` entries.
 
 What a selector does to a running cell (classes, env inheritance, headless
 ``.web`` cells, a move above a run) is tested against a real kernel in
@@ -13,7 +13,7 @@ from _support.kernel_selectors import Mark, Tagged
 import nu
 from nu.lang import wire
 from nuspace.cell import Cell
-from nuspace.selector import Selectors, class_of, ordered, selected
+from nuspace.selector import EVERY, Selectors, class_of, ordered, selected
 from nuspace.space.local import drivers
 from nuspace.space.local.session import (
     ADDRESS,
@@ -23,7 +23,7 @@ from nuspace.space.local.session import (
     address,
     web_selectors,
 )
-from nuspace.web.tab.selectors import SELECTOR, OnTab, selectors
+from nuspace.web.tab.selectors import SELECTOR, OffTab, OnTab, selectors
 from nustd.redis import client
 from nustd.redis.server.resources import socket_path_at
 
@@ -35,12 +35,24 @@ def _same(term: nu.Nu) -> nu.Nu:
     return term
 
 
+def _twice(term: nu.Nu) -> nu.Nu:
+    return term >> term
+
+
 # --- Syntax --------------------------------------------------------------------------------
 
 
 def test_a_selector_names_one_class():
     assert class_of(".web") == "web"
     assert class_of(".my-class_2") == "my-class_2"
+
+
+def test_the_universal_selector_names_every_node():
+    assert class_of("*") == EVERY == "*"
+    held = Selectors(ordered((), {".x": (_same,), "*": (_twice,)}))
+    assert held.matching(["x"], CELL, {}) == (_same, _twice)
+    assert held.matching([], CELL, {}) == (_twice,)
+    assert held.matching(["other"], CELL, {}) == (_twice,)
 
 
 @pytest.mark.parametrize(
@@ -131,8 +143,9 @@ def test_selectors_pickle_to_reach_every_carrier():
         {".t": Tagged(), ".m": (Mark("m"),), ".f": lambda cell, env: ()},
     )
     back = wire.loads(wire.dumps(Selectors(pairs)))
-    assert [c for c, _ in back.pairs] == ["web", "t", "m", "f"]
+    assert [c for c, _ in back.pairs] == ["web", "*", "t", "m", "f"]
     assert isinstance(back.pairs[0][1], OnTab)
+    assert isinstance(back.pairs[1][1], OffTab)
 
 
 # --- The web device's entry ---------------------------------------------------------------
@@ -140,8 +153,9 @@ def test_selectors_pickle_to_reach_every_carrier():
 
 def test_the_web_device_declares_its_entry_as_data():
     held = selectors(lambda: "127.0.0.1:9", "/tmp/up")
-    assert list(held) == [SELECTOR] == [".web"]
+    assert list(held) == [SELECTOR, EVERY] == [".web", "*"]
     assert isinstance(held[".web"], OnTab)
+    assert isinstance(held["*"], OffTab)
 
 
 @pytest.mark.parametrize("env", [{}, {"other": {"sid": "t1"}}, {"web": {}}, {"web": {"sid": ""}}])
@@ -151,7 +165,7 @@ def test_the_web_entry_gives_nothing_for_a_run_with_no_tab(env):
 
 def test_the_web_entry_builds_a_fresh_transform_at_every_load():
     entry = OnTab(address(), "/tmp/up", around=client.connect(ADDRESS, "unix:///tmp/r.sock"))
-    env = {"web": {"sid": "tab-7", "pane": "x"}}
+    env = {"web": {"sid": "tab-7", "slot": "x"}}
     (first,) = entry(CELL, env)
     assert isinstance(first(nu.Literal(1)), nu.With)
     (second,) = entry(CELL, env)

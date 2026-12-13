@@ -1,16 +1,14 @@
 import { toast } from "@nustackdev/ui-kit";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { typePath } from "../core/regions";
-import { notifyOp } from "../core/wire";
-import { onCreated } from "../plane/create";
+import { onCreated } from "../space/create";
+import { restoreNodes } from "../space/ref";
 import { applyToastWrite, deletedCells, deletedPlane } from "./toast";
 
 vi.mock("@nustackdev/ui-kit", async (real) => ({
 	...(await real<typeof import("@nustackdev/ui-kit")>()),
 	toast: vi.fn(),
 }));
-vi.mock("../core/wire", () => ({ notifyOp: vi.fn() }));
-vi.mock("../core/regions", () => ({ typePath: vi.fn() }));
+vi.mock("../space/ref", () => ({ restoreNodes: vi.fn() }));
 
 /** The action of the one toast shown, clicked. */
 function undo(): void {
@@ -52,32 +50,28 @@ describe("ToastRef", () => {
 		expect(toast).not.toHaveBeenCalled();
 	});
 
-	it("toasts a cells delete with an Undo sent on the toaster's own path", () => {
-		vi.mocked(typePath).mockReturnValue(["shell", "toast"]);
-		deletedCells(["a", "b"]);
+	it("toasts a cells delete with an Undo that is SpaceRef's restore", () => {
+		deletedCells(["a", "b"], "p");
 		expect(vi.mocked(toast).mock.calls[0][0].title).toBe("2 cells deleted");
 		undo();
-		expect(notifyOp).toHaveBeenCalledWith(["shell", "toast"], "cell.restore", {
-			cell_ids: ["a", "b"],
-		});
+		expect(restoreNodes).toHaveBeenCalledWith(["a", "b"], "p");
 	});
 
-	it("says one cell, and a plane's delete undoes by its id", () => {
-		vi.mocked(typePath).mockReturnValue(["toast"]);
-		deletedCells(["a"]);
+	it("says one cell, and a plane's delete undoes by its id under its parent", () => {
+		deletedCells(["a"], "p");
 		expect(vi.mocked(toast).mock.calls[0][0].title).toBe("Cell deleted");
 		vi.mocked(toast).mockClear();
-		deletedPlane("p", "Notes");
+		deletedPlane("p", "space", "Notes");
 		expect(vi.mocked(toast).mock.calls[0][0]).toMatchObject({
 			title: "Plane deleted",
 			description: "Notes",
 		});
 		undo();
-		expect(notifyOp).toHaveBeenCalledWith(["toast"], "plane.restore", { plane_id: "p" });
+		expect(restoreNodes).toHaveBeenCalledWith(["p"], "space");
 	});
 
 	it("toasts nothing for no cells", () => {
-		deletedCells([]);
+		deletedCells([], "p");
 		expect(toast).not.toHaveBeenCalled();
 	});
 });

@@ -1,6 +1,6 @@
 """The web device's own nu interactions: small reads over plain values, kept out of the feed files.
 
-A pane's URL and a link's icon, what the ops build links with, are
+A slot's URL and a link's icon, what the ops build links with, are
 :mod:`nuspace.web.ops.urls`.
 
 - :data:`ErrorType`, :data:`ErrorMessage`: a caught error's type name and

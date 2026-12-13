@@ -121,37 +121,3 @@ export const paneBody = cn(
  * ./document.ts `docPlaneWidth`).
  */
 export const paneBodyInset = cn(paneBody, "[--plane-inset:var(--tray-inset,0px)]");
-
-/** A setting's row, on a kit menu item: label on the left, its switch on the right. */
-export const paneMenuRow = "gap-3";
-
-export const paneMenuText = "flex min-w-0 flex-1 flex-col";
-
-export const paneMenuLabel = "text-sm text-text-primary";
-
-export const paneMenuHint = "text-xs text-text-muted";
-
-/** The row's switch only shows the state: the row takes the click. */
-export const paneMenuSwitch = "pointer-events-none";
-
-/** A choice setting: its label, then its values side by side under it. */
-export const paneMenuChoice = "flex flex-col gap-1.5 px-2 pt-1.5 pb-1";
-
-export const paneMenuChoices = "grid grid-cols-3 gap-1";
-
-/**
- * One value of a choice, a menu item drawn as a small tile: its picture over
- * its name. The picked one keeps a quiet fill and a stronger line, like a
- * selected sidebar row; the others are muted until hovered.
- */
-export function paneMenuChoiceItem(on: boolean): string {
-	return cn(
-		"flex-col justify-center gap-1 rounded-md border px-1 py-1.5 text-xs [&_svg]:text-inherit",
-		on
-			? "border-border-default bg-doc-active text-text-primary"
-			: "border-border-subtle text-text-muted",
-	);
-}
-
-/** The picture in a width tile: a pane outline and the content's lines in it. */
-export const paneMenuWidthPicture = "shrink-0";

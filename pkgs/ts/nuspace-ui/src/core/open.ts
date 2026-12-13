@@ -28,7 +28,7 @@
 // A menu leaves out the row of the spot the plane is in already
 // (../menu/openRows.ts), and Open but on a sidebar row. A sidebar row's
 // click and its menu's Open go full, always. A focus brings the pane on screen (its desk item, scrolled to) or
-// opens and raises its tray window, then flashes it (../pane/flash.ts).
+// opens and raises its tray window, then flashes it (../slot/flash.ts).
 // Params travel with every move: the ones it shows where it is.
 //
 // A link in content (`follow`) focuses its plane where it is on screen
@@ -43,8 +43,8 @@
 
 import type { AnchorRule } from "@nustackdev/ui-kit";
 import * as M from "../desk/model";
-import { flashPane } from "../pane/flash";
 import { folderKey, setFolded } from "../sidebar/folders";
+import { flashPane } from "../slot/flash";
 import { closeTrayPane, inTray, retargetTray, trayLink, trayPlane } from "../tray/store";
 import {
 	closeItem,

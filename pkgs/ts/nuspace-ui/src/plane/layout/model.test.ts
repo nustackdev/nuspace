@@ -1,5 +1,5 @@
 // The layout model: reading order, and above all the rows a drop, a key, a
-// resize or a create sends. Given a drag source and a drop spot, which op
+// resize or a create sends. Given a drag source and a drop spot, which drop
 // goes out with which rows, or none.
 
 import { describe, expect, it } from "vitest";
@@ -12,7 +12,6 @@ import {
 	readingOrder,
 	resized,
 	rowKey,
-	rowsInOrder,
 	type Source,
 	type Spot,
 	sharesOf,
@@ -56,8 +55,8 @@ const column = (row: string, k: number, index: number, plane = P): Spot => ({
 });
 const end = (plane: string): Spot => ({ kind: "end", plane });
 
-/** A drop within p_one, or from p_one onto p_two. */
-const drop = (source: Source, spot: Spot) => dropOp(source, spot, L, spot.plane === Q ? LQ : L);
+/** A drop of a cell of p_one. */
+const drop = (source: Source, spot: Spot) => dropOp(source, spot, L);
 
 /** What the eye sees: a cell row as its cell, a strip as its columns' cells. */
 const shown = (rows: readonly LayoutRow[] | null | undefined) =>
@@ -69,10 +68,10 @@ const sharesAt = (rows: readonly LayoutRow[] | null | undefined, at: number) => 
 	return r?.kind === "strip" ? r.columns.map((c) => c.share) : null;
 };
 
-/** The rows a drop's `layout.set` carries. */
+/** The rows a drop's arrange carries. */
 function setRows(got: ReturnType<typeof drop>): LayoutRow[] {
-	expect(got?.op).toBe("layout.set");
-	return (got?.args as { rows: LayoutRow[] } | undefined)?.rows ?? [];
+	expect(got?.kind).toBe("arrange");
+	return got?.kind === "arrange" ? got.rows : [];
 }
 
 describe("reading order", () => {
@@ -247,8 +246,8 @@ describe("drop: a cell of a strip, within its plane", () => {
 
 	it("out of a strip of two, leaves the other a cell row", () => {
 		const two: LayoutRow[] = [strip([["a"], 0.5], [["b"], 0.5])];
-		const got = dropOp(cell("a"), gap(1), two, two);
-		expect(got).toEqual({ op: "layout.set", args: { rows: [one("b"), one("a")] } });
+		const got = dropOp(cell("a"), gap(1), two);
+		expect(got).toEqual({ kind: "arrange", rows: [one("b"), one("a")] });
 	});
 
 	it("beside a cell alone, makes a strip with it, out of its own", () => {
@@ -315,64 +314,32 @@ describe("drop: a cell of a strip, within its plane", () => {
 });
 
 describe("drop: a cell onto another plane", () => {
-	/** The rows a drop's `layout.transfer` carries, checked to name the cell and plane. */
-	function transferRows(got: ReturnType<typeof drop>, cellId: string): LayoutRow[] {
-		expect(got?.op).toBe("layout.transfer");
-		const args = got?.args as { cell_id: string; plane_id: string; rows: LayoutRow[] };
-		expect([args.cell_id, args.plane_id]).toEqual([cellId, Q]);
-		return args.rows;
-	}
-
-	it("transfers it to a gap there, with the target's rows", () => {
-		expect(shown(transferRows(drop(cell("a"), gap(0, Q)), "a"))).toEqual([
-			"a",
-			"x",
-			[["y"], ["z"]],
-		]);
-		expect(shown(transferRows(drop(cell("b"), gap(2, Q)), "b"))).toEqual([
-			"x",
-			[["y"], ["z"]],
-			"b",
-		]);
-	});
-
-	it("transfers it beside a cell alone there, making a strip", () => {
-		const rows = transferRows(drop(cell("a"), side("x", "left", Q)), "a");
-		expect(shown(rows)).toEqual([
-			[["a"], ["x"]],
-			[["y"], ["z"]],
-		]);
-		expect(sharesAt(rows, 0)).toEqual([0.5, 0.5]);
-	});
-
-	it("transfers it beside a cell of a strip there, as a new column", () => {
-		const rows = transferRows(drop(cell("e"), side("y", "right", Q)), "e");
-		expect(shown(rows)).toEqual(["x", [["y"], ["e"], ["z"]]]);
-		for (const s of sharesAt(rows, 1) ?? []) expect(s).toBeCloseTo(third);
-	});
-
-	it("transfers it into a strip's column there", () => {
-		expect(shown(transferRows(drop(cell("e"), column("y", 1, 0, Q)), "e"))).toEqual([
-			"x",
-			[["y"], ["e", "z"]],
-		]);
-	});
-
-	it("leaves its own plane's rows alone: that plane heals when it ships again", () => {
-		const before = JSON.stringify(L);
-		drop(cell("b"), side("x", "right", Q));
-		expect(JSON.stringify(L)).toBe(before);
-	});
-
 	it("onto the plane's sidebar row, is a plain transfer to its end", () => {
-		expect(dropOp(cell("d"), end(Q), L, [])).toEqual({
-			op: "cell.transfer",
-			args: { cell_id: "d", plane_id: Q },
-		});
+		expect(dropOp(cell("d"), end(Q), L)).toEqual({ kind: "transfer", to: Q });
+	});
+
+	it("onto a spot in another open plane, is not offered", () => {
+		expect(drop(cell("a"), gap(0, Q))).toBeNull();
+		expect(drop(cell("a"), side("x", "left", Q))).toBeNull();
+		expect(drop(cell("e"), column("y", 1, 0, Q))).toBeNull();
 	});
 
 	it("sends nothing for a cell its plane does not hold", () => {
 		expect(drop(cell("nope"), gap(0))).toBeNull();
+	});
+});
+
+describe("placing a cell its rows do not hold", () => {
+	it("puts it at a gap, beside a cell, or into a column", () => {
+		expect(shown(placed(LQ, "a", gap(0, Q)))).toEqual(["a", "x", [["y"], ["z"]]]);
+		expect(shown(placed(LQ, "a", side("x", "left", Q)))).toEqual([
+			[["a"], ["x"]],
+			[["y"], ["z"]],
+		]);
+		const rows = placed(LQ, "e", side("y", "right", Q));
+		expect(shown(rows)).toEqual(["x", [["y"], ["e"], ["z"]]]);
+		for (const s of sharesAt(rows, 1) ?? []) expect(s).toBeCloseTo(third);
+		expect(shown(placed(LQ, "e", column("y", 1, 0, Q)))).toEqual(["x", [["y"], ["e", "z"]]]);
 	});
 });
 
@@ -434,15 +401,6 @@ describe("keys", () => {
 		expect(stepRows(L, ["a"], -1)).toBeNull();
 		expect(stepRows(L, ["e"], 1)).toBeNull();
 		expect(stepRows(L, [], 1)).toBeNull();
-	});
-
-	it("reorder the rows by where the first of their cells is sent", () => {
-		expect(shown(rowsInOrder(L, ["e", "a", "b", "c", "d"]))).toEqual([
-			"e",
-			"a",
-			[["b", "c"], ["d"]],
-		]);
-		expect(rowsInOrder(L, ["a", "d", "e", "b", "c"])).toBeNull();
 	});
 });
 

@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Planes draw themselves through their own programs; the web device keeps no plane logic
 - Web code splits into protocol refs, device drivers, shared ops and the device
 - Phone menus and dialogs use the kit's touch forms; trays stay off the phone
 - Plane links in content drag like sidebar rows; the tray holds five planes

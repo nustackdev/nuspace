@@ -232,8 +232,6 @@ export function Sidebar({ path }: NodeProps) {
 										selKey={selKey}
 										onToggle={onToggle}
 										reveal={reveal}
-										notify={notify}
-										path={path}
 									/>
 								</SidebarSection>
 								{groups.length ? (
@@ -244,13 +242,7 @@ export function Sidebar({ path }: NodeProps) {
 										onFoldedChange={foldSpecs}
 										actions={<ReloadSpecs registered={registered} notify={notify} />}
 									>
-										<Specs
-											groups={groups}
-											lines={lines}
-											expanded={expanded}
-											onToggle={onToggle}
-											notify={notify}
-										/>
+										<Specs groups={groups} lines={lines} expanded={expanded} onToggle={onToggle} />
 									</SidebarSection>
 								) : null}
 							</>
@@ -259,7 +251,7 @@ export function Sidebar({ path }: NodeProps) {
 				</ScrollArea>
 			</SidebarFocusContext>
 			<SidebarFooter />
-			<AddPlane registered={registered} notify={notify} reveal={reveal} />
+			<AddPlane registered={registered} reveal={reveal} />
 		</aside>
 	);
 }

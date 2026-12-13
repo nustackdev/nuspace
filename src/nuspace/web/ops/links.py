@@ -1,6 +1,6 @@
-"""What a cell on a web pane reads, and the links it draws: its params, its pane, links to planes.
+"""What a cell in a slot reads, and the links it draws: its params, its slot, links to planes.
 
-A cell on a web pane reads its own params and draws links::
+A cell in a slot reads its own params and draws links::
 
     import nuspace.web as web
 
@@ -8,7 +8,7 @@ A cell on a web pane reads its own params and draws links::
     nu.Reconcile(web.on_params(), draw(web.params()))
     nuspace.atomic(web.link(row.link, movie_plane, params={"id": 42}))
 
-A pane's URL is its plane with its params as the query, ``/movie?id=42``
+A slot's URL is its plane with its params as the query, ``/movie?id=42``
 (:func:`href`). A link a cell draws to it is a real link: a click opens it
 where the cell is, Cmd+click in a browser tab.
 
@@ -45,11 +45,11 @@ __all__ = [
     "href",
     "link",
     "on_params",
-    "pane_id",
     "params",
     "path",
     "plane_link",
     "resolve",
+    "slot_id",
 ]
 
 
@@ -67,41 +67,41 @@ def _sid() -> nu.Str:
     return _web_env("sid")
 
 
-def pane_id() -> nu.Str:
-    """The pane the running cell's run draws in, ``""`` for a run on no tab: ``env["web"]["pane"]``.
+def slot_id() -> nu.Str:
+    """The slot the running cell's run draws in, ``""`` for a run on no tab: ``env["web"]["slot"]``.
 
-    A read of the run's env, no store. Two panes on one plane are two runs,
-    each with its own pane id, so their cells never reach each other's.
+    A read of the run's env, no store. Two slots on one plane are two runs,
+    each with its own slot id, so their cells never reach each other's.
 
     Raises:
         LookupError: Read outside a cell run, where no Here is bound.
     """
-    return _web_env("pane")
+    return _web_env("slot")
 
 
 def params() -> nu.Dict:
-    """The running cell's pane params, ``{}`` for none or a run on no tab. Values are str. A read.
+    """The running cell's slot params, ``{}`` for none or a run on no tab. Values are str. A read.
 
-    In a cell run on a web pane: ``Conn.connections[sid].panes[pane].params``,
-    the tab and the pane read off the run's ``env["web"]``. Params are data:
-    a pane moving to other params runs nothing again; :func:`on_params` says
+    In a cell run in a slot: ``Conn.connections[sid].slots[slot].params``,
+    the tab and the slot read off the run's ``env["web"]``. Params are data:
+    a slot moving to other params runs nothing again; :func:`on_params` says
     when they move. Bracket it with ``nuspace.atomic``. Cost: O(1), 1 read.
 
     Raises:
         LookupError: Read outside a cell run, where no Here is bound.
     """
-    return nu.Dict(_tabs[_sid()].panes[pane_id()].params.fallback({}))
+    return nu.Dict(_tabs[_sid()].slots[slot_id()].params.fallback({}))
 
 
 def on_params() -> nu.Nu:
-    """A watch on the running cell's pane params. Read :func:`params` again when it fires.
+    """A watch on the running cell's slot params. Read :func:`params` again when it fires.
 
     A subscription for ``nu.Reconcile`` and the like. One kv subscription.
 
     Raises:
         LookupError: Built into a term run outside a cell run.
     """
-    return _tabs[_sid()].panes[pane_id()].params.on_change()
+    return _tabs[_sid()].slots[slot_id()].params.on_change()
 
 
 def href(plane: nu.StrArg, params: nu.DictArg[str, object] | Unset = UNSET) -> nu.Str:

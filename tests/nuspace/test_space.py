@@ -984,19 +984,6 @@ async def test_the_plane_opened_on_is_the_newest_of_its_spec_or_a_new_one(store)
     assert await store.read(nu.list(ids.keys())) == [first, second]
 
 
-async def test_a_plane_made_through_open_lands_its_web_row(tmp_path):
-    """No web runs, but open binds web's stores: making a spec's plane writes its web row."""
-    root = tmp_path / "space"
-    await nu.arun(local.init(root))
-    spec = PlaneSpec("nudemos.board", "Board", install=plane_install(ASYNC, (("count", "1"),)))
-    await nu.arun(local.open(root, body=nu.let(lambda p: plane_of(spec, p), p="")))
-    made = Space.indexes.by_spec[registered_name(spec)].ids
-    planes = await _aread(root, nu.list(made.keys()))
-    assert len(planes) == 1
-    assert planes[0] in await _aread(root, nu.list(Web.views.keys()))
-    assert await _aread(root, Web.views[planes[0]].width) == "doc"
-
-
 @pytest.mark.parametrize("open_browser", [True, False])
 def test_opening_on_a_plane_compiles(monkeypatch, open_browser, tmp_path):
     _points(monkeypatch, [])

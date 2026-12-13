@@ -1,17 +1,17 @@
-"""The ops over Conn: the open tabs, their panes and sidebar folds.
+"""The ops over Conn: the open tabs, their slots and sidebar folds.
 
-Conn (cleared when web starts) holds the open tabs: each one's panes in
-order, by their own ids, each pane's plane and params, the run nav keeps for
-it and its restart token, and the sidebar branches it has open. The browser
-turns clicks into these ops; nav runs what the panes show. The ops over Web
-are :mod:`.web`.
+Conn (cleared when web starts) holds the open tabs: each one's slots in
+order, by their own ids, each slot's plane, params and viewer override, the
+run nav keeps for it and its restart token, the ids it shows, and the
+sidebar branches it has open. The browser turns clicks into these ops; nav
+runs what the slots show. The ops over Web are :mod:`.web`.
 
 Every op is a bare term the caller brackets, as the core ops are:
 ``nuspace.atomic(...)`` in code without flows. Each writes Conn and may read
 Space to check a plane. One wrapper brackets itself: :func:`restart_cell`,
-which writes Space or Conn as the pane's run says. Writes raise when they
+which writes Space or Conn as the slot's run says. Writes raise when they
 cannot do what they say (:mod:`nuspace.errors`); reads that may find nothing
-give NULL or a default. What a cell on a pane reads, and the links it
+give NULL or a default. What a cell in a slot reads, and the links it
 draws, are :mod:`.links`.
 
 Safe for a worker to import: it pulls in no server.
@@ -20,6 +20,7 @@ Safe for a worker to import: it pulls in no server.
 from __future__ import annotations
 
 import nu
+from nu.lang import UNSET, Unset
 from nuspace.errors import Exists, Missing, Refused
 from nuspace.ops import execs
 from nuspace.ops.brackets import atomic
@@ -29,7 +30,7 @@ from nuspace.utils import MintId
 from nuspace.utils.checks import node_live
 from nuspace.utils.tree import parent_of
 
-from ..shapes import Conn
+from ..shapes import VIEWERS, Conn
 
 
 __all__ = [
@@ -39,10 +40,11 @@ __all__ = [
     "expand",
     "open_tab",
     "restart_cell",
-    "restart_pane",
+    "restart_slot",
     "reveal",
-    "set_pane_params",
-    "set_panes",
+    "set_shown",
+    "set_slot_params",
+    "set_slots",
 ]
 
 
@@ -61,23 +63,23 @@ def _tab_known(sid: nu.StrArg) -> nu.Nu:
     return nu.Ensure(_tabs.contains(sid), "no tab ", sid, exc_cls=Missing)
 
 
-def _pane_known(sid: nu.StrArg, pane: nu.StrArg) -> nu.Nu:
-    """The tab has the pane.
+def _slot_known(sid: nu.StrArg, slot: nu.StrArg) -> nu.Nu:
+    """The tab has the slot.
 
     Raises:
-        Missing: No such tab, or no pane by that id in it.
+        Missing: No such tab, or no slot by that id in it.
     """
-    panes = _tabs[sid].panes
+    slots = _tabs[sid].slots
     return _tab_known(sid) >> nu.Ensure(
-        panes.contains(pane), "tab ", sid, " has no pane ", pane, exc_cls=Missing
+        slots.contains(slot), "tab ", sid, " has no slot ", slot, exc_cls=Missing
     )
 
 
-# --- Tabs and panes -------------------------------------------------------------------------
+# --- Tabs and slots -------------------------------------------------------------------------
 
 
 def open_tab(sid: nu.StrArg) -> nu.Nu:
-    """A browser tab connected: its ``Conn.connections[sid]`` row, no panes. Cost: O(1), 5 keys.
+    """A browser tab connected: its ``Conn.connections[sid]`` row, no slots. Cost: O(1), 6 keys.
 
     Raises:
         Exists: A tab with that id is open.
@@ -86,9 +88,10 @@ def open_tab(sid: nu.StrArg) -> nu.Nu:
     return (
         nu.Reject(_tabs.contains(sid), "tab ", sid, " is open already", exc_cls=Exists)
         >> row.order.set(nu.List.create())
-        >> row.panes.set(nu.Dict.create())
+        >> row.slots.set(nu.Dict.create())
         >> row.expanded.set(nu.Dict.create())
         >> row.created.set(nu.Dict.create())
+        >> row.tray.set(nu.Dict.create())
     )
 
 
@@ -99,9 +102,9 @@ def created(sid: nu.StrArg, token: nu.StrArg, id: nu.StrArg, name: nu.StrArg) ->
 
 
 def close_tab(sid: nu.StrArg) -> nu.Nu:
-    """The tab went away: its row and panes deleted, a real delete. nav stops their runs.
+    """The tab went away: its row and slots deleted, a real delete. nav stops their runs.
 
-    Cost: O(its panes).
+    Cost: O(its slots).
 
     Raises:
         Missing: No tab with that id.
@@ -109,62 +112,76 @@ def close_tab(sid: nu.StrArg) -> nu.Nu:
     return _tab_known(sid) >> _tabs.del_item(sid)
 
 
-def _pane(sid: nu.StrArg, pane: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
-    """A new pane on ``plane``: no params, no run yet, no restart asked, a fresh ``opened`` token."""
-    row = _tabs[sid].panes[pane]
+def _slot(sid: nu.StrArg, slot: nu.StrArg, plane: nu.StrArg, viewer: nu.StrArg) -> nu.Nu:
+    """A new slot on ``plane``: no params, no run yet, no restart asked, nothing shown, a fresh ``opened`` token."""
+    row = _tabs[sid].slots[slot]
     return (
         row.plane.set(plane)
         >> row.params.set({})
         >> row.run.set("")
         >> row.restart.set("")
-        >> row.opened.set(MintId("po"))
+        >> row.viewer.set(viewer)
+        >> row.shown.set([])
+        >> row.opened.set(MintId("so"))
     )
 
 
-def set_panes(sid: nu.StrArg, order: nu.ListArg[str], planes: nu.DictArg[str, str]) -> nu.Nu:
-    """The tab's panes, left to right, rewritten whole as the browser sends them.
+def set_slots(
+    sid: nu.StrArg,
+    order: nu.ListArg[str],
+    planes: nu.DictArg[str, str],
+    viewers: nu.DictArg[str, str] | Unset = UNSET,
+) -> nu.Nu:
+    """The tab's slots, left to right, rewritten whole as the browser sends them.
 
-    ``order`` is the pane ids, ``planes`` the plane each one shows. A pane
-    new to the list gets its row (nav starts its run once its plane is
-    there and draws through the web viewer); one left out loses it (nav
-    stops its run). A pane listed with another plane than it had is a new
-    pane on that plane. Reordering touches the order only. One plane may
-    show in several panes. A plane not in the space or removed gets its
-    pane all the same: the viewer tells it why there is nothing to draw,
-    and a tab never gets stuck on a plane another tab removed. Cost: O(its
-    panes).
+    ``order`` is the slot ids, ``planes`` the plane each one shows,
+    ``viewers`` each one's viewer override (``""`` or left out: the rule,
+    :func:`~nuspace.web.ops.viewer_of`). A slot new to the list gets its
+    record (nav starts its run once its plane is there and its viewer is the
+    plane's); one left out loses it (nav stops its run). A slot listed with
+    another plane or another viewer than it had is a new slot. Reordering
+    touches the order only. One plane may show in several slots. A plane not
+    in the space or removed gets its slot all the same: the slot tells why
+    there is nothing to draw, and a tab never gets stuck on a plane another
+    tab removed. Cost: O(its slots).
 
     Raises:
         Missing: No tab with that id, or the space's root listed new.
-        Refused: A pane listed twice, an empty pane or plane id, or a pane
-            with no plane.
+        Refused: A slot listed twice, an empty slot or plane id, a slot with
+            no plane, or a viewer none of :data:`~nuspace.web.shapes.VIEWERS`.
     """
     row = _tabs[sid]
     wanted = nu.List(order)
     shown = nu.Dict(planes)
+    picked = nu.Dict(nu.Dict.create() if viewers is UNSET else viewers)
 
     def rewrite(held: nu.ObjectRef) -> nu.Nu:
         before = nu.List(held)
 
         def opened(at: nu.Nu) -> nu.Nu:
-            pane = nu.Str(at)
-            plane = nu.Str(shown.get_item(pane, ""))
-            had = before.contains(pane).and_(row.panes[pane].plane.fallback("") == plane)
+            slot = nu.Str(at)
+            plane = nu.Str(shown.get_item(slot, ""))
+            viewer = nu.Str(picked.get_item(slot, ""))
+            was = row.slots[slot]
+            same = (was.plane.fallback("") == plane).and_(was.viewer.fallback("") == viewer)
+            had = before.contains(slot).and_(same)
+            known = nu.List.of("", *VIEWERS).contains(viewer)
             fresh = (
-                nu.Reject(pane == "", "an empty pane id", exc_cls=Refused)
-                >> nu.Reject(plane == "", "pane ", pane, " shows no plane", exc_cls=Refused)
+                nu.Reject(slot == "", "an empty slot id", exc_cls=Refused)
+                >> nu.Reject(plane == "", "slot ", slot, " shows no plane", exc_cls=Refused)
                 >> nu.Reject(plane == ROOT, "no plane ", plane, exc_cls=Missing)
-                >> _pane(sid, pane, plane)
+                >> nu.Ensure(known, "no viewer ", viewer, exc_cls=Refused)
+                >> _slot(sid, slot, plane, viewer)
             )
             return nu.IfDo(had.not_(), fresh)
 
         def closed(at: nu.Nu) -> nu.Nu:
-            pane = nu.Str(at)
-            return nu.IfDo(wanted.contains(pane).not_(), row.panes.del_item(pane, missing_ok=True))
+            slot = nu.Str(at)
+            return nu.IfDo(wanted.contains(slot).not_(), row.slots.del_item(slot, missing_ok=True))
 
         twice = nu.Int(nu.Count(nu.Unique(nu.Iter(wanted)))) != wanted.len()
         return (
-            nu.Reject(twice, "a pane listed twice in tab ", sid, exc_cls=Refused)
+            nu.Reject(twice, "a slot listed twice in tab ", sid, exc_cls=Refused)
             >> nu.ForEachDo(before, closed)
             >> nu.ForEachDo(wanted, opened)
             >> row.order.set(wanted)
@@ -173,41 +190,54 @@ def set_panes(sid: nu.StrArg, order: nu.ListArg[str], planes: nu.DictArg[str, st
     return _tab_known(sid) >> nu.let(rewrite, held=nu.list(row.order))
 
 
-def set_pane_params(sid: nu.StrArg, pane: nu.StrArg, params: nu.DictArg[str, str]) -> nu.Nu:
-    """Set the params a pane's cells read, eg a selected row. Its run keeps going. Cost: O(1), 1 key.
+def set_slot_params(sid: nu.StrArg, slot: nu.StrArg, params: nu.DictArg[str, str]) -> nu.Nu:
+    """Set the params a slot's cells read, eg a selected row. Its run keeps going. Cost: O(1), 1 key.
 
-    Writes that one pane, never the order. Values are str.
-
-    Raises:
-        Missing: No such tab, or no pane by that id in it.
-    """
-    return _pane_known(sid, pane) >> _tabs[sid].panes[pane].params.set(params)
-
-
-def restart_pane(sid: nu.StrArg, pane: nu.StrArg) -> nu.Nu:
-    """Ask nav to restart a pane's run: a new restart token. Cost: O(1), 1 key.
-
-    nav stops the pane's run, if it is live, and adds a fresh one.
+    Writes that one slot, never the order. Values are str.
 
     Raises:
-        Missing: No such tab, or no pane by that id in it.
+        Missing: No such tab, or no slot by that id in it.
     """
-    token = _tabs[sid].panes[pane].restart
-    return _pane_known(sid, pane) >> token.set(MintId("rs"))
+    return _slot_known(sid, slot) >> _tabs[sid].slots[slot].params.set(params)
 
 
-def restart_cell(sid: nu.StrArg, pane: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
-    """Run one cell again in a tab's pane: its exec restarted in the pane's live run.
+def set_shown(sid: nu.StrArg, slot: nu.StrArg, ids: nu.ListArg[str]) -> nu.Nu:
+    """Set the ids slot ``slot`` shows, one CellFrame each: what the CellFrame driver feeds. O(1), 1 key.
 
-    The pane's run (the one nav keeps for it), when it is live: the cell's
+    The full list every time, so the same list again moves nothing. A slot
+    that closed in the meantime is left alone: its frames went with it.
+
+    Raises:
+        Missing: No tab with that id.
+    """
+    slots = _tabs[sid].slots
+    return _tab_known(sid) >> nu.IfDo(slots.contains(slot), slots[slot].shown.set(ids))
+
+
+def restart_slot(sid: nu.StrArg, slot: nu.StrArg) -> nu.Nu:
+    """Ask nav to restart a slot's run: a new restart token. Cost: O(1), 1 key.
+
+    nav stops the slot's run, if it is live, and adds a fresh one.
+
+    Raises:
+        Missing: No such tab, or no slot by that id in it.
+    """
+    token = _tabs[sid].slots[slot].restart
+    return _slot_known(sid, slot) >> token.set(MintId("rs"))
+
+
+def restart_cell(sid: nu.StrArg, slot: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
+    """Run one cell again in a tab's slot: its exec restarted in the slot's live run.
+
+    The slot's run (the one nav keeps for it), when it is live: the cell's
     restart token is bumped (``nuspace.execs.restart``), so the plane's
     prog cancels the cell's current attempt and starts a new one, ``by``
     nobody but the prog; the other cells run on, the run stays. A run not
-    started yet starts every cell anyway. Another pane on the same plane
+    started yet starts every cell anyway. Another slot on the same plane
     has its own run, untouched.
 
-    When the pane has no live run (none recorded yet, or it ended), it falls
-    back to :func:`restart_pane`: nav runs the whole plane again. With none
+    When the slot has no live run (none recorded yet, or it ended), it falls
+    back to :func:`restart_slot`: nav runs the whole plane again. With none
     recorded yet that means nav stops the run it is starting and adds a
     fresh one: one extra start, harmless. The user asked for a run here,
     so a run is asked for whatever nav is doing.
@@ -219,29 +249,29 @@ def restart_cell(sid: nu.StrArg, pane: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
     keys in one commit.
 
     Raises:
-        Missing: No cell with that id, no pane by that id in the tab, or
-            the cell is not on the pane's plane.
+        Missing: No cell with that id, no slot by that id in the tab, or
+            the cell is not on the slot's plane.
         Removed: The cell is removed.
     """
-    run = nu.Str(_tabs[sid].panes[pane].run.fallback(""))
+    run = nu.Str(_tabs[sid].slots[slot].run.fallback(""))
     row = Space.runs[run]
     going = nu.Bool(nu.If(run == "", False, row.ended_at.exists().not_()))
     again = execs.restart(run, cell)
-    plane = nu.Str(_tabs[sid].panes[pane].plane.fallback(""))
+    plane = nu.Str(_tabs[sid].slots[slot].plane.fallback(""))
     kids = Space.entries[plane].children
     on_plane = nu.Bool(nu.If(Space.entries.contains(plane), kids.contains(cell), False))
     mine = nu.Ensure(
-        on_plane, "cell ", cell, " is not on the pane's plane ", plane, exc_cls=Missing
+        on_plane, "cell ", cell, " is not on the slot's plane ", plane, exc_cls=Missing
     )
 
     def decided(done: nu.ObjectRef) -> nu.Nu:
         in_run = (
             node_live(cell)
-            >> _pane_known(sid, pane)
+            >> _slot_known(sid, slot)
             >> mine
             >> nu.IfDo(going, again >> done.set(True))
         )
-        fallback = nu.IfDo(nu.Bool(done).not_(), atomic(restart_pane(sid, pane)))
+        fallback = nu.IfDo(nu.Bool(done).not_(), atomic(restart_slot(sid, slot)))
         return atomic(in_run) >> fallback
 
     return nu.let(decided, done=False)

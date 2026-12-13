@@ -1,4 +1,4 @@
-"""URLs and link icons: a pane's URL, encoded the way the browser does, plain and as a term.
+"""URLs and link icons: a slot's URL, encoded the way the browser does, plain and as a term.
 
 - :func:`url`, :data:`Href`: a plane's permalink ``/c/@<id>``, plain and as a term.
 - :func:`path_url`: a cell's URL by its path, what the address bar shows.

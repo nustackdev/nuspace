@@ -1,7 +1,7 @@
 // Box selection: press off the cells and drag, and every cell the box
 // touches is selected.
 //
-// It starts anywhere in the pane that is not a cell's box or a control: the
+// It starts anywhere in the slot that is not a cell's box or a control: the
 // margins, a gutter's empty lane, between cells, under the last one. A press
 // that never travels past the slop is a plain click, which only clears the
 // selection. The box is drawn in viewport coordinates and hit-tested against
@@ -9,7 +9,8 @@
 //
 // What it selects is the plane's own cell selection (./state.ts), so the
 // keyboard that acts on a selection (./useCellKeys.ts) acts on it too. It
-// works on read-only planes, where that keyboard only copies.
+// works whatever the switches say: with remove off that keyboard copies
+// and walks.
 //
 // A range select starts inside a cell instead (`startRange`): once the
 // pointer leaves that cell's row, any text selection goes and the cells from

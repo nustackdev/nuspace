@@ -18,6 +18,7 @@
 import { decode, encode, type Frame } from "@nustackdev/ui-core";
 import { tree } from "@nustackdev/ui-kit";
 import { useEffect, useSyncExternalStore } from "react";
+import { heardWatches } from "./watched";
 
 const BACKOFF_BASE_MS = 250;
 const BACKOFF_CAP_MS = 10_000;
@@ -111,6 +112,7 @@ export function useNuspaceConnection(admits: (frame: Frame) => boolean = () => t
 				// afresh and watches what it listens to again. Nothing the old
 				// one watched carries over.
 				tree.getState().unwatchAll();
+				heardWatches();
 				flushQueue();
 			});
 			ws.addEventListener("close", (ev) => {
@@ -122,7 +124,9 @@ export function useNuspaceConnection(admits: (frame: Frame) => boolean = () => t
 			});
 			ws.addEventListener("message", (event) => {
 				const frame = decode(event.data as ArrayBuffer);
-				if (admits(frame)) tree.getState().dispatch(frame);
+				if (!admits(frame)) return;
+				tree.getState().dispatch(frame);
+				heardWatches(frame);
 			});
 		};
 

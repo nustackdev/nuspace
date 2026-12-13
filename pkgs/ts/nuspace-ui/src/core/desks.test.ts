@@ -10,7 +10,6 @@ import type { Desk } from "../desk/model";
 import {
 	applyDesksWrite,
 	currentRoles,
-	currentTitles,
 	deleteDesk,
 	deskOrder,
 	itemsWrite,
@@ -128,21 +127,6 @@ describe("feed in", () => {
 		expect(currentRoles()).toEqual({ home: "p_home", settings: "p_set", search: "" });
 		await Promise.resolve();
 		expect(window.location.pathname).toBe("/c/@p_home");
-	});
-
-	it("keeps set_titles, each write replacing the last", () => {
-		expect(currentTitles().a?.title ?? "").toBe("");
-		applyDesksWrite(AT, {
-			op: "set_titles",
-			titles: { a: { title: "Train run 42", icon: "lucide:flame" }, b: { title: 3 }, c: null },
-		});
-		expect(currentTitles().a?.title ?? "").toBe("Train run 42");
-		expect(currentTitles().b?.title ?? "").toBe("");
-		expect(currentTitles().c?.title ?? "").toBe("");
-		applyDesksWrite(AT, { op: "set_titles", titles: { b: { title: "Logs", icon: "" } } });
-		expect(currentTitles().a?.title ?? "").toBe("");
-		expect(currentTitles().b?.title ?? "").toBe("Logs");
-		expect(knownDesks()).toBeNull();
 	});
 
 	it("ignores any other write", () => {

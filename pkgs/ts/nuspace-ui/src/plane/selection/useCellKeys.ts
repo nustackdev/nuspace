@@ -5,7 +5,8 @@
 // does a popup: a cell's menu is portaled out of the plane, but React still
 // bubbles its keys up here, and a popup always owns the keyboard. A markdown
 // editor lets the keys it takes bubble on, default prevented: spent all the same.
-// On a read-only plane only Escape, Tab and copy do anything.
+// Delete needs the remove switch, the keyboard move an arrangement enabled
+// (../ref.ts `canOf`); walking and selecting are every plane's.
 
 import { copyText } from "@nustackdev/ui-kit";
 import type * as React from "react";
@@ -13,6 +14,7 @@ import { useCallback } from "react";
 import { deletedCells } from "../../refs/toast";
 import type { PlaneModel } from "../api";
 import { tabStop } from "../focus/focusable";
+import type { Can } from "../ref";
 import type { Cell } from "../types";
 
 /**
@@ -41,8 +43,9 @@ function copyCells(ids: string[], cells: Cell[], elRefs: PlaneModel["elRefs"]): 
 }
 
 export function useCellKeys(
-	{ cells, editor, patch, elRefs }: PlaneModel,
-	editable: boolean,
+	{ planeId, cells, editor, patch, elRefs }: PlaneModel,
+	/** What the switches offer: `arrange` the keyboard move (Cmd/Ctrl+Up/Down), `remove` delete. */
+	can: Can,
 	{
 		focusCell,
 		enterCell,
@@ -96,7 +99,12 @@ export function useCellKeys(
 				copyCells(sel, cells, elRefs);
 				return;
 			}
-			if (!editable) return;
+			const vertical = e.key === "ArrowUp" || e.key === "ArrowDown";
+			if (vertical && (e.metaKey || e.ctrlKey) && can.arrange) {
+				e.preventDefault();
+				moveSelected(e.key === "ArrowUp" ? -1 : 1);
+				return;
+			}
 			if (e.key === "Enter") {
 				e.preventDefault();
 				const b = cells[last];
@@ -105,8 +113,9 @@ export function useCellKeys(
 			}
 			if (e.key === "Backspace" || e.key === "Delete") {
 				e.preventDefault();
+				if (!can.remove) return;
 				remove(sel);
-				deletedCells(sel);
+				deletedCells(sel, planeId);
 				return;
 			}
 			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
@@ -117,10 +126,7 @@ export function useCellKeys(
 			if (e.key === "ArrowUp" || e.key === "ArrowDown") {
 				e.preventDefault();
 				const dir = e.key === "ArrowUp" ? -1 : 1;
-				if (e.metaKey || e.ctrlKey) {
-					moveSelected(dir);
-					return;
-				}
+				if (e.metaKey || e.ctrlKey) return;
 				if (e.shiftKey) {
 					const anchor = editor.anchor ?? sel[0];
 					const a = ids.indexOf(anchor);
@@ -141,12 +147,13 @@ export function useCellKeys(
 			}
 		},
 		[
+			planeId,
 			cells,
 			remove,
 			editor.anchor,
 			editor.column,
 			editor.selected,
-			editable,
+			can,
 			elRefs,
 			enterCell,
 			focusCell,

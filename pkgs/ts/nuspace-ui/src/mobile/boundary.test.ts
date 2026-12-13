@@ -7,7 +7,7 @@
 // and `@/` imports followed through src, resolved as the bundler does
 // (.ts, .tsx, index). Type-only imports are erased in the build and are not
 // followed. Shared state (core/, refs/register.ts, sidebar/state.ts,
-// sidebar/tree.ts, pane/state.ts, ...) is fine.
+// sidebar/tree.ts, slot/state.ts, ...) is fine.
 
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -37,10 +37,10 @@ const FORBIDDEN = [
 	// Desk drag and drop.
 	"desk/drag*",
 	"desk/dnd*",
-	// The desktop pane and plane editor machinery.
-	"pane/Pane.tsx",
-	"pane/PaneHeader.tsx",
-	"pane/PaneMenu.tsx",
+	// The desktop slot and plane editor machinery.
+	"slot/Slot.tsx",
+	"slot/SlotHeader.tsx",
+	"slot/SlotMenu.tsx",
 	"plane/Plane.tsx",
 	"plane/selection/",
 	"plane/structure/",

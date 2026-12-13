@@ -16,7 +16,6 @@ from nu.lang import UNSET
 from nuspace.shapes import ROOT, Space
 from nuspace.specs import CellSpec, PlaneSpec, autoseed, cell_spec
 from nuspace.specs import registry as reg
-from nuspace.web.shapes import Web
 
 
 STORES = ("memory", "sqlite")
@@ -66,7 +65,6 @@ async def test_install_makes_the_plane_in_its_parent_and_records_its_spec(store)
     # The install records its own spec.
     assert await store.read(nodes[m].spec) == "meter"
     assert await store.read(Space.indexes.by_spec["meter"].ids.last()) == m
-    assert await store.read(Web.views[m].extract()) == {"editable": True, "width": "doc"}
 
 
 async def test_install_with_no_name_names_the_plane_by_its_id(store):

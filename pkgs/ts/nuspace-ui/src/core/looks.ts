@@ -1,34 +1,34 @@
 // A plane's look: its title and its icon, for anything that names a plane
 // it may not have open, a desk folder row first.
 //
-// One source: the desks node's titles, `set_titles` (./desks.ts), which
-// covers every plane any desk links to, else "Untitled". Never a pane's own
-// node, nor the sidebar's tree: what draws a desk folder reads the desks'
-// data and nothing else.
+// Off the space store (../space/store.ts), where every surface names a node,
+// so a rename shows in a desk folder the moment it lands anywhere. The desks
+// feed puts every plane a desk links to there; one not landed yet, or gone,
+// reads "Untitled".
 //
-// The browser tab names only the focused pane, from that pane's head
-// (../shell/tab.ts).
+// The browser tab names only the focused slot's plane (../shell/tab.ts).
 
 import { useMemo } from "react";
-import { type PlaneLook, useDeskTitles } from "./desks";
+import { useSpaceLooks } from "../space/store";
 
-export type { PlaneLook };
+/** A plane's title and icon. `""` for none. */
+export type PlaneLook = { title: string; icon: string };
 
 /** What a plane is called with no title anywhere. */
 export const UNTITLED = "Untitled";
 
-/** The look of each of `planes`, off the desks' titles. */
+/** The look of each of `planes`, off the space store. */
 export function usePlaneLooks(planes: string[]): Record<string, PlaneLook> {
-	const titles = useDeskTitles();
+	const space = useSpaceLooks(planes);
 	return useMemo(
 		() =>
 			Object.fromEntries(
-				planes.map((id) => {
-					const look = titles[id];
-					return [id, { title: look?.title || UNTITLED, icon: look?.icon ?? "" }];
+				planes.map((id, i) => {
+					const held = space[i];
+					return [id, { title: held?.title || UNTITLED, icon: held?.title ? held.icon : "" }];
 				}),
 			),
-		[planes, titles],
+		[planes, space],
 	);
 }
 
