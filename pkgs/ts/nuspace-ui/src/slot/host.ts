@@ -5,7 +5,7 @@
 //
 //   focused   the slot is the focused one: an empty plane takes the caret
 //   active    the phone's: the plane on screen, the one its + adds to
-//   viewport  the slot's scroller: the Scrollbar, Screen and Tail mixins
+//   viewport  the slot's scroller: the List window, Scrollbar and Screen
 //             read and drive it
 //   handle    filled by the plane: a press anywhere in the slot's body can
 //             start a box selection over its cells

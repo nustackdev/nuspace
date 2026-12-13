@@ -7,9 +7,10 @@ and the prog says which it uses in ``caps`` (:meth:`~.base.PlaneBase.set_caps`).
 The browser mounts behaviour per cap, and an event nobody listens to never
 leaves it.
 
-    List       prop cells (core order); reorder is a SpaceRef ``move``
+    List       props cells (core order, maybe a window of it), more_before,
+               more_after; events near_start, near_end. Reorder is a
+               SpaceRef ``move``
     Layout     prop layout (rows, :mod:`.layout`); event layout {layout}
-    Tail       props cells (the window), more; event near_start. Needs List
     Edit       event add {token, at, spec?} (Layout only); command created.
                Under List, add is a SpaceRef ``create``; remove and transfer
                are SpaceRef always
@@ -29,7 +30,14 @@ import nu
 from nuspace.utils.interactions import MintId
 from nustd.ui.core import Changed, Send, Write
 
-from .base import EVENT_ADD, EVENT_LAYOUT, EVENT_NEAR_START, EVENT_SCROLL, EVENT_SIZE
+from .base import (
+    EVENT_ADD,
+    EVENT_LAYOUT,
+    EVENT_NEAR_END,
+    EVENT_NEAR_START,
+    EVENT_SCROLL,
+    EVENT_SIZE,
+)
 
 
 if TYPE_CHECKING:
@@ -52,7 +60,6 @@ __all__ = [
     "Screen",
     "ScrollTo",
     "Scrollbar",
-    "Tail",
 ]
 
 
@@ -90,11 +97,30 @@ class Created(Send):
 
 
 class List:
-    """Core order is what you see: the prog paints ``cells``, the browser reorders by SpaceRef ``move``."""
+    """Core order is what you see: the prog paints ``cells``, the browser reorders by SpaceRef ``move``.
+
+    ``cells`` may be a window, a run of core order: ``more_before`` and
+    ``more_after`` say there is more past either end, and the browser asks
+    for it with ``near_start`` and ``near_end``. What a window holds and
+    how it grows is the prog's paging policy; the browser keeps the view
+    where it was as ids land above.
+    """
 
     def set_cells(self, cells: ListArg[str]) -> Nu:
         """The ids shown, in core order."""
         return Write(self, nu.Dict.of(cells=cells))  # type: ignore[arg-type]
+
+    def set_more(self, before: BoolArg, after: BoolArg) -> Nu:
+        """Whether core order runs on past the first id shown, and past the last."""
+        return Write(self, nu.Dict.of(more_before=before, more_after=after))  # type: ignore[arg-type]
+
+    def on_near_start(self) -> Changed:
+        """The first id shown came near the top while ``more_before``: show earlier."""
+        return Changed(self, EVENT_NEAR_START)  # type: ignore[arg-type]
+
+    def on_near_end(self) -> Changed:
+        """The last id shown came near the end while ``more_after``: show later."""
+        return Changed(self, EVENT_NEAR_END)  # type: ignore[arg-type]
 
 
 class Layout:
@@ -107,18 +133,6 @@ class Layout:
     def on_layout(self) -> Changed:
         """Each rearrangement the browser computed, whole: ``{layout}``. Its shape is checked by the prog."""
         return Changed(self, EVENT_LAYOUT)  # type: ignore[arg-type]
-
-
-class Tail:
-    """Newest last, older on scroll up: ``cells`` is a window, ``more`` says there is more before it."""
-
-    def set_window(self, cells: ListArg[str], more: BoolArg) -> Nu:
-        """The ids in the window, in core order, and whether older ones sit before it."""
-        return Write(self, nu.Dict.of(cells=cells, more=more))  # type: ignore[arg-type]
-
-    def on_near_start(self) -> Changed:
-        """The first id shown came near the top while ``more``: show older."""
-        return Changed(self, EVENT_NEAR_START)  # type: ignore[arg-type]
 
 
 class Edit:

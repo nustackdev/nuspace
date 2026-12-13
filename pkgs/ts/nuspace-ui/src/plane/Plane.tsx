@@ -116,6 +116,7 @@ export function Plane({
 	focused = false,
 	sugars = SUGARS,
 	header,
+	footer,
 }: {
 	/** The ShellRef node: the slot and every cell's ui hang under it. */
 	shell: Path;
@@ -145,8 +146,10 @@ export function Plane({
 	focused?: boolean;
 	/** The sugar sets. The registry's (./sugar) unless a test hands its own. */
 	sugars?: readonly Sugar[];
-	/** Drawn first, over the cells: Tail's more line. */
+	/** Drawn first, over the cells: a List window's more line. */
 	header?: React.ReactNode;
+	/** Drawn right under the last cell: a List window's more line. */
+	footer?: React.ReactNode;
 }) {
 	const shown = usePlaneCells(slot, ids);
 	// The layout's reading order: what the caret, the selection and the keys walk.
@@ -509,6 +512,7 @@ export function Plane({
 					</div>
 				</div>
 			) : null}
+			{footer}
 			{/* The permanent ghost is how an empty Plane is written on without
 			    hunting for a control, so it goes with the rest of the authoring
 			    affordances. */}

@@ -15,7 +15,7 @@
 // Editing cells (../../mobile/plane/editing.ts), a tap on a cell opens its
 // options (../../mobile/plane/CellMenu.tsx) with its facts, View source and
 // Delete. Only the plane on screen (the slot host's `active`) is edited or
-// added to. The Scrollbar, Screen and Tail mixins drive the screen's own
+// added to. The List window, Scrollbar and Screen drive the screen's own
 // scroller as they drive desktop's slot.
 
 import type { Path } from "@nustackdev/ui-core";
@@ -32,7 +32,7 @@ import { useCellSpecs } from "../../slot/stage";
 import { createToken, onCreated } from "../../space/create";
 import { restartNode } from "../../space/ref";
 import { usePlaneCells } from "../cells";
-import { affordances, PROTOCOL_FALLBACK, TailMore, usePlaneRef } from "../face";
+import { affordances, moreLines, PROTOCOL_FALLBACK, usePlaneRef } from "../face";
 import { readingOrder } from "../layout/model";
 import { coercePlane, readable } from "../ref";
 import type { CellSpec } from "../types";
@@ -59,6 +59,7 @@ export function PhonePlane({ path }: { path: Path }) {
 	const { props, at, host, writes } = usePlaneRef(path, content);
 	const cellSpecs = useCellSpecs(at.shell);
 	const { editable } = affordances(props);
+	const more = moreLines(props);
 	const { shell, slot, plane } = at;
 
 	// Deleted here and not yet painted gone by the prog: out of sight meanwhile.
@@ -108,7 +109,7 @@ export function PhonePlane({ path }: { path: Path }) {
 
 	return (
 		<div ref={content} data-plane-ref={plane}>
-			{props.caps.has("tail") && props.more ? <TailMore /> : null}
+			{more.before}
 			{cells.map((cell) => (
 				<MobileCell
 					key={cell.id}
@@ -121,6 +122,7 @@ export function PhonePlane({ path }: { path: Path }) {
 					onOptions={() => setPressed(cell.id)}
 				/>
 			))}
+			{more.after}
 			{cells.length === 0 ? (
 				<p className={mobilePlaneEmpty}>
 					{editable ? "No cells yet. Tap + to add one." : "No cells on this plane."}

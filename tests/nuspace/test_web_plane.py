@@ -33,7 +33,7 @@ CHAIN = [ROOT, "p1"]
 AT = ("shell", "ui", "left", "p1")
 
 #: The mixins, in the class line's order.
-MIXINS = (plane.List, plane.Layout, plane.Tail, plane.Edit, plane.Scrollbar, plane.Screen)
+MIXINS = (plane.List, plane.Layout, plane.Edit, plane.Scrollbar, plane.Screen)
 
 
 class Tab(FakeSession):
@@ -83,8 +83,8 @@ def test_no_two_mixins_name_one_thing_and_none_shadows_a_ref():
 
 def test_the_protocol_names_match_the_browsers():
     assert plane.PROTOCOL == 1
-    assert plane.CAPS == ("list", "layout", "tail", "edit", "scrollbar", "screen")
-    assert plane.EVENTS == ("prop", "layout", "near_start", "add", "scroll", "size")
+    assert plane.CAPS == ("list", "layout", "edit", "scrollbar", "screen")
+    assert plane.EVENTS == ("prop", "layout", "near_start", "near_end", "add", "scroll", "size")
     assert plane.KEPT == ("width", "frame", "editable")
 
 
@@ -117,7 +117,7 @@ async def test_each_prop_is_a_write_by_key():
         >> ref.set_editable(False)
         >> ref.set_cells(["c1", "c2"])
         >> ref.set_layout(rows)
-        >> ref.set_window(["c2"], True)
+        >> ref.set_more(True, False)
         >> ref.set_props({"width": "full", "editable": True})
     )
     assert frames(tab) == [
@@ -126,7 +126,7 @@ async def test_each_prop_is_a_write_by_key():
         ("write", AT, {"editable": False}),
         ("write", AT, {"cells": ["c1", "c2"]}),
         ("write", AT, {"layout": rows}),
-        ("write", AT, {"cells": ["c2"], "more": True}),
+        ("write", AT, {"more_before": True, "more_after": False}),
         ("write", AT, {"width": "full", "editable": True}),
     ]
 
@@ -195,6 +195,7 @@ async def test_state_is_a_round_trip_read_of_what_the_browser_kept():
         (lambda r: r.on_prop(), "prop", {"name": "width", "value": "full"}),
         (lambda r: r.on_layout(), "layout", {"layout": [{"kind": "cell", "cell": "c1"}]}),
         (lambda r: r.on_near_start(), "near_start", {}),
+        (lambda r: r.on_near_end(), "near_end", {}),
         (lambda r: r.on_add(), "add", {"token": "t1", "at": []}),
         (lambda r: r.on_scroll(), "scroll", {"top": 0, "height": 10, "max": 20}),
         (lambda r: r.on_size_change(), "size", {"w": 1, "h": 2}),

@@ -196,7 +196,7 @@ def test_plane_reads_have_readers():
 
 
 def test_plane_props_are_read():
-    painted = {"protocol", "caps", *planes.KEPT, "cells", "layout", "more"}
+    painted = {"protocol", "caps", *planes.KEPT, "cells", "layout", "more_before", "more_after"}
     assert painted == type_keys("plane/ref.ts", "PlaneProps")
     # The base half keeps each kept prop under the name the wire gives it.
     assert set(planes.KEPT) == set(Kept._slots)

@@ -3,8 +3,9 @@
 // pauses it and coming back resumes it, a one shot `scroll_to` applies once
 // per seq (a replay or a remount moving nothing), and the scroll goes out
 // throttled and is kept for the prog's read. Screen: the size, sent when it
-// moves. Tail: `near_start` off the top while there is more, once per
-// window, and the view kept as older cells land above. Rendered through a
+// moves. List's window: `near_start` off the top and `near_end` off the
+// bottom while there is more past them, once per end id, and the view kept
+// as ids land above. Rendered through a
 // body wired as a slot wires the PlaneRef, with jsdom's missing layout faked
 // on the viewport: its heights and scrollTop, and the ResizeObserver.
 
@@ -16,7 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { coerceScroll, PLANE_REF, planeEntry } from "../ref";
 import { useScreen } from "./screen";
 import { applyScroll, SCROLL_THROTTLE_MS, useScrollbar } from "./scrollbar";
-import { NEAR_START_PX, useTail } from "./tail";
+import { NEAR_PX, useWindow } from "./window";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -109,18 +110,26 @@ const events = () =>
 type Wiring = {
 	scrollbar?: boolean;
 	screen?: boolean;
-	tail?: boolean;
-	more?: boolean;
+	list?: boolean;
+	before?: boolean;
+	after?: boolean;
 	ids?: string[];
 };
 
 /** A body wired as a slot wires its PlaneRef. */
-function Body({ scrollbar = true, screen = false, tail = false, more = false, ids = [] }: Wiring) {
+function Body({
+	scrollbar = true,
+	screen = false,
+	list = false,
+	before = false,
+	after = false,
+	ids = [],
+}: Wiring) {
 	const viewport = useRef<HTMLDivElement | null>(null);
 	const content = useRef<HTMLDivElement | null>(null);
 	useScrollbar(PATH, viewport, content, { on: scrollbar, ready: true });
 	useScreen(PATH, viewport, screen);
-	useTail(PATH, viewport, ids, { on: tail, more });
+	useWindow(PATH, viewport, ids, { on: list, before, after });
 	return (
 		<ScrollArea viewportRef={viewport}>
 			<div ref={content} />
@@ -302,20 +311,20 @@ describe("Screen", () => {
 	});
 });
 
-describe("Tail", () => {
-	it("asks for older near the top while there is more, once per window", () => {
+describe("List's window", () => {
+	it("asks for earlier near the top while there is more before, once per first id", () => {
 		box.height = 1000;
 		box.top = 900;
 		mount();
-		draw({ tail: true, more: true, ids: ["c5", "c6"] });
+		draw({ list: true, before: true, ids: ["c5", "c6"] });
 		expect(events()).toEqual([]);
-		userScroll(NEAR_START_PX + 50);
+		userScroll(NEAR_PX + 50);
 		expect(events()).toEqual([]);
-		userScroll(NEAR_START_PX - 50);
+		userScroll(NEAR_PX - 50);
 		userScroll(10);
 		expect(events()).toEqual([["near_start", {}]]);
-		// Older landed: a new first id may ask again.
-		draw({ tail: true, more: true, ids: ["c3", "c4", "c5", "c6"] });
+		// Earlier landed: a new first id may ask again.
+		draw({ list: true, before: true, ids: ["c3", "c4", "c5", "c6"] });
 		userScroll(0);
 		expect(events()).toEqual([
 			["near_start", {}],
@@ -323,21 +332,53 @@ describe("Tail", () => {
 		]);
 	});
 
-	it("asks nothing once there is no more", () => {
+	it("asks for later near the end while there is more after, once per last id", () => {
+		box.height = 1000;
+		box.top = 0;
 		mount();
-		draw({ tail: true, more: false, ids: ["c1"] });
+		draw({ list: true, after: true, ids: ["c1", "c2"] });
+		expect(events()).toEqual([]);
+		userScroll(900 - NEAR_PX - 50);
+		expect(events()).toEqual([]);
+		userScroll(900 - NEAR_PX + 50);
+		userScroll(890);
+		expect(events()).toEqual([["near_end", {}]]);
+		// Later landed: a new last id may ask again.
+		box.height = 1400;
+		draw({ list: true, after: true, ids: ["c1", "c2", "c3", "c4"] });
+		userScroll(1300);
+		expect(events()).toEqual([
+			["near_end", {}],
+			["near_end", {}],
+		]);
+	});
+
+	it("asks nothing where there is no more", () => {
+		mount();
+		draw({ list: true, ids: ["c1"] });
 		userScroll(0);
 		expect(events()).toEqual([]);
 	});
 
-	it("keeps the view where it was as older cells land above", () => {
+	it("keeps the view where it was as ids land above", () => {
 		box.height = 1000;
 		box.top = 900;
 		mount();
-		draw({ tail: true, more: true, ids: ["c5", "c6"] });
+		draw({ list: true, before: true, ids: ["c5", "c6"] });
 		userScroll(300);
 		box.height = 1400;
-		draw({ tail: true, more: true, ids: ["c3", "c4", "c5", "c6"] });
+		draw({ list: true, before: true, ids: ["c3", "c4", "c5", "c6"] });
+		expect(box.top).toBe(700);
+	});
+
+	it("keeps the view as ids prepend with nothing more before", () => {
+		box.height = 1000;
+		box.top = 0;
+		mount();
+		draw({ list: true, ids: ["c5", "c6"] });
+		userScroll(500);
+		box.height = 1200;
+		draw({ list: true, ids: ["c4", "c5", "c6"] });
 		expect(box.top).toBe(700);
 	});
 });

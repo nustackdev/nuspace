@@ -13,7 +13,7 @@ from nuspace.web.refs.shell import Shell
 from nuspace.web.refs.slot import slot_ui
 
 from .base import PlaneBase
-from .mixins import Edit, Layout, List, Screen, Scrollbar, Tail
+from .mixins import Edit, Layout, List, Screen, Scrollbar
 
 
 if TYPE_CHECKING:
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 __all__ = ["PlaneRef", "here", "plane_ref"]
 
 
-class PlaneRef(List, Layout, Tail, Edit, Scrollbar, Screen, PlaneBase):
+class PlaneRef(List, Layout, Edit, Scrollbar, Screen, PlaneBase):
     """A plane's ui, driven by its prog: protocol 1, every mixin."""
 
 

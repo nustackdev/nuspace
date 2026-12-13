@@ -12,9 +12,10 @@
 //   state     the prog reads it (`read`): what the browser alone knows
 //
 //   base       props protocol, caps, width, frame, editable;  event prop
-//   List       props cells (core order);  reorder is a SpaceRef `move`
+//   List       props cells (core order, maybe a window of it), more_before,
+//              more_after;  events near_start, near_end;  reorder is a
+//              SpaceRef `move`
 //   Layout     props layout (rows);  event layout {layout}
-//   Tail       props cells (the window), more;  event near_start
 //   Edit       event add {token, at, spec?} (Layout only);  command created
 //   Scrollbar  event scroll {top, height, max};  commands scroll_to, follow;
 //              state scroll
@@ -46,7 +47,7 @@ export const PLANE_REF = "Plane";
 export const PROTOCOL = 1;
 
 /** Every capability a prog may name in `caps`. */
-export const CAPS = ["list", "layout", "tail", "edit", "scrollbar", "screen"] as const;
+export const CAPS = ["list", "layout", "edit", "scrollbar", "screen"] as const;
 
 export type Cap = (typeof CAPS)[number];
 
@@ -59,12 +60,14 @@ export type PlaneProps = {
 	frame: Frame;
 	/** The lock: false hides every editing affordance, the mixins stay. */
 	editable: boolean;
-	/** The ids shown, in the order drawn: the List's (or Tail's window), else the layout's reading order. */
+	/** The ids shown, in the order drawn: the List's (maybe a window of core order), else the layout's reading order. */
 	cells: string[];
 	/** The Layout's rows, reconciled to `cells`; one row per cell for a List. */
 	layout: LayoutRow[];
-	/** Tail: there is more before the first id shown. */
-	more: boolean;
+	/** List: core order runs on before the first id shown. */
+	more_before: boolean;
+	/** List: core order runs on after the last id shown. */
+	more_after: boolean;
 };
 
 const NO_IDS: string[] = [];
@@ -106,7 +109,8 @@ export function coercePlane(props: Props): PlaneProps {
 		layout: layoutOn
 			? coerceLayout(props.layout, live)
 			: live.map((c) => ({ kind: "cell", cell: c.id })),
-		more: props.more === true,
+		more_before: props.more_before === true,
+		more_after: props.more_after === true,
 	};
 }
 
@@ -118,10 +122,21 @@ export function readable(protocol: number | null): boolean {
 /** The PlaneRef's props at `path`, narrowed, kept while the wire keys do not move. */
 export function usePlaneProps(path: Path): PlaneProps {
 	const p = useProps(path);
-	const { protocol, caps, width, frame, editable, cells, layout, more } = p;
+	const { protocol, caps, width, frame, editable, cells, layout, more_before, more_after } = p;
 	return useMemo(
-		() => coercePlane({ protocol, caps, width, frame, editable, cells, layout, more }),
-		[protocol, caps, width, frame, editable, cells, layout, more],
+		() =>
+			coercePlane({
+				protocol,
+				caps,
+				width,
+				frame,
+				editable,
+				cells,
+				layout,
+				more_before,
+				more_after,
+			}),
+		[protocol, caps, width, frame, editable, cells, layout, more_before, more_after],
 	);
 }
 
@@ -141,8 +156,10 @@ export type PlaneEvents = {
 	prop: { name: string; value: unknown };
 	/** Layout: the whole new rows, after a drag, a resize or a keyboard move. */
 	layout: { layout: LayoutRow[] };
-	/** Tail: the first shown is near the top, show older. */
+	/** List: the first shown is near the top while there is more before it. */
 	near_start: Record<string, never>;
+	/** List: the last shown is near the end while there is more after it. */
+	near_end: Record<string, never>;
 	/** Edit under Layout: a new cell where the token sits in `at`, the rows. Answered by `created`. */
 	add: { token: string; at: LayoutRow[]; spec?: string };
 	/** Scrollbar: where the body is scrolled to, throttled. */

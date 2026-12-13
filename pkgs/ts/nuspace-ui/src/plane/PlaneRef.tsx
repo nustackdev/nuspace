@@ -11,10 +11,11 @@
 // The mixins the prog names in `caps` turn their parts on:
 //
 //   List or Layout  the arrangement: how the cells draw, the drag, the
-//                   keyboard move, and for Layout strips and their resize
+//                   keyboard move, and for Layout strips and their resize.
+//                   A List's window: a more line at each end that runs on,
+//                   near_start and near_end off them, the view kept as ids
+//                   land above
 //   Edit            add, remove and transfer, the input lines and the menu
-//   Tail            the more line over the cells, near_start off the top,
-//                   and the view kept as older cells land above
 //   Scrollbar       the scroll event and read (its commands always apply)
 //   Screen          the size event and read
 //
@@ -26,7 +27,7 @@ import type { Path } from "@nustackdev/ui-core";
 import { useRef } from "react";
 import { Fallback } from "../slot/Fallback";
 import { useCellSpecs } from "../slot/stage";
-import { affordances, PROTOCOL_FALLBACK, TailMore, usePlaneRef } from "./face";
+import { affordances, moreLines, PROTOCOL_FALLBACK, usePlaneRef } from "./face";
 import { Plane } from "./Plane";
 import { readable } from "./ref";
 
@@ -37,7 +38,7 @@ export function PlaneRef({ path }: { path: Path }) {
 	const { editable, arrange } = affordances(props);
 
 	if (!readable(props.protocol)) return <Fallback slot={at.slot} fallback={PROTOCOL_FALLBACK} />;
-	const more = props.caps.has("tail") && props.more ? <TailMore /> : null;
+	const more = moreLines(props);
 	return (
 		<div ref={content} data-plane-ref={at.plane}>
 			<Plane
@@ -54,7 +55,8 @@ export function PlaneRef({ path }: { path: Path }) {
 				writes={writes}
 				handleRef={host.handle}
 				focused={host.focused}
-				header={more}
+				header={more.before}
+				footer={more.after}
 			/>
 		</div>
 	);

@@ -7,7 +7,7 @@ module holds the driver halves and imports this package without the device.
 
 - :mod:`.base`: :class:`PlaneBase` (wire type ``Plane``, the first paint,
   the kept props and their ``prop`` event), the protocol's names.
-- :mod:`.mixins`: ``List``, ``Layout``, ``Tail``, ``Edit``, ``Scrollbar``,
+- :mod:`.mixins`: ``List``, ``Layout``, ``Edit``, ``Scrollbar``,
   ``Screen``, the UI half of each capability.
 - :mod:`.ref`: :class:`PlaneRef`, all of them on one class, and
   :func:`here`, the running plane's own.
@@ -25,10 +25,10 @@ from .base import (
     CAP_LIST,
     CAP_SCREEN,
     CAP_SCROLLBAR,
-    CAP_TAIL,
     CAPS,
     EVENT_ADD,
     EVENT_LAYOUT,
+    EVENT_NEAR_END,
     EVENT_NEAR_START,
     EVENT_PROP,
     EVENT_SCROLL,
@@ -58,7 +58,6 @@ from .mixins import (
     Screen,
     Scrollbar,
     ScrollTo,
-    Tail,
 )
 from .ref import PlaneRef, here, plane_ref
 
@@ -70,10 +69,10 @@ __all__ = [
     "CAP_LIST",
     "CAP_SCREEN",
     "CAP_SCROLLBAR",
-    "CAP_TAIL",
     "EVENTS",
     "EVENT_ADD",
     "EVENT_LAYOUT",
+    "EVENT_NEAR_END",
     "EVENT_NEAR_START",
     "EVENT_PROP",
     "EVENT_SCROLL",
@@ -103,7 +102,6 @@ __all__ = [
     "Screen",
     "ScrollTo",
     "Scrollbar",
-    "Tail",
     "here",
     "plane_ref",
     "rows_problem",

@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Plane lists can show a slice and ask for more at either end
 - Tests check both wire sides match and open real planes end to end
 - Drop the old pane and viewer screens now that slots and planes replace them
 - The browser draws a plane from its program's props, with drag, resize and fallbacks

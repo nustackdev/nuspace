@@ -34,10 +34,10 @@ __all__ = [
     "CAP_LIST",
     "CAP_SCREEN",
     "CAP_SCROLLBAR",
-    "CAP_TAIL",
     "EVENTS",
     "EVENT_ADD",
     "EVENT_LAYOUT",
+    "EVENT_NEAR_END",
     "EVENT_NEAR_START",
     "EVENT_PROP",
     "EVENT_SCROLL",
@@ -62,9 +62,6 @@ CAP_LIST = "list"
 #: Rows the prog keeps; reorder, resize and keyboard move come back as one ``layout``.
 CAP_LAYOUT = "layout"
 
-#: Newest last, older on scroll up. Needs List.
-CAP_TAIL = "tail"
-
 #: Membership changes: add, remove, transfer.
 CAP_EDIT = "edit"
 
@@ -75,7 +72,7 @@ CAP_SCROLLBAR = "scrollbar"
 CAP_SCREEN = "screen"
 
 #: Every capability a prog may name in ``caps``. List or Layout, exactly one.
-CAPS = (CAP_LIST, CAP_LAYOUT, CAP_TAIL, CAP_EDIT, CAP_SCROLLBAR, CAP_SCREEN)
+CAPS = (CAP_LIST, CAP_LAYOUT, CAP_EDIT, CAP_SCROLLBAR, CAP_SCREEN)
 
 #: How wide a plane's content runs in its slot, at most: ``doc`` the reading
 #: measure, ``board`` a dashboard's, ``full`` the whole slot.
@@ -100,8 +97,11 @@ EVENT_PROP = "prop"
 #: Layout: the whole new rows, ``{layout}``.
 EVENT_LAYOUT = "layout"
 
-#: Tail: the first id shown is near the top.
+#: List: the first id shown came near the top while ``more_before``.
 EVENT_NEAR_START = "near_start"
+
+#: List: the last id shown came near the end while ``more_after``.
+EVENT_NEAR_END = "near_end"
 
 #: Edit under Layout: ``{token, at, spec?}``, ``at`` the rows with the token where the cell goes.
 EVENT_ADD = "add"
@@ -113,7 +113,15 @@ EVENT_SCROLL = "scroll"
 EVENT_SIZE = "size"
 
 #: Every event a PlaneRef sends. A prog hears only the ones it listens to.
-EVENTS = (EVENT_PROP, EVENT_LAYOUT, EVENT_NEAR_START, EVENT_ADD, EVENT_SCROLL, EVENT_SIZE)
+EVENTS = (
+    EVENT_PROP,
+    EVENT_LAYOUT,
+    EVENT_NEAR_START,
+    EVENT_NEAR_END,
+    EVENT_ADD,
+    EVENT_SCROLL,
+    EVENT_SIZE,
+)
 
 
 def _one_of(value: StrArg, choices: tuple[str, ...], what: str) -> Nu:

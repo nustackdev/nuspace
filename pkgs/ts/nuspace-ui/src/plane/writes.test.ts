@@ -42,7 +42,7 @@ afterEach(() => {
 describe("the arrangement", () => {
 	it("is Layout or List as the caps say, Layout over both, none for neither", () => {
 		expect(arrangementOf(new Set(["layout", "edit"]))).toBe("layout");
-		expect(arrangementOf(new Set(["list", "tail"]))).toBe("list");
+		expect(arrangementOf(new Set(["list", "scrollbar"]))).toBe("list");
 		expect(arrangementOf(new Set(["list", "layout"]))).toBe("layout");
 		expect(arrangementOf(new Set(["edit"]))).toBeNull();
 	});

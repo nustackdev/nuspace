@@ -4,7 +4,7 @@
 // while the mixins stay; a protocol this build cannot read draws the
 // fallback. Under List a keyboard move is one SpaceRef move anchored on its
 // neighbour and an add a SpaceRef create; under Layout an add goes to the
-// prog and its `created` command lands the new cell. Tail draws its more line.
+// prog and its `created` command lands the new cell. A List window draws its more lines.
 
 import { OPS, type TreeFrame } from "@nustackdev/ui-core";
 import { NodeView, register, TooltipProvider, tree, unbatch } from "@nustackdev/ui-kit";
@@ -146,12 +146,16 @@ describe("caps and the lock", () => {
 		expect(dragLabel("a")).toBe("Cell options");
 	});
 
-	it("draws Tail's more line while there is older", () => {
+	it("draws a List window's more line at each end that runs on", () => {
 		feed("a");
-		paint({ caps: ["list", "tail"], cells: ["a"], more: true });
-		expect(host.querySelector("[data-tail-more]")).not.toBeNull();
-		paint({ caps: ["list", "tail"], cells: ["a"], more: false });
-		expect(host.querySelector("[data-tail-more]")).toBeNull();
+		const lines = () =>
+			[...host.querySelectorAll("[data-more]")].map((e) => e.getAttribute("data-more"));
+		paint({ caps: ["list"], cells: ["a"], more_before: true, more_after: false });
+		expect(lines()).toEqual(["before"]);
+		paint({ caps: ["list"], cells: ["a"], more_before: true, more_after: true });
+		expect(lines()).toEqual(["before", "after"]);
+		paint({ caps: ["list"], cells: ["a"], more_before: false, more_after: false });
+		expect(lines()).toEqual([]);
 	});
 });
 
