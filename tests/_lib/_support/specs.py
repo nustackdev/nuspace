@@ -14,7 +14,6 @@ from nu.lang import UNSET
 from nuspace.ops.node import free_name
 from nuspace.shapes import ROOT, Space
 from nuspace.specs import CellSpec, EntitySpec, PlaneSpec, registered_name
-from nuspace.web import ops as web
 
 from .entities import Note, Plain
 
@@ -22,13 +21,12 @@ from .entities import Note, Plain
 #: The prog a text-like test cell runs.
 TEXT_SRC = "def out():\n    return prose()\n"
 
-#: A cell that appends a line every second while its pane follows the end:
-#: the pane's scroll, driven from a cell (``nuspace.web.pane()``). Add it from
-#: the ``/`` menu (``Tail``) in a space run with ``NUSPACE_TESTING=1``.
+#: A cell that appends a line every second, for a plane that follows its
+#: end (its viewport follows the bottom). Add it from the ``/`` menu (``Tail``) in a
+#: space run with ``NUSPACE_TESTING=1``.
 TAIL_SRC = """\
 import nu
 import nustd.ui
-import nuspace.web as web
 
 lines = nustd.ui.ListRef("lines")
 
@@ -38,7 +36,7 @@ def tick(i):
 
 
 def out():
-    return lines.clear() >> web.pane().follow("bottom") >> nu.ForRangeDo(1, 100_000, tick)
+    return lines.clear() >> nu.ForRangeDo(1, 100_000, tick)
 """
 
 #: A cell that keeps a dropped image in the space's blob store and shows it:
@@ -86,10 +84,9 @@ def plane_install(
     prog: str = "",
     cells: tuple[tuple[str, str], ...] = (),
     *,
-    shown: bool = True,
     own: str | None = None,
 ):
-    """A test PlaneSpec's install: its plane and ``cells`` in one commit, then its view when ``shown``.
+    """A test PlaneSpec's install: its plane and ``cells`` in one commit, at the anchor given.
 
     Placed in ``parent`` (root when absent), named the wanted ``name``,
     else ``own`` when free, else its id. With no placement, under root:
@@ -97,7 +94,7 @@ def plane_install(
     """
     source = prog or PLANE_SRC
 
-    def install(spec, *, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET):
+    def install(spec, *, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET, **anchor):
         def run(up):
             return nu.let(
                 _Made,
@@ -119,14 +116,11 @@ def plane_install(
                 spec=registered_name(spec),
                 id_into=pid,
                 name_into=name_into,
+                **anchor,
             )
             for n, src in cells:
                 adds = adds >> nuspace.cell.add(nu.Str(pid), src, name=n)
             steps = nuspace.atomic(adds)
-            if shown:
-                steps = steps >> nuspace.atomic(
-                    web.set_view(nu.Str(pid), editable=True, width="doc")
-                )
             if id_into is not UNSET:
                 steps = steps >> nuspace.atomic(id_into.set(nu.Str(pid)))
             return steps
@@ -144,7 +138,7 @@ def plane_install(
 def cell_install(source: str, classes: tuple[str, ...] = ()):
     """A test CellSpec's install: one cell in plane ``parent``, named ``name``, else its short name when free, else its id."""
 
-    def install(spec, *, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET):
+    def install(spec, *, parent=UNSET, name=UNSET, id_into=UNSET, name_into=UNSET, **anchor):
         short = free_name(parent, spec.name.rpartition(".")[2])
         called = short if name is UNSET else nu.If(nu.Str(name) == "", short, name)
         return nuspace.atomic(
@@ -156,6 +150,7 @@ def cell_install(source: str, classes: tuple[str, ...] = ()):
                 spec=registered_name(spec),
                 id_into=id_into,
                 name_into=name_into,
+                **anchor,
             )
         )
 
@@ -184,7 +179,7 @@ CELLS = (
     CellSpec(
         "tail",
         "Tail",
-        description="Appends a line a second, the pane following.",
+        description="Appends a line a second.",
         install=cell_install(TAIL_SRC),
     ),
     CellSpec(

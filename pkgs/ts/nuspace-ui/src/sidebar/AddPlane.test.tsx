@@ -8,7 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { follow } from "../core/open";
 import { openItem, openPlane } from "../core/router";
 import { dropOn } from "../desk/dnd";
-import { created } from "../plane/create";
+import { created } from "../space/create";
+import { send } from "../space/ref";
 import { AddPlane } from "./AddPlane";
 import { closeAddPlane, openAddPlane } from "./add";
 import { ROOT_ID } from "./types";
@@ -20,6 +21,7 @@ vi.mock("../core/router", () => ({
 	knownDesks: () => ({ d1: { name: "Work", items: [{ id: "i1" }] } }),
 }));
 vi.mock("../desk/dnd", () => ({ dropOn: vi.fn() }));
+vi.mock("../space/ref", () => ({ send: vi.fn() }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -51,7 +53,7 @@ const registered = [
 
 let host: HTMLDivElement;
 let root: Root;
-const notify = vi.fn();
+const notify = vi.mocked(send);
 
 beforeEach(() => {
 	notify.mockClear();
@@ -62,7 +64,7 @@ beforeEach(() => {
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
-	act(() => root.render(<AddPlane registered={registered} notify={notify} reveal={() => {}} />));
+	act(() => root.render(<AddPlane registered={registered} reveal={() => {}} />));
 });
 
 afterEach(() => {
@@ -81,13 +83,14 @@ describe("AddPlane", () => {
 		act(() => openAddPlane({ parent: ROOT_ID }));
 		act(() => item("Jobs")?.click());
 		expect(notify).toHaveBeenCalledTimes(1);
-		const [op, args] = notify.mock.calls[0];
-		expect(op).toBe("plane.create");
+		const [op, raw] = notify.mock.calls[0];
+		const args = raw as { token: string };
+		expect(op).toBe("create");
 		expect(args).toEqual({
 			token: expect.any(String),
-			parent_id: ROOT_ID,
+			parent: ROOT_ID,
+			kind: "plane",
 			spec: "nuverse.jobs",
-			title: "",
 		});
 		// Opened once the server answers with the id it made.
 		expect(openPlane).not.toHaveBeenCalled();
@@ -100,7 +103,7 @@ describe("AddPlane", () => {
 	it("opens it from a pane as a link followed in that pane", () => {
 		act(() => openAddPlane({ parent: "p1", pane: "p1" }));
 		act(() => item("Jobs")?.click());
-		const [, args] = notify.mock.calls[0];
+		const args = notify.mock.calls[0][1] as { token: string; parent: string };
 		act(() => created(args.token, "made", "made"));
 		expect(follow).toHaveBeenCalledWith({ plane: "made", params: {} }, "p1", undefined);
 		expect(openPlane).not.toHaveBeenCalled();
@@ -109,7 +112,7 @@ describe("AddPlane", () => {
 	it("opens it from a tray pane in that tray", () => {
 		act(() => openAddPlane({ parent: "p1", pane: "p1", tray: true }));
 		act(() => item("Jobs")?.click());
-		const [, args] = notify.mock.calls[0];
+		const args = notify.mock.calls[0][1] as { token: string; parent: string };
 		act(() => created(args.token, "made", "made"));
 		expect(follow).toHaveBeenCalledWith({ plane: "made", params: {} }, "p1", true);
 	});
@@ -117,8 +120,8 @@ describe("AddPlane", () => {
 	it("pins it at the end of the desk it was asked from, and opens that item", () => {
 		act(() => openAddPlane({ parent: ROOT_ID, desk: "d1" }));
 		act(() => item("Jobs")?.click());
-		const [, args] = notify.mock.calls[0];
-		expect(args.parent_id).toBe(ROOT_ID);
+		const args = notify.mock.calls[0][1] as { token: string; parent: string };
+		expect(args.parent).toBe(ROOT_ID);
 		act(() => created(args.token, "made", "made"));
 		expect(dropOn).toHaveBeenCalledWith(
 			{ kind: "plane", link: { plane: "made", params: {} } },
@@ -135,15 +138,13 @@ describe("AddPlane", () => {
 		);
 		act(() => item("Empty")?.click());
 		expect(notify).toHaveBeenCalledWith(
-			"plane.create",
-			expect.objectContaining({ spec: "nuverse.empty", title: "" }),
+			"create",
+			expect.objectContaining({ spec: "nuverse.empty", kind: "plane" }),
 		);
 	});
 
 	it("has no empty row when the listing has no empty plane", () => {
-		act(() =>
-			root.render(<AddPlane registered={registered.slice(1)} notify={notify} reveal={() => {}} />),
-		);
+		act(() => root.render(<AddPlane registered={registered.slice(1)} reveal={() => {}} />));
 		act(() => openAddPlane({ parent: ROOT_ID }));
 		expect(item("Empty")).toBeUndefined();
 		expect(document.querySelector('[cmdk-item=""]')?.getAttribute("data-value")).toBe(
@@ -182,7 +183,6 @@ describe("AddPlane", () => {
 						...registered,
 						{ name: "nudemos.memes", label: "Memes", group: "", icon: "", description: "" },
 					]}
-					notify={notify}
 					reveal={() => {}}
 				/>,
 			),
@@ -207,7 +207,7 @@ describe("AddPlane", () => {
 		press("ArrowDown");
 		press("Enter");
 		expect(notify).toHaveBeenCalledWith(
-			"plane.create",
+			"create",
 			expect.objectContaining({ spec: "nudemos.memes" }),
 		);
 	});
@@ -220,7 +220,6 @@ describe("AddPlane", () => {
 						...registered,
 						{ name: "nudemos.memes", label: "Memes", group: "", icon: "", description: "" },
 					]}
-					notify={notify}
 					reveal={() => {}}
 				/>,
 			),

@@ -17,12 +17,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentRoutes, focusPane, knownDesks, setDesks, setRoles } from "../core/router";
 import type { Desk } from "../desk/model";
 import { PlaneDialog } from "../menu/PlaneDialog";
+import { placeNode, renameNode } from "../space/ref";
 import { PLANE_MIME } from "./drag";
 import { SidebarBody } from "./harness";
 import { sidebarRule } from "./links";
 import { PlanesTree } from "./PlanesTree";
 import { visibleRows } from "./tree";
 import { childrenOf, coerceTree, ROOT_ID } from "./types";
+
+vi.mock("../space/ref", async (orig) => ({
+	...(await orig<typeof import("../space/ref")>()),
+	renameNode: vi.fn(),
+	placeNode: vi.fn(),
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -58,7 +65,6 @@ let root: Root;
 // The sidebar's anchor catcher, which is where a row's link goes.
 let release: () => void;
 const onToggle = vi.fn();
-const notify = vi.fn();
 
 function render(expanded: string[], on = tree, selKey = "") {
 	const rows = visibleRows(on, childrenOf(on, ROOT_ID), new Set(expanded));
@@ -66,15 +72,7 @@ function render(expanded: string[], on = tree, selKey = "") {
 		root.render(
 			<TooltipProvider>
 				<SidebarBody keys={rows.map((r) => r.key)}>
-					<PlanesTree
-						tree={on}
-						rows={rows}
-						selKey={selKey}
-						onToggle={onToggle}
-						reveal={() => {}}
-						notify={notify}
-						path={["sidebar"]}
-					/>
+					<PlanesTree tree={on} rows={rows} selKey={selKey} onToggle={onToggle} reveal={() => {}} />
 				</SidebarBody>
 			</TooltipProvider>,
 		);
@@ -369,7 +367,7 @@ describe("tree row rename, delete and drop", () => {
 			input?.dispatchEvent(new Event("input", { bubbles: true }));
 		});
 		act(() => input?.form?.requestSubmit());
-		expect(notify).toHaveBeenCalledWith("plane.rename", { plane_id: "b", title: "Bee" });
+		expect(renameNode).toHaveBeenCalledWith("b", ROOT_ID, "Bee");
 		act(() => dialogRoot.unmount());
 		dialogHost.remove();
 	});
@@ -406,7 +404,7 @@ describe("tree row rename, delete and drop", () => {
 		expect(JSON.parse(data.get(PLANE_MIME) ?? "")).toEqual({ plane: "b", params: {} });
 		drag("dragover", rowOf("a"));
 		drag("drop", rowOf("a"));
-		expect(notify).toHaveBeenCalledWith("plane.move", { plane_id: "b", parent_id: "a" });
+		expect(placeNode).toHaveBeenCalledWith("b", ROOT_ID, "a", {});
 	});
 	it("says where a drop lands, and why a row of its own subtree takes none", () => {
 		render(["a"]);

@@ -2,13 +2,12 @@
 //
 // Caret intent, cell selection, which cells are open in code mode, the slash
 // menu. The server never sees any of it, none of it
-// survives a reload, and none of it should. It lives in the pane's own
-// PaneRef node, in its `local` prop (see core/local.ts), so each pane's
-// selection, ghost, slash menu and code toggles are its own, and a keystroke
-// in one copies no other pane's state.
-//
-// The node's wire half (head, cells, statuses, trail) is ../pane/state.ts,
-// which also prunes this when a `set_order` drops the cells it names.
+// survives a reload, and none of it should. It lives on the slot's own
+// Slot node (../slot/state.ts), in its `local` prop (see core/local.ts), so
+// each slot's selection, ghost, slash menu and code toggles are its own, a
+// keystroke in one copies no other slot's state, and a run restart, which
+// redraws the PlaneRef, keeps it. The editor prunes it when the ids its
+// prog shows drop the cells it names (./Plane.tsx).
 
 import type { Path } from "@nustackdev/ui-core";
 import type { FocusAt } from "@nustackdev/ui-kit";
@@ -142,11 +141,11 @@ export const EMPTY_EDITOR: EditorState = {
 export type EditorPatch = Partial<EditorState> | ((e: EditorState) => Partial<EditorState>);
 
 /**
- * Drop everything in one pane's editor state that points at a cell not in
+ * Drop everything in one slot's editor state that points at a cell not in
  * `live`. Drag is dropped outright -- a re-ship means the document moved
  * under it and guessing is worse than nothing. A focus request for a cell
  * asked for here and not shipped yet stays: the cell is on its way, and the
- * first `set_order` that carries it makes it an ordinary request.
+ * first paint that carries it makes it an ordinary request.
  */
 export function pruneEditor(local: EditorState, live: Set<string>): EditorState {
 	return {
@@ -174,27 +173,27 @@ export function pruneEditor(local: EditorState, live: Set<string>): EditorState 
 
 // -- Reads -------------------------------------------------------------------
 
-/** The pane's editor state, off its PaneRef node. */
-export function useEditorState(panePath: Path): EditorState {
-	return useLocalSlot(panePath, EMPTY_EDITOR, (local) => local);
+/** The slot's editor state, off its Slot node. */
+export function useEditorState(slotPath: Path): EditorState {
+	return useLocalSlot(slotPath, EMPTY_EDITOR, (local) => local);
 }
 
-/** The pane's editor state as it is now, outside a render: for a handler
+/** The slot's editor state as it is now, outside a render: for a handler
  *  that patched a moment ago and must not act on the render's copy. */
-export function readEditor(panePath: Path): EditorState {
-	return (nodeAt(panePath)?.props[LOCAL] as EditorState | undefined) ?? EMPTY_EDITOR;
+export function readEditor(slotPath: Path): EditorState {
+	return (nodeAt(slotPath)?.props[LOCAL] as EditorState | undefined) ?? EMPTY_EDITOR;
 }
 
 // -- Writes ------------------------------------------------------------------
 
 /**
- * Patch the pane's browser-owned editor state. Module-level rather than a
+ * Patch the slot's browser-owned editor state. Module-level rather than a
  * hook so event handlers deep in the tree can call it without prop-drilling,
- * and so it never participates in a render. A pane whose node has not
+ * and so it never participates in a render. A slot whose node has not
  * landed has no state to patch.
  */
-export function patchEditor(panePath: Path, patch: EditorPatch): void {
-	patchLocal<EditorState>(panePath, EMPTY_EDITOR, (current) =>
+export function patchEditor(slotPath: Path, patch: EditorPatch): void {
+	patchLocal<EditorState>(slotPath, EMPTY_EDITOR, (current) =>
 		typeof patch === "function" ? patch(current) : patch,
 	);
 }

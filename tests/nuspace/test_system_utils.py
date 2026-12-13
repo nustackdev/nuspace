@@ -53,8 +53,8 @@ async def test_report_says_name_id_and_error_on_one_line(capsys):
 
 
 async def test_isolated_reports_the_raise_and_ends_the_arm(capsys):
-    await _run(isolated(BOOM, "web viewer", "planes.open") >> nu.print("after"))
-    assert _lines(capsys) == ["nuspace web viewer planes.open: division by zero", "after"]
+    await _run(isolated(BOOM, "web shell", "slots.open") >> nu.print("after"))
+    assert _lines(capsys) == ["nuspace web shell slots.open: division by zero", "after"]
 
 
 async def test_isolated_passes_a_clean_arm_through(capsys):

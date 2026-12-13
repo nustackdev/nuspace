@@ -3,7 +3,7 @@
 // one drop call are ./dnd.ts, shared with the sidebar.
 //
 // Native HTML5 drag and drop: the browser tells a drag from a click. A pane
-// header drags as its row in the sidebar would (`PaneAt`):
+// header drags as its row in the sidebar would (`SlotAt`):
 //
 //   in a strip      the pane (`writePane`: desk, item, plane)
 //   a plane item    the item (`writeItem`: desk, item)
@@ -36,12 +36,12 @@
 import type * as React from "react";
 import { paramsOf } from "../core/router";
 import { dragChip } from "../design";
-import { planeOfPane } from "../pane/id";
+import { planeOfSlot } from "../slot/id";
 import { endDrag, type Target, writeItem, writePane, writePlane } from "./dnd";
 import type { Drop, Edge } from "./model";
 
-/** Where a pane sits: solo, as a plane item, in a strip, or in a tray pane. */
-export type PaneAt =
+/** Where a slot sits: solo, as a plane item, in a strip, or in a tray. */
+export type SlotAt =
 	| { kind: "solo" }
 	| { kind: "plane"; desk: string; item: string }
 	| { kind: "strip"; desk: string; item: string }
@@ -96,7 +96,7 @@ export function dropAt(el: Element | null, x: number, y: number, within?: Elemen
 	const pane = inside(el, "[data-pane]", within);
 	if (pane?.dataset.pane) {
 		return {
-			plane: planeOfPane(pane.dataset.pane),
+			plane: planeOfSlot(pane.dataset.pane),
 			edge: edgeAt(pane.getBoundingClientRect(), x, y),
 		};
 	}
@@ -221,7 +221,7 @@ export function dragChipOf(icon: Element | null, text: string): HTMLElement {
 }
 
 /** A pane header's drag handlers for the pane showing `plane` at `at`: it drags as its row would. */
-export function headerDragProps(at: PaneAt, plane: string) {
+export function headerDragProps(at: SlotAt, plane: string) {
 	return {
 		draggable: true,
 		onDragStart: (e: React.DragEvent) => {

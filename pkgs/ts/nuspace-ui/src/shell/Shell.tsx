@@ -18,7 +18,7 @@
 // Both are found BY TYPE (see ../core/regions.ts), not by a slot name. Where
 // python hangs them is python's call, and the wire type is the one thing
 // about a region both sides already agree on. The stage's wire type is
-// `ViewerRef`.
+// `ShellRef`.
 //
 // Every link is an ordinary anchor whose href is where it goes: a cell's (the
 // kit's LinkRef, PageLinkRef, a markdown link) and the sidebar's rows alike.
@@ -111,7 +111,6 @@ import {
 } from "../design";
 import { useDragScroll } from "../desk/autoscroll";
 import { useLinkDrags } from "../desk/linkDrag";
-import { ViewerSkeleton } from "../pane/ViewerSkeleton";
 import {
 	bindSidebar,
 	focusSidebarToggle,
@@ -126,12 +125,13 @@ import {
 	useSidebarOverlay,
 	useSidebarShortcut,
 } from "../sidebar/api";
+import { SlotSkeleton } from "../slot/SlotSkeleton";
 import { TrayLayer } from "../tray/TrayLayer";
 import { useTab } from "./tab";
 
 export function Shell() {
 	const sidebar = useTypePath("SidebarRef");
-	const stage = useTypePath("ViewerRef");
+	const stage = useTypePath("ShellRef");
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const booted = useBooted();
 	const slow = useAfter(!booted, BOOTING_DELAY_MS);
@@ -210,7 +210,7 @@ export function Shell() {
 									{sidebar ? <NodeView path={sidebar} /> : <SidebarPlaceholder />}
 								</div>
 								<div className={narrow ? shellSideNarrowRail : shellSideRail}>
-									<SidebarRail sidebar={sidebar} />
+									<SidebarRail />
 								</div>
 							</ResizablePanel>,
 							<ResizableHandle
@@ -243,7 +243,7 @@ export function Shell() {
 							</EmptyState>
 						) : (
 							<div className={shellPanePlane}>
-								<ViewerSkeleton />
+								<SlotSkeleton />
 							</div>
 						)}
 					</main>
@@ -252,7 +252,6 @@ export function Shell() {
 			{stage ? (
 				<TrayLayer
 					stagePath={stage}
-					sidebarPath={sidebar}
 					stage={main}
 					className={shellTrayLayer}
 					inert={overlay}

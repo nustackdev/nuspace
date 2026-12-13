@@ -2,7 +2,7 @@
 //
 // A cell whose program draws a kit markdown editor (a MarkdownRef) registers
 // it at its own tree path while it is mounted. That path is under the cell's
-// address (../cell/address.ts), so the plane finds a cell's editor by asking
+// address (../../slot/address.ts), so the plane finds a cell's editor by asking
 // the kit what is at that address (`markdownAt`), and hears it arrive, change
 // or leave by subscribing there (`subscribeMarkdown`). No DOM query, no
 // selector: what drew the editor around it is none of the plane's business.
@@ -33,13 +33,13 @@ import {
 	subscribeMarkdown,
 } from "@nustackdev/ui-kit";
 import { useEffect, useRef } from "react";
-import { cellUiPath, paneUiPath } from "../cell/address";
+import { uiPath as cellUiPath, slotUiPath } from "../../slot/address";
 import type { Cell } from "../types";
 
 export function useEditors(
-	stagePath: Path,
-	/** The pane drawing the plane: its cells' ui hangs under it. */
-	paneId: string,
+	shell: Path,
+	/** The slot drawing the plane: its cells' ui hangs under it. */
+	slot: string,
 	cells: Cell[],
 	on: {
 		/** An intent from a cell's editor. True when acted on. */
@@ -52,22 +52,20 @@ export function useEditors(
 ): void {
 	const cb = useRef(on);
 	cb.current = on;
-	const at = useRef({ stagePath, paneId, live: new Set<string>() });
-	at.current = { stagePath, paneId, live: new Set(cells.map((c) => c.id)) };
+	const at = useRef({ shell, slot, live: new Set<string>() });
+	at.current = { shell, slot, live: new Set(cells.map((c) => c.id)) };
 	/** The handle each cell's intents are heard on, and how to stop. */
 	const heard = useRef(new Map<string, { doc: MarkdownHandle; off: () => void }>());
-	const stageKey = pathKey(stagePath);
+	const shellKey = pathKey(shell);
 	/** Whether cell `id` has a markdown editor mounted now, open for editing or not. */
 	const sense = useRef(
-		(id: string) => markdownAt(cellUiPath(at.current.stagePath, at.current.paneId, id)) !== null,
+		(id: string) => markdownAt(cellUiPath(at.current.shell, at.current.slot, id)) !== null,
 	).current;
 
 	/** Hear cell `id`'s handle as the kit has it now, or none. */
 	const sync = useRef((id: string) => {
-		const { stagePath, paneId, live } = at.current;
-		const doc = live.has(id)
-			? (markdownAt(cellUiPath(stagePath, paneId, id))?.handle ?? null)
-			: null;
+		const { shell, slot, live } = at.current;
+		const doc = live.has(id) ? (markdownAt(cellUiPath(shell, slot, id))?.handle ?? null) : null;
 		const map = heard.current;
 		const was = map.get(id);
 		if (was?.doc === doc) return;
@@ -80,7 +78,7 @@ export function useEditors(
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	useEffect(() => {
-		const base = paneUiPath(stagePath, paneId);
+		const base = slotUiPath(shell, slot);
 		const map = heard.current;
 		const off = subscribeMarkdown(base, (path, entry) => {
 			const id = path[base.length];
@@ -95,7 +93,7 @@ export function useEditors(
 			for (const h of map.values()) h.off();
 			map.clear();
 		};
-	}, [stageKey, paneId, sync, sense]);
+	}, [shellKey, slot, sync, sense]);
 
 	// Cells come and go: hear the new ones' editors, stop hearing the gone.
 	useEffect(() => {

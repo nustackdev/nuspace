@@ -21,7 +21,6 @@ import { openPlane } from "../../core/router";
 import { mobileMenuLabel, mobileMenuNote } from "../../design";
 import { NodeIcon } from "../../icon/NodeIcon";
 import { closeAddPlane, createPlane, useAddRequest } from "../../sidebar/add";
-import type { Notify } from "../../sidebar/ops";
 import { EMPTY_SPEC, type Registered, ROOT_ID } from "../../sidebar/types";
 import { leaveThen } from "./open";
 
@@ -40,11 +39,9 @@ export function addGroups(registered: Registered[]): { pkg: string; entries: Reg
 
 export function AddPlaneMenu({
 	registered,
-	notify,
 	expand,
 }: {
 	registered: Registered[];
-	notify: Notify;
 	/** Open a plane's row, so the new one under it shows. */
 	expand: (id: string) => void;
 }) {
@@ -59,7 +56,7 @@ export function AddPlaneMenu({
 		closeAddPlane();
 		if (!req) return;
 		if (inside) expand(inside);
-		createPlane(notify, entry, req.parent, (planeId) =>
+		createPlane(entry, req.parent, (planeId) =>
 			leaveThen(() => {
 				if (req.pane) follow({ plane: planeId, params: {} }, req.pane, req.tray);
 				else openPlane(planeId);

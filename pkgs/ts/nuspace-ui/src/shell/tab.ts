@@ -1,15 +1,16 @@
 // The browser tab: its title and its favicon say what the tab shows.
 //
 // The tab follows the plane the stage focuses: a solo plane, a plane
-// item's shown plane, or a strip's focused pane. It reads that pane's head
-// off the pane's own node (../pane/state.ts), nothing else. On a desk item the desk's
-// name follows the plane's title (`Logs · Favorites`); an empty desk, or a
-// plane the pane cannot draw, shows the desk's name alone.
+// item's shown plane, or a strip's focused slot. It reads that plane's node
+// off the space store (../space/store.ts), and whether its slot found it off
+// the slot's node. On a desk item the desk's name follows the plane's title
+// (`Logs · Favorites`); an empty desk, or a plane that is absent, shows the
+// desk's name alone.
 //
-// With a plane shown the tab carries that plane's title (the pane's own
+// With a plane shown the tab carries that plane's title (the slot's own
 // fallback when it has none) and, when its icon is an emoji, that emoji as
 // the favicon. A lucide icon, or none, keeps the nu logo. No plane open, or
-// one the pane cannot draw: the defaults index.html ships. A plane still
+// one that is absent: the defaults index.html ships. A plane still
 // loading changes nothing, so a switch goes from one plane straight to the
 // next, like a browser keeping the old title until the new page lands.
 //
@@ -23,10 +24,12 @@ import { useTree } from "@nustackdev/ui-kit";
 import { useEffect } from "react";
 import { useFocusedRoute, useRoute } from "../core/router";
 import { parseIcon } from "../icon/parse";
-import { paneIdOf } from "../pane/id";
-import { TITLE_FALLBACK } from "../pane/Pane";
-import { panePath } from "../pane/state";
-import type { PaneHead } from "../plane/types";
+import { slotPath } from "../slot/address";
+import { slotIdOf } from "../slot/id";
+import type { Fallback } from "../slot/state";
+import { TITLE_FALLBACK } from "../slot/titles";
+import { spacePath } from "../space/store";
+import type { SpaceNode } from "../space/types";
 
 /** The product name, the title with nothing open. */
 export const DEFAULT_TITLE = "nuspace";
@@ -43,7 +46,7 @@ export type Tab = {
 export const DEFAULT_TAB: Tab = { title: DEFAULT_TITLE, emoji: null };
 
 /**
- * What the tab shows for the focused pane's plane, null when there is none
+ * What the tab shows for the focused slot's plane, null when there is none
  * to show (nothing open, still loading, absent).
  */
 export function tabOf(plane: { title: string; icon: unknown } | null): Tab {
@@ -128,18 +131,21 @@ export function applyTab(tab: Tab): void {
 // -- The hook ----------------------------------------------------------------
 
 /**
- * The focused pane's head, off its own node. Null when there is none to
+ * The focused plane's node, off the space store. Null when there is none to
  * show (nothing open, absent), undefined while it is still loading.
  */
-function focusedHead(
+function focusedNode(
 	root: Parameters<typeof getNode>[0],
-	stage: Path | null,
+	shell: Path | null,
 	id: string,
-): PaneHead | null | undefined {
-	if (!stage || !id) return null;
-	const props = getNode(root, panePath(stage, paneIdOf(id)))?.props;
-	if (props?.absent) return null;
-	return props?.head as PaneHead | undefined;
+): SpaceNode | null | undefined {
+	if (!shell || !id) return null;
+	const fallback = getNode(root, slotPath(shell, slotIdOf(id)))?.props.fallback as
+		| Fallback
+		| null
+		| undefined;
+	if (fallback?.reason === "absent") return null;
+	return (getNode(root, spacePath())?.props.nodes as Record<string, SpaceNode> | undefined)?.[id];
 }
 
 /**
@@ -153,10 +159,10 @@ export function useTab(stage: Path | null): void {
 	const focused = useFocusedRoute();
 	// undefined: still loading, leave the tab as it is. null: the defaults.
 	const title = useTree((s) => {
-		const head = focusedHead(s.root, stage, focused);
-		return head === undefined ? undefined : (head?.title ?? null);
+		const node = focusedNode(s.root, stage, focused);
+		return node === undefined ? undefined : (node?.title ?? null);
 	});
-	const icon = useTree((s) => focusedHead(s.root, stage, focused)?.meta.icon ?? "");
+	const icon = useTree((s) => focusedNode(s.root, stage, focused)?.icon ?? "");
 	const loading = !empty && title === undefined;
 	const tab = tabFor(empty || title == null ? null : { title, icon }, desk);
 	const shownTitle = tab.title;

@@ -31,6 +31,12 @@
 // appends and saves above before it removes, split hands the tail to the
 // new cell and saves the cut here only once that cell has stored it.
 //
+// Each rule that writes checks the switches its action needs first
+// (`api.can`, protocol v2 section 5): removing a cell (R2, merge) needs
+// remove; a cell placed between others (R6, R7, split, R5 over cells)
+// needs insert; typing into an input line (R1) needs an add, as the line
+// is only there when one is. A switch off, the rule declines.
+//
 // R9, a text drag out of a cell, is the core's range select: a pointer
 // press is not an intent a markdown editor reports.
 //
@@ -157,7 +163,8 @@ export const editorRules: Rule<MarkdownIntent, string>[] = [
 	doc({
 		rule: "R2",
 		on: "erase",
-		when: ({ at, i, api }) => i.dir === "back" && api.editor(at)?.blank() === true,
+		when: ({ at, i, api }) =>
+			api.can.remove && i.dir === "back" && api.editor(at)?.blank() === true,
 		run: ({ at, api }) => api.remove([at], above(api, at)),
 		back: "R7 + R1",
 	}),
@@ -184,6 +191,7 @@ export const editorRules: Rule<MarkdownIntent, string>[] = [
 		when: ({ at, i, api }) => {
 			const b = api.beside(at, "up");
 			return (
+				api.can.remove &&
 				i.dir === "back" &&
 				!b.line &&
 				b.cell !== null &&
@@ -223,7 +231,7 @@ export const editorRules: Rule<MarkdownIntent, string>[] = [
 	doc({
 		rule: "R6",
 		on: "slash",
-		when: ({ at, api }) => api.editor(at)?.blank() === true,
+		when: ({ at, api }) => api.can.insert && api.can.remove && api.editor(at)?.blank() === true,
 		run: ({ at, api }) => api.standIn(at),
 		back: "Escape",
 	}),
@@ -236,7 +244,7 @@ export const editorRules: Rule<MarkdownIntent, string>[] = [
 	doc({
 		rule: "R7",
 		on: "break",
-		when: ({ i }) => i.at === "end",
+		when: ({ i, api }) => api.can.insert && i.at === "end",
 		run: ({ at, api }) => {
 			const here = api.editor(at);
 			if (here && !here.blank()) here.split();
@@ -261,7 +269,7 @@ export const editorRules: Rule<MarkdownIntent, string>[] = [
 	doc({
 		rule: "split",
 		on: "break",
-		when: ({ i, api }) => i.at === "mid" && api.defaultSpec(PROSE) !== null,
+		when: ({ i, api }) => api.can.insert && i.at === "mid" && api.defaultSpec(PROSE) !== null,
 		run: ({ at, api }) => {
 			const spec = api.defaultSpec(PROSE);
 			const from = api.editor(at);
@@ -330,7 +338,7 @@ export const inputRules: Rule<InputIntent, string | null>[] = [
 	line({
 		rule: "R1",
 		on: "text",
-		when: ({ api }) => api.defaultSpec(PROSE) !== null,
+		when: ({ api }) => api.can.append && api.defaultSpec(PROSE) !== null,
 		run: ({ at, i, api }) => {
 			const spec = api.defaultSpec(PROSE);
 			if (spec) api.create({ after: at }, spec, { at: "end", text: i.text });
@@ -341,7 +349,7 @@ export const inputRules: Rule<InputIntent, string | null>[] = [
 	line({
 		rule: "R1",
 		on: "enter",
-		when: ({ api }) => api.defaultSpec(PROSE) !== null,
+		when: ({ api }) => api.can.append && api.defaultSpec(PROSE) !== null,
 		run: ({ at, api }) => {
 			const spec = api.defaultSpec(PROSE);
 			if (spec) api.create({ after: at }, spec, { at: "end" });
@@ -379,7 +387,8 @@ export const titleRules: Rule<TitleIntent, null>[] = [
 		on: "enter",
 		when: ({ api }) => {
 			const top = api.cells[0];
-			return top === undefined || !api.beside(top.id, "up").line;
+			if (top === undefined) return api.can.append;
+			return api.can.insert && !api.beside(top.id, "up").line;
 		},
 		run: ({ api }) => api.openInput(null, { title: "end" }),
 		back: "R8",

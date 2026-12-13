@@ -29,7 +29,8 @@
 //   title leave            it is selected; the end line on an empty plane
 //   title Enter mid-text   nothing, the title blurs
 //
-// A read-only plane routes nothing: no sugar, and the editor keeps every key.
+// Every plane routes; a sugar's rule checks the switches its action needs
+// (`PlaneApi.can`), and declines when one is off.
 //
 // Hints are bound the same way. The input line shows the placeholder of the
 // first set it would offer an intent to; a cell's markdown editor draws the hints
@@ -101,14 +102,12 @@ export type Router = {
 export function router({
 	sugars,
 	cellSpecs,
-	editable,
 	cells,
 	api,
 	core,
 }: {
 	sugars: readonly Sugar[];
 	cellSpecs: readonly CellSpec[];
-	editable: boolean;
 	cells: readonly { id: string; classes: readonly string[] }[];
 	api: PlaneApi;
 	core: CoreDefaults;
@@ -117,7 +116,6 @@ export function router({
 
 	return {
 		editor(cell, i) {
-			if (!editable) return false;
 			const classes = cells.find((c) => c.id === cell)?.classes ?? [];
 			for (const s of sugars) {
 				if (s.onEditor && classes.includes(s.class) && s.onEditor(cell, i, api)) return true;
@@ -132,13 +130,11 @@ export function router({
 		// (./input/useGhosts.ts), since only the line knows where its menu
 		// opens. The line hands in its own api: see `lineApi` in ./Plane.tsx.
 		input(after, i, lineApi) {
-			if (!editable) return false;
 			for (const s of writing) if (s.onInput?.(after, i, lineApi)) return true;
 			return false;
 		},
 
 		title(i) {
-			if (!editable) return false;
 			for (const s of writing) if (s.onTitle?.(i, api)) return true;
 			if (i.kind === "enter" && !i.end) return false;
 			return core.enterTop();

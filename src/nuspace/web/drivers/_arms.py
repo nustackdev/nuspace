@@ -32,6 +32,7 @@ __all__ = [
     "field_dict",
     "field_dicts",
     "field_ids",
+    "field_opt",
     "field_str",
     "placed",
 ]
@@ -160,7 +161,7 @@ class Arms:
         """:meth:`states` that ships only what differs from what it shipped last.
 
         For a display whose watches cannot name its rows (which planes sit
-        above a pane, which planes a desk links), so they hear writes
+        above a slot, which planes a desk links), so they hear writes
         elsewhere: a wake costs the read, never a write to the browser.
 
         Args:
@@ -193,6 +194,11 @@ def field_str(row: nu.Nu, field: str) -> nu.Str:
     return nu.Str(EventField(row, field, "str"))
 
 
+def field_opt(row: nu.Nu, field: str) -> nu.Str:
+    """One optional string field off an event, ``""`` when absent. Not a string raises ``ValueError``."""
+    return nu.Str(EventField(row, field, "anchor"))
+
+
 def field_ids(row: nu.Nu, field: str) -> nu.List:
     """One list of ids off an event. Absent or not a list of strings raises ``ValueError``."""
     return nu.List(EventField(row, field, "ids"))
@@ -208,12 +214,13 @@ def field_dict(row: nu.Nu, field: str) -> nu.Dict:
     return nu.Dict(EventField(row, field, "dict"))
 
 
-def placed(row: nu.Nu, op: Callable[..., nu.Nu]) -> nu.Nu:
+def placed(row: nu.Nu, op: Callable[..., nu.Nu], *, end: nu.Nu | Unset = UNSET) -> nu.Nu:
     """``op`` with the event's placement: ``before=`` or ``after=`` an id, or neither for the end.
 
     ``op(before=id)``, ``op(after=id)`` or ``op()`` builds the op. The event names one of
     ``before`` and ``after``, or neither; a given one must be a string, and
-    both raise ``ValueError``.
+    both raise ``ValueError``. ``end`` runs instead of ``op()`` when neither
+    is given (a create, already at the end, moves nothing).
     """
     before = nu.Str(EventField(row, "before", "anchor"))
     after = nu.Str(EventField(row, "after", "anchor"))
@@ -224,6 +231,6 @@ def placed(row: nu.Nu, op: Callable[..., nu.Nu]) -> nu.Nu:
         nu.IfDo(
             before != "",
             op(before=before),
-            nu.IfDo(after != "", op(after=after), op()),
+            nu.IfDo(after != "", op(after=after), op() if end is UNSET else end),
         ),
     )

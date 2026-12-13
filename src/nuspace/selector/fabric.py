@@ -15,6 +15,8 @@ from typing import TYPE_CHECKING
 import nu
 from nu.context import Fabric, FabricRef
 
+from .parse import EVERY
+
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
@@ -56,10 +58,12 @@ class Selectors(Fabric):
     ) -> tuple[nu.Transform, ...]:
         """The transforms a node with ``classes`` gets, in order, its functions asked with ``cell`` and ``env``.
 
+        A :data:`~.parse.EVERY` entry matches every node.
+
         Raises:
             TypeError: A function giving something other than transforms.
         """
-        held = set(classes)
+        held = {*classes, EVERY}
         out: list[nu.Transform] = []
         for cls, entry in self.pairs:
             if cls in held:

@@ -3,18 +3,17 @@
 // phone, and the source screen.
 //
 // The menu: the cell's facts and its last run, desktop's cell menu head
-// (../../plane/cell/InfoBlock.tsx), read-only, then Restart, Copy id, View
+// (../../cellframe/InfoBlock.tsx), read-only, then Restart, Copy id, View
 // source, Delete (no delete where the plane cannot be written). Key editing
 // stays on desktop. Delete asks first (../remove.ts), then toasts desktop's
-// Undo. Copy id says so in a toast. The ops are desktop's, on the pane's own
-// node (../../plane/ops.ts); the facts are asked for by the tap that opens
-// it (./MobilePlane.tsx), as desktop's menu asks as it opens.
+// Undo. Copy id says so in a toast. The writes are desktop's, through the
+// PlaneRef's phone face (../../plane/phone/PhonePlane.tsx); the facts are
+// SpaceRef `info`, asked as the menu opens, as desktop's are.
 //
 // View source opens the source read-only on a kit Screen, a level pushed on
 // top: bound to a history mark, so back, a swipe or its AppBar's back leave
 // it. Only the plane on screen mounts it: every screen with the mark opens.
 
-import type { Path } from "@nustackdev/ui-core";
 import {
 	Code,
 	copyText,
@@ -27,8 +26,8 @@ import {
 } from "@nustackdev/ui-kit";
 import { AppBar, AppBarBack, Screen, ScreenContent } from "@nustackdev/ui-kit/touch";
 import { Code as CodeIcon, Copy, RotateCw, Trash2 } from "lucide-react";
+import { CellInfoBlock } from "../../cellframe/InfoBlock";
 import { mobileSourceBody } from "../../design";
-import { CellInfoBlock } from "../../plane/cell/InfoBlock";
 import type { Cell } from "../../plane/types";
 import { confirmCellDelete } from "../remove";
 
@@ -36,20 +35,22 @@ import { confirmCellDelete } from "../remove";
 export const SOURCE_MARK = "source";
 
 export function CellMenu({
-	panePath,
+	plane,
+	slot,
 	cell,
-	editable,
+	removable,
 	onClose,
 	onRestart,
 	onSource,
 	onDelete,
 }: {
-	/** The pane node the cell's facts land on. */
-	panePath: Path;
+	/** The plane the cell is in, and the slot whose run its facts are about. */
+	plane: string;
+	slot: string;
 	/** The cell pressed, as it is now; undefined while none is, or once it is gone. */
 	cell: Cell | undefined;
-	/** The plane can be written: Delete is offered. */
-	editable: boolean;
+	/** The plane takes a remove: Delete is offered. */
+	removable: boolean;
 	onClose: () => void;
 	onRestart: (id: string) => void;
 	onSource: (id: string) => void;
@@ -71,8 +72,7 @@ export function CellMenu({
 				{cell ? (
 					<>
 						<CellInfoBlock
-							panePath={panePath}
-							cellId={cell.id}
+							info={{ id: cell.id, parent: plane, slot }}
 							state={cell.status.state}
 							error={cell.status.error ?? null}
 						/>
@@ -91,7 +91,7 @@ export function CellMenu({
 					<CodeIcon />
 					View source
 				</DropdownMenuItem>
-				{editable ? (
+				{removable ? (
 					<DropdownMenuItem data-action="delete" variant="danger" onSelect={remove}>
 						<Trash2 />
 						Delete

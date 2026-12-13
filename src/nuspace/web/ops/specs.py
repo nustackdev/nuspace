@@ -254,6 +254,8 @@ def _install(
     name: str,
     parent: str,
     title: str | Unset,
+    before: str,
+    after: str,
     id_into: nu.Ref,
     name_into: nu.Ref,
 ) -> nu.Nu:
@@ -261,7 +263,10 @@ def _install(
 
     The extension is qualified as a scan would (``<package>.<name>``), so
     what the install records is the registered name. ``kind`` is
-    ``planes`` or ``cells``.
+    ``planes`` or ``cells``. An anchor, ``before`` or ``after`` (``""``
+    for none), is handed to the install only when given, so the thing lands
+    there in the install's own commit; an install that takes no anchor
+    still serves an append.
     """
     ext = loaded if isinstance(loaded, Extension) else loaded()  # type: ignore[operator]
     if not isinstance(ext, Extension):
@@ -271,10 +276,13 @@ def _install(
     if found is None:
         msg = f"no spec {name}"
         raise Missing(msg)
-    return found.install(found, parent=parent, name=title, id_into=id_into, name_into=name_into)
+    anchor = {k: v for k, v in (("before", before), ("after", after)) if v}
+    return found.install(
+        found, parent=parent, name=title, id_into=id_into, name_into=name_into, **anchor
+    )
 
 
-#: ``Install(loaded, package, kind, name, parent, title, id_into, name_into)``: :func:`_install` as a term.
+#: ``Install(loaded, package, kind, name, parent, title, before, after, id_into, name_into)``: :func:`_install` as a term.
 Install = nu.host(_install, name="SpecInstall")
 
 
@@ -284,6 +292,8 @@ def installed(
     *,
     parent: nu.StrArg,
     title: nu.StrArg | Unset = UNSET,
+    before: nu.StrArg = "",
+    after: nu.StrArg = "",
     id_into: nu.Ref,
     name_into: nu.Ref,
 ) -> nu.Nu:
@@ -303,6 +313,9 @@ def installed(
         parent: The plane it goes under.
         title: The name wanted, ``""`` for the install's own. Unset: no
             name passed (a cell's install names it).
+        before: The sibling it lands before, ``""`` for none. Given, the
+            install takes it (``before=``) and places it in its own commit.
+        after: The sibling it lands after, ``""`` for none. At most one of the two.
         id_into: Set to what it made.
         name_into: Set to what it is called.
     """
@@ -318,6 +331,8 @@ def installed(
             nu.Str(name),
             nu.Str(parent),
             title if title is UNSET else nu.Str(title),
+            nu.Str(before),
+            nu.Str(after),
             nu.Literal(id_into),
             nu.Literal(name_into),
         )

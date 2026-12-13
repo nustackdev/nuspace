@@ -2,11 +2,12 @@
 // of it. Browsing, a cell is only its content and takes no gesture; editing,
 // it is one button over inert content.
 
-import { History, TooltipProvider, TouchProvider } from "@nustackdev/ui-kit";
+import { History, TooltipProvider, TouchProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Cell } from "../../plane/types";
+import { mountSpace, spaceOp } from "../../space/testing";
 import { doneEditing, EDITING_MARK, editCells, editingNow } from "./editing";
 import { MobileCell } from "./MobileCell";
 
@@ -79,6 +80,10 @@ describe("a cell in and out of editing", () => {
 	let host: HTMLDivElement;
 	let root: Root;
 	beforeEach(() => {
+		mountSpace();
+		spaceOp("set_nodes", {
+			nodes: [{ id: "c1", kind: "cell", name: "welcome", parent: "p1", source: "", draws: false }],
+		});
 		host = document.createElement("div");
 		document.body.append(host);
 		root = createRoot(host);
@@ -86,6 +91,7 @@ describe("a cell in and out of editing", () => {
 	afterEach(() => {
 		act(() => root.unmount());
 		host.remove();
+		tree.getState().remove(["space"]);
 	});
 
 	const draw = (editing: boolean, onOptions = () => {}) =>
@@ -94,8 +100,10 @@ describe("a cell in and out of editing", () => {
 				<TouchProvider value>
 					<TooltipProvider>
 						<MobileCell
+							shell={["shell"]}
+							slot="p1"
+							plane="p1"
 							cell={cell}
-							uiPath={["viewer", "cells", "p1", "c1"]}
 							pressed={false}
 							editing={editing}
 							onOptions={onOptions}
@@ -104,7 +112,7 @@ describe("a cell in and out of editing", () => {
 				</TouchProvider>,
 			);
 		});
-	const el = () => host.querySelector("[data-cell=c1]") as HTMLElement;
+	const el = () => host.querySelector("[data-cell-options=c1]") as HTMLElement;
 
 	it("browsing, is only its content: no button, nothing inert", () => {
 		draw(false);

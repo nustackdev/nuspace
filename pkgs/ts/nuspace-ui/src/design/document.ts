@@ -154,11 +154,11 @@ export const docGhost = (hinted: boolean) =>
  * large, obvious place to click to start writing, which is what every
  * document surface people already use does. `cursor-text` is the promise;
  * `docGhost` below the last cell is what the click lands in. A plane that
- * cannot be written on has no ghost to land in, so it makes no promise:
- * the plain arrow.
+ * takes no add has no ghost to land in, so it makes no promise: the plain
+ * arrow.
  */
-export function docTail(editable: boolean): string {
-	return editable ? "h-doc-tail w-full shrink-0 cursor-text" : "h-doc-tail w-full shrink-0";
+export function docTail(adds: boolean): string {
+	return adds ? "h-doc-tail w-full shrink-0 cursor-text" : "h-doc-tail w-full shrink-0";
 }
 
 /** Code inside a cell. Editor tier is 14px mono, per typography.md §1. */

@@ -10,8 +10,8 @@
 import { isMac } from "@nustackdev/ui-kit";
 import { useEffect, useSyncExternalStore } from "react";
 import { focusedRoute } from "../core/router";
-import { createToken, onCreated } from "../plane/create";
-import type { Notify } from "./ops";
+import { createToken, onCreated } from "../space/create";
+import { send } from "../space/ref";
 import { type Registered, ROOT_ID } from "./types";
 
 export type AddRequest = {
@@ -107,12 +107,11 @@ export function useAddRequest(): AddRequest | null {
  * it.
  */
 export function createPlane(
-	notify: Notify,
 	entry: Registered,
 	parent: string = ROOT_ID,
 	then: (id: string) => void = () => {},
 ): void {
 	const token = createToken();
 	onCreated(token, then);
-	notify("plane.create", { token, parent_id: parent || ROOT_ID, spec: entry.name, title: "" });
+	send("create", { token, parent: parent || ROOT_ID, kind: "plane", spec: entry.name });
 }

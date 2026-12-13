@@ -1,28 +1,27 @@
-// The phone stage, the mobile ViewerRef component: the one plane the route
+// The phone stage, the mobile ShellRef component: the one plane the route
 // shows, full width.
 //
-// A solo plane shows as itself, flattened for the phone (./plane/MobilePlane.tsx).
-// A desk item shows its panes, swiped through one at a time (./desk/MobileDesk.tsx),
-// and an empty desk says so.
+// A solo plane shows as its slot's phone face (./MobileSlot.tsx). A desk item
+// shows its slots, swiped through one at a time (./desk/MobileDesk.tsx), and
+// an empty desk says so.
 //
-// Like desktop's stage (../stage/Stage.tsx) it reports every shown plane with
-// its params (../core/shown.ts), so the server ships exactly those panes: the
+// Like desktop's stage (../stage/Stage.tsx) it reports every shown slot with
+// its params (../slot/shown.ts), so the server keeps exactly those slots: the
 // route's alone, as the phone keeps no trays (./App.tsx).
 
 import { EmptyState, type NodeProps, Spinner } from "@nustackdev/ui-kit";
 import type { ReactNode } from "react";
 import { usePathUrls } from "../core/paths";
 import { type Route, useRoute } from "../core/router";
-import { useShownPlanes } from "../core/shown";
-import { useCellSpecs } from "../core/stage";
 import { mobileMissing, mobileScreen } from "../design";
-import type { PaneAt } from "../desk/drag";
-import { NotFound } from "../pane/NotFound";
+import type { SlotAt } from "../desk/drag";
+import { NotFound } from "../slot/NotFound";
+import { useShownSlots } from "../slot/shown";
 import { MobileDesk } from "./desk/MobileDesk";
-import { MobilePlane } from "./plane/MobilePlane";
+import { MobileSlot } from "./MobileSlot";
 
 /** The plane the screen shows for a route, and where it sits; null for none. */
-export function shownPlane(route: Route): { plane: string; at: PaneAt } | null {
+export function shownPlane(route: Route): { plane: string; at: SlotAt } | null {
 	if (route.kind === "solo") return { plane: route.plane, at: { kind: "solo" } };
 	if (route.kind === "item" && route.focus)
 		return {
@@ -33,9 +32,8 @@ export function shownPlane(route: Route): { plane: string; at: PaneAt } | null {
 }
 
 export function MobileStage({ path }: NodeProps) {
-	const cellSpecs = useCellSpecs(path);
 	const route = useRoute();
-	useShownPlanes(path);
+	useShownSlots(path);
 	usePathUrls(path);
 
 	if (route.kind === "missing") {
@@ -57,7 +55,7 @@ export function MobileStage({ path }: NodeProps) {
 	if (route.kind === "item") {
 		return (
 			<Screen>
-				<MobileDesk stagePath={path} route={route} cellSpecs={cellSpecs} />
+				<MobileDesk shell={path} route={route} />
 			</Screen>
 		);
 	}
@@ -71,7 +69,7 @@ export function MobileStage({ path }: NodeProps) {
 	}
 	return (
 		<Screen>
-			<MobilePlane key={shown.plane} stagePath={path} planeId={shown.plane} cellSpecs={cellSpecs} />
+			<MobileSlot key={shown.plane} shell={path} planeId={shown.plane} at={shown.at} />
 		</Screen>
 	);
 }

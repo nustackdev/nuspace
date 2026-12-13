@@ -43,7 +43,7 @@ export function tabStop(root: HTMLElement, from: HTMLElement, back: boolean): HT
 /**
  * Something else holds the keyboard, and a plane arriving must leave it
  * there: an open dialog or popover, or a field being typed in (a rename, a
- * cell in another pane). A field in a dialog on its way out does not count:
+ * cell in another slot). A field in a dialog on its way out does not count:
  * it is going, and the caret with it.
  */
 export function keyboardBusy(doc: Document = document): boolean {

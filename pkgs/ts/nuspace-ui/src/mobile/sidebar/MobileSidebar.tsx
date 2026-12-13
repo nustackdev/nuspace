@@ -84,6 +84,7 @@ import { canDelete, deletePlane } from "../../sidebar/remove";
 import { patchSidebar, useExpanded, useShownTree, useSidebarValue } from "../../sidebar/state";
 import { namesOf, showsNoPlanes, siblingNames, subtreeOf, visibleRows } from "../../sidebar/tree";
 import { childrenOf, type PlaneTree, type Registered, ROOT_ID, rootId } from "../../sidebar/types";
+import { renameNode, setNodeIcon } from "../../space/ref";
 import { confirmPlaneDelete } from "../remove";
 import { AddPlaneMenu, addGroups } from "./AddPlaneMenu";
 import { type DeskRow, deskPlanes, deskRows } from "./model";
@@ -230,7 +231,7 @@ function SidebarBody({ path }: { path: Path }) {
 									row={row}
 									selected={row.id === selected}
 									onToggle={() => toggle(row.id)}
-									menu={planeMenuOf(tree, row.id, path, notify)}
+									menu={planeMenuOf(tree, row.id)}
 								/>
 							))}
 						</MobileSection>
@@ -238,7 +239,7 @@ function SidebarBody({ path }: { path: Path }) {
 					</>
 				)}
 			</div>
-			<AddPlaneMenu registered={registered} notify={notify} expand={expand} />
+			<AddPlaneMenu registered={registered} expand={expand} />
 		</nav>
 	);
 }
@@ -343,16 +344,17 @@ function DeskItemRow({
  * with the phone's ways: no desktop rows, open rows and a delete of what the
  * screen shows closing the sidebar first, and a delete that asks.
  */
-function planeMenuOf(tree: PlaneTree, id: string, sidebar: Path, notify: Notify): PlaneMenuProps {
+function planeMenuOf(tree: PlaneTree, id: string): PlaneMenuProps {
 	const row = tree[id];
 	const title = row?.title || "Untitled";
+	const parent = row?.parent ?? "";
 	const remove = () =>
 		void confirmPlaneDelete(title).then((yes) => {
 			if (!yes) return;
 			// On screen (or under it): closed first, so the move home lands on a plain entry.
 			if (subtreeOf(tree, id).includes(focusedRoute()))
-				leaveThen(() => deletePlane(notify, id, title));
-			else deletePlane(notify, id, title);
+				leaveThen(() => deletePlane(id, parent, title));
+			else deletePlane(id, parent, title);
 		});
 	return {
 		planeId: id,
@@ -360,13 +362,13 @@ function planeMenuOf(tree: PlaneTree, id: string, sidebar: Path, notify: Notify)
 		title: row?.title ?? "",
 		icon: row?.icon,
 		names: namesOf(tree, id),
-		info: { path: sidebar, ask: () => notify("plane.info", { plane_id: id }) },
+		info: { parent },
 		add: () => openAddPlane({ parent: id }),
 		edit: {
 			name: row?.title ?? "",
 			icon: row?.icon ?? "",
-			rename: (next) => notify("plane.rename", { plane_id: id, title: next }),
-			setIcon: (icon) => notify("plane.icon", { plane_id: id, icon }),
+			rename: (next) => renameNode(id, parent, next),
+			setIcon: (icon) => setNodeIcon(id, icon),
 			taken: siblingNames(tree, id),
 		},
 		remove: canDelete(tree, id) ? remove : null,
@@ -437,7 +439,7 @@ function Specs({
 	const { busy, reload } = useSpecsReload(registered, notify);
 	if (!groups.length) return null;
 	const make = (entry: Registered) => {
-		createPlane(notify, entry, undefined, (planeId) => leaveThen(() => openPlane(planeId)));
+		createPlane(entry, undefined, (planeId) => leaveThen(() => openPlane(planeId)));
 	};
 	return (
 		<MobileSection

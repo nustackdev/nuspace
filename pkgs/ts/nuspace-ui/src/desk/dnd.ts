@@ -85,8 +85,8 @@ import {
 	shapeOfHref,
 	writeDesks,
 } from "../core/router";
-import { flashPane } from "../pane/flash";
 import { folderKey, setFolded } from "../sidebar/folders";
+import { flashPane } from "../slot/flash";
 import { closeTrayPane, trayPlane } from "../tray/store";
 import type { Desk, Drop, Edge, Item, Link, Links } from "./model";
 import * as M from "./model";

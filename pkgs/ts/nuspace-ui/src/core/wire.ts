@@ -1,6 +1,9 @@
-// Outbound ops, and the one place a nuspace op path is spelled.
+// Outbound ops of the static device refs (the sidebar, the desks), and the
+// one place their op path is spelled. SpaceRef and ShellRef send the kit's
+// way instead (`emit`, ../space/ref.ts, ../slot/shown.ts): watch gated
+// events on their own path.
 //
-// Every nuspace surface talks back the same way: one ref per op. A notify
+// These refs talk back one ref per op. A notify
 // goes to `<the ref>.ops.<name>` and the payload carries that op's arguments
 // and nothing else. There is no `op` key in the payload, because the path
 // already answered that question, and the server binds one arm per path
@@ -8,7 +11,7 @@
 //
 // What changed with the tree: a ref address is a list of segments, not a
 // dot-joined string. So the op path is built by appending, and the op name
-// stays ONE segment even though it has a dot in it -- "planes.open" is a
+// stays ONE segment even though it has a dot in it -- "specs.reload" is a
 // name, not a two-level path, and a segment may hold any character. That is
 // the whole reason `Path` is a list end to end.
 

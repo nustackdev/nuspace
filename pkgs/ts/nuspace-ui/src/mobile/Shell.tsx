@@ -6,7 +6,7 @@
 // route shows (./Stage.tsx). No tray: the phone shows none.
 //
 // Like desktop, it draws before the tree lands: the viewer skeleton until the
-// ViewerRef node arrives, a note once a boot runs long, a note for a real
+// ShellRef node arrives, a note once a boot runs long, a note for a real
 // absence. Links go through the shell's anchor rule, as on desktop
 // (../core/open.ts `openRule`).
 
@@ -24,13 +24,13 @@ import { useEffect, useRef } from "react";
 import { openRule } from "../core/open";
 import { BOOTING_DELAY_MS, useBooted, useTypePath } from "../core/regions";
 import { mobileMissing, mobileRoot, mobileScreen, mobileToaster } from "../design";
-import { ViewerSkeleton } from "../pane/ViewerSkeleton";
+import { SlotSkeleton } from "../slot/SlotSkeleton";
 import { DisconnectBanner } from "./Banner";
 import { Dock } from "./dock/Dock";
 import { MobileSidebar } from "./sidebar/MobileSidebar";
 
 export function MobileShell() {
-	const stage = useTypePath("ViewerRef");
+	const stage = useTypePath("ShellRef");
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const booted = useBooted();
 	const slow = useAfter(!booted, BOOTING_DELAY_MS);
@@ -69,7 +69,7 @@ export function MobileShell() {
 				</EmptyState>
 			) : (
 				<div className={mobileScreen}>
-					<ViewerSkeleton />
+					<SlotSkeleton />
 				</div>
 			)}
 		</AppFrame>

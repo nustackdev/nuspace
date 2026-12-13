@@ -13,10 +13,10 @@ storage gets and scans, counted by ``_support.meter``.
 Parts:
     ops     each op in its own commit on plane ``p`` (N cells, 3 child planes
             first): median ms of 5 and reads per op.
-    wakes   one tab (``FakeSession``) with panes on web planes ``pa`` (N
+    wakes   one tab (``FakeSession``) with slots on web planes ``pa`` (N
             cells) and ``pb`` (3 cells), both on a desk, and ``pa`` run in
-            process under ``parallel.serve.async`` (its cells park), the pane
-            on ``pa`` following that run. The panes' open: seconds until every
+            process under ``parallel.serve.async`` (its cells park), the slot
+            on ``pa`` following that run, every cell shown. The slots' open: seconds until every
             cell of ``pa`` is drawn, frames and reads until it settles. Per
             action: frames shipped per feed, supervise passes, execs
             restarted, reads, and the time until nothing moves for ``QUIET``
@@ -175,7 +175,7 @@ async def _timed(space, term, runs=5) -> tuple[float, int]:
 
 async def bench_ops(n: int) -> list[tuple[str, float, int]]:
     from nuspace.web.drivers.sidebar import branch
-    from nuspace.web.drivers.viewer import plane_facts
+    from nuspace.web.ops.info import plane_facts
 
     async with Space_() as space:
         await space.do(_plane(ROOT, "p", "p"))
@@ -217,7 +217,7 @@ async def bench_ops(n: int) -> list[tuple[str, float, int]]:
         await row("child_planes", nuspace.atomic(nuspace.plane.child_planes("p").len()))
         await row("tail 30", nuspace.atomic(nu.List(nu.list(listed.reversed_keys(limit=30))).len()))
         await row("plane_facts (asked)", nuspace.atomic(plane_facts("p")))
-        await row("plane_facts (inspector feed)", nuspace.atomic(plane_facts("p", counted=False)))
+        await row("plane_facts (explorer feed)", nuspace.atomic(plane_facts("p", counted=False)))
         await row("sidebar branch", nuspace.atomic(branch("p").len()))
         return out
 
@@ -331,30 +331,32 @@ async def bench_wakes(n: int) -> tuple[list, dict]:
         session = FakeSession()
         ctx = space.ctx.bind(Session, session)
         tab = asyncio.create_task(nu.arun(scan(["testing"]) >> connection(nu.Str("s1")), ctx))
-        await _until(lambda: session.writes("set_branch"))
+        await _until(lambda: session.writes("set_planes"))
         await _settle(session)
         planes = {"xa": "pa", "xb": "pb"}
+        shown = {"xa": cells, "xb": await space.run(nuspace.atomic(nuspace.plane.children("pb")))}
         open_frames, open_reads = len(session.frames), METER.reads
         opened_at = time.monotonic()
-        session.notify(
-            ("viewer", "ops", "planes.open"),
-            {"pane_ids": list(planes), "planes": planes, "params": {}},
-        )
-        drawn = await _until(lambda: len(session.cells("xa")) >= n)
-        startup["pane open, cells drawn (s)"] = (
+        session.open_slots(**planes)
+        await _until(lambda: all(session.slot(s, "set_slot") for s in planes))
+        # Every cell shown, as a plane drawing them all would mount a frame each.
+        for slot, ids in shown.items():
+            session.space_event("shown", slot=slot, ids=ids)
+        drawn = await _until(lambda: len(session.statuses("xa")) >= n)
+        startup["slot open, cells framed (s)"] = (
             round(time.monotonic() - opened_at, 2) if drawn else f">{CAP}"
         )
         await _settle(session)
-        startup["pane open frames"] = len(session.frames) - open_frames
-        startup["pane open reads"] = METER.reads - open_reads
-        # The pane follows supervise's run, as nav's run would be: statuses ride its execs.
-        await space.do(Conn.connections["s1"].panes["xa"].run.set(run))
+        startup["slot open frames"] = len(session.frames) - open_frames
+        startup["slot open reads"] = METER.reads - open_reads
+        # The slot follows supervise's run, as nav's run would be: statuses ride its execs.
+        await space.do(Conn.connections["s1"].slots["xa"].run.set(run))
         desk = {
             "name": "Both",
             "items": [{"id": "k3x9ab", **_link("pa")}, {"id": "q7m2zz", **_link("pb")}],
         }
         session.notify(("desks", "ops", "desk.create"), {"desk_id": "abcd1234", "desk": desk})
-        await _until(lambda: all(session.cells(p) and session.pane(p, "set_head") for p in planes))
+        await _until(lambda: all(session.statuses(s) for s in planes))
         await _settle(session)
 
         one, two = cells[0], cells[1]
@@ -391,7 +393,7 @@ async def bench_wakes(n: int) -> tuple[list, dict]:
                 op = p.get("op")
                 if not op:
                     continue
-                where = tuple(f.ref)[-1] if tuple(f.ref)[:2] == ("viewer", "panes") else ""
+                where = tuple(f.ref)[-1] if tuple(f.ref)[:2] == ("shell", "slots") else ""
                 shipped[f"{where}:{op}" if where else op] = (
                     shipped.get(f"{where}:{op}" if where else op, 0) + 1
                 )

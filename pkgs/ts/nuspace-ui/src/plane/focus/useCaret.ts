@@ -1,7 +1,7 @@
 // Which cell the caret is in, and the two things that follow from it.
 //
 // A cell's row says when the caret arrives in what the cell draws, elsewhere
-// in the row, or leaves it (../cell/Cell.tsx). That is the row's own focus,
+// in the row, or leaves it (../../cellframe/CellFrame.tsx). That is the row's own focus,
 // heard the way any element hears it; nothing is read out of an editor.
 //
 // Hints. The markdown editor of a cell whose class has a sugar set with
@@ -32,11 +32,12 @@ export function useCaret(
 	{ planeId, cells, read, editorOf, rootRef }: PlaneModel,
 	{
 		sugars,
-		editable,
+		hints,
 		focus,
 	}: {
 		sugars: readonly Sugar[];
-		editable: boolean;
+		/** The editors' writing hints show: the plane takes an insert. */
+		hints: boolean;
 		focus: (target: FocusTarget) => void;
 	},
 ) {
@@ -51,14 +52,14 @@ export function useCaret(
 	 */
 	const caret = useCallback(
 		(cell: Cell, where: "ui" | "row" | null, nowhere = false) => {
-			const hint = where === "ui" && editable ? editorHint(sugars, cell.classes) : undefined;
+			const hint = where === "ui" && hints ? editorHint(sugars, cell.classes) : undefined;
 			const doc = editorOf(cell.id);
 			doc?.hint(hint?.blank ?? null, "blank");
 			doc?.hint(hint?.tail ?? null, "tail");
 			if (where) at.current = cell.id;
 			else if (at.current === cell.id && !nowhere) at.current = null;
 		},
-		[editorOf, editable, sugars],
+		[editorOf, hints, sugars],
 	);
 
 	useEffect(() => {
@@ -67,7 +68,7 @@ export function useCaret(
 		const id = at.current;
 		if (!id || cells.some((c) => c.id === id)) return;
 		at.current = null;
-		// Another plane in this pane: the caret was not removed, the plane was swapped.
+		// Another plane in this slot: the caret was not removed, the plane was swapped.
 		if (before.planeId !== planeId) return;
 		// The page's own focus, not an editor's: somewhere in this plane still, it stays.
 		const now = window.document.activeElement;

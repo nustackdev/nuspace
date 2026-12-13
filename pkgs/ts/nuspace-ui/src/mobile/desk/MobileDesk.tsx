@@ -8,8 +8,8 @@
 // one pane: its title alone. On the right the ⋯, the plane menu of the pane
 // on screen (../plane/PlaneMenu.tsx). Panes turn by swipe only: no buttons.
 //
-// The pager is the kit Pager, each pane a plane screen
-// (../plane/MobilePlane.tsx) scrolling up and down inside itself: the
+// The pager is the kit Pager, each pane a slot's phone face
+// (../MobileSlot.tsx) scrolling up and down inside itself: the
 // browser's own sideways scroll with snapping, panes drawn lazily around the
 // one on screen.
 //
@@ -20,7 +20,7 @@
 // screen. The counter follows the finger before the swipe settles (the
 // pager's preview). Only the pane on screen takes an added cell. While its
 // cells are edited (../plane/editing.ts) the pager holds on its pane, no
-// swipe, and the header turns to the mode's (../plane/MobilePlane.tsx
+// swipe, and the header turns to the mode's (../MobileSlot.tsx
 // `EditHeader`).
 
 import type { Path } from "@nustackdev/ui-core";
@@ -29,22 +29,18 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import { usePlaneLooks } from "../../core/looks";
 import { focusPane, type Route } from "../../core/router";
 import { mobileDesk } from "../../design";
-import { paneIdOf } from "../../pane/id";
-import { panePath, usePaneHead } from "../../pane/state";
-import type { CellSpec } from "../../plane/types";
+import { useSpaceNode } from "../../space/store";
+import { EditHeader, MenuButton, MobileSlot } from "../MobileSlot";
 import { useEditing } from "../plane/editing";
-import { EditHeader, MenuButton, MobilePlane } from "../plane/MobilePlane";
 import { PlaneMenu } from "../plane/PlaneMenu";
 import { paneCount, paneIndexOf, panesOf } from "./model";
 
 export function MobileDesk({
-	stagePath,
+	shell,
 	route,
-	cellSpecs,
 }: {
-	stagePath: Path;
+	shell: Path;
 	route: Extract<Route, { kind: "item" }>;
-	cellSpecs: CellSpec[];
 }) {
 	const { desk, item, focus } = route;
 	const panes = useMemo(() => panesOf(item), [item]);
@@ -73,13 +69,7 @@ export function MobileDesk({
 			{locked ? (
 				<EditHeader />
 			) : (
-				<DeskHeader
-					stagePath={stagePath}
-					name={route.name}
-					plane={plane}
-					count={count}
-					onMenu={() => setMenu(true)}
-				/>
+				<DeskHeader name={route.name} plane={plane} count={count} onMenu={() => setMenu(true)} />
 			)}
 			<Pager
 				index={focused}
@@ -91,11 +81,11 @@ export function MobileDesk({
 			>
 				{panes.map((pane) => (
 					// The plane screen is the pane as it is: it holds its own scroller.
-					<MobilePlane
+					<MobileSlot
 						key={pane.plane}
-						stagePath={stagePath}
+						shell={shell}
 						planeId={pane.plane}
-						cellSpecs={cellSpecs}
+						at={{ kind: item.kind, desk, item: item.id }}
 						active={pane.plane === focus}
 						titled={false}
 					/>
@@ -103,7 +93,7 @@ export function MobileDesk({
 			</Pager>
 			{plane ? (
 				<PlaneMenu
-					stagePath={stagePath}
+					shell={shell}
 					planeId={plane}
 					place={item.kind === "strip" ? "strip" : "item"}
 					open={menu}
@@ -114,35 +104,31 @@ export function MobileDesk({
 	);
 }
 
-const NO_PATH: string[] = [];
-
 /**
  * The header: the desk's name, then under it the title of the pane on
  * screen and the pager's n/m, and the ⋯ of the pane on screen.
  */
 function DeskHeader({
-	stagePath,
 	name,
 	plane,
 	count,
 	onMenu,
 }: {
-	stagePath: Path;
 	name: string;
 	plane: string;
 	count: string | null;
 	onMenu: () => void;
 }) {
-	const head = usePaneHead(plane ? panePath(stagePath, paneIdOf(plane)) : NO_PATH);
+	const node = useSpaceNode(plane || null);
 	const looks = usePlaneLooks(useMemo(() => (plane ? [plane] : []), [plane]));
-	const title = head?.title || looks[plane]?.title || "";
+	const title = node?.title || looks[plane]?.title || "";
 	const where = [title, count].filter(Boolean).join(" · ");
 	return (
 		<AppBar
 			start={<AppBarBack />}
 			title={name}
 			subtitle={where ? <span data-desk-title="">{where}</span> : null}
-			actions={head ? <MenuButton onClick={onMenu} /> : null}
+			actions={node ? <MenuButton onClick={onMenu} /> : null}
 		/>
 	);
 }
