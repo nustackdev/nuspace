@@ -17,6 +17,7 @@ import asyncio
 import contextlib
 import functools
 import importlib
+import itertools
 import json
 import logging
 import os
@@ -1067,11 +1068,11 @@ def _free(root: Path, path: str, what: str) -> None:
     _take(root, path, what)
 
 
-def _asked(root: Path, plane: str) -> str:
+def _asked(root: Path, plane: str, name: str = "Mine") -> str:
     """A plane made and a run of it asked for through ``local.open``, one commit. The run's id."""
 
     def asked(run: nu.ObjectRef) -> nu.Nu:
-        made = fixed.plane(ROOT_ID, ASYNC, id=plane, name="Mine")
+        made = fixed.plane(ROOT_ID, ASYNC, id=plane, name=name)
         return made >> nuspace.run.add(nuspace.Cell.from_id(plane), into=run)
 
     _open(root, nuspace.atomic(nu.let(asked, run="")))
@@ -1388,8 +1389,9 @@ async def test_web_sets_its_address_again_when_the_server_lost_it(tmp_path):
 async def test_a_killed_notifier_comes_back_and_the_kernel_hears_writes_again(tmp_path):
     """The server SIGKILLed under a live kernel: its keeper starts it again and the stores reconnect.
 
-    The ask lands after the restart; the dispatcher's re-checks are 30 s
-    apart, so a start well inside that heard the notification.
+    The dispatcher has no timed re-read, so a run starts only if the kernel
+    heard its add. An ask landing before the listener resubscribes is lost
+    (accepted), so a fresh run is asked each second until one is heard.
     """
     root = tmp_path / "space"
     ctx, done, task = await _opened(root)
@@ -1401,8 +1403,14 @@ async def test_a_killed_notifier_comes_back_and_the_kernel_hears_writes_again(tm
         while not (_answers(redis) and int((redis / "redis.pid").read_text() or 0) != old):
             assert time.monotonic() < deadline, "the notifier never came back"
             await asyncio.sleep(0.05)
-        run = await asyncio.to_thread(_asked, root, "p_mine")
-        await _until(ctx, Space.runs[run].started_at.exists(), bool, timeout=10.0)
+        deadline = time.monotonic() + 30
+        for i in itertools.count():
+            run = await asyncio.to_thread(_asked, root, f"p_mine{i}", f"Mine{i}")
+            try:
+                await _until(ctx, Space.runs[run].started_at.exists(), bool, timeout=1.0)
+                break
+            except AssertionError:
+                assert time.monotonic() < deadline, "the kernel never heard a write again"
     finally:
         await _close(done, task)
     assert not _answers(redis)

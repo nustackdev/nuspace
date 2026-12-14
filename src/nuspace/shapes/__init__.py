@@ -9,14 +9,15 @@ what programs keep (``store/state.db``). Only ids cross between them::
       info                           format, path, created_at, throwaway, opened_at
       nodes[id]                      Node: kind, prog, fabrics, classes, system, icon, meta,
                                      prog_version, version, spec, created/modified_at
-      entries[container]             Children: modified_at, children[node]
+      entries[container]             Children: children[node], cell_count, plane_count
                                      Entry: name, removed_at; ordered (the position)
       indexes                        by_node[n].ids, by_name[c].ids, by_spec[s].ids,
                                      child_planes[c].ids
       removed[<container>/<node>]    Removal: the removal log, oldest first
       runs[run]                      Run: cell chain, version, by, env, carrier, times, exit, out
       execs[run]                     cells[key] (Exec), live[key], failed[key]
-      run_indexes                    history[node].ids, live, live_by_node[node].ids
+      run_indexes                    history[node].ids, live, live_by_node[node].ids,
+                                     live_by[by].ids
 
     State
       nodes[id]                      a node's own State (root: the space's)

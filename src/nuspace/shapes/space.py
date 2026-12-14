@@ -72,13 +72,14 @@ class Indexes(nu.Shape):
       added, in creation order, appended by the add (root is in neither).
       Paged both ways: ``keys(after=)`` oldest first, ``reversed_keys(before=)``
       newest first. Append only: nodes are stamped, never deleted.
-    - ``child_planes[plane].ids``: a plane's child planes, live and stamped,
-      in the order their entries hold, so a tree reads a branch without
-      walking its cells. Written by a plane's add, move and transfer (a
-      cell's ops and a removal never change it). Made with the space; a
-      space made before it gets it from its first kernel start
-      (``nuspace.shapes.stores.backfill``), and until then the container is
-      absent, every write to it is skipped and readers walk the entries.
+    - ``child_planes[plane].ids``: a plane's live child planes, in the
+      order their entries hold, so a tree reads a branch without walking
+      its cells. Written by a plane's add, move, transfer, remove and
+      restore (a cell's ops never change it). Kept together with the
+      entries' counts (``Children.cell_count``, ``.plane_count``): a space
+      made before either gets both from its first kernel start
+      (``nuspace.shapes.stores.backfill``), and until then every write to
+      them is skipped and readers walk the entries.
     """
 
     by_node = nustd.kv.DictRef.slot(LogIds)

@@ -10,8 +10,8 @@ clear_state) takes a node id.
 
 Every stamp belongs to its Shape: ``prog_version`` moves only with the prog
 (what a run records and reload compares), a node's ``modified_at`` with a
-write to its own slots, a plane's ``Children.modified_at`` with a write to
-its entries (the one key to watch for a plane's children). Nothing travels
+write to its own slots. A plane's children are followed per child
+(``nuspace.plane.on_children_change``), not by a stamp. Nothing travels
 to a parent.
 
 - generic: :func:`move` (reorder in the plane), :func:`transfer` (to
@@ -93,9 +93,8 @@ def add(
 
     One commit: the node (its prog, the fabrics worked out from it,
     ``prog_version`` 1, classes, meta), its entry in the plane (before or
-    after a sibling, else at the end) under its name, the plane's
-    ``Children.modified_at`` stamped. A plane run picks the cell
-    up. Told to telemetry. Cost: O(depth), about 20 keys.
+    after a sibling, else at the end) under its name, the plane's live
+    cell count plus one. A plane run picks the cell up. Told to telemetry. Cost: O(depth), about 20 keys.
 
     ``spec="<name>"`` records the name of the spec it belongs to
     (``Node.spec``, ``Space.indexes.by_spec``). A cell made from a spec

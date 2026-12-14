@@ -45,7 +45,7 @@ built-in wrap of every run and exec, where ``Here`` is bound),
 from . import init
 from .body import FLUSH_SECONDS, cell_body, load
 from .close import CLOSED, close
-from .dispatch import ORPHAN, POOL, UNENDED, bound, lost_text
+from .dispatch import POOL, UNENDED, bound, lost_text
 from .driver import driver, seed
 from .reap import LEFT_OVER, REAPERS, reap
 from .records import seed_live
@@ -55,7 +55,6 @@ __all__ = [
     "CLOSED",
     "FLUSH_SECONDS",
     "LEFT_OVER",
-    "ORPHAN",
     "POOL",
     "REAPERS",
     "UNENDED",

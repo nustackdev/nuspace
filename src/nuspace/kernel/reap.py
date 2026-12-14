@@ -1,6 +1,6 @@
 """Reap: as a kernel starts, whatever an earlier kernel started and left live was left by a crash.
 
-The first step of the kernel's driver, before the dispatcher folds over
+The first step of the kernel's driver, before the dispatcher follows
 the live indexes: it trusts them, so they must say the truth first. A
 kernel that closes cleanly ends what it started itself (:mod:`.close`), so
 a started run still listed live belongs to a kernel that crashed. Each is
@@ -100,7 +100,8 @@ def _carriers() -> nu.Nu:
 
 def _clear() -> nu.Nu:
     """``run_indexes.live`` erased and made again, empty. Bare. The fallback only."""
-    return _live.erase() >> Space.run_indexes.live_by_node.erase() >> seed_live()
+    idx = Space.run_indexes
+    return _live.erase() >> idx.live_by_node.erase() >> idx.live_by.erase() >> seed_live()
 
 
 def reap() -> nu.Nu:

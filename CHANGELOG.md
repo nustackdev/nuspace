@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- The kernel follows planes and runs per row, so cost stays flat at scale
 - Follow nu renaming its context brackets to bind and unbind, no behaviour change
 - Planes draw themselves through their own programs; the web device keeps no plane logic
 - Web code splits into protocol refs, device drivers, shared ops and the device

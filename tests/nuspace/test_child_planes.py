@@ -1,10 +1,11 @@
-"""The child planes index: a plane's child planes, live and removed, in sibling order.
+"""The child planes index and the live counts: a plane's live child planes, in sibling order.
 
-``Space.indexes.child_planes[p].ids`` mirrors the plane-kind entries of
-``Space.entries[p].children`` in their order. Only a plane added, moved or
-transferred writes it; a cell's ops and remove and restore leave it.
-``nuspace.plane.child_planes`` reads it, skipping removed ones, and walks
-the entries in a space that has no index yet.
+``Space.indexes.child_planes[p].ids`` mirrors the live plane-kind entries of
+``Space.entries[p].children`` in their order. A plane added, moved,
+transferred, removed or restored writes it; a cell's ops leave it.
+``Children.cell_count`` and ``.plane_count`` count the live entries.
+``nuspace.plane.child_planes`` reads the index, and walks the entries in a
+space not kept yet (no ``cell_count`` on root).
 """
 
 from __future__ import annotations
@@ -44,11 +45,20 @@ async def indexed(store, p="p") -> list:
 
 
 async def planes_by_walk(store, p="p") -> list:
-    """The plane-kind entries of ``p``, live and removed, in order: what the index must hold."""
+    """The live plane-kind entries of ``p``, in order: what the index must hold."""
     kids = Space.entries[p].children
-    return await store.read(
-        nu.list(kids.keys()).iter().filter(lambda n: Space.nodes[nu.Str(n)].kind == PLANE).to_list()
-    )
+
+    def live_plane(n):
+        return (Space.nodes[nu.Str(n)].kind == PLANE).and_(
+            kids[nu.Str(n)].removed_at.exists().not_()
+        )
+
+    return await store.read(nu.list(kids.keys()).iter().filter(live_plane).to_list())
+
+
+async def unkept(store):
+    """The space as one made before the kept index and counts: root's ``cell_count`` gone."""
+    await do(store, Space.entries[ROOT].cell_count.erase())
 
 
 async def cells_by_walk(store, p="p") -> list:
@@ -91,6 +101,19 @@ async def test_add_places_a_plane_among_the_planes_in_sibling_order(store):
     assert await indexed(store) == ["afc1", "pre", "a", "mid", "byc3", "b", "afc4", "end"]
 
 
+async def test_a_plane_placed_next_to_a_cell_finds_its_neighbour_plane(store):
+    await made(store)
+    move = lambda pid, **at: nuspace.cell.move(nuspace.Cell.from_id(pid), **at)  # noqa: E731
+    await do(store, cell("c0", before="c1"))
+    await do(store, move("b", before="c1"))
+    assert await indexed(store) == ["b", "a"]
+    await do(store, move("b", after="a"))
+    assert await indexed(store) == ["a", "b"]
+    await do(store, move("b", before="c3"))
+    assert await indexed(store) == ["a", "b"]
+    assert await indexed(store) == await planes_by_walk(store)
+
+
 async def test_a_cell_op_leaves_the_index_alone(store):
     await made(store)
     await do(store, cell("c5", before="a"))
@@ -127,31 +150,118 @@ async def test_transfer_takes_a_plane_out_of_one_index_into_the_other(store):
     assert await indexed(store) == ["q1", "b"]
 
 
-async def test_removed_planes_stay_indexed_and_the_read_skips_them(store):
+async def test_a_removed_plane_leaves_the_index_and_its_restore_puts_it_back_in_place(store):
     await made(store)
     await do(store, nuspace.cell.remove(nuspace.Cell.from_id("a")))
-    assert await indexed(store) == ["a", "b"]
+    assert await indexed(store) == ["b"]
     assert await store.read(nuspace.plane.child_planes("p")) == ["b"]
+    await do(store, plane("z", before="c1"))
     await do(store, nuspace.cell.restore(nuspace.Cell.from_id("a")))
-    assert await store.read(nuspace.plane.child_planes("p")) == ["a", "b"]
+    assert await store.read(nuspace.plane.child_planes("p")) == ["z", "a", "b"]
+    assert await store.read(nuspace.plane.counts("p")) == {"cells": 4, "planes": 3}
 
 
-async def test_child_planes_walks_a_space_with_no_index(store):
+async def test_counts_follow_every_entry_op(store):
     await made(store)
-    await do(store, idx.erase())
-    assert await store.read(nuspace.plane.child_planes("p")) == ["a", "b"]
+    counts = nuspace.plane.counts("p")
+    assert await store.read(counts) == {"cells": 4, "planes": 2}
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c1")))
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("a")))
+    assert await store.read(counts) == {"cells": 3, "planes": 1}
+    await do(store, nuspace.cell.restore(nuspace.Cell.from_id("c1")))
+    await do(store, fixed.plane(ROOT, SRC, id="q", name="q"))
+    await do(store, nuspace.cell.transfer(nuspace.Cell.from_id("c2"), "q"))
+    await do(store, nuspace.cell.link(nuspace.Cell.from_id("c3"), "q"))
+    await do(store, nuspace.cell.rename(nuspace.Cell.from_id("c4"), "c4b"))
+    await do(store, nuspace.cell.move(nuspace.Cell.from_id("c4"), before="c1"))
+    assert await store.read(counts) == {"cells": 3, "planes": 1}
+    assert await store.read(nuspace.plane.counts("q")) == {"cells": 2, "planes": 0}
+    assert await store.read(nuspace.plane.counts(ROOT)) == {"cells": 0, "planes": 2}
+
+
+async def test_child_planes_walks_a_space_not_kept_yet(store):
+    await made(store)
+    await unkept(store)
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("a")))
     await do(store, plane("late"))
-    assert not await store.read(idx.exists())
-    assert await store.read(nuspace.plane.child_planes("p")) == ["a", "b", "late"]
+    assert await indexed(store) == ["a", "b"]
+    assert await store.read(nuspace.plane.child_planes("p")) == ["b", "late"]
 
 
-async def test_children_without_planes_reads_the_index_or_walks_with_none(store):
+async def test_children_without_planes_reads_the_index_or_walks_in_a_space_not_kept(store):
     await made(store)
     await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c2")))
     cells = nuspace.plane.children("p", exclude_planes=True)
     assert await store.read(cells) == ["c1", "c3", "c4"]
-    await do(store, idx.erase())
+    await unkept(store)
     assert await store.read(cells) == ["c1", "c3", "c4"]
+
+
+async def test_children_reads_a_window_in_plane_order(store):
+    await made(store)
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c2")))
+    kids = nuspace.plane.children
+    assert await store.read(kids("p", limit=3)) == ["c1", "a", "c3"]
+    assert await store.read(kids("p", after="a", limit=3)) == ["c3", "b", "c4"]
+    assert await store.read(kids("p", before="c4", limit=2)) == ["c3", "b"]
+    assert await store.read(kids("p", before="b", limit=3, exclude_planes=True)) == ["c1", "c3"]
+
+
+async def test_a_window_reads_on_past_removed_entries(store):
+    await made(store)
+    for gone in ("c1", "a", "c2"):
+        await do(store, nuspace.cell.remove(nuspace.Cell.from_id(gone)))
+    kids = nuspace.plane.children
+    # The first page read holds removed entries only: the window reads on.
+    assert await store.read(kids("p", limit=3)) == ["c3", "b", "c4"]
+    assert await store.read(kids("p", limit=1)) == ["c3"]
+    assert await store.read(kids("p", after="c1", limit=2)) == ["c3", "b"]
+    assert await store.read(kids("p", before="c3", limit=2)) == []
+    assert await store.read(kids("p", before="c4", limit=5)) == ["c3", "b"]
+    assert await store.read(kids("p", limit=2, exclude_planes=True)) == ["c3", "c4"]
+    assert await store.read(kids("p", after="c4", limit=2)) == []
+
+
+async def test_a_plane_restored_between_two_cells_walks_to_the_next_plane(store):
+    await made(store)
+    await do(store, cell("c5"))
+    for gone in ("a", "b"):
+        await do(store, nuspace.cell.remove(nuspace.Cell.from_id(gone)))
+    await do(store, plane("z", after="c5"))
+    # b sits between c3 and c4, the next plane past it is z.
+    await do(store, nuspace.cell.restore(nuspace.Cell.from_id("b")))
+    assert await indexed(store) == ["b", "z"]
+    # a sits between c1 and c2, the next plane past it is b.
+    await do(store, nuspace.cell.restore(nuspace.Cell.from_id("a")))
+    assert await indexed(store) == ["a", "b", "z"]
+    assert await indexed(store) == await planes_by_walk(store)
+
+
+async def test_a_plane_transferred_between_two_kept_planes_moves_both_counts(store):
+    await made(store)
+    await do(store, plane("q", parent=ROOT))
+    await do(store, nuspace.cell.transfer(nuspace.Cell.from_id("a"), "q"))
+    assert await store.read(nuspace.plane.counts("p")) == {"cells": 4, "planes": 1}
+    assert await store.read(nuspace.plane.counts("q")) == {"cells": 0, "planes": 1}
+    await do(store, nuspace.cell.transfer(nuspace.Cell.from_id("a"), "p", before="c1"))
+    assert await store.read(nuspace.plane.counts("p")) == {"cells": 4, "planes": 2}
+    assert await store.read(nuspace.plane.counts("q")) == {"cells": 0, "planes": 0}
+
+
+async def test_counts_walk_a_space_not_kept_yet(store):
+    await made(store)
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c2")))
+    await unkept(store)
+    assert await store.read(nuspace.plane.counts("p")) == {"cells": 3, "planes": 2}
+
+
+async def test_has_child_reads_one_entry(store):
+    await made(store)
+    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("c2")))
+    has = nuspace.plane.has_child
+    assert await store.read(has("p", "c1"))
+    assert not await store.read(has("p", "c2"))
+    assert not await store.read(has("p", "nowhere"))
 
 
 async def test_a_random_run_of_ops_keeps_every_index_equal_to_the_entries(store):
@@ -203,4 +313,7 @@ async def test_a_random_run_of_ops_keeps_every_index_equal_to_the_entries(store)
         for c in containers:
             assert await indexed(store, c) == await planes_by_walk(store, c), (step, op, c)
             cells = nuspace.plane.children(c, exclude_planes=True)
-            assert await store.read(cells) == await cells_by_walk(store, c), (step, op, c)
+            listed = await store.read(cells)
+            assert listed == await cells_by_walk(store, c), (step, op, c)
+            counts = {"cells": len(listed), "planes": len(await indexed(store, c))}
+            assert await store.read(nuspace.plane.counts(c)) == counts, (step, op, c)

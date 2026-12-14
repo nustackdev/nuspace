@@ -89,7 +89,7 @@ def test_a_devices_stores_load_without_the_host():
 
 
 def test_a_node_has_no_version_so_a_reader_left_on_it_fails_at_build():
-    # Stamps live on their own Shape: ``prog_version``, ``modified_at``, a plane's ``Children.modified_at``.
+    # Stamps live on their own Shape: ``prog_version``, ``modified_at``; a plane keeps its live counts.
     with pytest.raises(AttributeError, match="no slot 'version'"):
         _ = Space.nodes["x"].version
 
@@ -120,7 +120,7 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
         "created_at",
         "modified_at",
     }
-    assert slots(Children) == {"children", "modified_at"}
+    assert slots(Children) == {"children", "cell_count", "plane_count"}
     assert slots(Entry) == {"name", "removed_at"}
     assert slots(Indexes) == {"by_node", "by_name", "by_spec", "planes", "cells", "child_planes"}
     assert slots(Removal) == {"container", "node"}
@@ -136,7 +136,7 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
     }
     assert slots(Exec) == ran | {"cell", "node", "version", "attempt", "ran", "token", "stopped_at"}
     assert slots(RunExecs) == {"cells", "live", "failed", "asked_at"}
-    assert slots(RunIndexes) == {"history", "live", "live_by_node"}
+    assert slots(RunIndexes) == {"history", "live", "live_by_node", "live_by"}
     assert slots(State) == {"nodes", "entities"}
     assert slots(Web) == {"recents", "desks", "desks_seeded", "roles"}
     assert slots(Desk) == {"name", "entries"}

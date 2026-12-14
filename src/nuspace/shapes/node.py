@@ -78,8 +78,7 @@ class Node(nu.Shape):
     ``meta`` is free for programs; nuspace never reads it.
 
     Lifecycle: ``created_at`` is written once, ``modified_at`` on writes to
-    the node's own slots only: a write to a plane's entries stamps its
-    ``Children.modified_at``, and a rename or transfer writes the entry, not
+    the node's own slots only: a rename or transfer writes the entry, not
     the node. Removal lives on the entry, never here: a node is never
     deleted.
 
@@ -121,13 +120,22 @@ class Children(nu.Shape):
     stamped, by node id, ordered by fractional position (FractionalIndexed):
     the "by container" index. A cell and a plane are both children.
 
-    ``modified_at`` is the relation's stamp: any write to these entries (a
-    child added, linked, moved, transferred in or out, renamed, removed,
-    restored) stamps it, a child's own slots never do. So a reader of the
-    plane's membership, order and names watches this one key. Made with the
-    plane; a space made before it has it from its first kernel start
-    (``nuspace.shapes.stores.backfill``), so a reader falls back to ``0.0``.
+    A reader of the membership follows each child, not the collection:
+    ``children.on_children_change()`` names the child an entry was put for
+    or deleted for (an add, a link, a transfer in or out), and
+    ``children.on_descendants_change("*", "removed_at")`` the child a
+    removal or a restore stamped or cleared. Both deliver the stored path
+    of the write; the reader picks the child's id out of it with ``emit=``
+    (``k[-1]`` and ``k[-2]``, :func:`nuspace.ops.node.on_children_change`).
+    A rename and a move reach neither.
+
+    ``cell_count`` and ``plane_count`` count the live entries of each kind,
+    kept by the ops that change them in the same commit, so a count is one
+    read. Made with the plane; a space made before them has them from its
+    first kernel start (``nuspace.shapes.stores.backfill``), so a reader
+    falls back to ``0``.
     """
 
-    modified_at = nustd.kv.FloatRef.slot()
     children = nustd.kv.OrderedDictRef.slot(Entry)
+    cell_count = nustd.kv.IntRef.slot()
+    plane_count = nustd.kv.IntRef.slot()

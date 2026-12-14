@@ -16,6 +16,7 @@ from _support.made import MADE
 import nu
 import nuspace
 from nuspace.errors import Ended, Missing, Refused, Removed
+from nuspace.kernel import seed_live
 from nuspace.shapes import (
     EXIT_FAILED,
     EXIT_INTERRUPTED,
@@ -203,6 +204,27 @@ async def test_end_ok_or_interrupted_is_written_failed_when_an_execs_latest_atte
     await do(store, nuspace.execs.end(r, "c1", x, EXIT_FAILED, "boom"))
     await do(store, nuspace.run.end(r, EXIT_KILLED))
     assert await store.read(runs[r].exit) == EXIT_KILLED
+
+
+async def test_live_by_holds_the_live_runs_one_asker_added(plane):
+    store = plane
+    mine = await run_of(store, by="nav")
+    other = await run_of(store, by="init")
+    late = await run_of(store, nuspace.Cell.from_id("q"), by="nav")
+    assert await store.read(nuspace.run.live_by("nav")) == [mine, late]
+    await do(store, nuspace.run.end(mine, EXIT_KILLED))
+    assert await store.read(nuspace.run.live_by("nav")) == [late]
+    assert await store.read(nuspace.run.live_by("init")) == [other]
+    await run_of(store)
+    assert await store.read(idx.live_by.contains("")) is False
+
+
+async def test_seed_live_fills_live_by_once_for_a_space_made_before_it(plane):
+    store = plane
+    r = await run_of(store, by="nav")
+    await do(store, idx.live_by.erase())
+    await do(store, seed_live())
+    assert await store.read(nuspace.run.live_by("nav")) == [r]
 
 
 async def test_end_refuses_an_unknown_exit(plane):
