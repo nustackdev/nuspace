@@ -34,6 +34,7 @@ import type { Notify } from "./ops";
 import { useSpecsReload } from "./reload";
 import { SidebarRow } from "./SidebarRow";
 import { SectionAction } from "./SidebarSection";
+import { groupKey } from "./state";
 import type { Registered } from "./types";
 
 /** The reload chip on the Specs title: turns while the rescan is out. */
@@ -49,8 +50,7 @@ export function ReloadSpecs({ registered, notify }: { registered: unknown; notif
 /** One package's group: its name, and the Planes it registers, in order. */
 export type SpecGroup = { pkg: string; entries: Registered[] };
 
-/** The fold key of a package's group, apart from every plane id. */
-export const groupKey = (pkg: string) => `ext:${pkg}`;
+export { groupKey };
 
 /** The package a registered Plane's name belongs to, "" for none. */
 export function packageOf(name: string): string {

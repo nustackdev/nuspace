@@ -79,6 +79,7 @@ import { SectionAction, SidebarSection, useSectionFold } from "./SidebarSection"
 import { ReloadSpecs, Specs, specGroups, specLines } from "./Specs";
 import {
 	foldBranch,
+	isGroupKey,
 	notePage,
 	useExpanded,
 	useReopenFolds,
@@ -131,7 +132,8 @@ export function Sidebar({ path }: NodeProps) {
 		(id: string) => {
 			const open = !expanded.has(id);
 			foldBranch(path, id, open);
-			notify(open ? "plane.expand" : "plane.collapse", { plane_id: id });
+			// A Specs group folds in the browser only: the server keeps plane branches.
+			if (!isGroupKey(id)) notify(open ? "plane.expand" : "plane.collapse", { plane_id: id });
 		},
 		[key, expanded, notify],
 	);

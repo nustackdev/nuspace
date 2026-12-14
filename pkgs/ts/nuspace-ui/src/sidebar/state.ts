@@ -102,6 +102,12 @@ export function resetFolds(): void {
  * `plane.page`, through `page`: on a closed branch a page opens it with one
  * page, on an open one it adds one, and one name keeps them in order.
  */
+/** The fold key of a package's group in Specs: browser-only, never a plane id. */
+export const groupKey = (pkg: string) => `ext:${pkg}`;
+
+/** Whether a fold key is a Specs group's: it stays in the browser, the server never hears it. */
+export const isGroupKey = (id: string) => id.startsWith("ext:");
+
 export function useReopenFolds(path: Path, page: (planeId: string) => void): void {
 	const key = JSON.stringify(path);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
@@ -115,7 +121,7 @@ export function useReopenFolds(path: Path, page: (planeId: string) => void): voi
 		if (!listens || sent.current) return;
 		sent.current = true;
 		const { expanded, pages } = foldsOf(path);
-		for (const id of [ROOT_ID, ...expanded]) {
+		for (const id of [ROOT_ID, ...expanded.filter((id) => !isGroupKey(id))]) {
 			const times = (pages[id] ?? 0) + (id === ROOT_ID ? 0 : 1);
 			for (let i = 0; i < times; i++) send.current(id);
 		}

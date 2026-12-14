@@ -83,6 +83,8 @@ import { useSpecsReload } from "../../sidebar/reload";
 import { canDelete, deletePlane } from "../../sidebar/remove";
 import {
 	foldBranch,
+	groupKey,
+	isGroupKey,
 	notePage,
 	useExpanded,
 	useReopenFolds,
@@ -198,12 +200,13 @@ function SidebarBody({ path }: { path: Path }) {
 	// A new session (this node drawn again after a reconnect) has heard none of the folds.
 	useReopenFolds(path, (id) => notify("plane.page", { plane_id: id }));
 
-	// Open or close a branch (a plane, or a specs group), and tell the server, as desktop does.
+	// Open or close a branch (a plane, or a specs group); the server hears planes only, as on desktop.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	const setOpen = useCallback(
 		(id: string, open: boolean) => {
 			foldBranch(path, id, open);
-			notify(open ? "plane.expand" : "plane.collapse", { plane_id: id });
+			// A Specs group folds in the browser only: the server keeps plane branches.
+			if (!isGroupKey(id)) notify(open ? "plane.expand" : "plane.collapse", { plane_id: id });
 		},
 		[key, notify],
 	);
@@ -469,9 +472,6 @@ function BranchMore({
 }
 
 // -- Specs ----------------------------------------------------------------------
-
-/** The fold key of a package's group, as desktop's Specs keeps it. */
-const groupKey = (pkg: string) => `ext:${pkg}`;
 
 function Specs({
 	registered,

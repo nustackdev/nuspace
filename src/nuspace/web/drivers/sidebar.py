@@ -41,7 +41,7 @@ import nu
 import nuspace
 from nu.lang import UNSET, Unset
 from nuspace.ops.brackets import atomic
-from nuspace.shapes.node import ROOT
+from nuspace.shapes.node import PLANE, ROOT
 from nuspace.shapes.space import Space
 from nuspace.utils import keys_of
 from nuspace.web import ops as web
@@ -150,7 +150,14 @@ def _tree(arms: Arms, space: SpaceRef, sid: nu.StrArg) -> nu.Nu:
     branch's page growing restarts nothing here: its own follower hears it.
     """
     expanded = Conn.connections[sid].expanded
-    others = keys_of(expanded).iter().filter(lambda p: nu.Str(p) != ROOT).to_list()
+
+    # Folds hold more than planes (a Specs group is ``ext:<package>``, a plane
+    # gone since stays folded open): only a live plane has a branch. One point
+    # read a fold.
+    def plane(p: nu.ObjectRef) -> nu.Bool:
+        return (nu.Str(p) != ROOT) & (Space.nodes[nu.Str(p)].kind.fallback("") == PLANE)
+
+    others = keys_of(expanded).iter().filter(plane).to_list()
     opened = nu.List.of(ROOT) + nu.List(others)
     each = nu.ReconcileLatestEach(
         atomic(opened),
