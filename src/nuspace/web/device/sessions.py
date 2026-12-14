@@ -9,6 +9,7 @@ wire it speaks, and the worker's half, are :mod:`nuspace.web.tab.session`.
 from __future__ import annotations
 
 import asyncio
+import logging
 from contextlib import suppress
 from typing import TYPE_CHECKING, Any
 
@@ -16,6 +17,8 @@ import nu
 from nustd.ui.core.protocol import decode
 
 from ..tab.session import (
+    _GONE,
+    _MAX_MESSAGE,
     _NOTIFY,
     _OPEN,
     _READ,
@@ -39,6 +42,8 @@ if TYPE_CHECKING:
 
 __all__ = ["SessionPipe", "served_sessions"]
 
+_log = logging.getLogger(__name__)
+
 
 class _Worker:
     """One worker's stream, as the host sees it: its subscriptions by id."""
@@ -48,11 +53,28 @@ class _Worker:
         self.subs: dict[int, tuple[Subscription, Callable[[object], None]]] = {}
 
     def post(self, message: list[Any]) -> None:
-        """Queue one message to the worker. Never waits, never blocks the loop."""
+        """Queue one message to the worker. Never waits, never blocks the loop.
+
+        A worker that leaves :data:`~nuspace.web.tab.session._MAX_MESSAGE`
+        unread is stuck for every tab it serves: its stream is cut, so its
+        runs fail rather than the host's memory grow.
+
+        Raises:
+            ConnectionError: The stream is closed, or was just cut.
+        """
         if self.writer.is_closing():
             msg = "worker pipe closed"
             raise ConnectionError(msg)
+        if self.writer.transport.get_write_buffer_size() > _MAX_MESSAGE:
+            self.writer.close()
+            msg = "worker pipe cut: it stopped reading"
+            raise ConnectionError(msg)
         self.writer.write(_pack(message))
+
+    def gone(self, sid: str) -> None:
+        """Tell the worker connection ``sid`` is gone."""
+        with suppress(ConnectionError):
+            self.post([_GONE, sid])
 
     def unsubscribe(self, sub_id: int) -> None:
         """Release one forwarded subscription: the host session hears the unbind and the close."""
@@ -131,10 +153,26 @@ class SessionPipe(nu.Fabric):
         if kind == _SEND:
             # Awaited in line: frames from one worker reach the socket in the
             # order they were sent, and a slow tab slows only its writers.
-            session = self._session(message[1])
-            if session is not None:
-                with suppress(Exception):  # the tab closed mid write
-                    await session.send(decode(message[2]))
+            sid = message[1]
+            session = self._session(sid)
+            if session is None:
+                worker.gone(sid)
+                return
+            try:
+                frame = decode(message[2])
+            except Exception:  # one bad frame: dropped, the tab stays
+                _log.exception("nuspace web: a frame for %s could not be read", sid)
+                return
+            try:
+                await session.send(frame)
+            except Exception:
+                # Gone only when the tab is: a tab closed mid write has left the
+                # book. Any other failure drops this frame and keeps the tab, as
+                # the worker never hears a tab back once told it is gone.
+                if self._session(sid) is not session:
+                    worker.gone(sid)
+                else:
+                    _log.exception("nuspace web: a frame for %s could not be sent", sid)
         elif kind == _SUB:
             self._subscribe(worker, message[1], message[2], tuple(message[3]), message[4])
         elif kind == _UNSUB:
@@ -155,7 +193,8 @@ class SessionPipe(nu.Fabric):
         worker.unsubscribe(sub_id)  # a rebind after the last unbind reuses the id
         session = self._session(sid)
         if session is None:
-            return  # the tab is gone; nothing will ever notify
+            worker.gone(sid)  # nothing will ever notify: the worker is told
+            return
         sub = session.subscribe(path, event)
 
         def forward(payload: object) -> None:

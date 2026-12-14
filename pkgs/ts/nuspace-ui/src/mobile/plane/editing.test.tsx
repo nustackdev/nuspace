@@ -6,7 +6,7 @@ import { History, TooltipProvider, TouchProvider, tree } from "@nustackdev/ui-ki
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Cell } from "../../plane/types";
+import { holdShown } from "../../space/store";
 import { mountSpace, spaceOp } from "../../space/testing";
 import { doneEditing, EDITING_MARK, editCells, editingNow } from "./editing";
 import { MobileCell } from "./MobileCell";
@@ -68,19 +68,12 @@ describe("editing cells as a history mark", () => {
 });
 
 describe("a cell in and out of editing", () => {
-	const cell = {
-		id: "c1",
-		name: "welcome",
-		source: "",
-		draws: false,
-		classes: [],
-		status: { state: "idle", error: null },
-	} as unknown as Cell;
-
 	let host: HTMLDivElement;
 	let root: Root;
 	beforeEach(() => {
 		mountSpace();
+		// Its row lands once its frame shows it.
+		holdShown("p1", "c1");
 		spaceOp("set_nodes", {
 			nodes: [{ id: "c1", kind: "cell", name: "welcome", parent: "p1", source: "", draws: false }],
 		});
@@ -91,7 +84,7 @@ describe("a cell in and out of editing", () => {
 	afterEach(() => {
 		act(() => root.unmount());
 		host.remove();
-		tree.getState().remove(["space"]);
+		tree.remove(["space"]);
 	});
 
 	const draw = (editing: boolean, onOptions = () => {}) =>
@@ -103,7 +96,7 @@ describe("a cell in and out of editing", () => {
 							shell={["shell"]}
 							slot="p1"
 							plane="p1"
-							cell={cell}
+							id="c1"
 							pressed={false}
 							editing={editing}
 							onOptions={onOptions}

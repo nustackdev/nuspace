@@ -14,11 +14,12 @@
 		"typecheck:local": "tsc -p tsconfig.local.json",
 		"check": "biome check .",
 		"check:fix": "biome check --write .",
-		"test": "vitest run"
+		"test": "vitest run",
+		"test:local": "NU_KIT=local vitest run"
 	},
 	"dependencies": {
-		"@nustackdev/ui-core": "^0.2.5",
-		"@nustackdev/ui-kit": "^0.5.1",
+		"@nustackdev/ui-core": "^0.3.0",
+		"@nustackdev/ui-kit": "^0.6.0",
 		"lucide-react": "^0.564.0",
 		"prosemirror-commands": "^1.7.2",
 		"prosemirror-history": "^1.5.0",

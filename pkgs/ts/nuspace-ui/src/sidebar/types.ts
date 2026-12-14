@@ -7,8 +7,8 @@
 //
 // Every Plane in one dict keyed by id, and the hierarchy is data on the row:
 // `parent`, and an ordered `children`. The server ships it into the space
-// store a branch at a time (`set_planes`, a parent's child planes in order,
-// and the rows as nodes), joined there into one flat dict
+// store a branch at a time (`tree.insert`, `.remove`, `.clear`: a parent's
+// child planes by change, and the rows as nodes), joined there into one flat dict
 // (../space/tree.ts) -- the sidebar walks `children` from the root, which is
 // the one row whose parent is itself.
 //

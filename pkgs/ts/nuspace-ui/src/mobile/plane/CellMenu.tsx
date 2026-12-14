@@ -28,7 +28,7 @@ import { AppBar, AppBarBack, Screen, ScreenContent } from "@nustackdev/ui-kit/to
 import { Code as CodeIcon, Copy, RotateCw, Trash2 } from "lucide-react";
 import { CellInfoBlock } from "../../cellframe/InfoBlock";
 import { mobileSourceBody } from "../../design";
-import type { Cell } from "../../plane/types";
+import { useSpaceNode, useSpaceStatus } from "../../space/store";
 import { confirmCellDelete } from "../remove";
 
 /** The mark the source screen's entry carries. */
@@ -37,7 +37,7 @@ export const SOURCE_MARK = "source";
 export function CellMenu({
 	plane,
 	slot,
-	cell,
+	id,
 	removable,
 	onClose,
 	onRestart,
@@ -47,8 +47,8 @@ export function CellMenu({
 	/** The plane the cell is in, and the slot whose run its facts are about. */
 	plane: string;
 	slot: string;
-	/** The cell pressed, as it is now; undefined while none is, or once it is gone. */
-	cell: Cell | undefined;
+	/** The cell pressed, its row and status read off the space store; null while none is, or once it is gone. */
+	id: string | null;
 	/** The plane takes a remove: Delete is offered. */
 	removable: boolean;
 	onClose: () => void;
@@ -56,30 +56,31 @@ export function CellMenu({
 	onSource: (id: string) => void;
 	onDelete: (id: string) => void;
 }) {
-	const id = cell?.id ?? "";
+	const node = useSpaceNode(id);
+	const status = useSpaceStatus(slot, id ?? "");
 	const copy = () =>
-		void copyText(id).then((ok) =>
-			toast(ok ? { title: "Cell id copied" } : { title: "Could not copy", description: id }),
+		void copyText(id ?? "").then((ok) =>
+			toast(ok ? { title: "Cell id copied" } : { title: "Could not copy", description: id ?? "" }),
 		);
 	const remove = () =>
 		void confirmCellDelete().then((yes) => {
-			if (yes) onDelete(id);
+			if (yes && id) onDelete(id);
 		});
 
 	return (
-		<DropdownMenu open={!!cell} onOpenChange={(open) => (open ? null : onClose())}>
-			<DropdownMenuContent title={cell?.name || "Cell"} data-cell-menu={id}>
-				{cell ? (
+		<DropdownMenu open={!!id} onOpenChange={(open) => (open ? null : onClose())}>
+			<DropdownMenuContent title={node?.name || "Cell"} data-cell-menu={id ?? ""}>
+				{id ? (
 					<>
 						<CellInfoBlock
-							info={{ id: cell.id, parent: plane, slot }}
-							state={cell.status.state}
-							error={cell.status.error ?? null}
+							info={{ id, parent: plane, slot }}
+							state={status?.state ?? "idle"}
+							error={status?.error ?? null}
 						/>
 						<DropdownMenuSeparator />
 					</>
 				) : null}
-				<DropdownMenuItem data-action="restart" onSelect={() => onRestart(id)}>
+				<DropdownMenuItem data-action="restart" onSelect={() => id && onRestart(id)}>
 					<RotateCw />
 					Restart
 				</DropdownMenuItem>
@@ -87,7 +88,7 @@ export function CellMenu({
 					<Copy />
 					Copy id
 				</DropdownMenuItem>
-				<DropdownMenuItem data-action="source" onSelect={() => onSource(id)}>
+				<DropdownMenuItem data-action="source" onSelect={() => id && onSource(id)}>
 					<CodeIcon />
 					View source
 				</DropdownMenuItem>
@@ -108,19 +109,20 @@ export function openSource(): void {
 }
 
 /** A cell's source, full screen and read-only, while the entry carries the mark. */
-export function SourceScreen({ cell }: { cell: Cell | undefined }) {
+export function SourceScreen({ id }: { id: string | null }) {
+	const node = useSpaceNode(id);
 	return (
 		<Screen mark={SOURCE_MARK}>
 			<ScreenContent side="right" aria-label="Source" data-source-screen="">
 				<AppBar
 					start={<AppBarBack />}
-					title={cell?.name || cell?.id || "Cell"}
+					title={node?.name || id || "Cell"}
 					subtitle="Source, read-only"
 				/>
 				<div className={mobileSourceBody}>
 					<Code
 						block
-						value={cell?.source ?? ""}
+						value={node?.source ?? ""}
 						language="python"
 						lineNumbers
 						copyable

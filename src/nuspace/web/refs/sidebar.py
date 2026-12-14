@@ -1,7 +1,7 @@
 """The sidebar as one node on the browser's tree: the planes tree's folds and the add plane popup.
 
 What the tree shows is the space store's (:mod:`.space`): the sidebar
-driver feeds it each open branch as ``set_planes`` and its rows as
+driver feeds it each open branch as ``tree.*`` changes and its rows as
 ``set_nodes``. Every write to a plane (create, rename, icon, delete, move)
 is a core op and goes through SpaceRef, the same event a slot or the phone
 sends. What stays the sidebar's own is which branches the tab has open, and
@@ -44,6 +44,7 @@ __all__ = [
     "SidebarRef",
     "on_collapse",
     "on_expand",
+    "on_page",
     "on_reload_specs",
     "set_registered",
 ]
@@ -83,6 +84,11 @@ def on_expand(sidebar: Ref) -> Changed:
     return event(sidebar, "plane.expand")
 
 
+def on_page(sidebar: Ref) -> Changed:
+    """``{plane_id}``. The tab asked for a page more of the branch's child planes."""
+    return event(sidebar, "plane.page")
+
+
 def on_reload_specs(sidebar: Ref) -> Changed:
     """``{}``. The Specs section's reload chip: scan the installed packages again."""
     return event(sidebar, "specs.reload")
@@ -110,6 +116,10 @@ class SidebarRef(MountedRef):
     def on_collapse(self) -> Changed:
         """``{plane_id}``."""
         return on_collapse(self)
+
+    def on_page(self) -> Changed:
+        """``{plane_id}``."""
+        return on_page(self)
 
     def on_reload_specs(self) -> Changed:
         """``{}``."""

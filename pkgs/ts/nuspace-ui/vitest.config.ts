@@ -11,7 +11,9 @@ const REACT_DOM = path.resolve(__dirname, "node_modules/react-dom");
 
 // NU_KIT=local tests against the kit's source in the nu checkout, as
 // vite.config.ts builds against it, so a kit change is covered before a
-// release. Radix is pinned to this package's copy as well: the kit's source
+// release. The kit's wire core (ui-core) comes from the same checkout, as in
+// vite.config.ts: a local kit can need ui-core exports no release has yet.
+// Radix is pinned to this package's copy as well: the kit's source
 // would otherwise resolve its own, and two copies of a Radix context never
 // meet (a menu trigger from one cannot open content from the other). vaul is
 // pinned too: the kit's copy pulls its own scroll lock, which imports the nu
@@ -25,6 +27,10 @@ const KIT =
 		: null;
 const LOCAL_KIT = KIT
 	? [
+			{
+				find: /^@nustackdev\/ui-core$/,
+				replacement: path.resolve(KIT, "../ui-core/src/index.ts"),
+			},
 			{ find: /^@nustackdev\/ui-kit$/, replacement: `${KIT}/src/index.ts` },
 			{ find: /^@nustackdev\/ui-kit\/(tree|nodes)$/, replacement: `${KIT}/src/$1/index.ts` },
 			{ find: /^@nustackdev\/ui-kit\/touch$/, replacement: `${KIT}/src/touch.ts` },

@@ -210,7 +210,8 @@ def test_plane_values_are_the_browsers():
 
 
 def test_plane_commands_have_handlers():
-    commands = {cls._op for cls in (planes.ScrollTo, planes.Follow, planes.Added)}
+    listed = (planes.arrangement.Insert, planes.arrangement.Remove, planes.arrangement.Clear)
+    commands = {cls._op for cls in (planes.ScrollTo, planes.Follow, planes.Added, *listed)}
     assert commands == computed_keys("plane/ref.ts", "handlers:")
     assert set(planes.ScrollTo._payload_fields) == type_keys("plane/ref.ts", "ScrollCommand")
 

@@ -1,8 +1,10 @@
 """A tab's session with no socket, for tests and benches that boot a tab's feeds in process.
 
 Besides keeping the frames, it joins them the way the browser does: the
-space store (``set_nodes``, ``drop_nodes``, ``set_planes``, ``set_status``
-on ``space``), each slot's node (``shell/slots/<slot>``) and the planes tree.
+space store (``set_nodes``, ``drop_nodes``, ``tree.*``, ``set_status`` on
+``space``), each slot's node (``shell/slots/<slot>``, the explorer's
+``explorer.*`` among it), the desks and the planes tree. Every ordered list
+is applied change by change, as the browser keeps it.
 """
 
 from __future__ import annotations
@@ -10,7 +12,7 @@ from __future__ import annotations
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 
 
-__all__ = ["SPACE", "FakeSession"]
+__all__ = ["SPACE", "FakeSession", "applied"]
 
 
 #: Where the SpaceRef node sits.
@@ -18,6 +20,19 @@ SPACE = ("space",)
 
 #: Where the ShellRef node sits.
 SHELL = ("shell",)
+
+
+def applied(held: list[str], op: str, w: dict) -> list[str]:
+    """One change of an ordered list applied as the browser applies it: ``insert``, ``remove``, ``clear``."""
+    if op == "clear":
+        return []
+    ids = list(w["ids"])
+    kept = [i for i in held if i not in ids]
+    if op == "remove":
+        return kept
+    after = w["after"]
+    at = 0 if after == "" else kept.index(after) + 1
+    return kept[:at] + ids + kept[at:]
 
 
 class FakeSession(WsSession):
@@ -42,6 +57,10 @@ class FakeSession(WsSession):
     def shell_event(self, event: str, **fields: object) -> None:
         """One ShellRef event, as the browser emits it."""
         self.notify(SHELL, {"event": event, **fields})
+
+    def shown(self, slot: str, plane: str, show: list[str] = (), hide: list[str] = ()) -> None:
+        """``slot.shown``: what slot ``slot`` started and stopped showing of ``plane``."""
+        self.shell_event("slot.shown", slot=slot, plane=plane, show=list(show), hide=list(hide))
 
     def open_slots(self, *planes: str, params: dict | None = None, **slots: str) -> None:
         """``slots.open``: slot ``x<plane>`` per plane given, then any ``slot=plane`` pairs, left to right."""
@@ -101,25 +120,57 @@ class FakeSession(WsSession):
         return gone
 
     def planes(self) -> dict[str, list[str]]:
-        """Every parent's child planes, as the last ``set_planes`` for it said."""
-        return {w["parent"]: list(w["ids"]) for w in self.writes("set_planes", SPACE)}
+        """Every parent's child planes, its ``tree.*`` changes applied in order. A cleared branch is left out."""
+        out: dict[str, list[str]] = {}
+        for w in self.writes_on(SPACE):
+            op = w["op"]
+            if op.startswith("tree.") and op != "tree.more":
+                out[w["parent"]] = applied(out.get(w["parent"], []), op[len("tree.") :], w)
+                if op == "tree.clear":
+                    del out[w["parent"]]
+        return out
+
+    def more(self) -> dict[str, bool]:
+        """Whether each parent holds child planes past its branch, the last ``tree.more`` for it."""
+        return {w["parent"]: w["more"] for w in self.writes("tree.more", SPACE)}
+
+    def desks(self) -> tuple[list[str], dict[str, dict]]:
+        """The desks as the browser holds them: their order and each desk by id."""
+        order: list[str] = []
+        held: dict[str, dict] = {}
+        for w in self.writes_on(("desks",)):
+            op = w["op"]
+            if op.startswith("desks."):
+                order = applied(order, op[len("desks.") :], w)
+            elif op == "set_desk":
+                held[w["desk_id"]] = w["desk"]
+            elif op == "drop_desk":
+                held.pop(w["desk_id"], None)
+        return order, held
 
     def statuses(self, slot: str) -> dict[str, dict]:
         """One slot's statuses by id, the latest per id."""
         return {w["id"]: w for w in self.writes("set_status", SPACE) if w["slot"] == slot}
 
     def held(self, slot: str) -> dict:
-        """What slot ``slot``'s node holds: ``plane``, ``trail``, ``fallback``, ``explorer``."""
-        out: dict = {"fallback": None}
+        """What slot ``slot``'s node holds: ``plane``, ``trail``, ``fallback``, ``run``, ``explorer``, ``cards``, ``more``."""
+        out: dict = {"fallback": None, "cards": []}
         for w in self.writes_on(("shell", "slots", slot)):
-            if w["op"] == "set_slot":
+            op = w["op"]
+            if op == "set_slot":
                 out["plane"], out["trail"] = w["plane"], w["trail"]
-            elif w["op"] == "set_fallback":
+            elif op == "set_fallback":
                 out["fallback"] = (
                     None if "fallback" in w else {"reason": w["reason"], "error": w["error"]}
                 )
-            elif w["op"] == "set_explorer":
+            elif op == "set_run":
+                out["run"] = w["run"]
+            elif op == "explorer.info":
                 out["explorer"] = w["info"]
+            elif op == "explorer.more":
+                out["more"] = w["more"]
+            elif op.startswith("explorer."):
+                out["cards"] = applied(out["cards"], op[len("explorer.") :], w)
         return out
 
     def tree(self) -> dict[str, dict]:

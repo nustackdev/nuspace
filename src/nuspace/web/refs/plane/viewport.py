@@ -43,7 +43,7 @@ SCROLL_ENABLED = "viewport.scroll.enabled"
 #: Prop: the size on screen is the prog's to hear.
 SCREEN_ENABLED = "viewport.screen.enabled"
 
-#: Report: ``{top, height, max}``, throttled by the browser.
+#: Report: ``{top, height, max}``, throttled by the browser; a List adds ``first``, the first id it held.
 SCROLLED = "viewport.scrolled"
 
 #: Report: ``{w, h}``.

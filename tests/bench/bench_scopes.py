@@ -217,7 +217,6 @@ async def bench_ops(n: int) -> list[tuple[str, float, int]]:
         await row("child_planes", nuspace.atomic(nuspace.plane.child_planes("p").len()))
         await row("tail 30", nuspace.atomic(nu.List(nu.list(listed.reversed_keys(limit=30))).len()))
         await row("plane_facts (asked)", nuspace.atomic(plane_facts("p")))
-        await row("plane_facts (explorer feed)", nuspace.atomic(plane_facts("p", counted=False)))
         await row("sidebar branch", nuspace.atomic(branch("p").len()))
         return out
 
@@ -331,7 +330,7 @@ async def bench_wakes(n: int) -> tuple[list, dict]:
         session = FakeSession()
         ctx = space.ctx.bind(Session, session)
         tab = asyncio.create_task(nu.arun(scan(["testing"]) >> connection(nu.Str("s1")), ctx))
-        await _until(lambda: session.writes("set_planes"))
+        await _until(lambda: session.writes("tree.more"))
         await _settle(session)
         planes = {"xa": "pa", "xb": "pb"}
         shown = {"xa": cells, "xb": await space.run(nuspace.atomic(nuspace.plane.children("pb")))}
@@ -341,7 +340,7 @@ async def bench_wakes(n: int) -> tuple[list, dict]:
         await _until(lambda: all(session.slot(s, "set_slot") for s in planes))
         # Every cell shown, as a plane drawing them all would mount a frame each.
         for slot, ids in shown.items():
-            session.space_event("shown", slot=slot, ids=ids)
+            session.shown(slot, planes[slot], show=ids)
         drawn = await _until(lambda: len(session.statuses("xa")) >= n)
         startup["slot open, cells framed (s)"] = (
             round(time.monotonic() - opened_at, 2) if drawn else f">{CAP}"

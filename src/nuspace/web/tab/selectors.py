@@ -18,22 +18,31 @@ env to its children). Three kinds of node load in one:
       the plane's prog, as it is            its PlaneRef rooted on the shell
 
 A plane draws itself through its PlaneRef (``nuspace.web.refs.plane.here``),
-at ``shell/ui/<slot>/<plane>``: a mounted ref, so nothing reroots it, and
-nothing is erased, since only the device erases a slot's drawing. A web
+at ``shell/ui/<slot>/<run>/<plane>``: a mounted ref, so nothing reroots it,
+and nothing is erased, since only the device erases a slot's drawing. A web
 that does not answer fails the plane's run, which the slot's fallback shows
 in place: runs are tab bound (nav stops them with their slot), and a prog
 keeps a ui failure off its cells by running its ui apart from its
 ``supervise``.
 
 **A cell of class web** in the run: its own session, what it drew last
-erased, its bare ui chains landed under its own node in the slot::
+erased, its bare ui chains landed under its own node in the slot's run::
 
     piped_session(address, sid, uploads)
-      the cell's ui node erased              what its last run drew goes
-      the program, its bare ui refs landed   CellRoot, at ``shell/ui/<slot>/<cell>``
+      the cell's ui node erased              what its last start drew goes
+      the program, its bare ui refs landed   CellRoot, at ``shell/ui/<slot>/<run>/<cell>``
+      cancelled: the cell's ui node erased   it left the run's set
 
-Rooted under the slot, so one plane in two slots of a tab is two runs
-drawing in two places, never over each other.
+Rooted under the slot's run, so one plane in two slots of a tab is two runs
+drawing in two places, never over each other, and a restarted slot's new
+run never draws into the old one's.
+
+A cell's drawing lives while the cell is in its run's set. Its prog
+finishing, normally or by raising, keeps it: a static cell keeps what it
+drew. Cancelled, the cell left the set (removed, scrolled out of a window,
+restarted) or the run is going, and its node is erased then, by the cell's
+own session, after its last frame. An erase that cannot reach the tab (it
+closed) has nothing left to clean.
 
 **Any other node** in the run: :class:`OffTab`, the ``*`` entry, runs it
 with the tab's session hidden (``nu.Unbind(Session)``). A child placed in
@@ -129,16 +138,27 @@ class OnTab:
         address, uploads, around = self.address, self.uploads, self.around
 
         def on_tab(term: nu.Nu) -> nu.Nu:
-            from nuspace.kernel.here import here_id
+            from nuspace.kernel.here import Here, here_id
 
-            node, slot = here_id(), _env("slot")
-            erase = cell_ui(Shell.shell, slot, node).erase()
-            rooted = CellRoot(Shell.shell, slot, node)(term)
-            body = nu.IfDo(node == _env("plane"), term, erase >> rooted)
+            node, slot, run = here_id(), _env("slot"), nu.Str(Here.run)
+            ui = cell_ui(Shell.shell, slot, run, node)
+            rooted = CellRoot(Shell.shell, slot, run, node)(term)
+            body = nu.IfDo(node == _env("plane"), term, ui.erase() >> _held(rooted, ui))
             piped = piped_session(address, _env("sid"), body, uploads=uploads)
             return piped if around is UNSET else nu.With(around, body=piped)
 
         return (on_tab,)
+
+
+def _held(term: nu.Nu, ui: nu.Nu) -> nu.Nu:
+    """``term``, its drawing ``ui`` erased if it is cancelled: kept when it returns or raises."""
+
+    def ran(over: nu.ObjectRef) -> nu.Nu:
+        body = nu.TryCatch(term, catch=lambda err: over.set(True) >> nu.Raise(err))
+        erased = nu.TryCatch(ui.erase(), catch=lambda _: nu.Noop())
+        return nu.TryCatch(body >> over.set(True), finally_=nu.IfDo(nu.Bool(over).not_(), erased))
+
+    return nu.let(ran, over=False)
 
 
 class OffTab:

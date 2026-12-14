@@ -1,5 +1,6 @@
-// The CellFrame, rendered in jsdom: it registers its id in its slot's shown
-// list (one debounced SpaceRef `shown`, sent again once watched), waits on
+// The CellFrame, rendered in jsdom: it shows its id in its slot (one
+// debounced ShellRef `slot.shown` change per flush, every id again for a new
+// session), waits on
 // its own skeleton holding the name it last had, draws the cell's UI off
 // the slot's path, says its status with a glyph and its error in place, and
 // drops its gutter when bare.
@@ -11,10 +12,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { heardWatches } from "../core/watched";
 import { uiPath } from "../slot/address";
-import { SPACE } from "../space/store";
+import { holdShown, SPACE, spaceStatus } from "../space/store";
 import { mountSpace, spaceOp } from "../space/testing";
 import { CellFrame, type Frame } from "./CellFrame";
-import { SHOWN_DEBOUNCE_MS, shownIds } from "./shown";
+import { SHOWN_DEBOUNCE_MS } from "./shown";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -29,8 +30,8 @@ const shownSent = () => {
 	flushOutbox();
 	return sent
 		.map((f) => f.payload as Record<string, unknown>)
-		.filter((p) => p.event === "shown")
-		.map((p) => p.ids);
+		.filter((p) => p.event === "slot.shown")
+		.map(({ slot, plane, show, hide }) => ({ slot, plane, show, hide }));
 };
 
 function draw(ids: string[], frame: Frame = "full") {
@@ -49,12 +50,14 @@ function settle() {
 	act(() => vi.advanceTimersByTime(SHOWN_DEBOUNCE_MS + 1));
 }
 
+/** Cell `id`'s row, as its frame's driver ships it once the frame showed it. */
 function cell(id: string, extra: Record<string, unknown> = {}) {
-	act(() =>
+	act(() => {
+		holdShown(SLOT, id);
 		spaceOp("set_nodes", {
 			nodes: [{ id, kind: "cell", name: id, parent: "p1", source: "", draws: true, ...extra }],
-		}),
-	);
+		});
+	});
 }
 
 const frameOf = (id: string) => host.querySelector(`[data-cell="${id}"]`);
@@ -62,8 +65,8 @@ const frameOf = (id: string) => host.querySelector(`[data-cell="${id}"]`);
 beforeEach(() => {
 	vi.useFakeTimers();
 	sent = [];
-	tree.getState().setSender((f) => sent.push(f));
-	tree.getState().setWatchAll(true);
+	tree.setSender((f) => sent.push(f));
+	tree.setWatchAll(true);
 	heardWatches();
 	mountSpace();
 	host = document.createElement("div");
@@ -75,40 +78,58 @@ afterEach(() => {
 	act(() => root.unmount());
 	settle();
 	host.remove();
-	tree.getState().setSender(null);
-	tree.getState().setWatchAll(false);
+	tree.setSender(null);
+	tree.setWatchAll(false);
 	heardWatches();
-	tree.getState().remove(SPACE);
-	tree.getState().remove(SHELL);
+	tree.remove(SPACE);
+	tree.remove(SHELL);
 	vi.useRealTimers();
 });
 
 describe("what a frame shows", () => {
-	it("registers every shown id as one list, sent once per change", () => {
+	it("sends what it started and stopped showing, one change per flush", () => {
 		draw(["a", "b", "c"]);
 		expect(shownSent()).toEqual([]);
 		settle();
-		expect(shownSent()).toEqual([["a", "b", "c"]]);
+		expect(shownSent()).toEqual([{ slot: SLOT, plane: "p1", show: ["a", "b", "c"], hide: [] }]);
 		draw(["a", "c"]);
 		settle();
-		expect(shownSent().at(-1)).toEqual(["a", "c"]);
-		expect(shownIds(SLOT)).toEqual(["a", "c"]);
+		expect(shownSent().at(-1)).toEqual({ slot: SLOT, plane: "p1", show: [], hide: ["b"] });
 		draw(["a", "c"]);
 		settle();
 		expect(shownSent()).toHaveLength(2);
 	});
 
-	it("sends its list again once the server starts watching `shown`", () => {
-		tree.getState().setWatchAll(false);
+	it("sends nothing for an id shown and hidden inside one flush", () => {
+		draw(["a"]);
+		settle();
+		draw(["a", "b"]);
+		draw(["a"]);
+		settle();
+		expect(shownSent()).toHaveLength(1);
+	});
+
+	it("drops what it kept for a frame once its hide is sent", () => {
+		draw(["a"]);
+		settle();
+		act(() => spaceOp("set_status", { slot: SLOT, id: "a", state: "running" }));
+		expect(spaceStatus(SLOT, "a")).not.toBeNull();
+		draw([]);
+		settle();
+		expect(spaceStatus(SLOT, "a")).toBeNull();
+	});
+
+	it("shows every mounted id again once a new session watches `slot.shown`", () => {
+		tree.setWatchAll(false);
 		heardWatches();
 		draw(["a"]);
 		settle();
 		expect(shownSent()).toEqual([]);
 		act(() => {
-			tree.getState().watch(SPACE, "shown");
+			tree.watch(SHELL, "slot.shown");
 			heardWatches();
 		});
-		expect(shownSent()).toEqual([["a"]]);
+		expect(shownSent()).toEqual([{ slot: SLOT, plane: "p1", show: ["a"], hide: [] }]);
 	});
 });
 
@@ -129,8 +150,8 @@ describe("a frame's body", () => {
 		cell("a");
 		draw(["a"]);
 		act(() => {
-			tree.getState().write(
-				[...uiPath(SHELL, SLOT, "a"), "out"].map((s, i, all) => [
+			tree.write(
+				[...uiPath(SHELL, SLOT, "", "a"), "out"].map((s, i, all) => [
 					s,
 					i === all.length - 1 ? "Text" : null,
 				]),

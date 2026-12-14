@@ -33,7 +33,7 @@ import { readable } from "./ref";
 
 export function PlaneRef({ path }: { path: Path }) {
 	const content = useRef<HTMLDivElement | null>(null);
-	const { props, can, at, host, writes } = usePlaneRef(path, content);
+	const { props, can, at, host, writes, ids, rows } = usePlaneRef(path, content);
 	const cellSpecs = useCellSpecs(at.shell);
 
 	if (!readable(props.protocol)) return <Fallback slot={at.slot} fallback={PROTOCOL_FALLBACK} />;
@@ -43,8 +43,9 @@ export function PlaneRef({ path }: { path: Path }) {
 				shell={at.shell}
 				slot={at.slot}
 				planeId={at.plane}
-				ids={props.arrangement.cells}
-				layout={props.arrangement.rows}
+				kind={props.arrangement.kind}
+				ids={ids}
+				layout={rows}
 				cellSpecs={cellSpecs}
 				can={can}
 				width={props.view.width}

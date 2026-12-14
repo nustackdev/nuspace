@@ -11,6 +11,9 @@ does, through its PlaneRef. It holds no plane logic.
   moves (a rename, a removal, a move above) or one of their icons, or the
   plane's classes (which viewer draws it) or kind (a plane landing after its
   slot opened). Each ships only when it differs from the last.
+- **run**: ``set_run``, the run whose drawing the slot shows, as nav
+  moves it (``Slot.run``): the browser shows that run's subtree of
+  ``shell/ui/<slot>`` and drops the others.
 - **fallback**: why the slot shows no plane body (``set_fallback``), or
   none: ``absent`` for no plane or a removed one; for a slot the plane draws,
   ``failed`` when its run ended failed, with the error. Followed as the
@@ -18,7 +21,7 @@ does, through its PlaneRef. It holds no plane logic.
   ``protocol`` are the browser's to say: whether a PlaneRef landed, and
   what it speaks, is its tree's, and worker frames pass the device untouched.
 - **explorer**: :mod:`.explorer`, while the explorer draws the slot.
-- **frames**: :mod:`.cellframe`, one arm per id the browser shows.
+- **frames**: :mod:`.cellframe`, one arm per id the browser shows of the plane.
 
 Its first write mounts the node, and the arm erases it on its way out,
 however it goes, so a closed slot leaves nothing behind.
@@ -139,7 +142,10 @@ def _head(arms: Arms, node: SlotRef, space: SpaceRef, plane: nu.Str) -> nu.Nu:
 
 
 def _fallback(arms: Arms, node: SlotRef, sid: nu.StrArg, slot: nu.Str, plane: nu.Str) -> nu.Nu:
-    """The slot's fallback, shipped as it moves: followed through the slot's run and the plane's chain."""
+    """The slot's run and fallback, shipped as they move: followed through the slot's run and the plane's chain.
+
+    Each run the slot follows is named first (``set_run``), then its fallback follows.
+    """
     held = Conn.connections[sid].slots[slot]
     row = Space.nodes[plane]
 
@@ -167,7 +173,7 @@ def _fallback(arms: Arms, node: SlotRef, sid: nu.StrArg, slot: nu.Str, plane: nu
             )
             return follow_chain(chain_or_none(plane), body, also=also)
 
-        return nu.let(keep, last=None)
+        return node.set_run(run) >> nu.let(keep, last=None)
 
     run_of = held.run
     followed = nu.ReconcileLatest(atomic(run_of.fallback("")), atomic(run_of.on_change()), watch)

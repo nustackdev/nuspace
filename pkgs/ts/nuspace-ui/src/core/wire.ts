@@ -34,5 +34,5 @@ export function opRef(path: Path, op: string): Path {
  * is nothing to subscribe to.
  */
 export function notifyOp<O, K extends keyof O & string>(path: Path, op: K, args: O[K]): void {
-	tree.getState().send({ op: OPS.notify, ref: opRef(path, op), payload: args });
+	tree.send({ op: OPS.notify, ref: opRef(path, op), payload: args });
 }

@@ -25,6 +25,13 @@ one way; nothing reads it off the browser.
 - ``url.resolve {url}``: a ``/c/`` URL to be told the plane it names,
   answered once with ``set_resolved``.
 - ``slot.restart {slot}``: run the slot's plane again, a new run.
+- ``slot.shown {slot, plane, show, hide}``: the ids the slot started and
+  stopped showing of ``plane`` since the last one, one CellFrame each. A
+  change, never the whole list; an id both shown and hidden in one flush
+  is in neither. One ordered stream, so a hide never overtakes its show.
+  A new session resends every mounted id as ``show``.
+- ``explorer.page {slot}``: the explorer in the slot shows a page more
+  cards.
 
 **Writes**, on the shell's own path, tagged with an ``op`` key:
 ``set_cell_specs`` (the ``/`` menu, as the tab opens and after every
@@ -76,7 +83,7 @@ __all__ = [
 
 
 #: Every event ShellRef sends.
-SHELL_EVENTS = ("slots.open", "url.resolve", "slot.restart")
+SHELL_EVENTS = ("slots.open", "url.resolve", "slot.restart", "slot.shown", "explorer.page")
 
 
 def set_cell_specs(shell: Ref, entries: ListArg[dict]) -> Nu:

@@ -32,7 +32,7 @@
 // new cell and saves the cut here only once that cell has stored it.
 //
 // Each rule that writes checks the switches its action needs first
-// (`api.can`, protocol v2 section 5): removing a cell (R2, merge) needs
+// (`api.can`, ../../ref.ts `canOf`): removing a cell (R2, merge) needs
 // remove; a cell placed between others (R6, R7, split, R5 over cells)
 // needs insert; typing into an input line (R1) needs an add, as the line
 // is only there when one is. A switch off, the rule declines.

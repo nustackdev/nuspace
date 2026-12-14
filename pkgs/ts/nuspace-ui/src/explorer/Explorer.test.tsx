@@ -9,14 +9,15 @@ import { flushOutbox, TooltipProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyListAt } from "../core/lists";
 import { setDesks, setRoles } from "../core/router";
 import { VIEWER_ROWS } from "../menu/PlaneMenuItems";
 import { slotPath } from "../slot/address";
 import { Slot } from "../slot/Slot";
-import { applySlotOp } from "../slot/state";
+import { applySlotOp, explorerPath } from "../slot/state";
 import { type ViewerKind, viewerOf } from "../slot/viewer";
 import { setSlotViewer } from "../slot/viewers";
-import { SPACE } from "../space/store";
+import { holdShown, SPACE } from "../space/store";
 import { mountSpace, spaceOp } from "../space/testing";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,10 +54,10 @@ let sent: TreeFrame[] = [];
 
 function slotOp(op: string, payload: unknown) {
 	act(() => {
-		tree.getState().write(PATH.map((s) => [s, null]));
-		const props = { ...(tree.getState().getIn(PATH)?.props ?? {}) };
+		tree.write(PATH.map((s) => [s, null]));
+		const props = { ...(tree.getIn(PATH)?.props ?? {}) };
 		applySlotOp(props, op, payload);
-		tree.getState().setProps(PATH, props);
+		tree.setProps(PATH, props);
 	});
 }
 
@@ -70,9 +71,19 @@ function plane(classes: string[]) {
 }
 
 const CELLS = [
-	{ id: "c1", name: "poll-feed", source: "nu.print(1)", classes: ["job"] },
-	{ id: "c2", name: "tidy-up", source: "", classes: [] },
+	{ id: "c1", kind: "cell", name: "poll-feed", source: "nu.print(1)", classes: ["job"] },
+	{ id: "c2", kind: "cell", name: "tidy-up", source: "", classes: [] },
 ];
+
+/** The explorer's cards by change, and each card's row as its frame's driver ships it. */
+function cards(...ids: string[]) {
+	act(() => {
+		applyListAt(explorerPath(PATH), "insert", { ids, after: "" });
+		// Each card's row comes after its frame showed it.
+		for (const id of ids) holdShown(PLANE, id);
+		spaceOp("set_nodes", { nodes: CELLS.filter((c) => ids.includes(c.id)) });
+	});
+}
 
 const INFO = {
 	plane_id: PLANE,
@@ -84,7 +95,7 @@ const INFO = {
 	created_at: 1_700_000_000,
 	modified_at: 1_700_000_100,
 	run: { id: "" },
-	cells: CELLS,
+	cells: 2,
 };
 
 function draw() {
@@ -106,8 +117,8 @@ beforeEach(() => {
 	document.body.append(host);
 	root = createRoot(host);
 	sent = [];
-	tree.getState().setSender((f) => sent.push(f));
-	tree.getState().setWatchAll(true);
+	tree.setSender((f) => sent.push(f));
+	tree.setWatchAll(true);
 	mountSpace();
 	header.onRestart = undefined;
 });
@@ -115,10 +126,10 @@ beforeEach(() => {
 afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
-	tree.getState().setSender(null);
-	tree.getState().setWatchAll(false);
-	tree.getState().remove(SHELL);
-	tree.getState().remove(SPACE);
+	tree.setSender(null);
+	tree.setWatchAll(false);
+	tree.remove(SHELL);
+	tree.remove(SPACE);
 	setSlotViewer(PLANE, "");
 	vi.restoreAllMocks();
 });
@@ -135,8 +146,9 @@ describe("viewerOf", () => {
 describe("the explorer", () => {
 	it("draws a plane that does not draw itself read-only: facts, prog and cells", () => {
 		plane(["batch"]);
-		slotOp("set_explorer", { info: INFO });
+		slotOp("explorer.info", { info: INFO });
 		draw();
+		cards("c1", "c2");
 		const el = explorer();
 		expect(el).not.toBeNull();
 		const text = el?.textContent ?? "";
@@ -151,9 +163,26 @@ describe("the explorer", () => {
 		expect(el?.querySelectorAll("[data-cell]").length).toBe(2);
 	});
 
+	it("shows a more row while the plane holds more, which asks a page", () => {
+		plane([]);
+		slotOp("explorer.info", { info: INFO });
+		draw();
+		cards("c1");
+		const more = () =>
+			[...host.querySelectorAll("button")].find((b) => b.textContent === "Show more");
+		expect(more()).toBeUndefined();
+		act(() => {
+			tree.write(explorerPath(PATH).map((seg) => [seg, null]));
+			tree.setProps(explorerPath(PATH), { more: true });
+		});
+		act(() => more()?.click());
+		flushOutbox();
+		expect(sent.map((f) => f.payload)).toContainEqual({ event: "explorer.page", slot: PLANE });
+	});
+
 	it("offers no restart and sends nothing on its own", () => {
 		plane([]);
-		slotOp("set_explorer", { info: INFO });
+		slotOp("explorer.info", { info: INFO });
 		draw();
 		flushOutbox();
 		expect(VIEWER_ROWS[header.viewer as ViewerKind]).not.toContain("run");
@@ -165,9 +194,9 @@ describe("the explorer", () => {
 		draw();
 		expect(explorer()?.querySelector('[aria-busy="true"]')).not.toBeNull();
 		expect(explorer()?.textContent).toContain("No cells in this plane");
-		slotOp("set_explorer", { info: { ...INFO, cells: [] } });
+		slotOp("explorer.info", { info: { ...INFO, cells: 0 } });
 		expect(explorer()?.textContent).toContain("nuverse.workers");
-		slotOp("set_explorer", { info: null });
+		slotOp("explorer.info", { info: null });
 		expect(explorer()?.textContent).toContain("nuverse.workers");
 	});
 

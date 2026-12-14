@@ -180,13 +180,13 @@ describe("the desk's pager", () => {
 
 describe("a plane row's long-press", () => {
 	afterEach(() => {
-		tree.getState().remove(["sidebar"]);
-		tree.getState().remove(SPACE);
+		tree.remove(["sidebar"]);
+		tree.remove(SPACE);
 	});
 
 	it("opens desktop's tree row menu in a sheet, without the desktop rows", () => {
 		act(() => {
-			tree.getState().write([["sidebar", "SidebarRef"]], { registered: [] });
+			tree.write([["sidebar", "SidebarRef"]], { registered: [] });
 			feedTree(
 				coerceTree([
 					{ id: ROOT_ID, kind: "space", title: "", parent: ROOT_ID, children: ["x"] },

@@ -13,6 +13,7 @@ import re
 import pytest
 from _support import fixed
 from _support.roles import install_roles
+from _support.session import applied
 
 import nu
 import nuspace
@@ -526,6 +527,23 @@ class FakeSession(WsSession):
             if f.ref == ("desks",) and isinstance(f.payload, dict) and f.payload.get("op") == op
         ]
 
+    def desks(self) -> tuple[list[str], dict[str, dict]]:
+        """The desks as the browser holds them: their order, changes applied, and each desk by id."""
+        order: list[str] = []
+        held: dict[str, dict] = {}
+        for f in self.frames:
+            said = f.payload
+            if f.ref != ("desks",) or not isinstance(said, dict) or "op" not in said:
+                continue
+            op = said["op"]
+            if op.startswith("desks."):
+                order = applied(order, op[len("desks.") :], said)
+            elif op == "set_desk":
+                held[said["desk_id"]] = said["desk"]
+            elif op == "drop_desk":
+                held.pop(said["desk_id"], None)
+        return order, held
+
     def toasts(self) -> list[dict]:
         return [p for p in self._on_toast() if p.get("op") == "show"]
 
@@ -543,6 +561,13 @@ class FakeSession(WsSession):
                 for i in said["ids"]:
                     out.pop(i, None)
         return out
+
+    def space_writes(self, op: str) -> list[dict]:
+        return [
+            f.payload
+            for f in self.frames
+            if f.ref == ("space",) and isinstance(f.payload, dict) and f.payload.get("op") == op
+        ]
 
     def created(self) -> list[dict]:
         """What creates this tab sent made: ``{op, token, id, name}``, oldest first."""
@@ -573,7 +598,11 @@ def _tab(store, sid):
 
 
 def _desks(session):
-    return session.writes("set_desks")[-1]["desks"]
+    return session.desks()[1]
+
+
+def _order(session):
+    return session.desks()[0]
 
 
 async def test_two_tabs_get_desks_and_roles_live(store):
@@ -583,25 +612,32 @@ async def test_two_tabs_get_desks_and_roles_live(store):
     one, first = _tab(store, "s1")
     two, second = _tab(store, "s2")
     try:
-        await _until(lambda: one.writes("set_desks") and two.writes("set_desks"), BOOT_TIMEOUT)
+        await _until(lambda: _order(one) == [fav] and _order(two) == [fav], BOOT_TIMEOUT)
+        await _until(lambda: _desks(one) and _desks(two))
         await _until(lambda: one.writes("set_roles") and two.writes("set_roles"))
         assert _desks(one) == {fav: favorites_desk}
-        assert one.writes("set_desks")[-1]["order"] == [fav]
         assert one.writes("set_roles")[-1]["roles"] == await store.read(web.Web.roles.extract())
 
         # A create in one tab reaches the other, after Favorites in the order.
         one.notify("desk.create", {"desk_id": "abcd1234", "desk": DESK})
         await _until(lambda: _desks(two) == {fav: favorites_desk, "abcd1234": DESK})
-        assert two.writes("set_desks")[-1]["order"] == [fav, "abcd1234"]
-        # A rename, everywhere, the writer's echo included.
+        await _until(lambda: _order(two) == [fav, "abcd1234"])
+        # A rename, everywhere, the writer's echo included, and that desk alone ships.
+        shipped = len(two.writes("set_desk"))
         two.notify("desk.rename", {"desk_id": "abcd1234", "name": "Logs"})
         await _until(lambda: _desks(one).get("abcd1234", {}).get("name") == "Logs")
         await _until(lambda: _desks(two).get("abcd1234", {}).get("name") == "Logs")
-        # A move ships the new order.
+        assert {w["desk_id"] for w in two.writes("set_desk")[shipped:]} == {"abcd1234"}
+        # A move ships one insert of the moved desk.
         one.notify("desk.move", {"desk_id": "abcd1234", "before": fav})
-        await _until(lambda: two.writes("set_desks")[-1]["order"] == ["abcd1234", fav])
+        await _until(lambda: _order(two) == ["abcd1234", fav])
+        assert two.writes("desks.insert")[-1] == {
+            "op": "desks.insert",
+            "ids": ["abcd1234"],
+            "after": "",
+        }
         one.notify("desk.move", {"desk_id": "abcd1234", "before": ""})
-        await _until(lambda: two.writes("set_desks")[-1]["order"] == [fav, "abcd1234"])
+        await _until(lambda: _order(two) == [fav, "abcd1234"])
         # One items write across two desks: a move, in one commit.
         one.notify(
             "items.write",
@@ -619,7 +655,7 @@ async def test_two_tabs_get_desks_and_roles_live(store):
         await _until(lambda: two.writes("set_roles")[-1]["roles"]["home"] == "p9")
         # A delete.
         two.notify("desk.delete", {"desk_id": "abcd1234"})
-        await _until(lambda: set(_desks(one)) == {fav})
+        await _until(lambda: set(_desks(one)) == {fav} and _order(one) == [fav])
         assert one.toasts() == [] and two.toasts() == []
 
         # Refusals toast on the tab that sent them, write nothing, and the arm keeps listening.
@@ -657,8 +693,8 @@ async def test_two_tabs_get_desks_and_roles_live(store):
 
 
 async def test_looks_cover_the_planes_on_a_desk_originals_and_recents(store):
-    from nuspace.web.drivers.desks import looks
-
+    """Every plane a desk links, original or recent, ships its row; a removed one is dropped."""
+    await install(store)
     await do(store, plane("p1", name="Train-run-42", icon="lucide:flame"))
     await do(store, plane("p4", name="Train-run-43"))
     await do(store, plane("kid", parent="p1", name="Logs"))
@@ -670,17 +706,30 @@ async def test_looks_cover_the_planes_on_a_desk_originals_and_recents(store):
     # pane's: both in.
     strip = _broken(("columns", 0, "panes", 0, "original", "plane"), "kid")
     strip = _broken(("columns", 0, "panes", 1, "recent"), link("r1"), strip)
-    await made(
-        store, desk={"name": "x", "items": [{"id": "k3x9ab", **PLANE}, {"id": "q7m2zz", **strip}]}
-    )
-    got = await store.read(looks())
-    assert {i: (r["title"], r["icon"], r["parent"]) for i, r in got["rows"].items()} == {
+    p3 = {"kind": "plane", "original": link("p3")}
+    items = [{"id": "k3x9ab", **PLANE}, {"id": "q7m2zz", **strip}, {"id": "z1z1z1", **p3}]
+    await made(store, desk={"name": "x", "items": items})
+    one, task = _tab(store, "s1")
+    wanted = {
         "p1": ("Train-run-42", "lucide:flame", "space"),
         "p4": ("Train-run-43", DEFAULT_ICON, "space"),
         "kid": ("Logs", DEFAULT_ICON, "p1"),
         "r1": ("Only-a-recent", DEFAULT_ICON, "space"),
     }
-    assert got["gone"] == ["p3"]
+
+    def looks() -> dict:
+        rows = one.nodes()
+        return {
+            i: (rows[i]["title"], rows[i]["icon"], rows[i]["parent"]) for i in wanted if i in rows
+        }
+
+    try:
+        await _until(lambda: looks() == wanted, BOOT_TIMEOUT)
+        await _until(lambda: any("p3" in w["ids"] for w in one.space_writes("drop_nodes")))
+        assert "p9" not in one.nodes()
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
 
 
 async def test_desk_planes_land_in_the_space_store_live_and_again_on_a_rename_or_an_icon(store):
@@ -695,7 +744,7 @@ async def test_desk_planes_land_in_the_space_store_live_and_again_on_a_rename_or
         return one.nodes().get(p, {}).get("title")
 
     try:
-        await _until(lambda: one.writes("set_desks"), BOOT_TIMEOUT)
+        await _until(lambda: _order(one), BOOT_TIMEOUT)
         one.notify("desk.create", {"desk_id": "abcd1234", "desk": DESK})
         await _until(lambda: all(title(p) == p.upper() for p in ("p1", "p2", "p3")))
         await do(store, nuspace.cell.rename(nuspace.Cell.from_id("p2"), "Logs"))

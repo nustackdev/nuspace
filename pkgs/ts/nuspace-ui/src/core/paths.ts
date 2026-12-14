@@ -16,13 +16,13 @@
 // have landed the router is told (`showPath`), and again on every change, so
 // a rename or a move while it shows moves the bar too.
 
-import { getNode, type Path, type Props } from "@nustackdev/ui-core";
-import { pathKey, useTree } from "@nustackdev/ui-kit";
+import type { Path, Props } from "@nustackdev/ui-core";
+import { pathKey, useNodeSelect } from "@nustackdev/ui-kit";
 import { useEffect, useMemo } from "react";
 import { slotPath } from "../slot/address";
 import { slotIdOf } from "../slot/id";
 import { sendShell } from "../slot/shown";
-import { spacePath } from "../space/store";
+import { useSpaceNodesOf } from "../space/store";
 import type { SpaceNode } from "../space/types";
 import { onResolveAsk, setResolved, showPath, useRoute } from "./router";
 
@@ -47,24 +47,25 @@ function nameOf(node: SpaceNode | undefined): string {
 	return node ? node.name || node.title : "";
 }
 
-/** The names of a slot's plane's path, as a key: "" until its trail and every node on it landed. */
-function pathNames(root: Parameters<typeof getNode>[0], slot: Path, plane: string): string {
-	const trail = getNode(root, slot)?.props.trail as string[] | undefined;
-	const nodes = getNode(root, spacePath())?.props.nodes as Record<string, SpaceNode> | undefined;
-	if (!trail || !nodes) return "";
-	const names = [...trail, plane].map((id) => nameOf(nodes[id]));
-	return names.some((n) => !n) ? "" : JSON.stringify(names);
-}
-
 /**
  * The names of the path of the plane `plane` in the slot at `slot`, top
  * first, root left out: what its path url spells. Null until its trail and
- * names land, and for no slot.
+ * names land, and for no slot. Reads the slot's trail and each node on it,
+ * and wakes on nothing else.
  */
 export function useSlotNames(slot: Path | null | undefined, plane: string): string[] | null {
-	const names = useTree((s) => (slot ? pathNames(s.root, slot, plane) : ""));
-	return useMemo(() => (names ? (JSON.parse(names) as string[]) : null), [names]);
+	const trail = useNodeSelect(slot ?? NOWHERE, (n) =>
+		slot ? (n?.props.trail as string[] | undefined) : undefined,
+	);
+	const ids = useMemo(() => (trail ? [...trail, plane] : NO_IDS), [trail, plane]);
+	const nodes = useSpaceNodesOf(ids);
+	const names = trail ? nodes.map((node) => nameOf(node ?? undefined)) : [];
+	const key = trail && names.every(Boolean) ? JSON.stringify(names) : "";
+	return useMemo(() => (key ? (JSON.parse(key) as string[]) : null), [key]);
 }
+
+const NOWHERE: Path = ["\0"];
+const NO_IDS: string[] = [];
 
 /** Ask the server for path urls on the shell at `shell`, and keep the bar on the solo plane's path. */
 export function usePathUrls(shell: Path): void {

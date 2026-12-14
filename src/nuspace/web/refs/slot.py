@@ -8,14 +8,19 @@ It holds what the device knows of the slot and the plane never says:
 - ``set_fallback {reason, error}``, or ``null`` once there is none: why the
   slot shows no plane body (:data:`FALLBACKS`). A broken plane is never a
   blank slot.
-- ``set_explorer {info}``: the explorer's facts while the slot's viewer is
-  the explorer (:mod:`.explorer`).
+- ``set_run {run}``: the run whose drawing the slot shows. Everything a
+  run draws sits under ``shell/ui/<slot>/<run>``; the browser shows only
+  the subtree this names and drops the slot's other run subtrees, so a
+  restarted slot never mixes the old run's drawing into the new one.
+  ``""``: no run (an explorer slot, or none started yet).
+- ``explorer.*``: the explorer's facts and cards while the slot's viewer
+  is the explorer (:mod:`.explorer`).
 
 The browser keeps its editor state (caret, selection) on this node too, so a
 run restart, which redraws the PlaneRef, keeps it. The node comes with its
 first write and goes with the device's erase when the slot closes.
 
-What the slot draws lives beside it, under ``shell/ui/<slot>``
+What the slot draws lives beside it, under ``shell/ui/<slot>/<run>``
 (:mod:`nuspace.web.tab.rooting`): the PlaneRef at ``<plane>``, each cell's UI
 at ``<cell>``.
 """
@@ -28,11 +33,11 @@ import nustd.ui
 from nuspace.web.refs._base import MountedRef, write
 from nustd.ui.core import SectionRef
 
-from .explorer import set_explorer
+from . import explorer
 
 
 if TYPE_CHECKING:
-    from nu.lang import DictArg, ListArg, Nu, StrArg
+    from nu.lang import BoolArg, DictArg, ListArg, Nu, StrArg
     from nustd.ui.core import Ref
 
 
@@ -47,7 +52,9 @@ __all__ = [
     "SlotRef",
     "SlotsRef",
     "clear_fallback",
+    "run_ui",
     "set_fallback",
+    "set_run",
     "set_slot",
     "slot_ref",
     "slot_ui",
@@ -59,7 +66,7 @@ __all__ = [
 SLOTS = "slots"
 
 #: The segment what slots draw sits under, beside the Slot nodes:
-#: ``shell/ui/<slot>/<id>``. The browser's spelling is ``slot/address.ts``.
+#: ``shell/ui/<slot>/<run>/<id>``. The browser's spelling is ``slot/address.ts``.
 UI = "ui"
 
 #: No plane by that id, or a removed one.
@@ -94,6 +101,11 @@ def clear_fallback(slot: Ref) -> Nu:
     return write(slot, "set_fallback", fallback=None)
 
 
+def set_run(slot: Ref, run: StrArg) -> Nu:
+    """Say which run's drawing the slot shows, ``""`` for none: the browser drops the others."""
+    return write(slot, "set_run", run=run)
+
+
 class SlotsRef(MountedRef):
     """The level every Slot node hangs under. Holds nothing, draws nothing."""
 
@@ -117,9 +129,29 @@ class SlotRef(MountedRef):
         """Say the slot shows its plane body."""
         return clear_fallback(self)
 
-    def set_explorer(self, info: DictArg) -> Nu:
-        """Hand the explorer its facts."""
-        return set_explorer(self, info)
+    def set_run(self, run: StrArg) -> Nu:
+        """Say which run's drawing the slot shows."""
+        return set_run(self, run)
+
+    def explorer_info(self, info: DictArg) -> Nu:
+        """Hand the explorer its plane's facts."""
+        return explorer.info(self, info)
+
+    def explorer_insert(self, ids: ListArg[str], after: StrArg) -> Nu:
+        """Explorer cards in, right after ``after``."""
+        return explorer.insert(self, ids, after)
+
+    def explorer_remove(self, ids: ListArg[str]) -> Nu:
+        """Explorer cards out."""
+        return explorer.remove(self, ids)
+
+    def explorer_clear(self) -> Nu:
+        """Every explorer card out."""
+        return explorer.clear(self)
+
+    def explorer_more(self, more: BoolArg) -> Nu:
+        """Whether the plane holds cells past the explorer's cards."""
+        return explorer.more(self, more)
 
 
 def slot_ref(shell: Ref, slot: StrArg) -> SlotRef:
@@ -133,13 +165,22 @@ def slot_ref(shell: Ref, slot: StrArg) -> SlotRef:
 
 
 def slot_ui(shell: Ref, slot: StrArg) -> SectionRef:
-    """Everything one slot draws under ``shell``, as one ref: ``shell/ui/<slot>``.
+    """Everything one slot draws under ``shell``, every run's, as one ref: ``shell/ui/<slot>``.
 
-    The plane's PlaneRef sits at ``<plane>`` in it, each cell's ui at
-    ``<cell>``. Erasing it takes the slot's drawing off screen in one frame.
+    Erasing it takes the slot's drawing off screen in one frame.
     """
     return SectionRef(
         slot,
         section_cls=nustd.ui.Column,
         parent_ref=SectionRef(UI, section_cls=nustd.ui.Column, parent_ref=shell),
     )
+
+
+def run_ui(shell: Ref, slot: StrArg, run: StrArg) -> SectionRef:
+    """Everything one run draws in one slot under ``shell``: ``shell/ui/<slot>/<run>``.
+
+    The plane's PlaneRef sits at ``<plane>`` in it, each cell's ui at
+    ``<cell>``. A restarted slot draws under its new run, so a late frame
+    of the old one never lands in the new drawing (``set_run``).
+    """
+    return SectionRef(run, section_cls=nustd.ui.Column, parent_ref=slot_ui(shell, slot))

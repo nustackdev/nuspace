@@ -1,12 +1,15 @@
-// The PlaneRef, the browser half of its protocol (v2): the node a plane's
-// prog draws at `<shell>/ui/<slot>/<plane>` (../slot/address.ts). Mirrors
-// `nuspace/web/refs/plane`; every wire name comes from ./wire.ts.
+// The PlaneRef, the browser half of its protocol (3): the node a plane's
+// prog draws at `<shell>/ui/<slot>/<run>/<plane>` (../slot/address.ts).
+// Mirrors `nuspace/web/refs/plane`; every wire name comes from ./wire.ts.
 //
-// A plane is a base and its mixins, one category each (protocol v2, task-204):
+// A plane is a base and its mixins, one category each:
 //
-//   Arrangement  props arrangement.kind (list | layout), .enabled, .cells
-//                (List), .rows (Layout);  request arrangement.reorder {rows}
-//                (Layout; a List reorder is SpaceRef `move`)
+//   Arrangement  props arrangement.kind (list | layout), .enabled, .rows
+//                (Layout); commands arrangement.insert {ids, after},
+//                .remove {ids}, .clear {} (List: its cells by change, kept
+//                as the node's keyed order, ../core/lists.ts); request
+//                arrangement.reorder {rows} (Layout; a List reorder is
+//                SpaceRef `move`)
 //   Membership   props membership.add.enabled, membership.remove.enabled;
 //                request membership.add {token, at, spec?} (Layout; a List
 //                add is SpaceRef `create`), answered by membership.added
@@ -25,11 +28,18 @@
 // The faces (./PlaneRef.tsx desktop's, ./phone/PhonePlane.tsx the phone's)
 // share this; each shell registers its own under the one wire type.
 
-import type { Path, Props } from "@nustackdev/ui-core";
+import {
+	type NodeHandler,
+	OP_ERROR,
+	type Path,
+	type Props,
+	type TreeNode,
+} from "@nustackdev/ui-core";
 import type { NodeEntry } from "@nustackdev/ui-kit";
-import { emit, nodeAt, tree, useProps } from "@nustackdev/ui-kit";
+import { emit, nodeAt, pathKey, shallowEqual, tree, useNodeSelect } from "@nustackdev/ui-kit";
 import { useMemo } from "react";
 import type { Frame } from "../cellframe/CellFrame";
+import { applyListAt, type ListOp, useListIds } from "../core/lists";
 import { PLANE_WIDTHS, type PlaneWidth } from "../design";
 import { created } from "../space/create";
 import type { LayoutRow } from "./types";
@@ -50,9 +60,7 @@ export type PlaneProps = {
 		kind: ArrangementKind | null;
 		/** Drag, keyboard move and resize. */
 		enabled: boolean;
-		/** The ids shown, in the order drawn: the List's, else the rows' reading order. */
-		cells: string[];
-		/** The Layout's rows, kept to `cells`; one row per cell for a List. */
+		/** The Layout's rows; empty for a List, whose cells are its order (`usePlaneOrder`). */
 		rows: LayoutRow[];
 	};
 	membership: { add: boolean; remove: boolean };
@@ -60,7 +68,7 @@ export type PlaneProps = {
 	view: { width: PlaneWidth; frame: Frame; gutter: boolean };
 };
 
-/** What the browser offers, worked out from the switches and their combinations (protocol v2, section 5). */
+/** What the browser offers, worked out from the switches and their combinations. */
 export type Can = {
 	/** Drag, keyboard move, resize. Off: the grip is the menu icon. */
 	arrange: boolean;
@@ -104,7 +112,7 @@ function ids(raw: unknown): string[] {
 }
 
 /** The ids wire rows hold, in reading order. */
-function rowIds(raw: unknown): string[] {
+export function rowIds(raw: unknown): string[] {
 	const out: string[] = [];
 	for (const r of Array.isArray(raw) ? raw : []) {
 		if (!r || typeof r !== "object") continue;
@@ -125,20 +133,19 @@ function kindOf(raw: unknown): ArrangementKind | null {
 export function coercePlane(props: Props): PlaneProps {
 	const kind = kindOf(props[ARRANGEMENT.kind]);
 	const layout = kind === "layout";
-	const rawCells = props[ARRANGEMENT.cells];
-	const cells =
-		layout && !Array.isArray(rawCells) ? rowIds(props[ARRANGEMENT.rows]) : ids(rawCells);
-	const live = cells.map((id) => ({ id }));
+	const rawRows = props[ARRANGEMENT.rows];
 	const width = props[VIEW.width] as PlaneWidth;
 	return {
 		protocol: typeof props.protocol === "number" ? props.protocol : null,
 		arrangement: {
 			kind,
 			enabled: props[ARRANGEMENT.enabled] === true,
-			cells,
 			rows: layout
-				? coerceLayout(props[ARRANGEMENT.rows], live)
-				: live.map((c) => ({ kind: "cell", cell: c.id })),
+				? coerceLayout(
+						rawRows,
+						rowIds(rawRows).map((id) => ({ id })),
+					)
+				: [],
 		},
 		membership: {
 			add: props[MEMBERSHIP.addEnabled] === true,
@@ -156,6 +163,47 @@ export function coercePlane(props: Props): PlaneProps {
 	};
 }
 
+/** Browser key on a PlaneRef: its List has painted, see `painted`. */
+const PAINTED = "list_painted";
+
+/**
+ * The Lists cleared bare, by path key: their path, and how many frames had
+ * landed when the clear did. A follower starts with a clear and its inserts
+ * come next, so a clear alone says "empty" only once the frame after it lands.
+ */
+const clearedBare = new Map<string, { path: Path; at: number }>();
+let framesHeard = 0;
+
+function markPainted(path: Path): void {
+	clearedBare.delete(pathKey(path));
+	const node = nodeAt(path);
+	if (node && node.props[PAINTED] !== true) tree.setProps(path, { [PAINTED]: true });
+}
+
+/**
+ * One inbound frame was dispatched (../core/connection.ts). A List cleared
+ * bare in an earlier frame has painted empty: the frame after its clear
+ * brought no insert.
+ */
+export function heardFrame(): void {
+	framesHeard += 1;
+	for (const { path, at } of [...clearedBare.values()]) {
+		if (at < framesHeard - 1) markPainted(path);
+	}
+}
+
+/**
+ * Whether the PlaneRef `node` has painted: a List's first insert, or its
+ * bare clear once the next frame landed (`heardFrame`); a Layout's rows; or
+ * a paint with no arrangement at all. What a slot waits for before it shows
+ * a new run (../slot/PlaneBody.tsx).
+ */
+export function painted(node: TreeNode | null): boolean {
+	if (node?.type !== PLANE_REF) return false;
+	if (node.props[PAINTED] === true || node.props[ARRANGEMENT.rows] !== undefined) return true;
+	return typeof node.props.protocol === "number" && node.props[ARRANGEMENT.kind] === undefined;
+}
+
 /** Whether this build reads a prog speaking `protocol`: unknown until it says. */
 export function readable(protocol: number | null): boolean {
 	return protocol === null || Math.trunc(protocol) === PROTOCOL;
@@ -166,7 +214,6 @@ const KEYS = [
 	"protocol",
 	ARRANGEMENT.kind,
 	ARRANGEMENT.enabled,
-	ARRANGEMENT.cells,
 	ARRANGEMENT.rows,
 	MEMBERSHIP.addEnabled,
 	MEMBERSHIP.removeEnabled,
@@ -177,20 +224,41 @@ const KEYS = [
 	VIEW.gutter,
 ] as const;
 
-/** The PlaneRef's props at `path`, narrowed, kept while the wire keys do not move. */
+const NO_VALUES: unknown[] = [];
+
+/**
+ * The PlaneRef's props at `path`, narrowed. Re-renders only when a wire key
+ * moves: a scroll or size kept on the node re-renders nothing here.
+ */
 export function usePlaneProps(path: Path): PlaneProps {
-	const p = useProps(path);
-	const values = KEYS.map((k) => p[k]);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the values are the keys read.
-	return useMemo(() => coercePlane(Object.fromEntries(KEYS.map((k, i) => [k, values[i]]))), values);
+	const values = useNodeSelect(
+		path,
+		(n) => (n ? KEYS.map((k) => n.props[k]) : NO_VALUES),
+		"node",
+		shallowEqual,
+	);
+	return useMemo(
+		() => coercePlane(Object.fromEntries(KEYS.map((k, i) => [k, values[i]]))),
+		[values],
+	);
 }
 
-/** Where a PlaneRef sits: the shell, its slot, its plane. */
-export type PlaneAt = { shell: Path; slot: string; plane: string };
+/** A List's cells, in order: the window the prog keeps on screen. Re-renders when it moves. */
+export function usePlaneOrder(path: Path): string[] {
+	return useListIds(path);
+}
 
-/** Read the shell, slot and plane off a PlaneRef's path (`<shell>/ui/<slot>/<plane>`). */
+/** Where a PlaneRef sits: the shell, its slot, the run that draws it, its plane. */
+export type PlaneAt = { shell: Path; slot: string; run: string; plane: string };
+
+/** Read the shell, slot, run and plane off a PlaneRef's path (`<shell>/ui/<slot>/<run>/<plane>`). */
 export function planeAt(path: Path): PlaneAt {
-	return { shell: path.slice(0, -3), slot: path.at(-2) ?? "", plane: path.at(-1) ?? "" };
+	return {
+		shell: path.slice(0, -4),
+		slot: path.at(-3) ?? "",
+		run: path.at(-2) ?? "",
+		plane: path.at(-1) ?? "",
+	};
 }
 
 // -- Events -------------------------------------------------------------------
@@ -201,8 +269,8 @@ export type PlaneEvents = {
 	[ARRANGEMENT.reorder]: { rows: LayoutRow[] };
 	/** Layout: a new cell where the token sits in `at`, the rows. Answered by `membership.added`. */
 	[MEMBERSHIP.add]: { token: string; at: LayoutRow[]; spec?: string };
-	/** Where the body is scrolled to, throttled. */
-	[VIEWPORT.scrolled]: ScrollState;
+	/** Where the body is scrolled to, throttled; a List's names the first id it held (`first`). */
+	[VIEWPORT.scrolled]: ScrolledReport;
 	/** How big the body is on screen. */
 	[VIEWPORT.resized]: SizeState;
 };
@@ -225,7 +293,9 @@ export type ScrollCommand = { to: ScrollTo; cell: string; smooth: boolean; seq: 
 
 export type Follow = "none" | "bottom";
 
+/** Where the body is scrolled to. A List's report also names `first`, the first id it held then. */
 export type ScrollState = { top: number; height: number; max: number };
+export type ScrolledReport = ScrollState & { first?: string };
 export type SizeState = { w: number; h: number };
 
 /** Browser side keys on the node: where a command lands, and what the prog reads. */
@@ -255,9 +325,25 @@ export function coerceFollow(raw: unknown): Follow {
 
 /** The PlaneRef node type, faced by `component`: one per shell. */
 export function planeEntry(component: NodeEntry["component"]): NodeEntry {
+	const listed =
+		(op: ListOp): NodeHandler =>
+		(ctx, payload) => {
+			const why = applyListAt(ctx.path, op, payload);
+			if (why) {
+				ctx.send(OP_ERROR, { code: "payload_invalid", message: `${op}: ${why}` }, ctx.frame.id);
+				return;
+			}
+			if (nodeAt(ctx.path)?.props[PAINTED] === true) return;
+			if (op === "insert") markPainted(ctx.path);
+			else if (op === "clear")
+				clearedBare.set(pathKey(ctx.path), { path: ctx.path, at: framesHeard });
+		};
 	return {
 		component,
 		handlers: {
+			[ARRANGEMENT.insert]: listed("insert"),
+			[ARRANGEMENT.remove]: listed("remove"),
+			[ARRANGEMENT.clear]: listed("clear"),
 			[VIEWPORT.scrollTo]: (ctx, payload) => {
 				const cmd = coerceScroll(payload);
 				if (!cmd) return;
@@ -283,24 +369,29 @@ export function planeEntry(component: NodeEntry["component"]): NodeEntry {
 	};
 }
 
+/** One prop of the node, re-rendering only when it moves. */
+function useOwnProp<T>(path: Path, key: string, fallback: T): T {
+	return useNodeSelect(path, (n) => (n?.props[key] as T | undefined) ?? fallback);
+}
+
 /** The last `viewport.scroll_to`, null for none. */
 export function usePlaneCommand(path: Path): ScrollCommand | null {
-	return (useProps(path)[COMMAND] as ScrollCommand | undefined) ?? null;
+	return useOwnProp<ScrollCommand | null>(path, COMMAND, null);
 }
 
 /** Whether the body follows its end. */
 export function usePlaneFollow(path: Path): Follow {
-	return useProps(path)[FOLLOW] === "bottom" ? "bottom" : "none";
+	return useOwnProp<unknown>(path, FOLLOW, "none") === "bottom" ? "bottom" : "none";
 }
 
 /** The `seq` of the command applied last, so a remount applies none twice. */
 export function usePlaneApplied(path: Path): string | null {
-	return (useProps(path)[APPLIED] as string | undefined) ?? null;
+	return useOwnProp<string | null>(path, APPLIED, null);
 }
 
 function keep(path: Path, key: string, value: unknown): void {
 	if (!nodeAt(path)) return;
-	tree.getState().setProps(path, { [key]: value });
+	tree.setProps(path, { [key]: value });
 }
 
 /** Keep on the node that `seq` was applied. */

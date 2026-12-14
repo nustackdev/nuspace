@@ -282,6 +282,22 @@ async def test_a_slot_opened_gets_its_own_run_in_its_tab(space):
 
 
 @module_loop
+async def test_a_closed_tab_stops_its_own_runs_and_another_tabs_run_goes_on(space):
+    k = space
+    p, _ = await web_plane(k, FOREVER)
+    await k.do(web.open_tab("ct1"))
+    await k.do(web.open_tab("ct2"))
+    await open_slots(k, "ct1", a=p)
+    await open_slots(k, "ct2", a=p)
+    one, two = await slot_run(k, "ct1", "a"), await slot_run(k, "ct2", "a")
+    await k.do(web.close_tab("ct1"))
+    await ended(k, one)
+    assert await k.read(is_live(two)) is True
+    await k.do(web.close_tab("ct2"))
+    await ended(k, two)
+
+
+@module_loop
 async def test_one_plane_in_two_slots_is_two_runs_each_on_its_own_slot(space):
     k = space
     p, (c,) = await web_plane(k, PANE_OF)
@@ -650,9 +666,10 @@ async def test_a_cell_added_from_a_tab_to_an_empty_plane_draws_on_that_tab(space
         (c1,) = await k.until(lambda: k.read(nuspace.plane.children(p)), bool, SLOW)
         cell = await k.read(Space.nodes[c1].extract())
         assert cell["classes"] == ["web"] and cell["prog"] == PROGRAM
-        # The slot's run serves: the cell starts in it, nothing restarted.
-        await _until(lambda: tab.drawn("shell", "ui", "a", c1))
-        (frame,) = [f for f in tab.drawn("shell", "ui", "a", c1) if f.ref[-1] == "out"]
+        # The slot's run serves: the cell starts in it, nothing restarted, and draws under it.
+        run = await slot_run(k, "dr1", "a")
+        await _until(lambda: tab.drawn("shell", "ui", "a", run, c1))
+        (frame,) = [f for f in tab.drawn("shell", "ui", "a", run, c1) if f.ref[-1] == "out"]
         assert frame.payload == {"value": "Hello, cell!"}
     finally:
         task.cancel()
@@ -684,7 +701,7 @@ async def test_an_empty_serve_plane_runs_a_cell_someone_else_adds(space):
 
 @module_loop
 async def test_a_plane_draws_its_planeref_and_its_plain_child_stays_headless(space):
-    """The plane's prog draws at ``shell/ui/<slot>/<plane>``; a child with no ``web`` in its process finds no session."""
+    """The plane's prog draws at ``shell/ui/<slot>/<run>/<plane>``; a child with no ``web`` in its process finds no session."""
     k = space
     tab = _Tab()
     _BOOK.tabs["hd1"] = tab
@@ -695,9 +712,9 @@ async def test_a_plane_draws_its_planeref_and_its_plain_child_stays_headless(spa
         await open_slots(k, "hd1", a=p)
         run = await slot_run(k, "hd1", "a")
         await ended(k, run)
-        (painted,) = tab.drawn("shell", "ui", "a", p)
-        assert tuple(painted.ref) == ("shell", "ui", "a", p)
-        assert painted.payload == {"protocol": 2}
+        (painted,) = tab.drawn("shell", "ui", "a", run, p)
+        assert tuple(painted.ref) == ("shell", "ui", "a", run, p)
+        assert painted.payload == {"protocol": 3}
         assert painted.chain[-1][1] == "Plane"
         # The child drew nothing anywhere: its bare write had no session to reach.
         row = await k.read(Space.execs[run].cells[c].extract())

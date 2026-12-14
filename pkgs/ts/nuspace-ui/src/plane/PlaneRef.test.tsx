@@ -1,5 +1,5 @@
 // The PlaneRef, desktop's face, rendered as the slot hosts it: a node of
-// wire type `Plane` the prog paints (protocol v2), drawn through `NodeView`.
+// wire type `Plane` the prog paints (protocol 3), drawn through `NodeView`.
 // Its categories turn on through their switches and their combinations: the
 // arrangement off takes the drag and the inserts (the chip turns into the
 // menu icon, one end line stays for an append), add off takes every line,
@@ -32,14 +32,14 @@ Element.prototype.scrollIntoView = () => {};
 register(PLANE_REF, planeEntry(PlaneRef));
 
 const SHELL = ["shell"];
-const PATH = uiPath(SHELL, "p1", "p1");
+const PATH = uiPath(SHELL, "p1", "", "p1");
 const SLOT = slotPath(SHELL, "p1");
 
 let host: HTMLDivElement;
 let root: Root;
 let sent: TreeFrame[] = [];
 
-/** The events sent, `shown` left out, as `[event, fields]`. */
+/** The events sent, `slot.shown` left out, as `[event, fields]`. */
 const events = () =>
 	unbatch(sent)
 		.filter((f) => f.op === OPS.notify)
@@ -47,7 +47,7 @@ const events = () =>
 			const { event, ...fields } = f.payload as Record<string, unknown>;
 			return [event, fields];
 		})
-		.filter(([event]) => event !== "shown");
+		.filter(([event]) => event !== "slot.shown");
 
 /** Feed cells `ids` to the space store, as the device does for shown ids. */
 function feed(...ids: string[]) {
@@ -65,13 +65,21 @@ function feed(...ids: string[]) {
 	);
 }
 
-/** The prog paints its PlaneRef with `props`, and the slot draws it. */
+/** A List's ids, sent by change rather than as a prop. */
+const LISTED = "~listed";
+
+/** The prog paints its PlaneRef with `props` (a List's ids as its commands), and the slot draws it. */
 function paint(props: Record<string, unknown>) {
 	act(() => {
-		tree.getState().write(
+		const { [LISTED]: listed, ...rest } = props;
+		tree.write(
 			PATH.map((s, i) => [s, i === PATH.length - 1 ? PLANE_REF : null]),
-			{ protocol: 2, ...props },
+			{ protocol: 3, ...rest },
 		);
+		if (Array.isArray(listed)) {
+			tree.dispatch({ op: ARRANGEMENT.clear, ref: PATH, payload: {} });
+			tree.dispatch({ op: ARRANGEMENT.insert, ref: PATH, payload: { ids: listed, after: "" } });
+		}
 		root.render(
 			<TooltipProvider>
 				<NodeView path={PATH} />
@@ -94,7 +102,7 @@ function on(kind: "list" | "layout", ids: string[], more: Record<string, unknown
 		[ARRANGEMENT.kind]: kind,
 		[ARRANGEMENT.enabled]: true,
 		...(kind === "list"
-			? { [ARRANGEMENT.cells]: ids }
+			? { [LISTED]: ids }
 			: { [ARRANGEMENT.rows]: ids.map((cell) => ({ kind: "cell", cell })) }),
 		[MEMBERSHIP.addEnabled]: true,
 		[MEMBERSHIP.removeEnabled]: true,
@@ -107,9 +115,9 @@ const plane = () => host.querySelector(`[data-layout-plane="p1"]`) as HTMLElemen
 beforeEach(() => {
 	sent = [];
 	mountSpace();
-	tree.getState().write([[SHELL[0]], ["slots"], ["p1", "SlotRef"]], {});
-	tree.getState().setSender((f) => sent.push(f));
-	tree.getState().setWatchAll(true);
+	tree.write([[SHELL[0]], ["slots"], ["p1", "SlotRef"]], {});
+	tree.setSender((f) => sent.push(f));
+	tree.setWatchAll(true);
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
@@ -118,10 +126,10 @@ beforeEach(() => {
 afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
-	tree.getState().remove(SHELL);
-	tree.getState().remove(["space"]);
-	tree.getState().setSender(null);
-	tree.getState().setWatchAll(false);
+	tree.remove(SHELL);
+	tree.remove(["space"]);
+	tree.setSender(null);
+	tree.setWatchAll(false);
 });
 
 describe("the protocol", () => {
@@ -131,7 +139,7 @@ describe("the protocol", () => {
 		expect(plane()).toBeNull();
 	});
 
-	it("draws the cells for protocol 2, each in its frame", () => {
+	it("draws the cells for protocol 3, each in its frame", () => {
 		feed("a", "b");
 		paint(on("list", ["a", "b"]));
 		expect(
@@ -167,9 +175,7 @@ describe("the switches and their combinations", () => {
 		feed("a", "b");
 		paint(on("list", ["a", "b"], { [ARRANGEMENT.enabled]: false }));
 		act(() =>
-			tree
-				.getState()
-				.setProps(SLOT, { local: { ...readEditor(SLOT), selected: ["b"], anchor: "b" } }),
+			tree.setProps(SLOT, { local: { ...readEditor(SLOT), selected: ["b"], anchor: "b" } }),
 		);
 		press(plane(), "ArrowUp", { metaKey: true });
 		expect(events()).toEqual([]);
@@ -191,9 +197,7 @@ describe("the switches and their combinations", () => {
 		expect(menuItem("Delete")).toBeUndefined();
 		press(document.activeElement ?? plane(), "Escape");
 		act(() =>
-			tree
-				.getState()
-				.setProps(SLOT, { local: { ...readEditor(SLOT), selected: ["a"], anchor: "a" } }),
+			tree.setProps(SLOT, { local: { ...readEditor(SLOT), selected: ["a"], anchor: "a" } }),
 		);
 		press(plane(), "Backspace");
 		expect(events().filter(([e]) => e === "remove")).toEqual([]);
@@ -218,9 +222,7 @@ describe("under List", () => {
 		feed("a", "b", "c");
 		paint(on("list", ["a", "b", "c"]));
 		act(() =>
-			tree
-				.getState()
-				.setProps(SLOT, { local: { ...readEditor(SLOT), selected: ["c"], anchor: "c" } }),
+			tree.setProps(SLOT, { local: { ...readEditor(SLOT), selected: ["c"], anchor: "c" } }),
 		);
 		press(plane(), "ArrowUp", { metaKey: true });
 		expect(events()).toEqual([["move", { parent: "p1", id: "c", after: "a" }]]);
@@ -253,13 +255,47 @@ describe("under Layout", () => {
 			{ kind: "cell", cell: token },
 		]);
 		act(() =>
-			tree
-				.getState()
-				.dispatch({ op: MEMBERSHIP.added, ref: PATH, payload: { token, id: "n1", name: "n1" } }),
+			tree.dispatch({ op: MEMBERSHIP.added, ref: PATH, payload: { token, id: "n1", name: "n1" } }),
 		);
 		feed("n1");
 		paint(on("layout", ["a", "n1"]));
 		// An empty program lands with its source open.
 		expect(readEditor(SLOT).editing).toEqual(["n1"]);
+	});
+});
+
+describe("a List's cells, by change", () => {
+	const drawnIds = () =>
+		[...host.querySelectorAll("[data-frame]")].map((f) => f.getAttribute("data-cell"));
+	const command = (op: string, payload: unknown, id?: string) =>
+		act(() => tree.dispatch({ op, ref: PATH, payload, id }));
+
+	it("puts ids in after an anchor, moves one held, lets ids go and clears", () => {
+		feed("a", "b", "c", "d");
+		paint(on("list", ["a", "b"]));
+		command(ARRANGEMENT.insert, { ids: ["c"], after: "a" });
+		expect(drawnIds()).toEqual(["a", "c", "b"]);
+		command(ARRANGEMENT.insert, { ids: ["a"], after: "b" });
+		expect(drawnIds()).toEqual(["c", "b", "a"]);
+		command(ARRANGEMENT.remove, { ids: ["b", "zz"] });
+		expect(drawnIds()).toEqual(["c", "a"]);
+		command(ARRANGEMENT.clear, {});
+		expect(drawnIds()).toEqual([]);
+	});
+
+	it("refuses an insert after an id it does not hold, and changes nothing", () => {
+		feed("a", "b");
+		paint(on("list", ["a"]));
+		sent = [];
+		command(ARRANGEMENT.insert, { ids: ["b"], after: "zz" }, "f1");
+		expect(drawnIds()).toEqual(["a"]);
+		expect(sent).toEqual([
+			expect.objectContaining({
+				op: "error",
+				ref: PATH,
+				id: "f1",
+				payload: expect.objectContaining({ code: "payload_invalid" }),
+			}),
+		]);
 	});
 });

@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import { coerceLayout, type LayoutRow } from "../types";
 import {
 	dropOp,
-	inReadingOrder,
 	linesAbove,
 	placed,
 	readingOrder,
@@ -77,11 +76,6 @@ function setRows(got: ReturnType<typeof drop>): LayoutRow[] {
 describe("reading order", () => {
 	it("is row by row, a strip column by column", () => {
 		expect(readingOrder(L)).toEqual(["a", "b", "c", "d", "e"]);
-	});
-
-	it("sorts the cells as drawn, a cell no row holds last", () => {
-		const cells = ["e", "z", "d", "c", "b", "a"].map((id) => ({ id }));
-		expect(inReadingOrder(cells, L).map((c) => c.id)).toEqual(["a", "b", "c", "d", "e", "z"]);
 	});
 
 	it("names a row by its first cell", () => {

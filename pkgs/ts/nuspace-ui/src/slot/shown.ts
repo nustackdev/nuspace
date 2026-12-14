@@ -49,6 +49,10 @@ export type ShellEvents = {
 	"url.resolve": { url: string };
 	/** Run slot `slot`'s plane again: a new restart token, nav restarts it. */
 	"slot.restart": { slot: string };
+	/** The ids slot `slot` started and stopped showing of `plane` (../cellframe/shown.ts). */
+	"slot.shown": { slot: string; plane: string; show: string[]; hide: string[] };
+	/** The explorer in slot `slot` shows a page more cards (../explorer/Explorer.tsx). */
+	"explorer.page": { slot: string };
 };
 
 /** Send one ShellRef event on the shell at `shell`. */

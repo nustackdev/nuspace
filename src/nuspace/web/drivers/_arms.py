@@ -12,11 +12,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-import nustd.kv
 from nu.lang import UNSET, Unset
 from nuspace.utils.policies import isolated, kept, report
 
-from ..ops import created
 from ..refs._base import toast, write
 from ._fields import ErrorMessage, ErrorType, EventField
 
@@ -103,27 +101,16 @@ class Arms:
         """
         return self.kept(nu.ReactEvery(change, lambda ev: self.toasted(body(ev), name)), name)
 
-    def created(
-        self,
-        sid: nu.StrArg,
-        token: nu.StrArg,
-        make: Callable[[nu.Ref, nu.Ref], nu.Nu],
-        then: Callable[[nu.Str], nu.Nu] | Unset = UNSET,
-    ) -> nu.Nu:
+    def created(self, token: nu.StrArg, make: Callable[[nu.Ref, nu.Ref], nu.Nu]) -> nu.Nu:
         """A create the browser sent with ``token``: ``make(id_into, name_into)``, then the tab told.
 
         The browser never mints ids. ``make`` is the add or the install, its
-        refs in memory; ``then(id)`` runs next (eg the layout with the new
-        cell in place). What it made is kept on the tab,
-        ``Conn.connections[sid].created[token]``, and written to the toast
-        ref as ``{op: "created", token, id, name}``, which the browser's
-        create hook reads to focus, navigate or open it.
+        refs in memory. What it made is written to the toast ref as ``{op:
+        "created", token, id, name}``, which the browser's create hook reads
+        to focus, navigate or open it.
         """
         id, name = nu.Str(_Made.id), nu.Str(_Made.name)
         steps = make(_Made.id, _Made.name)
-        if then is not UNSET:
-            steps = steps >> then(id)
-        steps = steps >> nustd.kv.atomic(created(sid, token, id, name))
         if self.toasts is not UNSET:
             steps = steps >> write(self.toasts, "created", token=token, id=id, name=name)
         return nu.let(_Made, steps, id="", name="")
@@ -135,11 +122,11 @@ class Arms:
     def state(self, name: str, change: nu.Nu, ship: nu.Nu) -> nu.Nu:
         """A level watch, guarded: ship after subscribing and on every change.
 
-        ``ship`` reads the store as it is now. A feed redraws a display, so a
-        missed notification leaves it stale until the next change, which is
-        fine: no re-checks.
+        ``ship`` reads the store as it is now. A few re-reads in its first
+        second (``nu.RECHECK_AFTER``) catch a notice lost to the fresh
+        subscription; later misses are rare and wait for the next change.
         """
-        return self.kept(nu.Reconcile(change, self.guard(ship, name)), name)
+        return self.kept(nu.Reconcile(change, self.guard(ship, name), after=nu.RECHECK_AFTER), name)
 
     def states(self, name: str, changes: Sequence[nu.Nu], ship: nu.Nu) -> nu.Nu:
         """:meth:`state` over several subscriptions: ship on a change of any of them.
@@ -149,7 +136,7 @@ class Arms:
             changes: Subscriptions, each built fresh, heard as one.
             ship: Reads the store and writes the browser.
         """
-        return self.kept(nu.Reconcile(nu.OnAny(*changes), self.guard(ship, name)), name)
+        return self.state(name, nu.OnAny(*changes), ship)
 
     def distinct(
         self,

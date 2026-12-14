@@ -10,7 +10,17 @@
 //                 `absent` (no such plane), `failed` (its run ended failed,
 //                 with the error), `silent` (it draws nothing), `protocol`
 //                 (a PlaneRef this browser cannot read)
-//   set_explorer  the explorer's facts, while the slot's viewer is explorer
+//   set_run       the run whose drawing the slot shows, "" for none: kept as
+//                 `run`. The slot draws `drawn`, the run it shows now: the
+//                 first run named at once, a later one once it painted
+//                 (./stage.ts `swapRun`), so a restart keeps showing until
+//                 the new run paints. `named` keeps the runs named since
+//                 the one drawn, the ones a swap takes down
+//   explorer.*    the explorer's facts (`explorer.info`), the ids of its
+//                 cards by change (`explorer.insert`, `.remove`, `.clear` on
+//                 the `explorer` node under this one, ../core/lists.ts) and
+//                 whether the plane holds more (`explorer.more`), while the
+//                 slot's viewer is the explorer
 //
 // Each lands as its own op or as a `write` whose payload names it.
 //
@@ -21,8 +31,8 @@
 // the slot closes; the browser drops it itself first (./stage.ts).
 
 import type { NodeHandler, Path, Props } from "@nustackdev/ui-core";
-import { getNode } from "@nustackdev/ui-core";
-import { type NodeEntry, useTree } from "@nustackdev/ui-kit";
+import { type NodeEntry, tree, useNodeSelect } from "@nustackdev/ui-kit";
+import { applyListAt, ensureNode, useListIds } from "../core/lists";
 
 /** Why a slot shows no plane body. */
 export type FallbackReason = "absent" | "failed" | "silent" | "protocol";
@@ -30,9 +40,6 @@ export type FallbackReason = "absent" | "failed" | "silent" | "protocol";
 const REASONS: readonly string[] = ["absent", "failed", "silent", "protocol"];
 
 export type Fallback = { reason: FallbackReason; error: string };
-
-/** One cell as the explorer lists it: read-only. */
-export type ExplorerCell = { id: string; name: string; classes: string[]; source: string };
 
 function record(raw: unknown): Record<string, unknown> {
 	return raw && typeof raw === "object" && !Array.isArray(raw)
@@ -59,24 +66,6 @@ export function coerceTrail(raw: unknown): string[] {
 	return out;
 }
 
-/** The explorer's cells, off its info. */
-export function coerceExplorerCells(raw: unknown): ExplorerCell[] {
-	if (!Array.isArray(raw)) return [];
-	const out: ExplorerCell[] = [];
-	for (const e of raw) {
-		const r = record(e);
-		const id = typeof r.id === "string" ? r.id : "";
-		if (!id) continue;
-		out.push({
-			id,
-			name: typeof r.name === "string" ? r.name : "",
-			classes: Array.isArray(r.classes) ? r.classes.map(String) : [],
-			source: typeof r.source === "string" ? r.source : "",
-		});
-	}
-	return out;
-}
-
 /** Apply one op to a Slot node's props. Pure, so it is testable. */
 export function applySlotOp(props: Props, op: string, payload: unknown): void {
 	const p = record(payload);
@@ -94,15 +83,61 @@ export function applySlotOp(props: Props, op: string, payload: unknown): void {
 		props.fallback = coerceFallback(raw);
 		return;
 	}
-	if (op === "set_explorer") {
+	if (op === "set_run") {
+		const run = typeof p.run === "string" ? p.run : "";
+		props.run = run;
+		// Every run named since the one drawn, oldest first: the only runs a
+		// swap may take down. A run not named yet keeps its early frames.
+		const named = Array.isArray(props.named) ? (props.named as string[]) : [];
+		if (run && !named.includes(run)) props.named = [...named, run];
+		// The first run named draws at once; a later one once it painted.
+		if (!props.drawn) props.drawn = run;
+		return;
+	}
+	if (op === "explorer.info") {
 		props.explorer = p.info ?? null;
 	}
 }
 
-const OPS = ["set_slot", "set_fallback", "set_explorer"] as const;
+const OPS = [
+	"set_slot",
+	"set_fallback",
+	"set_run",
+	"explorer.info",
+	"explorer.insert",
+	"explorer.remove",
+	"explorer.clear",
+	"explorer.more",
+] as const;
+
+/** The node under a Slot node that keeps the explorer's cards. */
+const EXPLORER = "explorer";
+
+/** Where the explorer's cards of the slot at `path` are kept. */
+export function explorerPath(path: Path): Path {
+	return [...path, EXPLORER];
+}
+
+function apply(
+	path: Path,
+	op: string,
+	payload: unknown,
+	update: Parameters<NodeHandler>[0]["update"],
+): void {
+	if (op === "explorer.more") {
+		ensureNode(explorerPath(path));
+		tree.setProps(explorerPath(path), { more: record(payload).more === true });
+		return;
+	}
+	if (op.startsWith("explorer.") && op !== "explorer.info") {
+		applyListAt(explorerPath(path), op.slice("explorer.".length), payload);
+		return;
+	}
+	update((props) => applySlotOp(props, op, payload));
+}
 
 function handler(op: string): NodeHandler {
-	return (ctx, payload) => ctx.update((props) => applySlotOp(props, op, payload));
+	return (ctx, payload) => apply(ctx.path, op, payload, ctx.update);
 }
 
 /** The Slot node type: draws nothing, the slot component reads it by path. */
@@ -110,8 +145,7 @@ export const SlotRef: NodeEntry = {
 	component: () => null,
 	handlers: {
 		...Object.fromEntries(OPS.map((op) => [op, handler(op)])),
-		write: (ctx, payload) =>
-			ctx.update((props) => applySlotOp(props, String(record(payload).op ?? ""), payload)),
+		write: (ctx, payload) => apply(ctx.path, String(record(payload).op ?? ""), payload, ctx.update),
 	},
 };
 
@@ -120,7 +154,7 @@ export const SlotRef: NodeEntry = {
 // One prop each, so a keystroke in the editor's LOCAL re-renders none of them.
 
 function useSlotProp<T>(path: Path, key: string): T | undefined {
-	return useTree((s) => getNode(s.root, path)?.props[key] as T | undefined);
+	return useNodeSelect(path, (n) => n?.props[key] as T | undefined);
 }
 
 const NO_TRAIL: string[] = [];
@@ -143,4 +177,19 @@ export function useSlotFallback(path: Path): Fallback | null {
 /** The explorer's raw facts, null until they land. */
 export function useSlotExplorer(path: Path): unknown {
 	return useSlotProp<unknown>(path, "explorer") ?? null;
+}
+
+/** The ids of the explorer's cards, in order. Re-renders when that list moves. */
+export function useExplorerCards(path: Path): string[] {
+	return useListIds(explorerPath(path));
+}
+
+/** Whether the plane holds cells past the explorer's cards. */
+export function useExplorerMore(path: Path): boolean {
+	return useNodeSelect(explorerPath(path), (n) => n?.props.more === true);
+}
+
+/** The run the device names for the slot, "" for none (yet). */
+export function useSlotRun(path: Path): string {
+	return useSlotProp<string>(path, "run") ?? "";
 }

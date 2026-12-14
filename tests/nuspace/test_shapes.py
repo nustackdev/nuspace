@@ -140,8 +140,8 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
     assert slots(State) == {"nodes", "entities"}
     assert slots(Web) == {"recents", "desks", "desks_seeded", "roles"}
     assert slots(Desk) == {"name", "entries"}
-    assert slots(Tab) == {"order", "slots", "expanded", "created", "tray"}
-    assert slots(Slot) == {"plane", "params", "run", "restart", "opened", "viewer", "shown"}
+    assert slots(Tab) == {"order", "slots", "shown", "expanded", "tray"}
+    assert slots(Slot) == {"plane", "params", "run", "restart", "opened", "viewer", "window"}
 
 
 def test_every_collection_gets_the_view_that_fits_how_it_is_read():

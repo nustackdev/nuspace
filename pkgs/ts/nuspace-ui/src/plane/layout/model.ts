@@ -106,16 +106,6 @@ export function linesAbove(layout: readonly LayoutRow[]): Map<string, string | n
 	return above;
 }
 
-/** `cells` in the layout's reading order. A cell it does not hold keeps last, in its order. */
-export function inReadingOrder<T extends { id: string }>(
-	cells: readonly T[],
-	layout: readonly LayoutRow[],
-): T[] {
-	const at = new Map(readingOrder(layout).map((id, i) => [id, i]));
-	const last = at.size;
-	return [...cells].sort((a, b) => (at.get(a.id) ?? last) - (at.get(b.id) ?? last));
-}
-
 /** Where `cell` sits, null when no row holds it. */
 export function seatOf(layout: readonly LayoutRow[], cell: string): Seat | null {
 	for (let at = 0; at < layout.length; at++) {

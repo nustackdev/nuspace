@@ -11,7 +11,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { confirm } from "../../core/confirm";
 import { PlaneDialog } from "../../menu/PlaneDialog";
-import type { Cell } from "../../plane/types";
 import { openAddPlane } from "../../sidebar/add";
 import { SPACE } from "../../space/store";
 import { mountSpace, spaceOp } from "../../space/testing";
@@ -111,8 +110,8 @@ beforeEach(() => {
 	document.body.append(host);
 	root = createRoot(host);
 	sent = [];
-	tree.getState().setSender((f) => sent.push(f));
-	tree.getState().setWatchAll(true);
+	tree.setSender((f) => sent.push(f));
+	tree.setWatchAll(true);
 	mountSpace();
 	vi.mocked(confirm).mockClear();
 	vi.mocked(openAddPlane).mockClear();
@@ -123,10 +122,10 @@ afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
 	document.body.innerHTML = "";
-	tree.getState().remove(SHELL);
-	tree.getState().remove(SPACE);
-	tree.getState().setSender(null);
-	tree.getState().setWatchAll(false);
+	tree.remove(SHELL);
+	tree.remove(SPACE);
+	tree.setSender(null);
+	tree.setWatchAll(false);
 	window.history.replaceState(null, "", "/");
 });
 
@@ -226,21 +225,12 @@ describe("the plane's ⋯ menu", () => {
 });
 
 describe("a cell's options", () => {
-	const cell: Cell = {
-		id: "c1",
-		name: "welcome",
-		source: "",
-		draws: true,
-		classes: [],
-		status: { state: "idle", error: null },
-	} as unknown as Cell;
-
 	function open(removable: boolean, onDelete = vi.fn()) {
 		draw(
 			<CellMenu
 				plane={PLANE}
 				slot={PLANE}
-				cell={cell}
+				id="c1"
 				removable={removable}
 				onClose={() => {}}
 				onRestart={() => {}}

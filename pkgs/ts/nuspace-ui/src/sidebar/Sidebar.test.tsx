@@ -2,14 +2,16 @@
 // through the roles, the section's options, the action row, the Specs, and
 // the whole column top to bottom.
 
-import { getNode } from "@nustackdev/ui-core";
+import { getNode, OPS, type TreeFrame } from "@nustackdev/ui-core";
 import { tree as store, TooltipProvider } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyDesksWrite, resetDesks } from "../core/desks";
+import { shipDesks } from "../core/desks.testing";
 import { setShowDotted } from "../core/dotted";
 import { focusedRoute, knownDesks, resetRouter } from "../core/router";
+import { heardWatches } from "../core/watched";
 import { PLANE_MIME } from "../desk/dnd";
 import { send } from "../space/ref";
 import { SPACE } from "../space/store";
@@ -23,7 +25,14 @@ import { Sidebar } from "./Sidebar";
 import { SidebarRail } from "./SidebarRail";
 import { SidebarSection } from "./SidebarSection";
 import { Specs, specGroups, specLines } from "./Specs";
-import { applySidebarWrite, patchSidebar } from "./state";
+import {
+	applySidebarWrite,
+	foldBranch,
+	foldsNow,
+	notePage,
+	patchSidebar,
+	resetFolds,
+} from "./state";
 import { visibleRows } from "./tree";
 import {
 	childrenOf,
@@ -41,7 +50,7 @@ vi.mock("../space/ref", async (orig) => ({
 
 /** The sidebar node's own props, and its tree fed into the space store as the server feeds it. */
 function seed(path: string[], { tree, loaded: _loaded, ...props }: Record<string, unknown>) {
-	store.getState().setProps(path, props);
+	store.setProps(path, props);
 	if (tree) feedTree(tree as PlaneTree);
 }
 
@@ -69,9 +78,10 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+	resetFolds();
 	act(() => root.unmount());
 	host.remove();
-	store.getState().remove(SPACE);
+	store.remove(SPACE);
 	vi.mocked(send).mockClear();
 });
 
@@ -110,7 +120,7 @@ describe("the nav section", () => {
 	});
 
 	it("makes a desk from New desk: empty on a click, of a plane dropped on it", () => {
-		act(() => applyDesksWrite(null, { op: "set_desks", desks: {} }));
+		act(() => shipDesks(null, {}));
 		draw(<Nav />);
 		const row = rowOf(NEW_DESK_KEY);
 		act(() => row?.click());
@@ -179,7 +189,7 @@ describe("the nav section", () => {
 		press({ key: ",", metaKey: true });
 		expect(window.location.pathname).toBe("/");
 		act(() => {
-			applyDesksWrite(null, { op: "set_desks", desks: {} });
+			shipDesks(null, {});
 			applyDesksWrite(null, { op: "set_roles", roles: ROLES });
 		});
 		press({ key: ",", metaKey: true });
@@ -313,7 +323,7 @@ describe("the sidebar", () => {
 	it("stacks header, nav, desk folders, Planes, Specs, footer", () => {
 		const path = ["sidebar"];
 		act(() => {
-			store.getState().write(path.map((seg) => [seg, null]));
+			store.write(path.map((seg) => [seg, null]));
 			seed(path, {
 				loaded: true,
 				registered: [
@@ -331,10 +341,8 @@ describe("the sidebar", () => {
 			original: { plane, params: {} },
 		});
 		act(() =>
-			applyDesksWrite(null, {
-				op: "set_desks",
-				desks: { desk0001: { name: "Work", items: [item("item01", "x"), item("item02", "y")] } },
-				order: ["desk0001"],
+			shipDesks(null, {
+				desk0001: { name: "Work", items: [item("item01", "x"), item("item02", "y")] },
 			}),
 		);
 		draw(<Sidebar path={path} />);
@@ -355,7 +363,7 @@ describe("the sidebar", () => {
 		const path = ["sidebar"];
 		const load = (children: string[]) =>
 			act(() => {
-				store.getState().write(path.map((seg) => [seg, null]));
+				store.write(path.map((seg) => [seg, null]));
 				seed(path, {
 					loaded: true,
 					registered: [],
@@ -387,7 +395,7 @@ describe("the sidebar", () => {
 	it("focuses its body on a click in the empty room under the sections", () => {
 		const path = ["sidebar"];
 		act(() => {
-			store.getState().write(path.map((seg) => [seg, null]));
+			store.write(path.map((seg) => [seg, null]));
 			seed(path, {
 				loaded: true,
 				registered: [],
@@ -406,7 +414,7 @@ describe("the sidebar", () => {
 	it("collapses every open plane from the Planes title, and has no expand all", () => {
 		const path = ["sidebar"];
 		act(() => {
-			store.getState().write(path.map((seg) => [seg, null]));
+			store.write(path.map((seg) => [seg, null]));
 			seed(path, {
 				loaded: true,
 				registered: [],
@@ -428,6 +436,57 @@ describe("the sidebar", () => {
 		);
 		expect(rowOf("x1")).toBeNull();
 		expect(rowOf("x")).not.toBeNull();
+	});
+});
+
+describe("folds across a reconnect", () => {
+	it("asks every open fold again with its pages, once the new session listens", () => {
+		const path = ["sidebar"];
+		const sent: TreeFrame[] = [];
+		store.setSender((f) => sent.push(f));
+		act(() => {
+			store.write(path.map((seg) => [seg, null]));
+			seed(path, {
+				loaded: true,
+				registered: [],
+				tree: coerceTree([
+					{ id: ROOT_ID, kind: "space", title: "", parent: ROOT_ID, children: ["x"] },
+					{ id: "x", kind: "plane", title: "X", parent: ROOT_ID, children: [] },
+				]),
+			});
+		});
+		// The tab's folds before the reconnect: x open, root and x a page further each.
+		act(() => patchSidebar(path, { expanded: ["x"], pages: { [ROOT_ID]: 1, x: 1 } }));
+		draw(<Sidebar path={path} />);
+		const pages = () =>
+			sent
+				.filter((f) => f.ref.at(-1) === "plane.page")
+				.map((f) => (f.payload as { plane_id: string }).plane_id);
+		// Not listened to yet: nothing sent into a session that would drop it.
+		expect(pages()).toEqual([]);
+		act(() => {
+			store.dispatch({
+				op: OPS.watch,
+				ref: [...path, "ops", "plane.page"],
+				payload: { event: "*" },
+			});
+			heardWatches();
+		});
+		expect(pages()).toEqual([ROOT_ID, "x", "x"]);
+		// Once a mount: a second watch asks nothing again.
+		act(() => heardWatches());
+		expect(pages()).toEqual([ROOT_ID, "x", "x"]);
+		store.unwatchAll();
+		store.setSender(null);
+	});
+
+	it("keeps a page asked, and forgets a fold's pages when it closes", () => {
+		const path = ["folds"];
+		notePage(path, "x");
+		foldBranch(path, "x", true);
+		expect(foldsNow(path)).toEqual({ expanded: ["x"], pages: { x: 1 } });
+		foldBranch(path, "x", false);
+		expect(foldsNow(path)).toEqual({ expanded: [], pages: {} });
 	});
 });
 
@@ -461,7 +520,7 @@ describe("a plane three levels down under closed folders", () => {
 		});
 
 	beforeEach(() => {
-		act(() => store.getState().write(path.map((seg) => [seg, null])));
+		act(() => store.write(path.map((seg) => [seg, null])));
 		window.history.replaceState(null, "", "/c/@d");
 		resetRouter();
 	});
@@ -510,7 +569,7 @@ describe("dot-named planes", () => {
 	beforeEach(() => {
 		setShowDotted(false);
 		act(() => {
-			store.getState().write(path.map((seg) => [seg, null]));
+			store.write(path.map((seg) => [seg, null]));
 			seed(path, { loaded: true, registered: [], tree: coerceTree(rows) });
 		});
 	});
@@ -584,11 +643,11 @@ describe("the registered planes", () => {
 	it("reload on the Specs chip: one specs.reload, the chip turning until the list lands", () => {
 		const path = ["sidebar"];
 		const sent: unknown[] = [];
-		store.getState().setSender((m: unknown) => {
+		store.setSender((m: unknown) => {
 			sent.push(m);
 		});
 		act(() => {
-			store.getState().write(path.map((seg) => [seg, null]));
+			store.write(path.map((seg) => [seg, null]));
 			seed(path, {
 				loaded: true,
 				registered: [
@@ -611,7 +670,7 @@ describe("the registered planes", () => {
 		]);
 		expect(chip()?.querySelector("[data-busy]")).not.toBeNull();
 		act(() => {
-			const props = { ...getNode(store.getState().root, path)?.props } as Record<string, unknown>;
+			const props = { ...getNode(store.root, path)?.props } as Record<string, unknown>;
 			applySidebarWrite(props, {
 				op: "set_registered",
 				registered: [
@@ -619,10 +678,10 @@ describe("the registered planes", () => {
 					{ name: "nudemos.memes", label: "Memes", group: "", icon: "", description: "" },
 				],
 			});
-			store.getState().setProps(path, props);
+			store.setProps(path, props);
 		});
 		expect(chip()?.querySelector("[data-busy]")).toBeNull();
 		expect(host.querySelector('[data-key="ext:nudemos"]')).not.toBeNull();
-		store.getState().setSender(null);
+		store.setSender(null);
 	});
 });

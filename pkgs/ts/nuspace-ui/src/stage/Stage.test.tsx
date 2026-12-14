@@ -11,6 +11,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyDesksWrite, resetDesks } from "../core/desks";
+import { shipDesks } from "../core/desks.testing";
 import * as router from "../core/router";
 import { notifyOp } from "../core/wire";
 import { EMPTY_DESK, EMPTY_DESK_HINT } from "../desk/Desk";
@@ -104,7 +105,7 @@ let root: Root;
 
 function feed(desks: Record<string, DeskShape>) {
 	act(() => {
-		applyDesksWrite(["shell", "desks"], { op: "set_desks", desks, order: Object.keys(desks) });
+		shipDesks(["shell", "desks"], desks);
 		applyDesksWrite(["shell", "desks"], {
 			op: "set_roles",
 			roles: { home: "", settings: "", search: "" },
@@ -167,7 +168,7 @@ function landSlot(
 			classes: ["web"],
 		}));
 		if (nodes.length) spaceOp("set_nodes", { nodes });
-		tree.getState().write(
+		tree.write(
 			slotPath(VIEWER, plane).map((s) => [s, null]),
 			{ plane, trail: trail.map((c) => c.id) },
 		);
@@ -186,8 +187,8 @@ beforeEach(() => {
 	resetDesks();
 	vi.mocked(notifyOp).mockClear();
 	sent = [];
-	tree.getState().setSender((f) => sent.push(f));
-	tree.getState().setWatchAll(true);
+	tree.setSender((f) => sent.push(f));
+	tree.setWatchAll(true);
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
@@ -196,10 +197,10 @@ beforeEach(() => {
 afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
-	tree.getState().remove(VIEWER);
-	tree.getState().remove(SPACE);
-	tree.getState().setSender(null);
-	tree.getState().setWatchAll(false);
+	tree.remove(VIEWER);
+	tree.remove(SPACE);
+	tree.setSender(null);
+	tree.setWatchAll(false);
 	vi.restoreAllMocks();
 });
 

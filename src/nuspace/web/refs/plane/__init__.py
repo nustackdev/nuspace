@@ -1,4 +1,4 @@
-"""PlaneRef: a plane's ui, the one ref a plane's prog drives. Protocol 2, protocol only.
+"""PlaneRef: a plane's ui, the one ref a plane's prog drives. Protocol 3, protocol only.
 
 A plane is a node whose prog draws its ui through a PlaneRef, exactly as a
 cell's prog draws the cell's. Its slot (:mod:`..slot`) carries the header

@@ -1,20 +1,22 @@
 // Moving a cell to another plane: the cell menu's "Move to plane" asks
-// SpaceRef `targets` as it opens, loads until the answer lands under its
-// token, lists every other plane by title, and a pick sends one SpaceRef
-// `transfer`. The cell's leaving is the prog's.
+// SpaceRef `targets` as it opens, a page at a time, loads until the first
+// lands under its token, lists every other plane by title, and a pick sends
+// one SpaceRef `transfer`. A short or empty page with a cursor is asked past
+// at once; a full screen waits for "More planes". The cell's leaving is the
+// prog's.
 
 import { act } from "react";
 import { describe, expect, it } from "vitest";
 import { spaceOp } from "../space/testing";
 import { cell, host, notify, press, render, selected, typeInto } from "./plane.testing";
-import { coerceTargets, type Target, targetsFrom } from "./transfer";
+import { coercePage, coerceTargets, TARGETS_SCREEN, type Target, targetsFrom } from "./transfer";
 
 const T = (id: string, title = id.toUpperCase(), icon = ""): Target => ({ id, title, icon });
 
 describe("targetsFrom", () => {
-	it("is every other target, by title, untitled ones named so", () => {
+	it("is every other target, in the order the pages came, untitled ones named so", () => {
 		const all = [T("p1"), T("z", "Zed"), T("a", ""), T("b", "Beta")];
-		expect(targetsFrom(all, "p1")).toEqual([T("b", "Beta"), T("a", "Untitled"), T("z", "Zed")]);
+		expect(targetsFrom(all, "p1")).toEqual([T("z", "Zed"), T("a", "Untitled"), T("b", "Beta")]);
 	});
 
 	it("is nothing when the plane is the only target", () => {
@@ -23,10 +25,14 @@ describe("targetsFrom", () => {
 });
 
 describe("the targets answer", () => {
-	it("keeps the planes, bare or as `planes`, dropping entries with no id", () => {
+	it("keeps the planes of a page and its cursor, dropping entries with no id", () => {
 		const list = [{ id: "p2", title: "Two", icon: "lucide:book" }, { title: "none" }, "junk"];
 		expect(coerceTargets(list)).toEqual([T("p2", "Two", "lucide:book")]);
-		expect(coerceTargets({ planes: list })).toEqual([T("p2", "Two", "lucide:book")]);
+		expect(coercePage({ items: list, cursor: "k9" })).toEqual({
+			items: [T("p2", "Two", "lucide:book")],
+			cursor: "k9",
+		});
+		expect(coercePage(null)).toEqual({ items: [], cursor: "" });
 	});
 
 	it("reads a malformed list as none", () => {
@@ -38,10 +44,10 @@ describe("the targets answer", () => {
 /** The asks for targets sent so far. */
 const asks = () => notify.mock.calls.filter(([op]) => op === "targets");
 
-/** The server's answer to the last `targets` ask, under its token. */
-function answer(list: Target[]) {
+/** The server's answer to the last `targets` ask, under its token: one page, the last unless `cursor`. */
+function answer(list: Target[], cursor = "") {
 	const token = asks().at(-1)?.[1].token;
-	act(() => spaceOp("answer", { token, value: list }));
+	act(() => spaceOp("answer", { token, value: { items: list, cursor } }));
 }
 
 /** What was sent, the menu's own info asks left out. */
@@ -99,6 +105,21 @@ describe("Move to plane", () => {
 		answer([T("p1"), T("p2", "Notes"), T("p3", "Jobs")]);
 		typeInto(document.querySelector("[cmdk-input]") as HTMLInputElement, "job");
 		expect(ids()).toEqual(["p3"]);
+	});
+
+	it("asks past a short page at once, and waits for More planes past a screenful", () => {
+		render([cell("c1")]);
+		openPicker("c1");
+		answer([], "k1");
+		expect(asks().at(-1)?.[1]).toEqual({ token: expect.any(String), before: "k1" });
+		const full = Array.from({ length: TARGETS_SCREEN }, (_, i) => T(`q${i}`));
+		answer(full, "k2");
+		expect(asks()).toHaveLength(2);
+		const more = rows().find((r) => r.textContent?.includes("More planes"));
+		act(() => more?.click());
+		expect(asks().at(-1)?.[1]).toEqual({ token: expect.any(String), before: "k2" });
+		answer([T("p9", "Nine")]);
+		expect(ids()).toContain("p9");
 	});
 
 	it("says so when there is nowhere to go", () => {

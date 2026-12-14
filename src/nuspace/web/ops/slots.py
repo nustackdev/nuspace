@@ -2,8 +2,8 @@
 
 Conn (cleared when web starts) holds the open tabs: each one's slots in
 order, by their own ids, each slot's plane, params and viewer override, the
-run nav keeps for it and its restart token, the ids it shows, and the
-sidebar branches it has open. The browser turns clicks into these ops; nav
+run nav keeps for it and its restart token, the ids each slot shows, and
+the sidebar branches it has open with their page sizes. The browser turns clicks into these ops; nav
 runs what the slots show. The ops over Web are :mod:`.web`.
 
 Every op is a bare term the caller brackets, as the core ops are:
@@ -26,25 +26,26 @@ from nuspace.ops import execs
 from nuspace.ops.brackets import atomic
 from nuspace.shapes.node import ROOT
 from nuspace.shapes.space import Space
-from nuspace.utils import MintId
+from nuspace.utils import MintId, keys_of
 from nuspace.utils.checks import node_live
 from nuspace.utils.tree import parent_of
 
-from ..shapes import VIEWERS, Conn
+from ..shapes import PAGE, VIEWERS, Conn
 
 
 __all__ = [
     "close_tab",
     "collapse",
-    "created",
     "expand",
     "open_tab",
+    "page_branch",
+    "page_explorer",
     "restart_cell",
     "restart_slot",
     "reveal",
-    "set_shown",
     "set_slot_params",
     "set_slots",
+    "show",
 ]
 
 
@@ -89,16 +90,10 @@ def open_tab(sid: nu.StrArg) -> nu.Nu:
         nu.Reject(_tabs.contains(sid), "tab ", sid, " is open already", exc_cls=Exists)
         >> row.order.set(nu.List.create())
         >> row.slots.set(nu.Dict.create())
+        >> row.shown.set(nu.Dict.create())
         >> row.expanded.set(nu.Dict.create())
-        >> row.created.set(nu.Dict.create())
         >> row.tray.set(nu.Dict.create())
     )
-
-
-def created(sid: nu.StrArg, token: nu.StrArg, id: nu.StrArg, name: nu.StrArg) -> nu.Nu:
-    """What a create sent with ``token`` made, kept on the tab: ``created[token] = {id, name}``. O(1)."""
-    made = _tabs[sid].created[token]
-    return made.id.set(id) >> made.name.set(name)
 
 
 def close_tab(sid: nu.StrArg) -> nu.Nu:
@@ -113,7 +108,13 @@ def close_tab(sid: nu.StrArg) -> nu.Nu:
 
 
 def _slot(sid: nu.StrArg, slot: nu.StrArg, plane: nu.StrArg, viewer: nu.StrArg) -> nu.Nu:
-    """A new slot on ``plane``: no params, no run yet, no restart asked, nothing shown, a fresh ``opened`` token."""
+    """A new slot on ``plane``: no params, no run yet, no restart asked, a first page, a fresh ``opened`` token.
+
+    The window goes back to one page, so a slot reused in place for another
+    plane or viewer never keeps the old explorer's pages. What it shows is
+    the tab's (:func:`show`), never written here: a show the browser sent
+    before this open landed is kept.
+    """
     row = _tabs[sid].slots[slot]
     return (
         row.plane.set(plane)
@@ -121,7 +122,7 @@ def _slot(sid: nu.StrArg, slot: nu.StrArg, plane: nu.StrArg, viewer: nu.StrArg) 
         >> row.run.set("")
         >> row.restart.set("")
         >> row.viewer.set(viewer)
-        >> row.shown.set([])
+        >> row.window.set(PAGE)
         >> row.opened.set(MintId("so"))
     )
 
@@ -140,10 +141,14 @@ def set_slots(
     record (nav starts its run once its plane is there and its viewer is the
     plane's); one left out loses it (nav stops its run). A slot listed with
     another plane or another viewer than it had is a new slot. Reordering
-    touches the order only. One plane may show in several slots. A plane not
+    touches the order only. What a slot shows goes with it when it closes,
+    and so does a show for a slot not listed that landed after its close
+    (a late ``slot.shown``); a slot rewritten on another plane forgets what
+    it showed of the old plane only, so a show for the new plane that
+    landed first is kept. One plane may show in several slots. A plane not
     in the space or removed gets its slot all the same: the slot tells why
     there is nothing to draw, and a tab never gets stuck on a plane another
-    tab removed. Cost: O(its slots).
+    tab removed. Cost: O(its slots and the slots it holds shows for).
 
     Raises:
         Missing: No tab with that id, or the space's root listed new.
@@ -166,23 +171,39 @@ def set_slots(
             same = (was.plane.fallback("") == plane).and_(was.viewer.fallback("") == viewer)
             had = before.contains(slot).and_(same)
             known = nu.List.of("", *VIEWERS).contains(viewer)
+            old = nu.Str(was.plane.fallback(""))
+            moved = before.contains(slot).and_(old != plane)
+            forgot = nu.IfDo(
+                moved.and_(row.shown.contains(slot)),
+                row.shown[slot].planes.del_item(old, missing_ok=True),
+            )
             fresh = (
                 nu.Reject(slot == "", "an empty slot id", exc_cls=Refused)
                 >> nu.Reject(plane == "", "slot ", slot, " shows no plane", exc_cls=Refused)
                 >> nu.Reject(plane == ROOT, "no plane ", plane, exc_cls=Missing)
                 >> nu.Ensure(known, "no viewer ", viewer, exc_cls=Refused)
+                >> forgot
                 >> _slot(sid, slot, plane, viewer)
             )
             return nu.IfDo(had.not_(), fresh)
 
         def closed(at: nu.Nu) -> nu.Nu:
             slot = nu.Str(at)
-            return nu.IfDo(wanted.contains(slot).not_(), row.slots.del_item(slot, missing_ok=True))
+            gone = row.slots.del_item(slot, missing_ok=True) >> row.shown.del_item(
+                slot, missing_ok=True
+            )
+            return nu.IfDo(wanted.contains(slot).not_(), gone)
+
+        def stray(at: nu.Nu) -> nu.Nu:
+            # A show for a slot no longer listed, written after its close.
+            slot = nu.Str(at)
+            return nu.IfDo(wanted.contains(slot).not_(), row.shown.del_item(slot, missing_ok=True))
 
         twice = nu.Int(nu.Count(nu.Unique(nu.Iter(wanted)))) != wanted.len()
         return (
             nu.Reject(twice, "a slot listed twice in tab ", sid, exc_cls=Refused)
             >> nu.ForEachDo(before, closed)
+            >> nu.ForEachDo(keys_of(row.shown), stray)
             >> nu.ForEachDo(wanted, opened)
             >> row.order.set(wanted)
         )
@@ -201,17 +222,45 @@ def set_slot_params(sid: nu.StrArg, slot: nu.StrArg, params: nu.DictArg[str, str
     return _slot_known(sid, slot) >> _tabs[sid].slots[slot].params.set(params)
 
 
-def set_shown(sid: nu.StrArg, slot: nu.StrArg, ids: nu.ListArg[str]) -> nu.Nu:
-    """Set the ids slot ``slot`` shows, one CellFrame each: what the CellFrame driver feeds. O(1), 1 key.
+def show(
+    sid: nu.StrArg,
+    slot: nu.StrArg,
+    plane: nu.StrArg,
+    shown: nu.ListArg[str],
+    hidden: nu.ListArg[str],
+) -> nu.Nu:
+    """What slot ``slot`` shows of ``plane`` moved: ``hidden`` let go, then ``shown`` held, one id each.
 
-    The full list every time, so the same list again moves nothing. A slot
-    that closed in the meantime is left alone: its frames went with it.
+    What the CellFrame driver follows, one frame per id held. An id
+    shown already, or hidden and not held, moves nothing, so a resend is
+    harmless. Kept whether or not the slot's open has landed yet; it goes
+    when the slot closes or the tab does, and a show that lands after its
+    slot closed goes at the tab's next :func:`set_slots`. Cost: O(ids in
+    the change), one key each.
 
     Raises:
         Missing: No tab with that id.
     """
-    slots = _tabs[sid].slots
-    return _tab_known(sid) >> nu.IfDo(slots.contains(slot), slots[slot].shown.set(ids))
+    ids = _tabs[sid].shown[slot].planes[plane].ids
+
+    def holds(at: nu.Nu) -> nu.Bool:
+        return nu.Bool(nu.If(ids.exists(), ids.contains(at), False))
+
+    def held(at: nu.Nu) -> nu.Nu:
+        return nu.IfDo(holds(at).not_(), ids.set_item(at, True))
+
+    let_go = nu.ForEachDo(hidden, lambda at: nu.IfDo(holds(at), ids.del_item(at)))
+    return _tab_known(sid) >> let_go >> nu.ForEachDo(shown, held)
+
+
+def page_explorer(sid: nu.StrArg, slot: nu.StrArg) -> nu.Nu:
+    """The explorer in slot ``slot`` shows a page more cards (:data:`~nuspace.web.shapes.PAGE`). O(1), 1 key.
+
+    Raises:
+        Missing: No such tab, or no slot by that id in it.
+    """
+    window = _tabs[sid].slots[slot].window
+    return _slot_known(sid, slot) >> window.set(window.fallback(PAGE) + PAGE)
 
 
 def restart_slot(sid: nu.StrArg, slot: nu.StrArg) -> nu.Nu:
@@ -277,15 +326,35 @@ def restart_cell(sid: nu.StrArg, slot: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
     return nu.let(decided, done=False)
 
 
+def _opened(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
+    """``plane``'s branch open in the tab, a page of it: already open, kept as it is."""
+    expanded = _tabs[sid].expanded
+    return nu.IfDo(expanded.contains(plane).not_(), expanded.set_item(plane, PAGE))
+
+
 def expand(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
-    """Open a branch in the tab's sidebar, so its children load. Already open, a no-op.
+    """Open a branch in the tab's sidebar, a page of its child planes. Already open, a no-op.
 
     Cost: O(1), 1 key.
 
     Raises:
         Missing: No tab with that id.
     """
-    return _tab_known(sid) >> _tabs[sid].expanded.set_item(plane, True)
+    return _tab_known(sid) >> _opened(sid, plane)
+
+
+def page_branch(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
+    """A branch in the tab's sidebar shows a page more child planes (:data:`~nuspace.web.shapes.PAGE`).
+
+    A closed branch opens with one page, like :func:`expand`; root's is
+    always open, a page to start. Cost: O(1), 1 key.
+
+    Raises:
+        Missing: No tab with that id.
+    """
+    size = _tabs[sid].expanded[plane]
+    first = nu.Int(nu.If(nu.Str(plane) == ROOT, PAGE, 0))
+    return _tab_known(sid) >> _tabs[sid].expanded.set_item(plane, size.fallback(first) + PAGE)
 
 
 class _Up(nu.Shape):
@@ -295,18 +364,23 @@ class _Up(nu.Shape):
 
 
 def reveal(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:
-    """Open every branch above ``plane`` in the tab's sidebar, so its row ships in the tree.
+    """Open every branch above ``plane`` in the tab's sidebar, so its row ships in the tree when it is in its branch's window.
+
+    A plane past its branch's window (the first :data:`~nuspace.web.shapes.PAGE`
+    child planes, more as the tab pages) does not ship: its branch opens, its
+    row waits for the pages before it. A known gap.
 
     Climbs each plane's one parent up to root, root left out, and opens
-    each one like :func:`expand`. The plane's own branch stays as it is. A top level
-    plane, or no plane, opens nothing. Cost: O(depth), one read and one key
+    each one like :func:`expand`, a branch open already keeping its size.
+    The plane's own branch stays as it is. A top level plane, or no plane,
+    opens nothing. Cost: O(depth), one read and one key
     a level.
 
     Raises:
         Missing: No tab with that id.
     """
     at = _Up.at
-    step = _tabs[sid].expanded.set_item(at, True) >> at.set(parent_of(at))
+    step = _opened(sid, at) >> at.set(parent_of(at))
     climb = nu.WhileDo((at != "").and_(at != ROOT), step)
     return _tab_known(sid) >> nu.let(_Up, climb, at=parent_of(plane))
 

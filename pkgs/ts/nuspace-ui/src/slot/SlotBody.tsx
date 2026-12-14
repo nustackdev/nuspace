@@ -102,7 +102,8 @@ export function SlotBody({
 	const viewer = viewerOf(override, node);
 	if (fallback && viewer === "plane") return <Fallback slot={slot} fallback={fallback} />;
 	if (!node) return <SlotSkeleton />;
-	if (viewer === "explorer") return <Explorer slotPath={path} planeId={plane} />;
+	if (viewer === "explorer")
+		return <Explorer shell={shell} slot={slot} slotPath={path} planeId={plane} />;
 	return <PlaneBody shell={shell} slot={slot} plane={plane} />;
 }
 

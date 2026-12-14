@@ -10,10 +10,10 @@
 //
 // The decisions are ./model.ts, pure. This module only holds the current
 // state, writes it and tells subscribers, the way ../core/theme.ts does, and
-// runs the two rules that follow the stage and the space: a plane the stage
-// shows leaves the tray (`useStageTrays`), and a plane the space's tree shows
-// gone leaves the tray (`useDropMissingTrays`). Both only ever drop, so two
-// tabs applying them to one shared state settle at once.
+// runs the rule that follows the stage: a plane the stage shows leaves the
+// tray (`useStageTrays`). It only ever drops, so two tabs applying it to one
+// shared state settle at once. A tray whose plane went learns it from its
+// slot (`absent`, ../slot/SlotBody.tsx), which closes it.
 //
 // Where a plane goes when it leaves the stage for the tray, or the tray for
 // the stage, is ../core/open.ts: this store only holds the trays.
@@ -21,11 +21,9 @@
 import { shownWindows, type TrayStackState } from "@nustackdev/ui-kit";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { type Link, useRoutes } from "../core/router";
-import { usePlaneTree, usePlaneTreeLoaded } from "../sidebar/state";
 import type { TrayPlane } from "../slot/shown";
 import {
 	addTray,
-	goneFromTree,
 	NO_TRAYS,
 	parseTrays,
 	removeTray,
@@ -33,7 +31,6 @@ import {
 	serializeTrays,
 	TRAY_CAP,
 	type TrayState,
-	withoutMissing,
 	withoutShown,
 	withStack,
 } from "./model";
@@ -159,26 +156,4 @@ export function useOpenTrays(): TrayPlane[] {
 		plane,
 		params: trays.params[plane] ?? {},
 	}));
-}
-
-/** The branch each plane was last seen in, off every tree this tab has heard. */
-const seenIn = new Map<string, string>();
-
-/**
- * Drop the trays of planes the space no longer has, each time its tree
- * lands: a shut tray shows no pane to notice a delete. Only a plane the tree
- * shows gone (`goneFromTree`), never one only out of it: the tree holds the
- * open branches alone, so a parent folded, or opened in a tab where its
- * branch is folded, leaves its children out, trays and all. Only on a tree
- * change, never on a tray's: a plane made a moment ago may tray before its
- * row lands.
- */
-export function useDropMissingTrays(): void {
-	const tree = usePlaneTree();
-	const loaded = usePlaneTreeLoaded();
-	useEffect(() => {
-		if (!loaded) return;
-		for (const id in tree) seenIn.set(id, tree[id].parent);
-		set(withoutMissing(current, (id) => !goneFromTree(tree, id, seenIn.get(id))));
-	}, [loaded, tree]);
 }

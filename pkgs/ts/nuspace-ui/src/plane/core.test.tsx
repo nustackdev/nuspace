@@ -14,6 +14,9 @@
 import { type MarkdownHandle, type MarkdownIntent, pathKey, register } from "@nustackdev/ui-kit";
 import { act, useEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { flushShown } from "../cellframe/shown";
+import { holdsShown } from "../space/store";
+import { spaceOp } from "../space/testing";
 import type { PlaneApi } from "./api";
 import {
 	answer,
@@ -38,12 +41,13 @@ import {
 	root,
 	row,
 	SLOT,
+	SLOT_ID,
 	selected,
 	title,
 	typeInto,
 	WITH_DEFAULT,
 } from "./plane.testing";
-import { readEditor } from "./state";
+import { patchEditor, readEditor } from "./state";
 import { sugars as SUGARS, type Sugar } from "./sugar";
 import type { LayoutRow } from "./types";
 
@@ -435,6 +439,20 @@ describe("cell selection", () => {
 		// The server drops them: gone.
 		render([cell("a", [])]);
 		expect(row("b")).toBeNull();
+	});
+
+	it("lets a List cell go from what names it when its drop lands after its frame let it go", () => {
+		render([cell("a", []), cell("b", [])], { arrangement: "list" });
+		act(() => patchEditor(SLOT, { selected: ["b"], anchor: "b" }));
+		// Out of the window first: still the plane's, still selected.
+		render([cell("a", [])], { arrangement: "list" });
+		act(() => flushShown());
+		expect(holdsShown(SLOT_ID, "b")).toBe(false);
+		expect(selected()).toEqual(["b"]);
+		// Its drop comes later, with no slot holding it shown: let go all the same.
+		act(() => spaceOp("drop_nodes", { ids: ["b"] }));
+		expect(selected()).toEqual([]);
+		expect(readEditor(SLOT).anchor).toBeNull();
 	});
 
 	it("Enter on a selected cell with a document focuses its end (enter_selected_prose)", () => {

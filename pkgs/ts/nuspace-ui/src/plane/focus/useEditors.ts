@@ -33,13 +33,14 @@ import {
 	subscribeMarkdown,
 } from "@nustackdev/ui-kit";
 import { useEffect, useRef } from "react";
-import { uiPath as cellUiPath, slotUiPath } from "../../slot/address";
+import { uiPath as cellUiPath, runUiPath } from "../../slot/address";
 import type { Cell } from "../types";
 
 export function useEditors(
 	shell: Path,
-	/** The slot drawing the plane: its cells' ui hangs under it. */
+	/** The slot drawing the plane, and the run it draws: its cells' ui hangs under it. */
 	slot: string,
+	run: string,
 	cells: Cell[],
 	on: {
 		/** An intent from a cell's editor. True when acted on. */
@@ -52,20 +53,23 @@ export function useEditors(
 ): void {
 	const cb = useRef(on);
 	cb.current = on;
-	const at = useRef({ shell, slot, live: new Set<string>() });
-	at.current = { shell, slot, live: new Set(cells.map((c) => c.id)) };
+	const at = useRef({ shell, slot, run, live: new Set<string>() });
+	at.current = { shell, slot, run, live: new Set(cells.map((c) => c.id)) };
 	/** The handle each cell's intents are heard on, and how to stop. */
 	const heard = useRef(new Map<string, { doc: MarkdownHandle; off: () => void }>());
 	const shellKey = pathKey(shell);
 	/** Whether cell `id` has a markdown editor mounted now, open for editing or not. */
 	const sense = useRef(
-		(id: string) => markdownAt(cellUiPath(at.current.shell, at.current.slot, id)) !== null,
+		(id: string) =>
+			markdownAt(cellUiPath(at.current.shell, at.current.slot, at.current.run, id)) !== null,
 	).current;
 
 	/** Hear cell `id`'s handle as the kit has it now, or none. */
 	const sync = useRef((id: string) => {
-		const { shell, slot, live } = at.current;
-		const doc = live.has(id) ? (markdownAt(cellUiPath(shell, slot, id))?.handle ?? null) : null;
+		const { shell, slot, run, live } = at.current;
+		const doc = live.has(id)
+			? (markdownAt(cellUiPath(shell, slot, run, id))?.handle ?? null)
+			: null;
 		const map = heard.current;
 		const was = map.get(id);
 		if (was?.doc === doc) return;
@@ -78,7 +82,7 @@ export function useEditors(
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	useEffect(() => {
-		const base = slotUiPath(shell, slot);
+		const base = runUiPath(shell, slot, run);
 		const map = heard.current;
 		const off = subscribeMarkdown(base, (path, entry) => {
 			const id = path[base.length];
@@ -93,7 +97,7 @@ export function useEditors(
 			for (const h of map.values()) h.off();
 			map.clear();
 		};
-	}, [shellKey, slot, sync, sense]);
+	}, [shellKey, slot, run, sync, sense]);
 
 	// Cells come and go: hear the new ones' editors, stop hearing the gone.
 	useEffect(() => {

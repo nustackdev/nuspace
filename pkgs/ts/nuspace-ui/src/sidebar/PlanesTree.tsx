@@ -40,6 +40,7 @@
 // `group/row` hover is its own.
 
 import {
+	Button,
 	cn,
 	DropdownMenu,
 	DropdownMenuContent,
@@ -79,13 +80,14 @@ import { PlaneMenuItems, type PlaneMenuProps } from "../menu/PlaneMenuItems";
 import { contextParts, dropdownParts } from "../menu/parts";
 import { PLANE_ROW, useSidebarAim } from "../plane/layout/drag";
 import { renameNode, setNodeIcon } from "../space/ref";
+import { useBranchMore } from "../space/store";
 import { NEW_INSIDE_KEYS, openAddPlane } from "./add";
 import { DropHint, DropLine } from "./DropMarks";
 import { DROP_ROW, DROP_TAIL, type Hint, refusedHint, useTreeDrag } from "./drag";
 import { useSidebarNav } from "./focus";
 import { canDelete, deletePlane } from "./remove";
 import { RowAction, SidebarRow } from "./SidebarRow";
-import { namesOf, showsNoPlanes, siblingNames, type VisibleRow } from "./tree";
+import { branchEnds, namesOf, showsNoPlanes, siblingNames, type VisibleRow } from "./tree";
 import { type PlaneTree, ROOT_ID } from "./types";
 
 /** What a cell dropped on a row says. */
@@ -97,6 +99,7 @@ export function PlanesTree({
 	selKey,
 	onToggle,
 	reveal,
+	onMore,
 }: {
 	tree: PlaneTree;
 	rows: VisibleRow[];
@@ -104,6 +107,8 @@ export function PlanesTree({
 	selKey: string;
 	onToggle: (key: string) => void;
 	reveal: (key: string) => void;
+	/** Ask a page more of a branch's child planes (SidebarRef `plane.page`). */
+	onMore?: (parent: string) => void;
 }) {
 	const { dragKey, aim, rowProps, zoneProps } = useTreeDrag({
 		tree,
@@ -123,6 +128,8 @@ export function PlanesTree({
 	const gap = aim && "gap" in aim.mark ? aim.mark : null;
 
 	const items: React.ReactNode[] = [];
+	// Where each branch's rows end: its "more" line goes there.
+	const ends = onMore ? branchEnds(tree, rows) : null;
 	rows.forEach((row, index) => {
 		const ring = ringed === row.key && aim ? aim : cellRing?.key === row.id ? cellRing : null;
 		// The line on the gap above this row, or under the last.
@@ -176,6 +183,13 @@ export function PlanesTree({
 				</EmptyState>,
 			);
 		}
+		// Every branch that ends here: a "more" row under it while its parent holds more.
+		for (const { parent, depth } of ends?.get(row.key) ?? []) {
+			if (!onMore) break;
+			items.push(
+				<BranchMore key={`${parent}:more`} parent={parent} depth={depth} onMore={onMore} />,
+			);
+		}
 	});
 
 	return (
@@ -184,6 +198,27 @@ export function PlanesTree({
 			{items}
 			{/* Under the last row: a drop here goes to the top level, last. */}
 			<div className={sidebarDropTail} {...{ [DROP_TAIL]: "" }} />
+		</div>
+	);
+}
+
+/** A branch's "Show more" line, while its parent holds child planes past what it shows. */
+function BranchMore({
+	parent,
+	depth,
+	onMore,
+}: {
+	parent: string;
+	depth: number;
+	onMore: (parent: string) => void;
+}) {
+	const more = useBranchMore(parent);
+	if (!more) return null;
+	return (
+		<div role="none" style={sidebarIndent(depth)}>
+			<Button variant="ghost" size="sm" onClick={() => onMore(parent)}>
+				Show more
+			</Button>
 		</div>
 	);
 }

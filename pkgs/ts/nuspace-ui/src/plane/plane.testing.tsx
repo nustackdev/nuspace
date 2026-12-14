@@ -29,6 +29,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, vi } from "vitest";
 import { applyToastWrite } from "../refs/toast";
 import { slotPath, uiPath } from "../slot/address";
+import { holdShown } from "../space/store";
 import { mountSpace, spaceOp } from "../space/testing";
 import type { PlaneHandle } from "./api";
 import type { TitleIntent } from "./intents";
@@ -58,8 +59,10 @@ export const SHELL = ["shell"];
 export const SLOT_ID = "p1";
 /** The Slot node: the plane's editor state lives here. */
 export const SLOT = slotPath(SHELL, SLOT_ID);
+/** The run the slot draws: none named, so "". */
+export const RUN = "";
 /** The PlaneRef node the plane's events go out on. */
-export const PLANE = uiPath(SHELL, SLOT_ID, "p1");
+export const PLANE = uiPath(SHELL, SLOT_ID, RUN, "p1");
 
 /** A prose spec, installed but no class default. */
 export const PLAIN: CellSpec[] = [
@@ -81,6 +84,8 @@ export const handle: { current: PlaneHandle | null } = { current: null };
 /** Feed `cells` to the space store as the device would: each node, and its status in the slot's run. */
 export function feed(cells: Cell[]) {
 	act(() => {
+		// A row and a status land for a shown id only: the frame shows it as it mounts.
+		for (const c of cells) holdShown(SLOT_ID, c.id);
 		spaceOp("set_nodes", {
 			nodes: cells.map((c) => ({
 				id: c.id,
@@ -134,8 +139,8 @@ export function render(
 	feed(cells);
 	const rows = layout ?? plainLayout(cells);
 	const can = canOf({
-		protocol: 2,
-		arrangement: { kind: arrangement, enabled, cells: [], rows: [] },
+		protocol: 3,
+		arrangement: { kind: arrangement, enabled, rows: [] },
 		membership: { add, remove },
 		viewport: { scroll: false, screen: false },
 		view: { width: "doc", frame: "full", gutter },
@@ -147,6 +152,7 @@ export function render(
 					shell={SHELL}
 					slot={SLOT_ID}
 					planeId="p1"
+					kind={arrangement}
 					ids={readingOrder(rows)}
 					layout={rows}
 					cellSpecs={specs}
@@ -258,7 +264,7 @@ export function registerEditable(path: Path, handle: MarkdownHandle): () => void
 export function mountDoc<D extends ReturnType<typeof fakeDoc>>(id: string, given?: D): D {
 	const d = given ?? (fakeDoc() as D);
 	act(() => {
-		leaves.push(registerEditable([...uiPath(SHELL, SLOT_ID, id), "text"], d.doc));
+		leaves.push(registerEditable([...uiPath(SHELL, SLOT_ID, RUN, id), "text"], d.doc));
 	});
 	return d;
 }
@@ -285,14 +291,14 @@ export const drawReadOnly = (id: string) => draw(id, "TestPresent");
 /** What cell `id` draws goes away, editor and all. */
 export function undraw(id: string) {
 	act(() => {
-		tree.getState().remove([...uiPath(SHELL, SLOT_ID, id), "view"]);
+		tree.remove([...uiPath(SHELL, SLOT_ID, RUN, id), "view"]);
 	});
 }
 
 /** The program's first write: a view node of `type` under the cell. */
 export async function draw(id: string, type: string) {
 	await act(async () => {
-		tree.getState().write([[SHELL[0]], ["ui"], [SLOT_ID], [id], ["view", type]], {});
+		tree.write([[SHELL[0]], ["ui"], [SLOT_ID], [RUN], [id], ["view", type]], {});
 	});
 }
 
@@ -365,9 +371,9 @@ function hear(frame: TreeFrame) {
 
 beforeEach(() => {
 	mountSpace();
-	tree.getState().write([[SHELL[0]], ["slots"], [SLOT_ID, "SlotRef"]], {});
-	tree.getState().setSender(hear);
-	tree.getState().setWatchAll(true);
+	tree.write([[SHELL[0]], ["slots"], [SLOT_ID, "SlotRef"]], {});
+	tree.setSender(hear);
+	tree.setWatchAll(true);
 	host = document.createElement("div");
 	document.body.appendChild(host);
 	root = createRoot(host);
@@ -381,8 +387,8 @@ afterEach(() => {
 		root.unmount();
 	});
 	host.remove();
-	tree.getState().remove(SHELL);
-	tree.getState().remove(["space"]);
-	tree.getState().setSender(null);
-	tree.getState().setWatchAll(false);
+	tree.remove(SHELL);
+	tree.remove(["space"]);
+	tree.setSender(null);
+	tree.setWatchAll(false);
 });

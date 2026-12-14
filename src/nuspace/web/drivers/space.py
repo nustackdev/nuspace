@@ -2,13 +2,14 @@
 
 One event is one core op in one commit, whatever surface sent it, and
 holds no logic of its own: the ops say what is allowed. A failure toasts
-on the tab (:meth:`~nuspace.web.drivers._arms.Arms.event`). ``shown`` is the
-one event that writes no space: it is a slot's subscription, kept on the
-slot (``Slot.shown``), what the CellFrame driver feeds
-(:mod:`.cellframe`).
+on the tab (:meth:`~nuspace.web.drivers._arms.Arms.event`). The browser
+shows a rename and an icon before the answer comes; one refused also ships
+the node's true row, read after the refusal, so the browser puts it right
+with no rollback of its own.
 
 The two asks, ``info`` and ``targets``, are read in one commit and
 answered once under their token (:func:`~nuspace.web.refs.space.answer`).
+``targets`` is a page: ``{before}`` asks the one past a cursor.
 
 The store side, what the browser's space store holds, is fed by the
 drivers that show things: a slot its plane and trail (:mod:`.slot`), a
@@ -24,10 +25,12 @@ import nu
 import nuspace
 from nuspace.cell import Cell
 from nuspace.ops.brackets import atomic
+from nuspace.shapes import Space
+from nuspace.utils.tree import parent_of
 
 from .. import ops as web
 from ..ops import space as ops
-from ..ops.info import info, store_id, targets
+from ..ops.info import info, node_row, store_id, targets
 from ._arms import Arms, field_ids, field_opt, field_str, placed
 
 
@@ -47,7 +50,7 @@ def _entry(ev: nu.Nu) -> Cell:
     return Cell.from_entry(store_id(field_str(ev, "parent")), field_str(ev, "id"))
 
 
-def _created(arms: Arms, sid: nu.StrArg, ev: nu.Nu) -> nu.Nu:
+def _created(arms: Arms, ev: nu.Nu) -> nu.Nu:
     """A ``create``: made at its anchor in one commit, then the tab told under its token."""
 
     def make(id_into: nu.Ref, name_into: nu.Ref) -> nu.Nu:
@@ -64,7 +67,19 @@ def _created(arms: Arms, sid: nu.StrArg, ev: nu.Nu) -> nu.Nu:
 
         return placed(ev, at)
 
-    return arms.created(sid, field_str(ev, "token"), make)
+    return arms.created(field_str(ev, "token"), make)
+
+
+def _righted(space: SpaceRef, op: nu.Nu, node: nu.Str, parent: nu.Str) -> nu.Nu:
+    """``op``, an edit the browser showed before sending; refused, the node's true row shipped, then the refusal raised on.
+
+    The row is read in its own commit, after the refusal: what holds now.
+    """
+    row = nu.let(
+        lambda held: space.set_nodes(nu.List.of(held)), held=atomic(node_row(node, parent))
+    )
+    shipped = nu.IfDo(atomic(Space.nodes.contains(node)), row)
+    return nu.TryCatch(op, catch=lambda err: shipped >> nu.Raise(err))
 
 
 def _asked(space: SpaceRef, ev: nu.Nu, read: nu.Nu) -> nu.Nu:
@@ -93,14 +108,24 @@ def space_feed(space: SpaceRef, sid: nu.StrArg, toasts: Ref) -> nu.Nu:
 
     return nu.ParallelAsync(
         # NodeActions
-        on("create", lambda ev: _created(arms, sid, ev)),
+        on("create", lambda ev: _created(arms, ev)),
         on(
             "rename",
-            lambda ev: atomic(nuspace.cell.rename(_entry(ev), field_str(ev, "name"))),
+            lambda ev: _righted(
+                space,
+                atomic(nuspace.cell.rename(_entry(ev), field_str(ev, "name"))),
+                field_str(ev, "id"),
+                store_id(field_str(ev, "parent")),
+            ),
         ),
         on(
             "set_icon",
-            lambda ev: atomic(nuspace.cell.set_icon(field_str(ev, "id"), field_str(ev, "icon"))),
+            lambda ev: _righted(
+                space,
+                atomic(nuspace.cell.set_icon(field_str(ev, "id"), field_str(ev, "icon"))),
+                field_str(ev, "id"),
+                parent_of(field_str(ev, "id")),
+            ),
         ),
         on(
             "remove",
@@ -138,9 +163,5 @@ def space_feed(space: SpaceRef, sid: nu.StrArg, toasts: Ref) -> nu.Nu:
         ),
         # InfoActions
         on("info", asked),
-        on("targets", lambda ev: _asked(space, ev, targets())),
-        on(
-            "shown",
-            lambda ev: atomic(web.set_shown(sid, field_str(ev, "slot"), field_ids(ev, "ids"))),
-        ),
+        on("targets", lambda ev: _asked(space, ev, targets(field_opt(ev, "before")))),
     )

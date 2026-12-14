@@ -4,7 +4,7 @@
 // per seq (a replay or a remount moving nothing), `viewport.scrolled` goes
 // out throttled and is kept for the `viewport.scroll` read, and
 // `viewport.resized` is sent when the size moves, kept for `viewport.size`.
-// A List's anchor keeps the view as ids land above. Rendered through a body
+// A List keeps its view as ids land or leave above the first cell in view. Rendered through a body
 // wired as a slot wires the PlaneRef, with jsdom's missing layout faked
 // on the viewport: its heights and scrollTop, and the ResizeObserver.
 
@@ -13,9 +13,10 @@ import { register, ScrollArea, TooltipProvider, tree, unbatch } from "@nustackde
 import { act, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { applyListAt } from "../../core/lists";
 import { coerceScroll, PLANE_REF, planeEntry } from "../ref";
 import { VIEWPORT } from "../wire";
-import { applyScroll, SCROLL_THROTTLE_MS, useAnchor, useScreen, useScroll } from "./viewport";
+import { applyScroll, SCROLL_THROTTLE_MS, useKeepView, useScreen, useScroll } from "./viewport";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -82,18 +83,17 @@ function userScroll(top: number) {
 let host: HTMLDivElement;
 let root: Root;
 const SHELL = ["shell"];
-const PATH = [...SHELL, "ui", "p1", "p1"];
+const PATH = [...SHELL, "ui", "p1", "", "p1"];
 const ENTRY = planeEntry(() => null);
 register(PLANE_REF, ENTRY);
 
 /** A command as the prog sends it, through the PlaneRef's handler. */
 function command(op: string, payload: Record<string, unknown>) {
-	act(() => tree.getState().dispatch({ op, ref: PATH, payload }));
+	act(() => tree.dispatch({ op, ref: PATH, payload }));
 }
 
 /** What the PlaneRef answers the prog's read of `field`. */
-const read = (field: string) =>
-	readNode(ENTRY, tree.getState().getIn(PATH)?.props ?? {}, field)?.value;
+const read = (field: string) => readNode(ENTRY, tree.getIn(PATH)?.props ?? {}, field)?.value;
 
 let sent: TreeFrame[] = [];
 /** The events sent, as `[event, fields]`. */
@@ -116,12 +116,16 @@ type Wiring = {
 function Body({ scroll = true, screen = false, list = false, ids = [] }: Wiring) {
 	const viewport = useRef<HTMLDivElement | null>(null);
 	const content = useRef<HTMLDivElement | null>(null);
-	useScroll(PATH, viewport, content, { scroll, ready: true });
+	useScroll(PATH, viewport, content, { scroll, ready: true, list });
 	useScreen(PATH, viewport, screen);
-	useAnchor(viewport, ids, list);
+	useKeepView(viewport, ids, list);
 	return (
 		<ScrollArea viewportRef={viewport}>
-			<div ref={content} />
+			<div ref={content}>
+				{ids.map((id) => (
+					<div key={id} data-cell={id} />
+				))}
+			</div>
 		</ScrollArea>
 	);
 }
@@ -139,7 +143,7 @@ function draw(wiring: Wiring = {}) {
 /** A plane drawn, the viewport's layout faked before any effect reads it, then the commands. */
 function mount(...commands: [string, Record<string, unknown>][]) {
 	act(() => {
-		tree.getState().write(PATH.map((s, i) => [s, i === PATH.length - 1 ? PLANE_REF : null]));
+		tree.write(PATH.map((s, i) => [s, i === PATH.length - 1 ? PLANE_REF : null]));
 	});
 	box.top = Math.min(box.top, Math.max(0, box.height - 100));
 	draw();
@@ -153,8 +157,8 @@ beforeEach(() => {
 	box.width = 400;
 	observers.length = 0;
 	sent = [];
-	tree.getState().setSender((f) => sent.push(f));
-	tree.getState().setWatchAll(true);
+	tree.setSender((f) => sent.push(f));
+	tree.setWatchAll(true);
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
@@ -163,9 +167,9 @@ beforeEach(() => {
 afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
-	tree.getState().remove(SHELL);
-	tree.getState().setSender(null);
-	tree.getState().setWatchAll(false);
+	tree.remove(SHELL);
+	tree.setSender(null);
+	tree.setWatchAll(false);
 	vi.useRealTimers();
 });
 
@@ -271,6 +275,22 @@ describe("viewport.scrolled and the viewport.scroll read", () => {
 		expect(read(VIEWPORT.scroll)).toEqual({ top: 30, height: 100, max: 400 });
 	});
 
+	it("names the first id a List holds, so a report from before a slide slides nothing", () => {
+		vi.useFakeTimers();
+		box.height = 500;
+		mount();
+		act(() => {
+			applyListAt(PATH, "insert", { ids: ["c3", "c4"], after: "" });
+		});
+		draw({ list: true });
+		userScroll(30);
+		act(() => vi.advanceTimersByTime(SCROLL_THROTTLE_MS));
+		expect(events()).toEqual([
+			[VIEWPORT.scrolled, { top: 30, height: 100, max: 400, first: "c3" }],
+		]);
+		expect(read(VIEWPORT.scroll)).toEqual({ top: 30, height: 100, max: 400 });
+	});
+
 	it("sends nothing with the switch off", () => {
 		vi.useFakeTimers();
 		box.height = 500;
@@ -300,26 +320,35 @@ describe("viewport.resized and the viewport.size read", () => {
 	});
 });
 
-describe("a List's anchor", () => {
-	it("keeps the view where it was as ids land above", () => {
+describe("a List's view", () => {
+	// Each cell 100 tall, in DOM order, placed against the faked scroll.
+	const rect = HTMLElement.prototype.getBoundingClientRect;
+	beforeEach(() => {
+		HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
+			if (!this.dataset.cell) return new DOMRect(0, 0, 0, 0);
+			const at = [...(this.parentElement?.children ?? [])].indexOf(this);
+			return new DOMRect(0, at * 100 - box.top, 400, 100);
+		};
+	});
+	afterEach(() => {
+		HTMLElement.prototype.getBoundingClientRect = rect;
+	});
+
+	it("keeps the first cell in view where it was as ids land above, and as they leave", () => {
 		box.height = 1000;
-		box.top = 900;
 		mount();
 		draw({ list: true, ids: ["c5", "c6"] });
-		userScroll(300);
-		box.height = 1400;
 		draw({ list: true, ids: ["c3", "c4", "c5", "c6"] });
-		expect(box.top).toBe(700);
+		expect(box.top).toBe(200);
+		draw({ list: true, ids: ["c5", "c6", "c7"] });
+		expect(box.top).toBe(0);
 	});
 
 	it("leaves the view alone off a List", () => {
 		box.height = 1000;
-		box.top = 0;
 		mount();
 		draw({ ids: ["c5", "c6"] });
-		userScroll(500);
-		box.height = 1200;
-		draw({ ids: ["c4", "c5", "c6"] });
-		expect(box.top).toBe(500);
+		draw({ ids: ["c3", "c4", "c5", "c6"] });
+		expect(box.top).toBe(0);
 	});
 });

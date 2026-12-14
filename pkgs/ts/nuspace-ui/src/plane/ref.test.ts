@@ -1,10 +1,13 @@
-// The PlaneRef's props, narrowed by category (protocol v2): View settings
+// The PlaneRef's props, narrowed by category (protocol 3): View settings
 // fall back to doc, full and a kept gutter; switches are off until the prog
 // turns them on; a Layout's ids are read off its rows; and what the browser
 // offers follows from the switches and their combinations (`canOf`).
 
+import { OPS } from "@nustackdev/ui-core";
+import { nodeAt, register, tree } from "@nustackdev/ui-kit";
 import { describe, expect, it } from "vitest";
-import { canOf, coercePlane, readable } from "./ref";
+import { readingOrder } from "./layout/model";
+import { canOf, coercePlane, heardFrame, PLANE_REF, painted, planeEntry, readable } from "./ref";
 import { ARRANGEMENT, MEMBERSHIP, PROTOCOL, VIEW, VIEWPORT } from "./wire";
 
 describe("coercePlane", () => {
@@ -58,21 +61,16 @@ describe("coercePlane", () => {
 				{ kind: "cell", cell: "d" },
 			],
 		});
-		expect(p.arrangement.cells).toEqual(["b", "c", "a", "d"]);
+		expect(readingOrder(p.arrangement.rows)).toEqual(["b", "c", "a", "d"]);
 		expect(p.arrangement.rows).toHaveLength(2);
 	});
 
-	it("draws a List one row per id, in core order, whatever rows say", () => {
+	it("reads no rows for a List: its cells are its order", () => {
 		const p = coercePlane({
 			[ARRANGEMENT.kind]: "list",
-			[ARRANGEMENT.cells]: ["b", "a"],
 			[ARRANGEMENT.rows]: [{ kind: "cell", cell: "a" }],
 		});
-		expect(p.arrangement.cells).toEqual(["b", "a"]);
-		expect(p.arrangement.rows).toEqual([
-			{ kind: "cell", cell: "b" },
-			{ kind: "cell", cell: "a" },
-		]);
+		expect(p.arrangement.rows).toEqual([]);
 	});
 });
 
@@ -125,12 +123,48 @@ describe("canOf, the combinations", () => {
 });
 
 describe("the protocol", () => {
-	it("reads major 2, and a prog that has not said yet", () => {
-		expect(PROTOCOL).toBe(2);
-		expect(readable(2)).toBe(true);
-		expect(readable(2.3)).toBe(true);
+	it("reads major 3, and a prog that has not said yet; 2 falls back", () => {
+		expect(PROTOCOL).toBe(3);
+		expect(readable(3)).toBe(true);
+		expect(readable(3.1)).toBe(true);
 		expect(readable(null)).toBe(true);
-		expect(readable(1)).toBe(false);
-		expect(readable(3)).toBe(false);
+		expect(readable(2)).toBe(false);
+		expect(readable(4)).toBe(false);
+	});
+});
+
+describe("painted, what a restarted slot waits for", () => {
+	register(
+		PLANE_REF,
+		planeEntry(() => null),
+	);
+	const path = ["painted-ui", "shell", "ui", "a", "r2", "p"];
+	const send = (op: string, payload: unknown) => {
+		tree.dispatch({ op, ref: path, payload });
+		heardFrame();
+	};
+	const land = () =>
+		tree.write(
+			path.map((s, i) => [s, i === path.length - 1 ? PLANE_REF : null]),
+			{ protocol: PROTOCOL, [ARRANGEMENT.kind]: "list" },
+		);
+
+	it("takes a List's first insert as its paint, never the clear a follower starts with", () => {
+		land();
+		send(ARRANGEMENT.clear, {});
+		expect(painted(nodeAt(path))).toBe(false);
+		send(ARRANGEMENT.insert, { ids: ["c1"], after: "" });
+		expect(painted(nodeAt(path))).toBe(true);
+		tree.remove(["painted-ui"]);
+	});
+
+	it("takes a bare clear as an empty paint once the next frame lands", () => {
+		land();
+		send(ARRANGEMENT.clear, {});
+		expect(painted(nodeAt(path))).toBe(false);
+		tree.dispatch({ op: OPS.write, ref: ["painted-ui", "other"], payload: {} });
+		heardFrame();
+		expect(painted(nodeAt(path))).toBe(true);
+		tree.remove(["painted-ui"]);
 	});
 });

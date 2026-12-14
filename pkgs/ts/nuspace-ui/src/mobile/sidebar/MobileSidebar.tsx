@@ -49,7 +49,7 @@ import {
 } from "@nustackdev/ui-kit";
 import { AppBar, AppBarAction, Screen, ScreenContent } from "@nustackdev/ui-kit/touch";
 import { Package, Plus, RotateCw } from "lucide-react";
-import { useCallback, useMemo, useRef } from "react";
+import { Fragment, useCallback, useMemo, useRef } from "react";
 import { useDeskOrder, useDesks, useRoles } from "../../core/desks";
 import { lookOf, type PlaneLook, usePlaneLooks } from "../../core/looks";
 import { openRule } from "../../core/open";
@@ -81,10 +81,25 @@ import { rolePlanes } from "../../sidebar/nav";
 import type { Notify, Ops } from "../../sidebar/ops";
 import { useSpecsReload } from "../../sidebar/reload";
 import { canDelete, deletePlane } from "../../sidebar/remove";
-import { patchSidebar, useExpanded, useShownTree, useSidebarValue } from "../../sidebar/state";
-import { namesOf, showsNoPlanes, siblingNames, subtreeOf, visibleRows } from "../../sidebar/tree";
+import {
+	foldBranch,
+	notePage,
+	useExpanded,
+	useReopenFolds,
+	useShownTree,
+	useSidebarValue,
+} from "../../sidebar/state";
+import {
+	branchEnds,
+	namesOf,
+	showsNoPlanes,
+	siblingNames,
+	subtreeOf,
+	visibleRows,
+} from "../../sidebar/tree";
 import { childrenOf, type PlaneTree, type Registered, ROOT_ID, rootId } from "../../sidebar/types";
 import { renameNode, setNodeIcon } from "../../space/ref";
+import { useBranchMore } from "../../space/store";
 import { confirmPlaneDelete } from "../remove";
 import { AddPlaneMenu, addGroups } from "./AddPlaneMenu";
 import { type DeskRow, deskPlanes, deskRows } from "./model";
@@ -180,17 +195,14 @@ function SidebarBody({ path }: { path: Path }) {
 		<K extends keyof Ops & string>(op: K, args: Ops[K]) => notifyOp<Ops, K>(path, op, args),
 		[key],
 	);
+	// A new session (this node drawn again after a reconnect) has heard none of the folds.
+	useReopenFolds(path, (id) => notify("plane.page", { plane_id: id }));
 
 	// Open or close a branch (a plane, or a specs group), and tell the server, as desktop does.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	const setOpen = useCallback(
 		(id: string, open: boolean) => {
-			patchSidebar(path, (s) => {
-				const next = new Set(s.expanded);
-				if (open) next.add(id);
-				else next.delete(id);
-				return { expanded: Array.from(next) };
-			});
+			foldBranch(path, id, open);
 			notify(open ? "plane.expand" : "plane.collapse", { plane_id: id });
 		},
 		[key, notify],
@@ -202,6 +214,15 @@ function SidebarBody({ path }: { path: Path }) {
 	const rows = useMemo(
 		() => visibleRows(tree, childrenOf(tree, rootId(tree)), expanded, hidden),
 		[tree, expanded, hidden],
+	);
+	const ends = useMemo(() => branchEnds(tree, rows), [tree, rows]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
+	const onMore = useCallback(
+		(parent: string) => {
+			notePage(path, parent);
+			notify("plane.page", { plane_id: parent });
+		},
+		[key, notify],
 	);
 	const loading = !loaded || !rootId(tree);
 	const selected = route.kind === "solo" ? route.plane : "";
@@ -226,13 +247,18 @@ function SidebarBody({ path }: { path: Path }) {
 								/>
 							)}
 							{rows.map((row) => (
-								<PlaneRow
-									key={row.key}
-									row={row}
-									selected={row.id === selected}
-									onToggle={() => toggle(row.id)}
-									menu={planeMenuOf(tree, row.id)}
-								/>
+								<Fragment key={row.key}>
+									<PlaneRow
+										row={row}
+										selected={row.id === selected}
+										onToggle={() => toggle(row.id)}
+										menu={planeMenuOf(tree, row.id)}
+									/>
+									{/* Every branch that ends here: its "more" line while it holds more. */}
+									{ends.get(row.key)?.map(({ parent, depth }) => (
+										<BranchMore key={parent} parent={parent} depth={depth} onMore={onMore} />
+									))}
+								</Fragment>
 							))}
 						</MobileSection>
 						<Specs registered={registered} expanded={expanded} toggle={toggle} notify={notify} />
@@ -416,6 +442,29 @@ function PlaneRow({
 				<MobileRow kind="note" depth={row.depth + 1} label="No planes inside" />
 			) : null}
 		</>
+	);
+}
+
+/** A branch's "Show more" line, while its parent holds child planes past what it shows. */
+function BranchMore({
+	parent,
+	depth,
+	onMore,
+}: {
+	parent: string;
+	depth: number;
+	onMore: (parent: string) => void;
+}) {
+	const more = useBranchMore(parent);
+	if (!more) return null;
+	return (
+		<MobileRow
+			as="button"
+			depth={depth}
+			label="Show more"
+			data-branch-more={parent}
+			onClick={() => onMore(parent)}
+		/>
 	);
 }
 

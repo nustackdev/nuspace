@@ -100,7 +100,7 @@ export function useStructure(
 			const token = createToken();
 			if (want) {
 				const { landed, ...carry } = want;
-				request(token, { ...carry, to: "document", fresh: true, line }, landed);
+				request(token, { ...carry, to: "document", line }, landed);
 			}
 			onCreated(token, (id) => {
 				if (want) rekey(token, id);

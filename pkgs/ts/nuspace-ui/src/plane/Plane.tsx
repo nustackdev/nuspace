@@ -40,8 +40,16 @@
 // Strip.tsx); a List is one cell per row. A row has no id: React keys it,
 // and a drag reads it, by its first cell. The core reads the cells in the
 // layout's reading order, so the caret and the selection walk what is
-// drawn. Each cell's record (name, source, status) comes off the space store
-// (./cells.ts), fed for the ids the frames show. A cell's markdown editor is
+// drawn. The plane walks ids: each cell's record (name, source, status) is
+// read off the space store when it is read (./cells.ts), never rendered for.
+//
+// A List holds the window its prog keeps (the server's), drawn whole. A
+// Layout draws its rows whole for now. Each cell is a `PlaneCell`, memoized
+// on what it shows and reading its own facts, so a change to one cell's row
+// or status re-renders that cell alone, and the plane not at all. A cell that slides out of a window has not left the plane: the
+// editor's state for it (selection, caret, requests) stays. Only a cell its
+// slot's driver drops (gone, ../space/store.ts), or a Layout's rows let go,
+// leaves. A cell's markdown editor is
 // found through the kit by the cell's address and talks back only in
 // intents, so nothing here reads an editor's DOM or moves its caret from
 // outside.
@@ -53,8 +61,8 @@
 import type { Path } from "@nustackdev/ui-core";
 import { markdownAt, pathKey } from "@nustackdev/ui-kit";
 import type * as React from "react";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CellFrame, type Frame } from "../cellframe/CellFrame";
+import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CellFrame, type CellFrameProps, type Frame } from "../cellframe/CellFrame";
 import {
 	docBoxSelect,
 	docColumn,
@@ -65,10 +73,10 @@ import {
 	type PlaneWidth,
 } from "../design";
 import { deletedCells } from "../refs/toast";
-import { uiPath as cellUiPath, slotPath } from "../slot/address";
-import { ask } from "../space/ref";
+import { uiPath as cellUiPath, drawnRun, slotPath, useDrawnRun } from "../slot/address";
+import { onDropped, useGoneIn } from "../space/store";
 import type { FocusRequest, PlaneApi, PlaneHandle, PlaneModel } from "./api";
-import { usePlaneCells } from "./cells";
+import { cellOver, useCellFacts, usePlaneCells } from "./cells";
 import { keyboardBusy } from "./focus/focusable";
 import { useCaret } from "./focus/useCaret";
 import { useEditors } from "./focus/useEditors";
@@ -80,9 +88,9 @@ import { useSlash } from "./input/useSlash";
 import { defaultSpecOf, type InputIntent, inputHint, type Router, router } from "./intents";
 import { DropMarks } from "./layout/DropMarks";
 import { LAYOUT_PLANE, type Mark, startDrag, useDragged, useDragMark } from "./layout/drag";
-import { inReadingOrder, linesAbove, resized, rowKey } from "./layout/model";
+import { linesAbove, resized, rowKey } from "./layout/model";
 import { Strip } from "./layout/Strip";
-import type { Can } from "./ref";
+import type { ArrangementKind, Can } from "./ref";
 import { useBoxSelect } from "./selection/useBoxSelect";
 import { useCellKeys } from "./selection/useCellKeys";
 import {
@@ -96,8 +104,8 @@ import {
 import { useStructure } from "./structure/useStructure";
 import { sugars as SUGARS, type Sugar } from "./sugar";
 import { TransferPicker } from "./TransferPicker";
-import { coerceTargets, type Target, targetsFrom } from "./transfer";
-import { type CellSpec, isBad, type LayoutRow } from "./types";
+import { targetsFrom, useTargets } from "./transfer";
+import type { CellSpec, LayoutRow } from "./types";
 import type { PlaneWrites } from "./writes";
 
 const NO_CELL_SPECS: CellSpec[] = [];
@@ -106,6 +114,7 @@ export function Plane({
 	shell,
 	slot,
 	planeId,
+	kind = "list",
 	ids,
 	layout,
 	cellSpecs = NO_CELL_SPECS,
@@ -123,7 +132,9 @@ export function Plane({
 	shell: Path;
 	slot: string;
 	planeId: string;
-	/** The ids the prog shows. */
+	/** How the prog arranges them: a List's ids are its window, a Layout's its rows. */
+	kind?: ArrangementKind | null;
+	/** The ids the prog shows, in reading order. */
 	ids: readonly string[];
 	/** How they are drawn: the Layout's rows, one row per cell for a List. */
 	layout: LayoutRow[];
@@ -148,20 +159,40 @@ export function Plane({
 	/** The sugar sets. The registry's (./sugar) unless a test hands its own. */
 	sugars?: readonly Sugar[];
 }) {
-	const shown = usePlaneCells(slot, ids);
-	// The layout's reading order: what the caret, the selection and the keys walk.
-	const cells = useMemo(() => inReadingOrder(shown, layout), [shown, layout]);
+	// In reading order already: what the caret, the selection and the keys walk.
+	const cells = usePlaneCells(slot, ids);
 	const shellKey = pathKey(shell);
+	const run = useDrawnRun(shell, slot);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	const editorPath = useMemo(() => slotPath(shell, slot), [shellKey, slot]);
 	// Per slot: two planes side by side never share a selection or a ghost.
 	const editor = useEditorState(editorPath);
-	const live = useMemo(() => new Set(cells.map((c) => c.id)), [cells]);
-	// What names a cell no longer shown is let go.
+	// What names a cell that left the plane is let go: one its slot's driver
+	// dropped, or for a Layout one its rows let go. A cell that slid out of
+	// the window is still the plane's, and keeps what names it.
+	const gone = useGoneIn(slot);
+	const heldIds = useRef<readonly string[]>(ids);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	useEffect(() => {
-		patchEditor(editorPath, (e) => pruneEditor(e, live));
-	}, [live, shellKey, slot]);
+		const left = new Set(gone);
+		if (kind === "layout") {
+			const now = new Set(ids);
+			for (const id of heldIds.current) if (!now.has(id)) left.add(id);
+		}
+		heldIds.current = ids;
+		if (left.size) patchEditor(editorPath, (e) => pruneEditor(e, left, ids.length > 0));
+	}, [gone, ids, kind, shellKey, slot]);
+	// A cell dropped after its frame let it go (a List's remove landing
+	// first) gets no gone mark: its drop prunes what names it all the same.
+	useEffect(
+		() =>
+			onDropped((dropped) => {
+				const was = readEditor(editorPath);
+				const next = pruneEditor(was, new Set(dropped), heldIds.current.length > 0);
+				if (next !== was) patchEditor(editorPath, next);
+			}),
+		[editorPath],
+	);
 
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const elRefs = useRef(new Map<string, HTMLElement>());
@@ -169,12 +200,13 @@ export function Plane({
 	const plusGhost = useRef<HTMLInputElement | null>(null);
 
 	const index = useCallback((id: string) => cells.findIndex((b) => b.id === id), [cells]);
+	const byId = useMemo(() => new Map(cells.map((c) => [c.id, c])), [cells]);
 
 	const patch = useCallback((p: EditorPatch) => patchEditor(editorPath, p), [editorPath]);
 	const read = useCallback(() => readEditor(editorPath), [editorPath]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	const editorOf = useCallback(
-		(id: string) => markdownAt(cellUiPath(shell, slot, id))?.handle ?? null,
+		(id: string) => markdownAt(cellUiPath(shell, slot, drawnRun(shell, slot), id))?.handle ?? null,
 		[shellKey, slot],
 	);
 
@@ -315,15 +347,14 @@ export function Plane({
 	// pick sends the transfer and nothing else: the cell leaves when the prog
 	// paints it gone.
 	const [transferring, setTransferring] = useState<string | null>(null);
-	const [answered, setAnswered] = useState<Target[] | null>(null);
-	const targets = answered ? targetsFrom(answered, planeId) : null;
-	const openTransfer = (id: string) => {
-		setAnswered(null);
-		ask("targets", {}, (value) => setAnswered(coerceTargets(value)));
-		setTransferring(id);
-	};
+	const paged = useTargets(transferring !== null);
+	const targets = useMemo(
+		() => (paged.targets ? targetsFrom(paged.targets, planeId) : null),
+		[paged.targets, planeId],
+	);
+	const openTransfer = (id: string) => setTransferring(id);
 
-	useEditors(shell, slot, cells, {
+	useEditors(shell, slot, run, cells, {
 		intent: (cell, i) => routing.current?.editor(cell, i) ?? false,
 		registered,
 		vanished: abandon,
@@ -331,14 +362,25 @@ export function Plane({
 
 	// A cell that ships saying it draws nothing, or whose program died or
 	// stopped, will never draw a markdown editor: what waits for one is let go,
-	// and text an input line fed it goes back into the line.
+	// and text an input line fed it goes back into the line. Checked here when
+	// a request comes, and by the cell itself (`PlaneCell`) when it goes over.
+	const letGo = useCallback(
+		(id: string) => {
+			if (editorOf(id)) return;
+			const waits = readEditor(editorPath).requests.some(
+				(r) => r.cellId === id && r.to === "document",
+			);
+			if (waits) abandon(id);
+		},
+		[editorOf, editorPath, abandon],
+	);
 	useEffect(() => {
-		for (const c of cells) {
-			const over = c.draws === false || isBad(c.status.state) || c.status.state === "stopped";
-			if (!over || editorOf(c.id)) continue;
-			if (editor.requests.some((r) => r.cellId === c.id && r.to === "document")) abandon(c.id);
+		for (const r of editor.requests) {
+			if (r.to !== "document") continue;
+			const cell = byId.get(r.cellId);
+			if (cell && cellOver(cell)) letGo(cell.id);
 		}
-	}, [cells, editor.requests, editorOf, abandon]);
+	}, [editor.requests, byId, letGo]);
 
 	// What the slot holds: the title's intents, and a press anywhere in it.
 	const pressRef = useRef(startBox);
@@ -378,15 +420,57 @@ export function Plane({
 	const editingIds = editor.editing;
 	const lastId = cells.length ? cells[cells.length - 1].id : null;
 
+	// What a cell calls back, by id: one object for the plane's life, read at
+	// event time, so a cell's props stay the same while what it shows does.
+	const hands = useRef<CellHands>(null as unknown as CellHands);
+	hands.current = {
+		pointerIn: () => {
+			if (editor.selected.length > 0) patch({ selected: [], anchor: null });
+		},
+		setEditing: (id, on) => setEditing(id, on),
+		drag: (e, id, onClick) => dragCell(e, id, onClick),
+		remove: (id) => {
+			remove([id]);
+			deletedCells([id], planeId);
+		},
+		transfer: (id) => openTransfer(id),
+		// A text selection dragged out of what a document draws becomes a
+		// cell selection. The grip has its own drag.
+		press: (e, id) => {
+			const inUi = (e.target as Element).closest?.("[data-cell-ui]");
+			if (inUi && editorOf(id)) startRange(e, id);
+		},
+		// Make room, do not make a cell. What goes here is whatever gets picked next.
+		plus: (id) => openInput(id),
+		plusAbove: (id) => openInput(above.get(id) ?? null),
+		select: (id) => select([id]),
+		// Drawn, and its markdown editor (if it has one) mounted in the same
+		// commit, before this hears it: none, open for editing or not, means
+		// none is coming. One mounted read-only waits.
+		drawn: (id) => {
+			if (markdownAt(cellUiPath(shell, slot, drawnRun(shell, slot), id)) === null) abandon(id);
+		},
+		consumed: (id) => {
+			const source = readEditor(editorPath).requests.find(
+				(r) => r.cellId === id && r.to === "source",
+			);
+			if (source) drop((r) => r.id === source.id);
+		},
+		exit: (id, dir, column) => step(id, dir, column),
+		caret: (id, where, nowhere) => {
+			const cell = byId.get(id);
+			if (cell) caret(cell, where, nowhere);
+		},
+		setEl,
+		over: (id) => letGo(id),
+	};
+
 	// One cell's row, and the input line under it when one is open there.
-	const byId = new Map(cells.map((c) => [c.id, c]));
 	const above = linesAbove(layout);
 	const renderCell = (id: string, alone?: boolean) => {
 		const cell = byId.get(id);
 		if (!cell) return null;
 		const selected = selectedIds.includes(cell.id);
-		const editing = editingIds.includes(cell.id);
-		const source = editor.requests.find((r) => r.cellId === cell.id && r.to === "source") ?? null;
 		// An input line is showing what this cell is waiting to take, or
 		// another cell still holds the markdown it will be handed (a
 		// split's tail), so the cell stays out of sight until it has it
@@ -398,68 +482,32 @@ export function Plane({
 		// so the line hands over to the cell in place, in one frame. Until
 		// then the text stays in sight where it is, in the line or in the
 		// cell it is cut from, and Escape in the line lets it go.
-		const fed =
-			!cell.status.error &&
-			editor.requests.some((r) => r.cellId === cell.id && (r.line || r.markdown) && !r.ready);
+		// Whether the cell died is its own to read (`PlaneCell`).
+		const fed = editor.requests.some(
+			(r) => r.cellId === cell.id && (r.line || r.markdown) && !r.ready,
+		);
 		return (
 			<>
-				<CellFrame
+				<PlaneCell
 					shell={shell}
 					slot={slot}
 					plane={planeId}
 					id={cell.id}
 					frame={frame}
-					hidden={fed || editor.ghost?.replace === cell.id || editor.leaving.includes(cell.id)}
+					hidden={editor.ghost?.replace === cell.id || editor.leaving.includes(cell.id)}
+					fed={fed}
 					selected={selected}
 					selectedStrong={selected && multi}
-					editing={editing}
-					focusReq={source}
+					editing={editingIds.includes(cell.id)}
+					focusReq={editor.requests.find((r) => r.cellId === cell.id && r.to === "source") ?? null}
 					dragging={dragged === cell.id}
-					marks={<DropMarks mark={markOn(mark, cell.id)} />}
+					mark={markOn(mark, cell.id)}
 					alone={alone}
-					setEl={(el) => setEl(cell.id, el)}
-					onPointerIn={() => {
-						if (editor.selected.length > 0) patch({ selected: [], anchor: null });
-					}}
-					onSetEditing={(on) => setEditing(cell.id, on)}
-					onDrag={can.arrange ? (e, onClick) => dragCell(e, cell.id, onClick) : undefined}
-					onDelete={
-						can.remove
-							? () => {
-									remove([cell.id]);
-									deletedCells([cell.id], planeId);
-								}
-							: undefined
-					}
-					onTransfer={can.remove ? () => openTransfer(cell.id) : undefined}
-					// A text selection dragged out of what a document draws
-					// becomes a cell selection. The grip has its own drag.
-					onPress={(e) => {
-						const inUi = (e.target as Element).closest?.("[data-cell-ui]");
-						if (inUi && editorOf(cell.id)) startRange(e, cell.id);
-					}}
-					// Make room, do not make a cell. What goes here is
-					// whatever gets picked next.
-					onPlus={can.insert ? () => openInput(cell.id) : undefined}
-					onPlusAbove={
-						can.insert && above.has(cell.id)
-							? () => openInput(above.get(cell.id) ?? null)
-							: undefined
-					}
-					onSelect={() => select([cell.id])}
-					// Drawn, and its markdown editor (if it has one) mounted in the same
-					// commit, before this hears it: none, open for editing or
-					// not, means none is coming. One mounted read-only waits.
-					onDrawn={() => {
-						if (markdownAt(cellUiPath(shell, slot, cell.id)) === null) {
-							abandon(cell.id);
-						}
-					}}
-					onFocusConsumed={() => {
-						if (source) drop((r) => r.id === source.id);
-					}}
-					onExit={(dir, column) => step(cell.id, dir, column)}
-					onCaret={(where, nowhere) => caret(cell, where, nowhere)}
+					drags={can.arrange}
+					removes={can.remove}
+					adds={can.insert}
+					addsAbove={can.insert && above.has(cell.id)}
+					hands={hands}
 				/>
 				{can.insert && editor.ghost?.after === cell.id ? (
 					<div className={docRow}>
@@ -469,7 +517,22 @@ export function Plane({
 			</>
 		);
 	};
-
+	const renderRow = (row: LayoutRow) =>
+		row.kind === "cell" ? (
+			<Fragment key={row.cell}>{renderCell(row.cell, true)}</Fragment>
+		) : (
+			<Strip
+				key={rowKey(row)}
+				row={row}
+				resizable={can.arrange}
+				dropAbove={mark?.kind === "strip" && mark.row === rowKey(row)}
+				renderCell={(id) => renderCell(id)}
+				onResize={(shares) => {
+					const next = resized(layout, rowKey(row), shares);
+					if (next) writes.arrange(layout, next);
+				}}
+			/>
+		);
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: the plane is the keyboard owner in cell-selection mode
 		<div
@@ -484,23 +547,7 @@ export function Plane({
 					<Ghost {...ghostProps(null, true)} />
 				</div>
 			) : null}
-			{layout.map((row) =>
-				row.kind === "cell" ? (
-					<Fragment key={row.cell}>{renderCell(row.cell, true)}</Fragment>
-				) : (
-					<Strip
-						key={rowKey(row)}
-						row={row}
-						resizable={can.arrange}
-						dropAbove={mark?.kind === "strip" && mark.row === rowKey(row)}
-						renderCell={(id) => renderCell(id)}
-						onResize={(shares) => {
-							const next = resized(layout, rowKey(row), shares);
-							if (next) writes.arrange(layout, next);
-						}}
-					/>
-				),
-			)}
+			{layout.map(renderRow)}
 			{mark?.kind === "end" ? (
 				<div className={docRow}>
 					<div className={`${docContentTrack} relative h-0`}>
@@ -552,6 +599,7 @@ export function Plane({
 			<TransferPicker
 				open={transferring !== null}
 				targets={targets}
+				more={paged.more}
 				onPick={(to) => {
 					if (transferring) writes.transfer(transferring, to);
 				}}
@@ -564,6 +612,118 @@ export function Plane({
 		</div>
 	);
 }
+
+/** What a cell calls back on its plane, by id (`PlaneCell`). */
+type CellHands = {
+	pointerIn: () => void;
+	setEditing: (id: string, on: boolean) => void;
+	drag: (e: React.PointerEvent, id: string, onClick?: () => void) => void;
+	remove: (id: string) => void;
+	transfer: (id: string) => void;
+	press: (e: React.PointerEvent, id: string) => void;
+	plus: (id: string) => void;
+	plusAbove: (id: string) => void;
+	select: (id: string) => void;
+	drawn: (id: string) => void;
+	consumed: (id: string) => void;
+	exit: NonNullable<(id: string, ...a: Parameters<NonNullable<CellFrameProps["onExit"]>>) => void>;
+	caret: (id: string, ...a: Parameters<NonNullable<CellFrameProps["onCaret"]>>) => void;
+	setEl: (id: string, el: HTMLElement | null) => void;
+	/** The cell will never draw a markdown editor now. */
+	over: (id: string) => void;
+};
+
+type PlaneCellProps = Pick<
+	CellFrameProps,
+	| "shell"
+	| "slot"
+	| "plane"
+	| "id"
+	| "frame"
+	| "hidden"
+	| "selected"
+	| "selectedStrong"
+	| "editing"
+	| "focusReq"
+	| "dragging"
+	| "alone"
+> & {
+	/** An input line or another cell feeds it text it has not taken yet: out of sight until it has, unless it died. */
+	fed: boolean;
+	mark: Mark | null;
+	/** What the plane's switches hand the cell: drag, delete and transfer, add below and above. */
+	drags: boolean;
+	removes: boolean;
+	adds: boolean;
+	addsAbove: boolean;
+	hands: React.RefObject<CellHands>;
+};
+
+/**
+ * One cell of the plane in its CellFrame. Memoized on what it shows, so a
+ * write about another cell, or the plane drawing again, renders it again
+ * only when its own flags moved. It reads its own facts (../cells.ts
+ * `useCellFacts`): a write about the cell renders the cell, never the plane.
+ * Its callbacks reach the plane through `hands` at event time.
+ */
+const PlaneCell = memo(function PlaneCell({
+	fed,
+	hidden,
+	mark,
+	drags,
+	removes,
+	adds,
+	addsAbove,
+	hands,
+	...frame
+}: PlaneCellProps) {
+	const { id, slot } = frame;
+	const facts = useCellFacts(slot, id);
+	useEffect(() => {
+		if (facts.over) hands.current.over(id);
+	}, [facts.over, id, hands]);
+	const on = useMemo(() => {
+		const h = () => hands.current;
+		return {
+			setEl: (el: HTMLElement | null) => h().setEl(id, el),
+			onPointerIn: () => h().pointerIn(),
+			onSetEditing: (on: boolean) => h().setEditing(id, on),
+			onDrag: (e: React.PointerEvent, onClick: () => void) => h().drag(e, id, onClick),
+			onDelete: () => h().remove(id),
+			onTransfer: () => h().transfer(id),
+			onPress: (e: React.PointerEvent) => h().press(e, id),
+			onPlus: () => h().plus(id),
+			onPlusAbove: () => h().plusAbove(id),
+			onSelect: () => h().select(id),
+			onDrawn: () => h().drawn(id),
+			onFocusConsumed: () => h().consumed(id),
+			onExit: (...a: Parameters<NonNullable<CellFrameProps["onExit"]>>) => h().exit(id, ...a),
+			onCaret: (...a: Parameters<NonNullable<CellFrameProps["onCaret"]>>) => h().caret(id, ...a),
+		};
+	}, [id, hands]);
+	const marks = useMemo(() => <DropMarks mark={mark} />, [mark]);
+	return (
+		<CellFrame
+			{...frame}
+			hidden={hidden || (fed && !facts.failed)}
+			marks={marks}
+			setEl={on.setEl}
+			onPointerIn={on.onPointerIn}
+			onSetEditing={on.onSetEditing}
+			onDrag={drags ? on.onDrag : undefined}
+			onDelete={removes ? on.onDelete : undefined}
+			onTransfer={removes ? on.onTransfer : undefined}
+			onPress={on.onPress}
+			onPlus={adds ? on.onPlus : undefined}
+			onPlusAbove={addsAbove ? on.onPlusAbove : undefined}
+			onSelect={on.onSelect}
+			onDrawn={on.onDrawn}
+			onFocusConsumed={on.onFocusConsumed}
+			onExit={on.onExit}
+			onCaret={on.onCaret}
+		/>
+	);
+});
 
 /** The part of a drag's mark that is drawn on cell `id`, null for none. */
 function markOn(mark: Mark | null, id: string): Mark | null {

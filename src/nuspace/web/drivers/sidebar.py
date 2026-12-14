@@ -8,23 +8,29 @@ dot-named ones too: the browser hides those behind its switch. A slot
 opening on a plane opens every branch above it for the tab
 (``web.reveal``, from the device's slot arm), so the branches down to that
 plane ship: the browser reveals and highlights a deep plane off its own
-tree, never climbing past what it holds.
+tree, never climbing past what it holds. A plane past its branch's first
+page is not in the tree until the tab pages to it, so it shows no
+highlight until then: a known gap.
 
 **The tree is the space store's.** A branch ships to the tab's SpaceRef
-(:mod:`nuspace.web.refs.space`): ``set_planes {parent, ids}``, the branch in
-order, and ``set_nodes`` with only the rows that changed
-(:func:`~nuspace.web.ops.info.node_row`). Every write to a plane is a core
-op the browser sends SpaceRef (:mod:`.space`); the sidebar's own node hears
-only its folds and the specs rescan.
+(:mod:`nuspace.web.refs.space`) by change: ``tree.insert``, ``tree.remove``
+and ``tree.clear`` of child plane ids, ``tree.more`` when the plane holds
+more than the branch shows, and ``set_nodes`` with only the rows that
+changed (:func:`~nuspace.web.ops.info.node_row`). Every write to a plane is
+a core op the browser sends SpaceRef (:mod:`.space`); the sidebar's own
+node hears only its folds, its pages and the specs rescan.
 
 **One arm per open branch**, root's included, born and cancelled as the
-tab folds and unfolds. An arm watches its plane's ``Children.modified_at``
-(a child plane added, removed, restored, moved, renamed or transferred)
-and each child plane's ``icon`` and ``classes``, and ships nothing when
-nothing it shows moved. So a keystroke, a cell added or a write in a closed
-branch reship nothing, and a rename reships one row. A branch closed ships
-empty. Level, with no re-checks: a missed notification leaves the branch
-stale until its next change.
+tab folds and unfolds. A branch is a window: the first page of its child
+planes (``Conn.connections[sid].expanded[plane]``, a page more each time
+the tab asks with ``plane.page``). Its order follower re-reads the window
+when the plane's child planes index moves (a child plane added, removed,
+restored, moved, transferred) or the window grows, and ships what changed
+against what it shipped. Its rows follow each child plane in the window:
+its icon, classes, kind and its entry (a rename). So a keystroke, a cell
+added or a write in a closed branch reship nothing, and a rename reships
+one row. A branch closed ships ``tree.clear``. Each follower re-reads a
+few times in its first second (``nu.RECHECK_AFTER``).
 """
 
 from __future__ import annotations
@@ -33,16 +39,19 @@ from typing import TYPE_CHECKING
 
 import nu
 import nuspace
+from nu.lang import UNSET, Unset
 from nuspace.ops.brackets import atomic
 from nuspace.shapes.node import ROOT
 from nuspace.shapes.space import Space
 from nuspace.utils import keys_of
 from nuspace.web import ops as web
 from nuspace.web.drivers._arms import Arms
-from nuspace.web.ops.info import node_row, wire_id
+from nuspace.web.drivers.cellframe import row_feed
+from nuspace.web.ops.info import node_row, store_id, wire_id
 from nuspace.web.ops.specs import entries, rescan
 from nuspace.web.refs import sidebar as interactions
-from nuspace.web.shapes import Conn
+from nuspace.web.refs.lists import ListOps, ship_ops
+from nuspace.web.shapes import PAGE, Conn
 
 
 if TYPE_CHECKING:
@@ -65,83 +74,89 @@ def registered_entries(planes: Iterable[PlaneSpec]) -> list[dict]:
     return entries(planes)
 
 
-def branch(plane: nu.StrArg) -> nu.List:
-    """One branch's rows: the live child planes of ``plane``, in sibling order. Bare read.
+def branch(plane: nu.StrArg, *, limit: nu.IntArg | Unset = UNSET) -> nu.List:
+    """One branch's rows: the live child planes of ``plane``, in sibling order, the first ``limit``. Bare read.
 
     Off the child planes index (:func:`nuspace.plane.child_planes`), so a
     plane's cells are never read. Root's branch is the top level. Each row
     is the node as the space store holds it (:func:`~nuspace.web.ops.info.node_row`).
-    Cost: O(child planes), a few reads each.
+    Cost: O(the rows read), a few reads each.
     """
-    kids = nuspace.plane.child_planes(plane)
+    kids = nuspace.plane.child_planes(plane, limit=limit)
     return nu.List(kids).iter().map(lambda k: node_row(nu.Str(k), plane)).to_list()
 
 
-class _Shipped(nu.Shape):
-    """What a branch arm shipped last: its ids in order, and its rows by id."""
+def _window(sid: nu.StrArg, plane: nu.Str) -> nu.Dict:
+    """What a branch shows: ``{ids, more}``, its first page of child planes and whether there are more. Bare read."""
+    size = nu.Int(Conn.connections[sid].expanded[plane].fallback(PAGE))
+    read = nu.List(nuspace.plane.child_planes(plane, limit=size + 1))
+    return nu.Dict.of(ids=read[:size], more=read.len() > size)
 
-    ids = nu.ObjectRef.slot()
-    rows = nu.ObjectRef.slot()
 
+def _branch(arms: Arms, space: SpaceRef, sid: nu.StrArg, plane: nu.Str) -> nu.Nu:
+    """One open branch: its window's order by change, and each row in it, live.
 
-def _branch(arms: Arms, space: SpaceRef, plane: nu.Str) -> nu.Nu:
-    """One open branch: its order and changed rows shipped, again when its entries or a child plane change.
-
-    Watches the plane's ``Children.modified_at`` (a child added, removed,
-    restored, moved, renamed or transferred in or out; also any cell write
-    to its entries, which then ships nothing) and the ``icon`` and
-    ``classes`` of each child plane, re-subscribed when the children move.
-    Ships ``set_planes`` when the order differs from what it shipped last
-    and ``set_nodes`` with only the rows that differ. On its way out (the
-    branch closed, the tab gone) it ships the branch empty, as a closed
-    branch shows. Cost a wake: O(child planes).
+    The order follower starts from ``tree.clear`` and an empty list sent,
+    then on every wake re-reads the window and ships the ops that turn
+    what it sent into it, and ``tree.more`` when that flips. Woken by the
+    plane's child planes index (an id put or deleted, the order moved) and
+    the window's size: never by a cell. On its way out (the branch closed,
+    the tab gone) it ships ``tree.clear``. Cost a wake: O(window).
     """
     parent = wire_id(plane)
-    stamp = Space.entries[plane].modified_at
-    ids, rows = _Shipped.ids, _Shipped.rows
+    index = Space.indexes.child_planes[plane].ids
+    size = Conn.connections[sid].expanded[plane]
 
-    def got(held: nu.ObjectRef) -> nu.Nu:
-        now = nu.List(held)
-        listed = now.iter().map(lambda r: nu.Dict(r)["id"]).to_list()
-        was = nu.Dict(rows)
-        changed = now.iter().filter(lambda r: nu.Dict(r) != was.get_item(nu.Dict(r)["id"], None))
-        fresh = nu.List(changed.to_list())
-        by_id = nu.dict(now.iter().map(lambda r: nu.List.of(nu.Dict(r)["id"], r)).to_list())
-        # ``ids`` is None before the first ship: an empty branch ships once too.
-        moved = nu.Object(listed) != nu.Object(ids)
-        rowed = nu.IfDo(fresh.len() > 0, space.set_nodes(fresh))
-        ordered = nu.IfDo(moved, space.set_planes(parent, nu.List(listed)))
-        return rowed >> ordered >> ids.set(nu.List(listed)) >> rows.set(by_id)
-
-    ship = arms.guard(nu.let(got, held=atomic(branch(plane))), "branch")
-
-    def icons(at: nu.Nu) -> nu.Nu:
-        kids = nu.list(at)
-        change = nu.OnAny(
-            stamp.on_change(),
-            nu.OnAnyEach(kids, lambda k: Space.nodes[nu.Str(k)].icon.on_change()),
-            nu.OnAnyEach(kids, lambda k: Space.nodes[nu.Str(k)].classes.on_change()),
+    def wake() -> nu.Nu:
+        return atomic(
+            nu.OnAny(index.on_children_change(), index.on_order_change(), size.on_change())
         )
-        return nu.Reconcile(atomic(change), ship)
 
-    kids = atomic(nu.tuple(nuspace.plane.child_planes(plane)))
-    live = nu.ReconcileLatest(kids, atomic(stamp.on_change()), icons)
-    closed = nu.TryCatch(space.set_planes(parent, []), catch=lambda _: nu.Noop())
-    held = nu.TryCatch(live, finally_=closed)
-    return arms.kept(nu.let(_Shipped, held, ids=None, rows=nu.Dict.create()), "branch")
+    def order(sent: nu.ObjectRef, more: nu.ObjectRef) -> nu.Nu:
+        def ship(held: nu.ObjectRef) -> nu.Nu:
+            got = nu.Dict(held)
+            ids = nu.List(got["ids"])
+            sends = ship_ops(
+                ListOps(nu.List(sent), ids),
+                lambda i, a: space.tree_insert(parent, i, a),
+                lambda i: space.tree_remove(parent, i),
+            )
+            flipped = nu.IfDo(
+                nu.Object(got["more"]) != nu.Object(more),
+                space.tree_more(parent, nu.Bool(got["more"])) >> more.set(got["more"]),
+            )
+            return sends >> sent.set(ids) >> flipped
+
+        passed = arms.guard(nu.let(ship, held=atomic(_window(sid, plane))), "branch")
+        return space.tree_clear(parent) >> nu.Reconcile(wake(), passed, after=nu.RECHECK_AFTER)
+
+    ids = nu.List(nu.Dict(_window(sid, plane))["ids"])
+    rows = nu.ReconcileLatestEach(
+        atomic(ids),
+        wake(),
+        lambda k: row_feed(arms, space, plane, nu.Str(k), framed=False, drops=False),
+        after=nu.RECHECK_AFTER,
+    )
+    followed = nu.let(order, sent=nu.List.create(), more=None)
+    closed = nu.TryCatch(space.tree_clear(parent), catch=lambda _: nu.Noop())
+    live = nu.TryCatch(nu.ParallelAsync(followed, rows), finally_=closed)
+    return arms.kept(live, "branch")
 
 
 def _tree(arms: Arms, space: SpaceRef, sid: nu.StrArg) -> nu.Nu:
     """The tab's tree: an arm for root's branch and one per branch the tab has open. Never ends.
 
-    A fold or a reveal adds or cancels arms; the others go on untouched.
+    A fold or a reveal adds or cancels arms; the others go on untouched. A
+    branch's page growing restarts nothing here: its own follower hears it.
     """
     expanded = Conn.connections[sid].expanded
-    opened = nu.List.of(ROOT) + keys_of(expanded)
+    others = keys_of(expanded).iter().filter(lambda p: nu.Str(p) != ROOT).to_list()
+    opened = nu.List.of(ROOT) + nu.List(others)
     each = nu.ReconcileLatestEach(
         atomic(opened),
-        atomic(expanded.on_change()),
-        lambda at: _branch(arms, space, nu.Str(at)),
+        atomic(expanded.on_children_change()),
+        lambda at: _branch(arms, space, sid, nu.Str(at)),
+        after=nu.RECHECK_AFTER,
     )
     return arms.kept(each, "tree")
 
@@ -168,6 +183,11 @@ def sidebar_feed(sidebar: Ref, space: SpaceRef, sid: nu.StrArg, toasts: Ref) -> 
             "collapse",
             interactions.on_collapse(sidebar),
             lambda p, _: atomic(web.collapse(sid, p)),
+        ),
+        arms.plane_event(
+            "page",
+            interactions.on_page(sidebar),
+            lambda p, _: atomic(web.page_branch(sid, store_id(p))),
         ),
         arms.event("specs.reload", interactions.on_reload_specs(sidebar), lambda _: rescan()),
     )

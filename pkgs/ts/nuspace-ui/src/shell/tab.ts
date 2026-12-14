@@ -19,8 +19,8 @@
 // going back to the logo is a copy, not a guess. The DOM is only touched when
 // what the tab shows changes, so typing in a cell never repaints the favicon.
 
-import { getNode, type Path } from "@nustackdev/ui-core";
-import { useTree } from "@nustackdev/ui-kit";
+import type { Path } from "@nustackdev/ui-core";
+import { useNodeSelect } from "@nustackdev/ui-kit";
 import { useEffect } from "react";
 import { useFocusedRoute, useRoute } from "../core/router";
 import { parseIcon } from "../icon/parse";
@@ -28,8 +28,7 @@ import { slotPath } from "../slot/address";
 import { slotIdOf } from "../slot/id";
 import type { Fallback } from "../slot/state";
 import { TITLE_FALLBACK } from "../slot/titles";
-import { spacePath } from "../space/store";
-import type { SpaceNode } from "../space/types";
+import { useSpaceNode } from "../space/store";
 
 /** The product name, the title with nothing open. */
 export const DEFAULT_TITLE = "nuspace";
@@ -130,39 +129,26 @@ export function applyTab(tab: Tab): void {
 
 // -- The hook ----------------------------------------------------------------
 
-/**
- * The focused plane's node, off the space store. Null when there is none to
- * show (nothing open, absent), undefined while it is still loading.
- */
-function focusedNode(
-	root: Parameters<typeof getNode>[0],
-	shell: Path | null,
-	id: string,
-): SpaceNode | null | undefined {
-	if (!shell || !id) return null;
-	const fallback = getNode(root, slotPath(shell, slotIdOf(id)))?.props.fallback as
-		| Fallback
-		| null
-		| undefined;
-	if (fallback?.reason === "absent") return null;
-	return (getNode(root, spacePath())?.props.nodes as Record<string, SpaceNode> | undefined)?.[id];
-}
+const NOWHERE: Path = ["\0"];
 
 /**
  * Keep the tab in step with what the stage shows. Used once, by the shell.
- * Selects strings, so a cell edit re-renders nothing here.
+ * Reads the focused plane's node and its slot's fallback, so a cell edit
+ * re-renders nothing here.
  */
 export function useTab(stage: Path | null): void {
 	const route = useRoute();
 	const desk = route.kind === "item" || route.kind === "desk" ? route.name || DEFAULT_TITLE : "";
 	const empty = route.kind === "desk";
 	const focused = useFocusedRoute();
+	const node = useSpaceNode(stage && focused ? focused : null);
+	const absent = useNodeSelect(
+		stage && focused ? slotPath(stage, slotIdOf(focused)) : NOWHERE,
+		(n) => (n?.props.fallback as Fallback | null | undefined)?.reason === "absent",
+	);
 	// undefined: still loading, leave the tab as it is. null: the defaults.
-	const title = useTree((s) => {
-		const node = focusedNode(s.root, stage, focused);
-		return node === undefined ? undefined : (node?.title ?? null);
-	});
-	const icon = useTree((s) => focusedNode(s.root, stage, focused)?.icon ?? "");
+	const title = !stage || !focused || absent ? null : node ? node.title : undefined;
+	const icon = node?.icon ?? "";
 	const loading = !empty && title === undefined;
 	const tab = tabFor(empty || title == null ? null : { title, icon }, desk);
 	const shownTitle = tab.title;
