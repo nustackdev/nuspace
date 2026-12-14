@@ -54,9 +54,10 @@ own entry binds.
 The env is read where the prog runs (``Here.env``), never baked into the
 transform, so one built prog serves every tab and slot. No ``web``
 namespace in the env (a run from ``/.init``, an agent, a test): no
-transform, the node runs headless. The address is asked at every load, so a
-web restarted on another port is found by the next one; asking it raises
-when no web says where it is, and that fails the node loading.
+transform, the node runs headless. The slot's plane asks the address at
+every load, so a web restarted on another port is found by its next run,
+and holds the answer for the cells in its process; asking it raises when no
+web says where it is, and that fails the node loading.
 
 Safe for a worker to import.
 """
@@ -114,8 +115,11 @@ class OnTab:
             (local keeps it with its infra).
         uploads: The upload area's root, where the tab's posted files land.
             Not given, no upload view is bound.
-        around: A bracket the piped session opens inside, for what reading
-            ``address`` needs (a client to where it is kept). Not given, none.
+        around: A bracket reading ``address`` opens inside, for what it
+            needs (a client to where it is kept), shut once read. Not given,
+            none. The slot's plane reads it and holds it for the cells it
+            runs in its process, so only a node with no plane above it in
+            its process reads it again.
     """
 
     __slots__ = ("address", "around", "uploads")
@@ -137,17 +141,37 @@ class OnTab:
             return ()
         address, uploads, around = self.address, self.uploads, self.around
 
+        # Asked with its client open for the read only, never for the node's life.
+        looked = address if around is UNSET else nu.With(around, body=address)
+
         def on_tab(term: nu.Nu) -> nu.Nu:
             from nuspace.kernel.here import Here, here_id
 
             node, slot, run = here_id(), _env("slot"), nu.Str(Here.run)
             ui = cell_ui(Shell.shell, slot, run, node)
             rooted = CellRoot(Shell.shell, slot, run, node)(term)
-            body = nu.IfDo(node == _env("plane"), term, ui.erase() >> _held(rooted, ui))
-            piped = piped_session(address, _env("sid"), body, uploads=uploads)
-            return piped if around is UNSET else nu.With(around, body=piped)
+
+            def piped(at: nu.StrArg, body: nu.Nu) -> nu.Nu:
+                return piped_session(at, _env("sid"), body, uploads=uploads)
+
+            # The plane asks once and holds the answer for the cells it runs
+            # in its process; a cell with no plane frame in scope asks itself.
+            plane = nu.let(_Asked, piped(nu.Str(_Asked.address), term), address=looked)
+            known = nu.TryCatch(nu.Str(_Asked.address), errors=LookupError, catch=looked)
+            cell = nu.let(lambda at: piped(nu.Str(at), ui.erase() >> _held(rooted, ui)), at=known)
+            return nu.IfDo(node == _env("plane"), plane, cell)
 
         return (on_tab,)
+
+
+class _Asked(nu.Shape):
+    """Web's session address as the slot's plane asked it: bound with ``let`` around its run.
+
+    The cells it runs in its own process read it here rather than ask
+    again. Its run is tab bound, so the answer outlives no web it names.
+    """
+
+    address = nu.StrRef.slot()
 
 
 def _held(term: nu.Nu, ui: nu.Nu) -> nu.Nu:
