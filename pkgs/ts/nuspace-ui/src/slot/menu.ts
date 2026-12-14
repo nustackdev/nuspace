@@ -6,7 +6,7 @@
 // and delete a sidebar row sends, by id, never by where the menu is. The
 // head (title, icon, path) is the space store's. Restart is the slot's own
 // (ShellRef `slot.restart`, a new run). The plane's View settings are its
-// prog's, not the menu's (task-204 protocol v2).
+// prog's, not the menu's.
 
 import type { Path } from "@nustackdev/ui-core";
 import { useSlotNames } from "../core/paths";

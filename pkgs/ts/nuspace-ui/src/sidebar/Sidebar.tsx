@@ -77,7 +77,14 @@ import { SidebarFooter } from "./SidebarFooter";
 import { SidebarHeader } from "./SidebarHeader";
 import { SectionAction, SidebarSection, useSectionFold } from "./SidebarSection";
 import { ReloadSpecs, Specs, specGroups, specLines } from "./Specs";
-import { patchSidebar, useExpanded, useShownTree, useSidebarValue } from "./state";
+import {
+	foldBranch,
+	notePage,
+	useExpanded,
+	useReopenFolds,
+	useShownTree,
+	useSidebarValue,
+} from "./state";
 import { visibleRows } from "./tree";
 import { childrenOf, ROOT_ID, rootId } from "./types";
 import { useReveal } from "./useReveal";
@@ -108,16 +115,22 @@ export function Sidebar({ path }: NodeProps) {
 		[key],
 	);
 
+	// A new session (this node drawn again after a reconnect) has heard none of the folds.
+	useReopenFolds(path, (id) => notify("plane.page", { plane_id: id }));
+	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
+	const onMore = useCallback(
+		(parent: string) => {
+			notePage(path, parent);
+			notify("plane.page", { plane_id: parent });
+		},
+		[key, notify],
+	);
+
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	const onToggle = useCallback(
 		(id: string) => {
 			const open = !expanded.has(id);
-			patchSidebar(path, (s) => {
-				const next = new Set(s.expanded);
-				if (open) next.add(id);
-				else next.delete(id);
-				return { expanded: Array.from(next) };
-			});
+			foldBranch(path, id, open);
 			notify(open ? "plane.expand" : "plane.collapse", { plane_id: id });
 		},
 		[key, expanded, notify],
@@ -130,8 +143,10 @@ export function Sidebar({ path }: NodeProps) {
 	const collapseAll = useCallback(() => {
 		const open = expandedList.filter((id) => Object.hasOwn(tree, id));
 		if (!open.length) return;
-		patchSidebar(path, (s) => ({ expanded: s.expanded.filter((id) => !open.includes(id)) }));
-		for (const id of open) notify("plane.collapse", { plane_id: id });
+		for (const id of open) {
+			foldBranch(path, id, false);
+			notify("plane.collapse", { plane_id: id });
+		}
 	}, [key, expandedList, tree, notify]);
 
 	const hidden = useMemo(() => rolePlanes(roles), [roles]);
@@ -232,6 +247,7 @@ export function Sidebar({ path }: NodeProps) {
 										selKey={selKey}
 										onToggle={onToggle}
 										reveal={reveal}
+										onMore={onMore}
 									/>
 								</SidebarSection>
 								{groups.length ? (

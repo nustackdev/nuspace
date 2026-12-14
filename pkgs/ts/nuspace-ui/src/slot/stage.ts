@@ -17,38 +17,68 @@
 // What a slot's run drew stays in the tree after it closes: nav stops the
 // run, and nothing on the wire takes the drawing down. Reopened, the slot
 // would draw it again until the new run erases it. So the browser takes it
-// down itself: a slot's UI goes when it closes, and a frame from the run that
-// drew it is refused until the slot opens again (`admits`, on the socket).
-// Reopening clears it once more before the slot is asked for, so a reopened
-// slot always starts from nothing drawn.
+// down itself: a slot's UI goes when it closes, and a frame under it is
+// refused until the slot opens again (`admits`, on the socket). Reopening
+// clears it once more before the slot is asked for, so a reopened slot always
+// starts from nothing drawn.
+//
+// ## A restarted slot shows one run
+//
+// Each run draws under its own subtree (`<shell>/ui/<slot>/<run>`,
+// ./address.ts) and the slot draws one, `drawn` (./state.ts). Once the run
+// the device names has painted, the slot swaps to it (`swapRun`): the runs
+// named before it go, and a late frame of one is refused. A run not named
+// yet keeps its early frames. The runs refused per slot are the
+// last few replaced, and go with the slot.
 
 import type { Frame, Path } from "@nustackdev/ui-core";
 import { nodeAt, pathKey, tree, useProps } from "@nustackdev/ui-kit";
 import { useMemo } from "react";
+import { forgetShown } from "../cellframe/shown";
 import type { CellSpec } from "../plane/types";
-import { SLOTS, slotUiPath } from "./address";
+import { runUiPath, SLOTS, slotPath, slotUiPath } from "./address";
 
-// -- Closed slots --------------------------------------------------------------
+// -- Refused drawings ----------------------------------------------------------
 
+/** The refused UI roots, by depth: a frame under one is dropped. */
+const refused = new Map<number, Set<string>>();
 /** The UI of each closed slot, by slot id: taken down, and refused until it reopens. */
 const closed = new Map<string, Path>();
-/** Every path in `closed`, keyed, for the one lookup a frame costs. */
-const refused = new Set<string>();
-/** How deep a slot's UI root is. Every one is the same depth: one shell. */
-let slotDepth = 0;
+/** The run roots each open slot replaced, oldest first. */
+const replaced = new Map<string, Path[]>();
+
+/** How many replaced runs a slot keeps refusing: a late frame comes soon after its run went. */
+const REPLACED_KEPT = 8;
+
+function refuse(path: Path): void {
+	let keys = refused.get(path.length);
+	if (!keys) {
+		keys = new Set();
+		refused.set(path.length, keys);
+	}
+	keys.add(pathKey(path));
+}
+
+function admit(path: Path): void {
+	const keys = refused.get(path.length);
+	keys?.delete(pathKey(path));
+	if (keys && !keys.size) refused.delete(path.length);
+}
 
 function takeDown(ui: Path): void {
-	if (nodeAt(ui)) tree.getState().remove(ui);
+	if (nodeAt(ui)) tree.remove(ui);
 }
 
 /**
  * Whether an inbound frame may land. False for one under the UI of a closed
- * slot: a late frame from the run it stopped, which would draw it back into
- * the tree for the next open to show.
+ * slot, or of a run its slot replaced: a late frame of a run that stopped,
+ * which would draw it back into the tree.
  */
 export function admits(frame: Frame): boolean {
-	if (refused.size === 0 || frame.ref.length < slotDepth) return true;
-	return !refused.has(pathKey(frame.ref.slice(0, slotDepth)));
+	for (const [depth, keys] of refused) {
+		if (frame.ref.length >= depth && keys.has(pathKey(frame.ref.slice(0, depth)))) return false;
+	}
+	return true;
 }
 
 /**
@@ -64,7 +94,7 @@ export function settleSlots(shell: Path, open: readonly string[]): void {
 		const ui = closed.get(id);
 		if (!ui) continue;
 		closed.delete(id);
-		refused.delete(pathKey(ui));
+		admit(ui);
 		takeDown(ui);
 	}
 	const slots = [...shell, SLOTS];
@@ -72,11 +102,46 @@ export function settleSlots(shell: Path, open: readonly string[]): void {
 		if (open.includes(id)) continue;
 		const ui = slotUiPath(shell, id);
 		closed.set(id, ui);
-		slotDepth = ui.length;
-		refused.add(pathKey(ui));
+		refuse(ui);
+		for (const run of replaced.get(id) ?? []) admit(run);
+		replaced.delete(id);
 		takeDown(ui);
-		tree.getState().remove([...slots, id]);
+		tree.remove([...slots, id]);
+		forgetShown(id);
 	}
+}
+
+/**
+ * Slot `slot` draws run `run` from now on ("" for none): the runs named
+ * before it (`named`, ./state.ts) go, and a late frame of one is refused. A
+ * run not named yet keeps its early frames, and a run named after `run`
+ * stays named. What the slot's PlaneRef calls once the run the device names
+ * has painted, or at once for none.
+ */
+export function swapRun(shell: Path, slot: string, run: string): void {
+	const at = slotPath(shell, slot);
+	const node = nodeAt(at);
+	if (!node || (node.props.drawn ?? "") === run) return;
+	const named = Array.isArray(node.props.named) ? (node.props.named as string[]) : [];
+	const upTo = run ? named.indexOf(run) : named.length;
+	const gone = new Set(upTo < 0 ? named.filter((r) => r !== run) : named.slice(0, upTo));
+	const drawn = typeof node.props.drawn === "string" ? node.props.drawn : "";
+	if (drawn && drawn !== run) gone.add(drawn);
+	tree.batch(() => {
+		tree.setProps(at, { drawn: run, named: upTo < 0 ? [run] : named.slice(upTo) });
+		const kept = replaced.get(slot) ?? [];
+		for (const other of gone) {
+			const root = runUiPath(shell, slot, other);
+			takeDown(root);
+			refuse(root);
+			kept.push(root);
+		}
+		while (kept.length > REPLACED_KEPT) {
+			const old = kept.shift();
+			if (old) admit(old);
+		}
+		replaced.set(slot, kept);
+	});
 }
 
 // -- Reads -------------------------------------------------------------------

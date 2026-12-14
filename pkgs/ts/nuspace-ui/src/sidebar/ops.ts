@@ -28,6 +28,8 @@ export type Ops = {
 	"plane.expand": { plane_id: string };
 	/** The sidebar closed a branch. */
 	"plane.collapse": { plane_id: string };
+	/** A page more of a branch's child planes; `"space"` is the top. Opens a closed branch with one page. */
+	"plane.page": { plane_id: string };
 	/**
 	 * The Specs section's reload chip: the server scans the installed packages
 	 * again and writes `set_registered` back (./state.ts).

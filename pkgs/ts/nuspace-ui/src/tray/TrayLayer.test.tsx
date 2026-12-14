@@ -51,7 +51,7 @@ beforeEach(() => {
 		spaceOp("set_nodes", {
 			nodes: [{ id: "p1", kind: "plane", name: "notes", title: "Notes", classes: ["web"] }],
 		});
-		tree.getState().write(
+		tree.write(
 			slotPath(STAGE, "p1").map((s) => [s, null] as [string, null]),
 			{ plane: "p1", trail: [] },
 		);
@@ -69,8 +69,8 @@ afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
 	for (const id of getTrays().order) act(() => closeTrayPane(id));
-	act(() => tree.getState().remove(STAGE));
-	act(() => tree.getState().remove(SPACE));
+	act(() => tree.remove(STAGE));
+	act(() => tree.remove(SPACE));
 });
 
 const items = () =>
@@ -216,9 +216,9 @@ describe("a child's tray while the stage shows its parent", () => {
 		asItWas();
 	});
 
-	it("leaves once the parent's open branch no longer lists it", () => {
+	it("stays when the parent's open branch no longer lists it: only its slot says absent", () => {
 		landTree(["p2"]);
-		expect(getTrays().order).toEqual([]);
+		asItWas();
 	});
 
 	it("leaves the tray when the stage shows its plane itself, no locked chip", () => {

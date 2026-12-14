@@ -1,11 +1,14 @@
 // The "Move to plane" picker: the planes a cell can go to (./transfer.ts),
 // searchable, and picking one transfers the cell to its end. The list is
-// asked for as it opens: a kit spinner stands in until the answer lands.
+// asked for as it opens, a page at a time (./transfer.ts `useTargets`): a
+// kit spinner stands in until the first page lands, and a "More planes" row
+// asks the next while there is one.
 //
 // A kit `CommandPalette`, as the Add plane popup (../sidebar/AddPlane.tsx):
-// the dialog, the arrows, Enter and Escape are its own. The rows are ranked
-// here like every registry menu (../menu/rank.ts), by title, and by id
-// past that, so a plane is found by either.
+// the dialog, the arrows, Enter and Escape are its own. The rows come newest
+// first, as the pages do; a search ranks them here like every registry menu
+// (../menu/rank.ts), by title, and by id past that, so a plane is found by
+// either.
 
 import {
 	CommandEmpty,
@@ -26,12 +29,15 @@ import type { Target } from "./transfer";
 export function TransferPicker({
 	open,
 	targets,
+	more = null,
 	onPick,
 	onClose,
 }: {
 	open: boolean;
 	/** Where the cell can go, in order (../transfer.ts `targetsFrom`). Null while loading. */
 	targets: readonly Target[] | null;
+	/** Ask a page more; null when there is none. */
+	more?: (() => void) | null;
 	onPick: (planeId: string) => void;
 	/** Shut, picked or not. `picked` says which. */
 	onClose: (picked: boolean) => void;
@@ -92,6 +98,11 @@ export function TransferPicker({
 							/>
 						</CommandItem>
 					))}
+					{more ? (
+						<CommandItem value="\0more" onSelect={more} className={menuItem}>
+							<MenuEntry icon={null} label="More planes" query="" />
+						</CommandItem>
+					) : null}
 				</CommandGroup>
 			</CommandList>
 			{rows.length === 0 ? null : <MenuKeys action="Move" />}

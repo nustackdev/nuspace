@@ -11,6 +11,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CellState } from "../plane/types";
+import { holdShown } from "../space/store";
 import { mountSpace, spaceOp } from "../space/testing";
 import { CellFrame } from "./CellFrame";
 import { VIEW_LOADER_DELAY_MS } from "./Program";
@@ -31,6 +32,8 @@ function render(
 ) {
 	const noop = () => {};
 	act(() => {
+		// The frame shows it as it mounts: its row lands for a shown id.
+		holdShown("p1", "c1");
 		spaceOp("set_nodes", {
 			nodes: [{ id: "c1", kind: "cell", name: "c1", parent: "p1", source: "", draws }],
 		});
@@ -68,8 +71,8 @@ beforeEach(() => {
 afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
-	tree.getState().remove(["space"]);
-	tree.getState().remove(["shell"]);
+	tree.remove(["space"]);
+	tree.remove(["shell"]);
 	vi.useRealTimers();
 });
 
@@ -167,11 +170,11 @@ describe("a cell whose view is on the way", () => {
 	});
 
 	it("shows the chip, not the skeleton, once a drawn view is cleared", () => {
-		const out = ["shell", "ui", "p1", "c1", "out"];
+		const out = ["shell", "ui", "p1", "", "c1", "out"];
 		render(true, "running", "", true);
-		act(() => tree.getState().dispatch({ op: OPS.write, ref: out, payload: { value: "hi" } }));
+		act(() => tree.dispatch({ op: OPS.write, ref: out, payload: { value: "hi" } }));
 		expect(body()).not.toContain("No view");
-		act(() => tree.getState().dispatch({ op: OPS.remove, ref: out, payload: null }));
+		act(() => tree.dispatch({ op: OPS.remove, ref: out, payload: null }));
 		expect(body()).toBe("No view");
 		wait(VIEW_LOADER_DELAY_MS);
 		expect(loading()).toBe(false);

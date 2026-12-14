@@ -13,16 +13,19 @@
 // `canSend` says the same up front, for a surface that hides what it cannot do.
 //
 // Two events are asks: `info` and `targets` carry a throwaway token and the
-// server answers once under it (`answer`, ./store.ts). A create answers the
+// server answers once under it (`answer`, ./store.ts); nothing keeps the
+// answer, it goes to whoever asked. A create answers the
 // same way it always has, as `created` on the toast ref (./create.ts).
 //
 // Optimistic where a surface shows the change at once: a rename and an icon
-// patch the store's node now, and the next `set_nodes` confirms them.
+// patch the store's node now, and the next `set_nodes` confirms them. A
+// refused one comes back as the node's true row, before the error toast,
+// which puts it back: no rollback here.
 
 import { emit, isWatched } from "@nustackdev/ui-kit";
-import { useWatched } from "../core/watched";
+import { online } from "../core/connection";
 import { createToken } from "./create";
-import { onAnswer, patchSpaceNode, spacePath } from "./store";
+import { dropAnswer, onAnswer, patchSpaceNode, spacePath } from "./store";
 
 /** Where a placed thing goes: before or after a sibling, neither for the end. */
 export type Anchor = { before?: string; after?: string };
@@ -58,10 +61,12 @@ export type SpaceEvents = {
 	restart: { slot: string; id: string };
 	/** Ask what `id` is, and how it runs in `slot` when given. */
 	info: { token: string; id: string; parent?: string; slot?: string };
-	/** Ask where a cell may go: live, non-system planes of class `web`. */
-	targets: { token: string };
-	/** The full list of ids slot `slot` shows: what its frames are fed. */
-	shown: { slot: string; ids: string[] };
+	/**
+	 * Ask a page of where a cell may go (live, non-system planes of class
+	 * `web`), newest first, past `before` ("" or left out: from the newest).
+	 * Answered `{items, cursor}`; `cursor` "" once there is no more.
+	 */
+	targets: { token: string; before?: string };
 };
 
 export type SpaceEvent = keyof SpaceEvents;
@@ -76,24 +81,24 @@ export function canSend(event: SpaceEvent): boolean {
 	return isWatched(spacePath(), event);
 }
 
-/** Whether the server takes `event`, re-rendering when that changes. */
-export function useCanSend(event: SpaceEvent): boolean {
-	return useWatched(spacePath(), event);
-}
-
 /**
- * Ask `event` and return its token: the answer lands under it in the store
- * (`useAnswer`), and goes to `then` once when given.
+ * Ask `event`: the answer goes to `then` once, `undefined` when the session
+ * ends before it lands, or at once when the ask cannot go out (the server
+ * does not listen, or the tab is offline, which the send tells). Returns the
+ * let go, for an asker that leaves first.
  */
 export function ask<K extends "info" | "targets">(
 	event: K,
 	fields: Omit<SpaceEvents[K], "token">,
-	then?: (value: unknown) => void,
-): string {
+	then: (value: unknown) => void,
+): () => void {
 	const token = createToken();
-	if (then) onAnswer(token, then);
+	const goes = canSend(event) && online();
+	if (goes) onAnswer(token, then);
 	send(event, { ...fields, token } as SpaceEvents[K]);
-	return token;
+	if (goes) return () => dropAnswer(token);
+	then(undefined);
+	return () => {};
 }
 
 // -- The ops every surface calls -------------------------------------------

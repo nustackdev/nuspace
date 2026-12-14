@@ -3,8 +3,8 @@
 - Checks: :func:`desk_id_spelled`, :func:`item_id_spelled`, :data:`ItemProblem`
   (one stored item), :data:`WriteProblem` (one desk's items write), each
   ``""`` for nothing wrong.
-- Reads: :data:`DeskView`, :data:`DesksView` (a stored desk as it is read,
-  ``{name, items}``), :data:`DeskPlanes` (every plane on the desks).
+- Reads: :data:`DeskView` (a stored desk as it is read, ``{name, items}``), :data:`DeskPlanes` (every plane on the desks), :data:`PlanesOf` (every
+  plane on one desk).
 - Placing: :data:`OrderMoves` (the moves putting items in an order),
   :data:`Items` (a desk's items list as entries), :data:`NewId`. The share
   checks and rules are the strips' (:mod:`nuspace.utils.strips`).
@@ -36,11 +36,11 @@ __all__ = [
     "KIND_STRIP",
     "DeskPlanes",
     "DeskView",
-    "DesksView",
     "ItemProblem",
     "Items",
     "NewId",
     "OrderMoves",
+    "PlanesOf",
     "PrunedEntries",
     "ResetItem",
     "SavedEntries",
@@ -48,13 +48,13 @@ __all__ = [
     "desk_id_spelled",
     "desk_planes",
     "desk_view",
-    "desks_view",
     "item_id_problem",
     "item_id_spelled",
     "item_problem",
     "items_of",
     "mint_id",
     "order_moves",
+    "planes_of",
     "pruned_entries",
     "pruned_item",
     "reset_item",
@@ -343,18 +343,8 @@ def desk_view(desk: object) -> object:
     return {"name": name if isinstance(name, str) else "", "items": items}
 
 
-def desks_view(desks: object) -> dict:
-    """``{desk_id: desk}`` of every stored desk as it is read (:func:`desk_view`), in sidebar order. Plain python."""
-    if not isinstance(desks, Mapping):
-        return {}
-    return {d: desk_view(desk) for d, desk in desks.items() if isinstance(desk, Mapping)}
-
-
 #: ``DeskView(desk)``: :func:`desk_view`.
 DeskView = nu.host(desk_view, name="DeskView")
-
-#: ``DesksView(desks)``: :func:`desks_view`, what ships and lists.
-DesksView = nu.host(desks_view, name="DesksView")
 
 
 def _entries(desk: object) -> Mapping:
@@ -367,6 +357,19 @@ def _links(item: Mapping) -> list[Mapping]:
     return [item] if item["kind"] == KIND_PLANE else _panes(item)
 
 
+def _held_planes(desk: object) -> set[str]:
+    """Every plane id one stored desk holds, original or recent. An entry off the item shape is skipped."""
+    found: set[str] = set()
+    for item in _entries(desk).values():
+        if item_problem(item):
+            continue
+        for h in _links(item):
+            found.add(h["original"]["plane"])
+            if "recent" in h:
+                found.add(h["recent"]["plane"])
+    return found
+
+
 def desk_planes(desks: object) -> list[str]:
     """Every plane id a stored desk of ``{desk_id: desk}`` holds, original or recent, once each, sorted.
 
@@ -374,20 +377,19 @@ def desk_planes(desks: object) -> list[str]:
     """
     if not isinstance(desks, Mapping):
         return []
-    found: set[str] = set()
-    for desk in desks.values():
-        for item in _entries(desk).values():
-            if item_problem(item):
-                continue
-            for h in _links(item):
-                found.add(h["original"]["plane"])
-                if "recent" in h:
-                    found.add(h["recent"]["plane"])
-    return sorted(found)
+    return sorted(set().union(*(_held_planes(desk) for desk in desks.values())))
+
+
+def planes_of(desk: object) -> list[str]:
+    """Every plane id one stored desk holds, original or recent, once each, sorted. Plain python."""
+    return sorted(_held_planes(desk))
 
 
 #: ``DeskPlanes(desks)``: :func:`desk_planes`, every plane on a desk, original or recent.
 DeskPlanes = nu.host(desk_planes, name="DeskPlanes")
+
+#: ``PlanesOf(desk)``: :func:`planes_of`, every plane on one desk, original or recent.
+PlanesOf = nu.host(planes_of, name="PlanesOf")
 
 
 # --- Save, reset, prune --------------------------------------------------------------------

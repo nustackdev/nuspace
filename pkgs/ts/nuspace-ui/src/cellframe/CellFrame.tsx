@@ -2,12 +2,13 @@
 // PlaneRef mounts one per id it draws and never reads a cell itself: the
 // frame asks for its own data, so not shown means not sent.
 //
-// As it mounts it registers its id in its slot's shown list (./shown.ts);
+// As it mounts it registers its id under its slot and plane (./shown.ts);
 // the server then feeds the space store that id's node (name, source, draws,
 // classes) and its status in the slot's run (../space/store.ts). It draws:
 //
-//   the cell's UI    what the cell's prog draws, at `<shell>/ui/<slot>/<id>`
-//                    (../slot/address.ts), through `NodeView` (./Program.tsx)
+//   the cell's UI    what the cell's prog draws, at `<shell>/ui/<slot>/<run>/<id>`
+//                    for the run its slot draws (../slot/address.ts), through
+//                    `NodeView` (./Program.tsx)
 //   its status       a glyph while it is not idle, the error in place
 //   its wait         its own skeleton until its node lands, holding the name
 //                    it last had a moment, so a cell never blanks: there is
@@ -34,9 +35,9 @@
 // (`onCaret`): in what the cell draws, elsewhere in its row, or gone from it.
 
 import type { Path } from "@nustackdev/ui-core";
-import { pathKey, Skeleton, StatusDot } from "@nustackdev/ui-kit";
+import { Skeleton, StatusDot } from "@nustackdev/ui-kit";
 import type * as React from "react";
-import { type ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useRef, useState } from "react";
 import {
 	CELL_STATUS,
 	cellFrameBare,
@@ -51,7 +52,7 @@ import {
 import { LAYOUT_ROW } from "../plane/layout/attrs";
 import type { FocusReq } from "../plane/state";
 import type { CellStatus, ExitDir } from "../plane/types";
-import { uiPath } from "../slot/address";
+import { useUiPath } from "../slot/address";
 import type { SlotId } from "../slot/id";
 import { restartNode, setProg } from "../space/ref";
 import { useSpaceGone, useSpaceNode, useSpaceStatus } from "../space/store";
@@ -115,13 +116,11 @@ const IDLE = (id: string): CellStatus => ({ cell_id: id, state: "idle", error: n
 
 export function CellFrame(props: CellFrameProps) {
 	const { shell, slot, plane, id, frame = "full" } = props;
-	useShown(slot, id);
+	useShown(shell, slot, plane, id);
 	const node = useSpaceNode(id);
-	const gone = useSpaceGone(id);
+	const gone = useSpaceGone(slot, id);
 	const status = useSpaceStatus(slot, id) ?? IDLE(id);
-	const key = pathKey(shell);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
-	const at = useMemo(() => uiPath(shell, slot, id), [key, slot, id]);
+	const at = useUiPath(shell, slot, id);
 
 	// The source toggle: the plane's when it hands one, else the frame's own.
 	const [ownEditing, setOwnEditing] = useState(false);

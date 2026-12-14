@@ -93,7 +93,7 @@ import { Slot } from "../slot/Slot";
 import { TITLE_FALLBACK } from "../slot/titles";
 import { useSpaceNode } from "../space/store";
 import { TRAY_LABEL } from "./model";
-import { setTrayState, trayLink, useDropMissingTrays, useStageTrays } from "./store";
+import { setTrayState, trayLink, useStageTrays } from "./store";
 
 const TRAY: SlotAt = { kind: "tray" };
 
@@ -156,7 +156,6 @@ export function TrayLayer({
 	onBottomInset?: (inset: number) => void;
 }) {
 	const trays = useStageTrays();
-	useDropMissingTrays();
 	const open = new Set(shownWindows(trays, new Set(trays.order)));
 	const bounds = useMemo(
 		(): { docked: HTMLElement | "parent" } => ({ docked: stage ?? "parent" }),

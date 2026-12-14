@@ -63,7 +63,7 @@ import nu
 import nuspace
 import nustd.kv
 from nu.lang import is_null
-from nuspace.kernel import CLOSED, LEFT_OVER, ORPHAN, close, init, reap
+from nuspace.kernel import CLOSED, LEFT_OVER, close, init, reap
 from nuspace.selector import ordered
 from nuspace.shapes import (
     EXIT_FAILED,
@@ -320,16 +320,39 @@ async def test_a_failed_cell_fails_the_run_even_when_it_is_interrupted(space, ho
 
 
 @module_loop
-async def test_a_run_started_before_its_arm_is_born_ends_failed(space):
-    """Started by an arm that is gone, nothing hosts it: the dispatcher ends it."""
-    p, _ = await space.plane(FOREVER)
+async def test_a_run_started_before_its_arm_is_hosted(space):
+    """Started before any arm hosts it: the dispatcher hosts it."""
+    p, (c,) = await space.plane(FOREVER)
     # One commit: the run lands in the live set started already.
     await space.do(
         nuspace.run.add(nuspace.Cell.from_id(p), into=MADE) >> nuspace.run.start(nu.Str(MADE))
     )
     r = await space.run(MADE)
+    await live_cell(space, r, c)
+    assert (await space.row(r)).get("carrier")
+    await space.do(nuspace.run.interrupt(r))
     row = await space.run_row(r, ended, SLOW)
-    assert (row["exit"], row["error"]) == (EXIT_FAILED, ORPHAN)
+    assert row["exit"] == EXIT_INTERRUPTED
+
+
+@module_loop
+async def test_a_run_whose_arm_restarts_is_hosted_again(space):
+    """A notice for a live run restarts its arm: the run is hosted again, never failed."""
+    p, (c,) = await space.plane(FOREVER)
+    r = await space.start(p)
+    await live_cell(space, r, c)
+    held = (await space.row(r))["carrier"]
+    # Two notices for a run still live: out of the set, then back in.
+    await space.do(_live.del_item(r))
+    await space.do(_live.set_item(r, True))
+    again = await space.run_row(
+        r, lambda x: "ended_at" in x or x.get("carrier") not in (None, held), SLOW
+    )
+    assert "ended_at" not in again
+    await live_cell(space, r, c)
+    await space.do(nuspace.run.interrupt(r))
+    row = await space.run_row(r, ended, SLOW)
+    assert row["exit"] == EXIT_INTERRUPTED
 
 
 @module_loop

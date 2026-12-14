@@ -8,16 +8,15 @@
 // One prop and not many, for two reasons. The server merges an inbound write
 // straight into props, so a flat spelling would put `selected` next to
 // whatever the wire calls its fields and the first collision would be silent.
-// And a single key is one `setProps` per edit, which is one immer copy of one
-// node.
+// And a single key is one `setProps` per edit, which copies one props object.
 //
 // Nothing sends this anywhere. `setProps` is local by construction -- it
 // touches the store and never the socket -- which is exactly the rule the ui
 // notes state: interaction state that no other Nu code reads does not go near
 // python.
 
-import { getNode, type Path } from "@nustackdev/ui-core";
-import { nodeAt, tree, useTree } from "@nustackdev/ui-kit";
+import type { Path } from "@nustackdev/ui-core";
+import { nodeAt, tree, useNodeSelect } from "@nustackdev/ui-kit";
 
 /** The reserved prop. Never written by the wire, never read by it. */
 export const LOCAL = "local";
@@ -28,7 +27,7 @@ function read<T>(path: Path, empty: T): T {
 
 /** The whole local bag. Re-renders on any change to it. */
 export function useLocal<T>(path: Path, empty: T): T {
-	return useTree((s) => (getNode(s.root, path)?.props[LOCAL] as T | undefined) ?? empty);
+	return useNodeSelect(path, (n) => (n?.props[LOCAL] as T | undefined) ?? empty);
 }
 
 /**
@@ -40,7 +39,7 @@ export function useLocal<T>(path: Path, empty: T): T {
  * builds a fresh array re-renders every time regardless.
  */
 export function useLocalSlot<T, S>(path: Path, empty: T, pick: (local: T) => S): S {
-	return useTree((s) => pick((getNode(s.root, path)?.props[LOCAL] as T | undefined) ?? empty));
+	return useNodeSelect(path, (n) => pick((n?.props[LOCAL] as T | undefined) ?? empty));
 }
 
 /** Merge into the local bag. A function form sees what is there now. */
@@ -52,7 +51,7 @@ export function patchLocal<T>(
 	if (!nodeAt(path)) return;
 	const current = read(path, empty);
 	const next = typeof patch === "function" ? (patch as (l: T) => Partial<T>)(current) : patch;
-	tree.getState().setProps(path, { [LOCAL]: { ...current, ...next } });
+	tree.setProps(path, { [LOCAL]: { ...current, ...next } });
 }
 
 /**

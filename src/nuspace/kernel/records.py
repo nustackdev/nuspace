@@ -42,9 +42,25 @@ __all__ = [
 
 
 def seed_live() -> nu.Nu:
-    """The run indexes' live sets, made where missing. Bare: the caller brackets it. Safe on every open."""
+    """The run indexes' live sets, made where missing. Bare: the caller brackets it. Safe on every open.
+
+    ``live_by`` missing (a space made before it) is filled from ``live``,
+    each run under its ``by`` (none for a run with no ``by``): O(live
+    runs), once.
+    """
     idx = Space.run_indexes
-    return idx.live.init(nu.Dict.create()) >> idx.live_by_node.init(nu.Dict.create())
+
+    def by(r: nu.ObjectRef) -> nu.Nu:
+        run = nu.Str(r)
+        asker = nu.Str(Space.runs[run].by.fallback(""))
+        return nu.IfDo(asker != "", idx.live_by[asker].ids.set_item(run, True))
+
+    filled = idx.live_by.set(nu.Dict.create()) >> nu.ForEachDo(keys_of(idx.live), by)
+    return (
+        idx.live.init(nu.Dict.create())
+        >> idx.live_by_node.init(nu.Dict.create())
+        >> nu.IfDo(idx.live_by.exists().not_(), filled)
+    )
 
 
 def error_text(error: nu.Nu) -> nu.Str:

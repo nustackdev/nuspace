@@ -50,6 +50,7 @@ __all__ = [
     "end",
     "interrupt",
     "kill",
+    "live_by",
     "on_live_change",
     "start",
     "stop",
@@ -79,8 +80,8 @@ def add(
 
     One commit: the row (its chain, the node's ``prog_version`` now, by,
     env, created_at), its empty exec sheet, its place in the node's
-    history, and the live indexes (``live``, what the dispatcher folds
-    over, and ``live_by_node``). Cost: O(depth) to resolve the chain, about
+    history, and the live indexes (``live``, what the dispatcher follows,
+    ``live_by_node`` and ``live_by``). Cost: O(depth) to resolve the chain, about
     12 keys written.
 
     Args:
@@ -119,6 +120,7 @@ def add(
                 >> _idx.history[node].ids.set_item(r, True)
                 >> _idx.live.set_item(r, True)
                 >> _idx.live_by_node[node].ids.set_item(r, True)
+                >> nu.IfDo(_by_kept(by), _idx.live_by[by].ids.set_item(r, True))
             )
             return writes if into is UNSET else writes >> into.set(r)
 
@@ -131,11 +133,23 @@ def add(
     return nu.let(checked, chain=chain_term(cell))
 
 
+def _by_kept(by: nu.StrArg) -> nu.Bool:
+    """Whether ``live_by`` keeps runs of ``by``: a named asker, in a space with the index. One point read.
+
+    A run with no ``by`` is in no asker's set: nothing sweeps those.
+    """
+    return nu.Bool(nu.If(nu.Str(by) == "", False, _idx.live_by.exists()))
+
+
 def _live_out(run: nu.StrArg) -> nu.Nu:
-    """The run out of the live sets: ``live`` and its node's. Bare."""
-    node = nu.Str(nu.List(Space.runs[run].cell)[-1])
-    return _idx.live.del_item(run, missing_ok=True) >> _idx.live_by_node[node].ids.del_item(
-        run, missing_ok=True
+    """The run out of the live sets: ``live``, its node's and its asker's. Bare."""
+    row = Space.runs[run]
+    node = nu.Str(nu.List(row.cell)[-1])
+    by = nu.Str(row.by.fallback(""))
+    return (
+        _idx.live.del_item(run, missing_ok=True)
+        >> _idx.live_by_node[node].ids.del_item(run, missing_ok=True)
+        >> nu.IfDo(_by_kept(by), _idx.live_by[by].ids.del_item(run, missing_ok=True))
     )
 
 
@@ -311,6 +325,16 @@ def any_live(cell: nu.StrArg) -> nu.Bool:
 def live_of(cell: nu.StrArg) -> nu.Nu:
     """The node's live runs' ids, as a list. A read."""
     return keys_of(_idx.live_by_node[cell].ids)
+
+
+def live_by(by: nu.StrArg) -> nu.List:
+    """The live runs one asker added (``by``, eg ``nav``), as a list. A read: O(those runs).
+
+    ``""`` is no asker: runs added with no ``by`` are not kept here.
+
+    What an asker sweeping its own runs reads, never every live run.
+    """
+    return keys_of(_idx.live_by[by].ids)
 
 
 def on_live_change(*, cell: nu.StrArg | Unset = UNSET) -> nu.Nu:

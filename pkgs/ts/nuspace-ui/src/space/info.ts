@@ -3,7 +3,7 @@
 // Asked for when the menu opens, and only then: one SpaceRef `info`
 // (./ref.ts) with the node's id, its parent where the asker knows it, and the
 // slot whose run it asks about where there is one. The server answers once
-// under the ask's token (./store.ts `answer`): the node's facts, and its run
+// under the ask's token (./store.ts `answer`), to this asker alone: the node's facts, and its run
 // in that slot when a slot was given. A Planes tree row asks with no slot,
 // so it hears the facts alone. Nothing keeps it live, and each open asks
 // again.
@@ -17,7 +17,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { CellState } from "../plane/types";
 import { ask as askSpace } from "./ref";
-import { useAnswer } from "./store";
 
 /** One run, a cell's or a plane's. */
 export type RunInfo = {
@@ -61,7 +60,7 @@ export type PlaneInfo = {
 	prog: string;
 	/** Its classes. For the explorer. */
 	classes: string[];
-	/** How many cells it holds (0 in the explorer's pushed info, which counts its cards instead), and how many planes sit inside it. */
+	/** How many cells it holds and how many planes sit inside it: kept counts. */
 	cells: number;
 	children: number;
 	createdAt: number | null;
@@ -168,17 +167,17 @@ export type InfoAsk = { id: string; parent?: string; slot?: string };
  * answer with `coerce`. Null until it lands.
  */
 export function useInfo<T>(ask: InfoAsk | null, coerce: (raw: unknown) => T | null): T | null {
-	const [token, setToken] = useState<string | null>(null);
+	const [raw, setRaw] = useState<unknown>(undefined);
 	const key = ask ? JSON.stringify([ask.id, ask.parent ?? "", ask.slot ?? ""]) : "";
 	// biome-ignore lint/correctness/useExhaustiveDependencies: asked again only when who it is about moves.
 	useEffect(() => {
+		setRaw(undefined);
 		if (!ask) return;
 		const fields: InfoAsk = { id: ask.id };
 		if (ask.parent) fields.parent = ask.parent;
 		if (ask.slot) fields.slot = ask.slot;
-		setToken(askSpace("info", fields));
+		return askSpace("info", fields, setRaw);
 	}, [key]);
-	const raw = useAnswer(token);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a coercer is a pure function of the answer.
 	return useMemo(() => (raw === undefined ? null : coerce(raw)), [raw]);
 }

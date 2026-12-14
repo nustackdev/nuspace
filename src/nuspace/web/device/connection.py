@@ -18,7 +18,8 @@ slot whose params moved, and ``web.reveal`` for each plane newly open, all
 in one Conn commit, then ``web.visit`` for each plane newly open (not a
 plane a role names, nor one missing). The reveal opens the sidebar branches
 above a new slot's plane for this tab, so the tree reships with its row in
-reach: the browser never climbs a tree that holds only open branches. What
+reach when it sits in its branch's first page: the browser never climbs a
+tree that holds only open branches. What
 every slot leaving the list drew is erased first, one frame per slot, so
 nothing of a closed slot stays on screen. The browser opens a new plane as
 soon as its create comes back, so the arm waits a moment for a plane new to

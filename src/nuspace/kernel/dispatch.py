@@ -4,10 +4,10 @@ The ops write what is wanted (``run.add``, ``interrupt_at``, ``kill_at``);
 the dispatcher hosts top-level runs and makes the rest true. It knows
 nothing of depth, backends or run modes: a run is one ``cell_body`` of the
 node it names, the node's prog decides what runs inside it and where. It
-folds over ``run_indexes.live``. An arm, for run ``r``::
+follows ``run_indexes.live`` per run. An arm, for run ``r``::
 
-    a carrier launched from the kernel's mp pool (a warm spare when there is one)
-    one commit: run.start(r, carrier), unless r ended (revoked) meanwhile
+    unless r ended: a carrier launched from the kernel's mp pool (a warm spare when there is one)
+    one commit: r started on its carrier, unless r ended (revoked) meanwhile
     race
       host      cell_body(r's chain) teleported to the carrier, to its end;
                 the body writes the run's end. A carrier lost under it ends
@@ -26,9 +26,15 @@ folds over ``run_indexes.live``. An arm, for run ``r``::
 Whoever kills a run writes its end. Interrupt is cooperative and needs no
 arm: every body watches the store.
 
-Every fold here is level and opts in to the standard re-checks
-(``nu.RECHECK_AFTER``, ``nu.RECHECK_EVERY``): a missed notification would
-leave a run unhosted, unkilled or unstopped. An arm catches its own raise:
+The loop follows each run by its id (:func:`loop`). A run whose add
+notification is lost (rare: a redis reconnect, a publisher overflow) is not
+hosted until the next kernel start; that is accepted. One dispatcher runs
+per space (the kernel lock) and a run's arms never overlap: a fresh arm
+waits for the one before it to unwind, so an arm cancelled while its run is
+live lets its carrier go and the next arm hosts the run again. Every flow inside an arm is
+level and opts in to the standard re-checks (``nu.RECHECK_AFTER``,
+``nu.RECHECK_EVERY``): a missed notification would leave a run unkilled or
+unstopped. An arm catches its own raise:
 it is reported on stdout and ends that run ``failed`` with the error text
 (unless it ended already), its carrier still let go, and nothing else dies.
 """
@@ -61,7 +67,7 @@ if TYPE_CHECKING:
     from nuspace.selector import Entry
 
 
-__all__ = ["ORPHAN", "POOL", "UNENDED", "bound", "loop", "lost_text"]
+__all__ = ["POOL", "UNENDED", "bound", "loop", "lost_text"]
 
 
 #: The kernel's pool: the assembly's mp pool, its carriers holding the stores.
@@ -74,9 +80,6 @@ _RECHECK = {"after": nu.RECHECK_AFTER, "every": nu.RECHECK_EVERY}
 
 #: A run whose body came back without writing its end.
 UNENDED = "Run's body returned without writing its end"
-
-#: A run started by an arm that is gone, so nothing hosts it.
-ORPHAN = "Run lost its dispatcher arm"
 
 
 def lost_text(err: nu.Nu) -> nu.Str:
@@ -244,7 +247,7 @@ def _chain(run: nu.Str) -> nu.Nu:
 
 
 def _hosted(run: nu.Str, carrier: nu.ObjectRef) -> nu.Nu:
-    """A run's life once its carrier is up: started, then the race, the carrier let go after."""
+    """A run's life once its carrier is up: started on it, then the race, the carrier let go after."""
     row = Space.runs[run]
     handle = nu.Dict(carrier)
     started = atomic(nu.IfDo(row.ended_at.exists().not_(), ops.run.start(run, carrier=handle)))
@@ -254,11 +257,13 @@ def _hosted(run: nu.Str, carrier: nu.ObjectRef) -> nu.Nu:
 
 
 def _arm(run: nu.Str) -> nu.Nu:
-    """One run's whole life in the dispatcher. Runs once per appearance in ``live``.
+    """One run's whole life in the dispatcher. Runs once per notice of the run.
 
-    It finishes once the run has ended, or the fold cancels it as the run
-    leaves the live set. A raise anywhere in it is reported and ends the
-    run ``failed`` with the error text, its live execs with it.
+    It finishes once the run has ended, or a notice of the run ending
+    restarts it, and the fresh arm finds it ended. Cancelled while the run
+    is live, it lets its carrier go, and the next arm for the run hosts it
+    again on a fresh carrier. A raise anywhere in it is reported and ends
+    the run ``failed`` with the error text, its live execs with it.
     """
     row = Space.runs[run]
 
@@ -266,23 +271,32 @@ def _arm(run: nu.Str) -> nu.Nu:
         return atomic(end_run(run, EXIT_FAILED, why))
 
     life = nu.let(lambda carrier: _hosted(run, carrier), carrier=POOL.launch())
-    once = nu.IfDo(atomic(row.started_at.exists()), failed(ORPHAN), life)
-    pending = atomic(row.ended_at.exists().not_())
-    return _contained(nu.IfDo(pending, once), failed, "kernel run", run)
+    going = nu.IfDo(atomic(row.ended_at.exists().not_()), life)
+    return _contained(going, failed, "kernel run", run)
 
 
 def loop() -> nu.Nu:
     """The dispatcher's loop: :func:`_arm` for every run in ``live``. Never returns.
 
+    One arm per run, followed per id: a run added to ``live`` starts its
+    arm, a run ending out of it wakes its arm, which reads it ended and
+    leaves. Subscribed first, then the runs live already read, so a run
+    added meanwhile is not lost. A run's add or end costs the same however
+    many runs are live. The arm re-reads the run and acts on what holds:
+    a notice is never history.
+
+    No re-read of the live set after startup: a run whose add notification
+    is lost (rare: a redis reconnect, a publisher overflow) is not hosted
+    until the next kernel start. That is accepted.
+
     Needs :func:`bound` around it, inside the stores and the kernel's mp
     pool, and reap run before it (``nuspace.kernel.reap``): it trusts the
     live indexes. The last step of :func:`~nuspace.kernel.driver`.
     """
-    return nu.ReconcileLatestEach(
-        atomic(keys_of(_live)),
-        atomic(_live.on_change()),
+    return nu.ReactLatestEach(
+        atomic(_live.on_children_change(emit=lambda k: k[-1])),
         lambda r: _arm(nu.Str(r)),
-        **_RECHECK,
+        initial=atomic(keys_of(_live)),
     )
 
 

@@ -20,6 +20,7 @@ import nustd.ui
 from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.kernel.here import inside
 from nuspace.shapes import ROOT, Space
+from nuspace.web.shapes import PAGE
 from nustd.ui import Session
 
 
@@ -104,8 +105,8 @@ async def test_open_and_close_tab(store):
     assert await store.read(tabs["t1"].extract()) == {
         "order": [],
         "slots": {},
+        "shown": {},
         "expanded": {},
-        "created": {},
         "tray": {},
     }
     with pytest.raises(Exists):
@@ -134,7 +135,7 @@ async def test_set_slots_adds_new_slots_drops_closed_and_keeps_order(store):
         "run": "",
         "restart": "",
         "viewer": "",
-        "shown": [],
+        "window": PAGE,
     }
     await do(store, web.set_slots("t", *shown(pc="c")))
     tab = await store.read(tabs["t"].extract())
@@ -198,7 +199,7 @@ async def test_set_slots_opens_a_plane_missing_or_with_no_view(store):
         "run": "",
         "restart": "",
         "viewer": "",
-        "shown": [],
+        "window": PAGE,
     }
 
 
@@ -220,8 +221,8 @@ async def test_set_slots_raises(store):
     assert await store.read(tabs["t"].extract()) == {
         "order": [],
         "slots": {},
+        "shown": {},
         "expanded": {},
-        "created": {},
         "tray": {},
     }
 
@@ -245,19 +246,46 @@ async def test_a_slot_listed_with_another_viewer_is_a_new_slot(store):
         await do(store, web.set_slots("t", ["q"], {"q": "a"}, {"q": "inspector"}))
 
 
-async def test_set_shown_writes_the_slots_frames_whole(store):
+async def test_show_keeps_what_a_slot_shows_per_id(store):
+    await plane(store, "a")
+    await do(store, web.open_tab("t"))
+    ids = tabs["t"].shown["pa"].planes["a"].ids
+    # A show before the slot's open lands is kept.
+    await do(store, web.show("t", "pa", "a", ["c1", "c2"], []))
+    await do(store, web.set_slots("t", *shown(pa="a")))
+    assert await store.read(nu.list(ids.keys())) == ["c1", "c2"]
+    # Hides first, then shows; a resend and a hide of one not held change nothing.
+    await do(store, web.show("t", "pa", "a", ["c3", "c1"], ["c1", "c9"]))
+    assert sorted(await store.read(nu.list(ids.keys()))) == ["c1", "c2", "c3"]
+    await do(store, web.show("t", "pa", "a", [], ["c2"]))
+    assert sorted(await store.read(nu.list(ids.keys()))) == ["c1", "c3"]
+    with pytest.raises(Missing):
+        await do(store, web.show("nope", "pa", "a", [], []))
+
+
+async def test_a_slot_on_another_plane_forgets_the_old_planes_ids_only(store):
+    await plane(store, "a")
+    await plane(store, "b")
+    await do(store, web.open_tab("t"))
+    await do(store, web.set_slots("t", *shown(pa="a")))
+    await do(store, web.show("t", "pa", "a", ["c1"], []))
+    await do(store, web.show("t", "pa", "b", ["c2"], []))
+    await do(store, web.set_slots("t", *shown(pa="b")))
+    planes = tabs["t"].shown["pa"].planes
+    assert await store.read(nu.list(planes.keys())) == ["b"]
+    # Closed, the slot forgets what it showed.
+    await do(store, web.set_slots("t", [], {}))
+    assert await store.read(tabs["t"].shown.contains("pa")) is False
+
+
+async def test_page_explorer_grows_the_window_a_page(store):
     await plane(store, "a")
     await do(store, web.open_tab("t"))
     await do(store, web.set_slots("t", *shown(pa="a")))
-    await do(store, web.set_shown("t", "pa", ["c1", "c2"]))
-    assert await store.read(nu.list(tabs["t"].slots["pa"].shown)) == ["c1", "c2"]
-    await do(store, web.set_shown("t", "pa", []))
-    assert await store.read(nu.list(tabs["t"].slots["pa"].shown)) == []
-    # A slot closed meanwhile is left alone: no record written back into being.
-    await do(store, web.set_shown("t", "gone", ["c1"]))
-    assert await store.read(tabs["t"].slots.contains("gone")) is False
+    await do(store, web.page_explorer("t", "pa"))
+    assert await store.read(tabs["t"].slots["pa"].window) == 2 * PAGE
     with pytest.raises(Missing):
-        await do(store, web.set_shown("nope", "pa", []))
+        await do(store, web.page_explorer("t", "gone"))
 
 
 async def test_a_tray_command_queues_on_its_tab_in_order(store):
@@ -431,7 +459,11 @@ async def test_expand_and_collapse_fold(store):
     await do(store, web.open_tab("t"))
     await do(store, web.expand("t", "a"))
     await do(store, web.expand("t", "a"))
-    assert await store.read(tabs["t"].expanded.extract()) == {"a": True}
+    assert await store.read(tabs["t"].expanded.extract()) == {"a": PAGE}
+    # A page more, then the same expand again keeps the size it has.
+    await do(store, web.page_branch("t", "a"))
+    await do(store, web.expand("t", "a"))
+    assert await store.read(tabs["t"].expanded.extract()) == {"a": 2 * PAGE}
     await do(store, web.collapse("t", "a"))
     await do(store, web.collapse("t", "a"))
     assert await store.read(tabs["t"].expanded.extract()) == {}
@@ -448,7 +480,7 @@ async def test_reveal_opens_the_branches_above_a_plane_in_that_tab_only(store):
     await do(store, web.open_tab("u"))
     await do(store, web.reveal("t", "d"))
     # Every ancestor, root left out, the plane's own branch left closed.
-    assert await store.read(tabs["t"].expanded.extract()) == {"a": True, "b": True, "c": True}
+    assert await store.read(tabs["t"].expanded.extract()) == {"a": PAGE, "b": PAGE, "c": PAGE}
     assert await store.read(tabs["u"].expanded.extract()) == {}
     # A top level plane, or no plane, opens nothing.
     await do(store, web.reveal("u", "a"))

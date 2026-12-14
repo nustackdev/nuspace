@@ -16,7 +16,7 @@ A device keeps its own stores beside these (the web device:
 A container never written is absent, and reading one (its length, its keys,
 whether it holds an id) raises. So each store's fixed containers are made
 when the space is initialized, by its ``init`` term: only where missing,
-so it is safe to run again on an existing space. The live indexes the kernel folds over are
+so it is safe to run again on an existing space. The live indexes the kernel follows are
 the kernel's own, made by ``nuspace.kernel.seed`` after these. A row's own
 containers are made by the op that adds the row. Each store's init term is
 bare, as ops are; :func:`init` is core's whole init, the Space format
@@ -87,10 +87,11 @@ def _root() -> nu.Nu:
             >> root.created_at.set(now)
             >> root.modified_at.set(now)
             >> Space.entries[ROOT].children.set(nu.Dict.create())
-            >> Space.entries[ROOT].modified_at.set(now)
             >> Space.indexes.by_name[ROOT].ids.set(nu.Dict.create())
             >> Space.indexes.child_planes.set(nu.Dict.create())
             >> Space.indexes.child_planes[ROOT].ids.set(nu.Dict.create())
+            >> Space.entries[ROOT].plane_count.set(0)
+            >> Space.entries[ROOT].cell_count.set(0)
         )
 
     return nu.IfDo(Space.nodes.contains(ROOT).not_(), nu.let(made, now=nustd.time.time()))
@@ -163,37 +164,53 @@ def _tagged(plane: nu.StrArg) -> nu.Nu:
 
 
 def backfill() -> nu.Nu:
-    """What a Space made before ``Children.modified_at`` and the child planes index lacks, written. Once.
+    """What a Space made before the kept child planes index and live counts lacks, written. Once.
 
-    Gated on ``Space.indexes.child_planes``: a space made since has it from
+    Gated on root's ``Children.cell_count``: a space made since has it from
     its init, and the backfill writes it last, in the same term, so one
-    filled is never filled again. For root and every plane: its
-    ``Children.modified_at`` where missing (its node's ``modified_at``, which
-    moved on entry writes too), and its child planes index from its entries,
-    in their order, stamped ones included. Every plane but root whose prog or
-    a live cell draws gets the ``web`` class when it lacks it: that class
-    picks whether a plane draws itself, not its cells. A bare term, one commit
-    under ``atomic``. Cost: O(planes + their entries), the first time; one
-    read after.
+    filled is never filled again. For root and every plane: its child
+    planes index rebuilt from its live entries, in their order, and its
+    ``cell_count`` and ``plane_count``. A space older than the index as
+    well: every plane but root whose prog or a live cell draws gets the
+    ``web`` class when it lacks it, since that class picks whether a plane
+    draws itself, not its cells. A bare term, one commit under ``atomic``.
+    Cost: O(planes + their entries), the first time; one read after.
     """
     index = Space.indexes.child_planes
+    tagging = index.exists().not_()
 
-    def plane(p: nu.ObjectRef) -> nu.Nu:
+    def plane(p: nu.ObjectRef, tag: nu.ObjectRef) -> nu.Nu:
         pid = nu.Str(p)
-        node = Space.nodes[pid]
         entries = Space.entries[pid]
         ids = index[pid].ids
-        stamp = entries.modified_at.init(node.modified_at.fallback(node.created_at.fallback(0.0)))
 
-        def one(n: nu.ObjectRef) -> nu.Nu:
-            return nu.IfDo(Space.nodes[nu.Str(n)].kind == PLANE, ids.set_item(n, True))
+        def live(n: nu.ObjectRef) -> nu.Bool:
+            return entries.children[nu.Str(n)].removed_at.exists().not_()
 
-        listed = ids.set(nu.Dict.create()) >> nu.ForEachDo(_keys(entries.children), one)
-        return stamp >> listed >> nu.IfDo(pid != ROOT, _tagged(pid))
+        def kind(n: nu.ObjectRef) -> nu.Bool:
+            return Space.nodes[nu.Str(n)].kind == PLANE
 
-    planes = nu.List.of(ROOT) + _keys(Space.indexes.planes)
-    fill = nu.ForEachDo(planes, plane) >> index.init(nu.Dict.create())
-    return nu.IfDo(index.exists().not_(), fill)
+        def counted(kids: nu.ObjectRef) -> nu.Nu:
+            held = nu.List(kids)
+            planes = held.iter().filter(kind).to_list()
+            listed = ids.set(nu.Dict.create()) >> nu.ForEachDo(
+                planes, lambda n: ids.set_item(n, True)
+            )
+            return (
+                listed
+                >> entries.plane_count.set(nu.List(planes).len())
+                >> entries.cell_count.set(held.len() - nu.List(planes).len())
+            )
+
+        kept = nu.let(counted, kids=_keys(entries.children).iter().filter(live).to_list())
+        return kept >> nu.IfDo(nu.Bool(tag).and_(pid != ROOT), _tagged(pid))
+
+    def fill(tag: nu.ObjectRef) -> nu.Nu:
+        others = nu.ForEachDo(_keys(Space.indexes.planes), lambda p: plane(p, tag))
+        return index.init(nu.Dict.create()) >> others >> plane(ROOT, tag)
+
+    filled = Space.entries[ROOT].cell_count.exists()
+    return nu.IfDo(filled.not_(), nu.let(fill, tag=tagging))
 
 
 def init_state() -> nu.Nu:

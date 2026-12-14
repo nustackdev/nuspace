@@ -13,13 +13,13 @@ import type { Path } from "@nustackdev/ui-core";
 import type * as React from "react";
 import { CellFrame } from "../../cellframe/CellFrame";
 import { mobileCell } from "../../design";
-import type { Cell } from "../../plane/types";
+import { useSpaceNode } from "../../space/store";
 
 export function MobileCell({
 	shell,
 	slot,
 	plane,
-	cell,
+	id,
 	pressed,
 	editing,
 	onOptions,
@@ -28,20 +28,22 @@ export function MobileCell({
 	shell: Path;
 	slot: string;
 	plane: string;
-	cell: Cell;
+	/** The cell: its name is read off the space store. */
+	id: string;
 	/** Its options menu is open. */
 	pressed: boolean;
 	/** The plane's cells are being edited: a tap opens its options. */
 	editing: boolean;
 	onOptions: () => void;
 }) {
+	const name = useSpaceNode(id)?.name ?? "";
 	// One shape either way, so going in and out of editing never remounts
 	// what the cell draws: only the outer props and the inner inert change.
 	const button = editing
 		? ({
 				role: "button",
 				tabIndex: 0,
-				"aria-label": cell.name ? `Options for ${cell.name}` : "Cell options",
+				"aria-label": name ? `Options for ${name}` : "Cell options",
 				"aria-haspopup": "dialog",
 				onClick: onOptions,
 				onKeyDown: (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -53,13 +55,13 @@ export function MobileCell({
 		: {};
 	return (
 		<div
-			data-cell-options={cell.id}
+			data-cell-options={id}
 			data-editing={editing ? "" : undefined}
 			className={mobileCell(pressed, editing)}
 			{...button}
 		>
 			<div inert={editing}>
-				<CellFrame shell={shell} slot={slot} plane={plane} id={cell.id} frame="bare" />
+				<CellFrame shell={shell} slot={slot} plane={plane} id={id} frame="bare" />
 			</div>
 		</div>
 	);

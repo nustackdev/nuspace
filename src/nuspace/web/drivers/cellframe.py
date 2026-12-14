@@ -1,11 +1,12 @@
 """The CellFrame driver: per slot, one arm per id the browser shows in it. Host only.
 
-The browser mounts a CellFrame for each id a plane shows and sends the full
-list per slot as SpaceRef ``shown`` (kept as ``Slot.shown``). This driver
-runs ``ReconcileLatestEach`` over that list: an id shown gets its arm, an id
-let go has its arm cancelled, the others are untouched. It never asks what
-the plane holds: no membership read, no layout, no order. So a plane with
-10k children costs what its slot shows.
+The browser mounts a CellFrame for each id a plane shows and says which ids
+it shows and hides as it mounts and unmounts them, ShellRef ``slot.shown``
+(kept per id as ``Conn.connections[sid].shown[slot].planes[plane].ids``,
+:func:`~nuspace.web.ops.show`). This driver keeps one arm per id in that
+set (``ReconcileLatestEach``), re-read on each show or hide and on the
+re-checks. It never asks what the plane holds: no membership read, no
+layout, no order. So a plane with 10k children costs what its slot shows.
 
 **One arm per shown id**, two watches beside each other, each writing the
 space store (:mod:`nuspace.web.refs.space`):
@@ -20,8 +21,11 @@ space store (:mod:`nuspace.web.refs.space`):
   (:func:`~nuspace.web.ops.info.status_of`), ``set_status`` keyed by slot
   and id. Serial per run, so the newest read always lands last.
 
-Each ships only what differs from what it shipped last. Level, no
-re-checks: a missed notification leaves a frame stale until its next change.
+Each ships only what differs from what it shipped last, and re-reads a
+few times in its first second (``nu.RECHECK_AFTER``), so a notice lost to
+a fresh subscription costs a moment, not a stale frame. The set of arms is
+re-read the same way, so a show whose notice was lost starts its arm late,
+never not at all.
 """
 
 from __future__ import annotations
@@ -30,8 +34,9 @@ from typing import TYPE_CHECKING
 
 import nu
 from nuspace.ops.brackets import atomic
+from nuspace.ops.node import has_child
 from nuspace.shapes import Space
-from nuspace.utils.tree import entry
+from nuspace.utils import keys_of
 
 from ..ops.info import node_row, status_of
 from ..shapes import Conn
@@ -42,22 +47,33 @@ if TYPE_CHECKING:
     from ._arms import Arms
 
 
-__all__ = ["cellframes", "frame"]
+__all__ = ["cellframes", "frame", "row_feed"]
 
 
-def _node(arms: Arms, space: SpaceRef, plane: nu.Str, cell: nu.Str) -> nu.Nu:
-    """One shown id's node row, or its drop, shipped when it differs from the last."""
+def row_feed(
+    arms: Arms, space: SpaceRef, plane: nu.Str, cell: nu.Str, *, framed: bool, drops: bool = True
+) -> nu.Nu:
+    """One node's row as a child of ``plane``, or its drop, shipped when it differs from the last.
+
+    Woken by the node's own prog, classes, icon and kind, and by its entry
+    in ``plane`` (a rename, a removal, a restore, the entry put or
+    deleted). Never a sibling's write. ``framed`` adds ``source`` and
+    ``draws`` (a CellFrame's row). Not a live child of ``plane`` (removed,
+    moved away, or no node): ``drop_nodes`` when ``drops``, else nothing,
+    for a list that lets the id go itself (a sidebar branch, whose plane
+    may have moved to another open branch).
+    """
     row = Space.nodes[cell]
-    placed = entry(plane, cell)
-    gone = Space.nodes.contains(cell).not_().or_(placed.removed_at.exists())
+    live = nu.Bool(nu.If(Space.entries.contains(plane), has_child(plane, cell), False))
+    gone = Space.nodes.contains(cell).not_().or_(live.not_())
 
     def read(into: nu.ObjectRef) -> nu.Nu:
-        held = nu.Dict.of(gone=gone, row=node_row(cell, plane, framed=True))
+        held = nu.Dict.of(gone=gone, row=node_row(cell, plane, framed=framed))
         return atomic(into.set(held))
 
     def send(held: nu.Object) -> nu.Nu:
         got = nu.Dict(held)
-        dropped = space.drop_nodes(nu.List.of(cell))
+        dropped = space.drop_nodes(nu.List.of(cell)) if drops else nu.Noop()
         return nu.IfDo(nu.Bool(got["gone"]), dropped, space.set_nodes(nu.List.of(got["row"])))
 
     changes = [
@@ -67,7 +83,7 @@ def _node(arms: Arms, space: SpaceRef, plane: nu.Str, cell: nu.Str) -> nu.Nu:
         atomic(row.kind.on_change()),
         atomic(Space.entries[plane].children.on_child_change(cell)),
     ]
-    return arms.distinct("frame", changes, read, send)
+    return arms.distinct("row", changes, read, send)
 
 
 def _status(arms: Arms, space: SpaceRef, sid: nu.StrArg, slot: nu.Str, cell: nu.Str) -> nu.Nu:
@@ -105,20 +121,27 @@ def frame(
     arms: Arms, space: SpaceRef, sid: nu.StrArg, slot: nu.Str, plane: nu.Str, cell: nu.Str
 ) -> nu.Nu:
     """One shown id in one slot: its node and its status, live. Never ends."""
-    return nu.ParallelAsync(_node(arms, space, plane, cell), _status(arms, space, sid, slot, cell))
+    return nu.ParallelAsync(
+        row_feed(arms, space, plane, cell, framed=True), _status(arms, space, sid, slot, cell)
+    )
 
 
 def cellframes(arms: Arms, space: SpaceRef, sid: nu.StrArg, slot: nu.Str, plane: nu.Str) -> nu.Nu:
-    """Every id slot ``slot`` shows, one :func:`frame` each, born and cancelled as ``shown`` moves. Never ends.
+    """Every id slot ``slot`` shows of ``plane``, one :func:`frame` each, as the browser shows and hides it. Never ends.
 
-    Cost a change of ``shown``: O(shown ids), never the plane's size.
+    The ids held are the window the browser mounts, never the plane: each
+    show or hide re-reads them and starts or cancels the arms that differ,
+    and a frame still held is left running. The re-checks read them again,
+    so a show whose notice was lost still gets its frame. Cost: O(ids held)
+    per show, hide or re-check, never the plane's size.
     """
-    row = Conn.connections[sid].slots[slot]
-    listed = nu.List(row.shown.fallback([]))
-    shown = nu.List(nu.Collect(nu.Unique(nu.Iter(listed))))
+    ids = Conn.connections[sid].shown[slot].planes[plane].ids
+    held = nu.If(ids.exists(), keys_of(ids), nu.Literal([]))
     each = nu.ReconcileLatestEach(
-        atomic(shown),
-        atomic(row.shown.on_change()),
+        atomic(held),
+        atomic(ids.on_children_change()),
         lambda at: frame(arms, space, sid, slot, plane, nu.Str(at)),
+        after=nu.RECHECK_AFTER,
+        every=nu.RECHECK_EVERY,
     )
     return arms.kept(each, "frames")

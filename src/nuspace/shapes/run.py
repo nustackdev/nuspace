@@ -23,6 +23,7 @@ Two sheets, like a process table and the threads in each process:
         history[node].ids[run]             a node's runs, in add order
         live[run]                          runs asked for and not ended
         live_by_node[node].ids[run]        a node's live runs
+        live_by[by].ids[run]               the live runs one asker added
 
 State never lives here: runs of one node, sequential or parallel, share
 its state (``Space.nodes`` has the node, ``State.nodes`` its state).
@@ -209,11 +210,15 @@ class RunIndexes(nu.Shape):
     - ``history[node].ids``: every run of a node, in add order (``.last()``
       is the newest, one seek). Never cleared.
     - ``live``: every run asked for and not ended: what the dispatcher
-      folds over, what the startup sweep reads, home's Now and Recent.
+      follows per run, what the startup sweep reads, home's Now and Recent.
     - ``live_by_node[node].ids``: a node's live runs (``any_live``,
       ``on_live_change``).
+    - ``live_by[by].ids``: the live runs one asker added (``Run.by``:
+      ``nav``, ``init``), so an asker finds its own without reading every
+      live run (``live_by``).
     """
 
     history = nustd.kv.DictRef.slot(RunIds)
     live = nustd.kv.DictRef.slot(bool)
     live_by_node = nustd.kv.DictRef.slot(ExecIds)
+    live_by = nustd.kv.DictRef.slot(ExecIds)

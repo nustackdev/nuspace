@@ -23,9 +23,8 @@
 // The stored state is read back through `parseTrays`, which keeps what is
 // sound and drops the rest: a bad id, a plane listed twice (the first
 // stays), a bad mode, size or place, params that are not strings, anything
-// past the cap. Planes the space no longer has drop once its tree shows them
-// gone (`withoutMissing`, `goneFromTree`): never for a plane only out of the
-// lazy tree, under a folded branch.
+// past the cap. A tray learns its plane is gone when its slot says `absent`
+// (../slot/SlotBody.tsx), never from a guess at the partial tree.
 //
 // Every function returns the same object when nothing changes, so the store
 // (./store.ts) skips the write and the render on identity.
@@ -43,7 +42,6 @@ import {
 } from "@nustackdev/ui-kit";
 import { hrefFor, type Link, type Params, shapeOf } from "../core/router";
 import * as M from "../desk/model";
-import type { PlaneTree } from "../sidebar/types";
 import type { TrayPlane } from "../slot/shown";
 
 /** The kit stack's state, keyed by plane, plus the params each tray is shown with. */
@@ -175,30 +173,6 @@ export function retarget(state: TrayState, from: string, link: Link): TrayState 
 	});
 	const { [from]: _, ...rest } = state.params;
 	return { ...stack, params: { ...rest, [to]: { ...link.params } } };
-}
-
-/** The trays without the planes `known` says the space no longer has. */
-export function withoutMissing(state: TrayState, known: (plane: string) => boolean): TrayState {
-	let next = state;
-	for (const id of state.order) if (!known(id)) next = removeTray(next, id);
-	return next;
-}
-
-/**
- * Whether the space's tree shows `plane` gone, given the branch it was last
- * seen in (`parent`, undefined for never seen). The tree is lazy: a row ships
- * only under a branch the tab has open, so a plane under a folded branch (a
- * parent folded, a fresh tab, a reload) is out of it too. Gone only when the
- * branch it sat in still ships open, listing planes and not it; root's
- * branch is always open. Anything else is not known gone: an open tray's pane
- * says so itself (../slot/Slot.tsx).
- */
-export function goneFromTree(tree: PlaneTree, plane: string, parent: string | undefined): boolean {
-	if (plane in tree || parent === undefined) return false;
-	const row = tree[parent];
-	if (!row) return false;
-	const open = row.parent === row.id || row.children.length > 0;
-	return open && !row.children.includes(plane);
 }
 
 // -- Reading the stored state ------------------------------------------------

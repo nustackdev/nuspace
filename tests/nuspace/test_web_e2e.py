@@ -22,7 +22,7 @@ import pytest
 import pytest_asyncio
 from _support.kernel import RAISES, Kernel, _Hold, kernel_open, prog
 from _support.made import MADE, MADE_STORE
-from _support.session import FakeSession
+from _support.session import FakeSession, applied
 from nuverse.plane import DocPlane, LayoutState, ListPlane
 
 import nu
@@ -36,6 +36,7 @@ from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, address
 from nuspace.web.device.connection import connection
 from nuspace.web.device.nav import nav
 from nuspace.web.device.sessions import SessionPipe
+from nuspace.web.ops.space import PROGRAM
 from nuspace.web.ops.specs import scan
 from nuspace.web.stores import CONN_STORE, WEB_STORE
 from nuspace.web.tab.selectors import OffTab, OnTab
@@ -54,9 +55,26 @@ FOREVER = prog("return nu.ForeverDo(nu.Delay(0.05))")
 
 NAME = "nuspace-web-e2e"
 
-#: The arrangement props the planes paint.
+#: The arrangement prop a Layout paints.
 ROWS = "arrangement.rows"
-CELLS = "arrangement.cells"
+
+#: What a List ships its cells by.
+LIST_OPS = {
+    "arrangement.insert": "insert",
+    "arrangement.remove": "remove",
+    "arrangement.clear": "clear",
+}
+
+#: A plane that draws itself: its PlaneRef's first paint, then every child once.
+DRAWS_ITSELF = """
+import nu
+from _support.once import once
+from nuspace.web.refs import plane
+
+
+def out():
+    return plane.here().paint_protocol() >> once()
+"""
 
 #: What the browser names a cell it asks for, until the device answers with its id.
 TOKEN = "t1"  # noqa: S105
@@ -76,7 +94,16 @@ class Tab(FakeSession):
     """The shared fake tab, with the PlaneRef's frames read the way the browser joins them."""
 
     def ui(self, slot: str, plane: str) -> tuple[str, ...]:
-        return ("shell", "ui", slot, plane)
+        """The PlaneRef's path: under the run the slot names (``set_run``)."""
+        return ("shell", "ui", slot, self.held(slot).get("run", ""), plane)
+
+    def cells(self, slot: str, plane: str) -> list[str]:
+        """A List's cells, its changes applied in order."""
+        at, out = self.ui(slot, plane), []
+        for f in self.frames:
+            if tuple(f.ref) == at and f.op in LIST_OPS:
+                out = applied(out, LIST_OPS[f.op], f.payload)
+        return out
 
     def plane_writes(self, slot: str, plane: str) -> list[dict]:
         at = self.ui(slot, plane)
@@ -159,7 +186,7 @@ async def opened_tab(k: Kernel, sid: str) -> tuple[Tab, asyncio.Task]:
     _BOOK.tabs[sid] = tab
     term = scan(["testing"]) >> connection(nu.Str(sid))
     task = asyncio.create_task(nu.arun(term, k.ctx.bind(Session, tab)))
-    await until(lambda: tab.writes("set_planes"))
+    await until(lambda: tab.writes("tree.more"))
     return tab, task
 
 
@@ -194,15 +221,16 @@ async def test_a_tab_drives_doc_and_list_planes_end_to_end(space):
     try:
         # The DocPlane draws itself: protocol, each category's switches, its view, the rows.
         tab.shell_event("slots.open", slots=listed(a=p))
-        props = await until(lambda: ROWS in tab.props("a", p) and tab.props("a", p))
-        assert props["protocol"] == 2
+        # The healer places each child on its own, so the rows fill in after the first paint.
+        rows = [cell(c1), cell(c2)]
+        props = await until(lambda: tab.props("a", p).get(ROWS) == rows and tab.props("a", p))
+        assert props["protocol"] == 3
         assert props["arrangement.kind"] == "layout"
         assert props["arrangement.enabled"] is True
         assert props["membership.add.enabled"] is True
         assert props["membership.remove.enabled"] is True
         assert props["viewport.scroll.enabled"] is True
         assert props["view.width"] == "doc"
-        assert props[ROWS] == [cell(c1), cell(c2)]
         assert tab.held("a")["plane"] == p
         assert tab.held("a")["fallback"] is None
 
@@ -214,7 +242,7 @@ async def test_a_tab_drives_doc_and_list_planes_end_to_end(space):
         assert await k.read(nuspace.Cell.from_id(p).state(LayoutState).layout) == swapped
 
         # Shown ids: the device feeds those ids' nodes and statuses, and no others.
-        tab.space_event("shown", slot="a", ids=[c1])
+        tab.shown("a", p, show=[c1])
         await until(lambda: tab.statuses("a").get(c1, {}).get("state") == "running")
         assert tab.nodes()[c1]["name"] == "one"
         assert c2 not in tab.nodes()
@@ -223,13 +251,13 @@ async def test_a_tab_drives_doc_and_list_planes_end_to_end(space):
         # A ListPlane in a second slot: a SpaceRef create after its last cell, made there in
         # one commit, shows in its cells.
         tab.shell_event("slots.open", slots=listed(a=p, b=q))
-        await until(lambda: tab.props("b", q).get(CELLS) == [d1])
+        await until(lambda: tab.cells("b", q) == [d1])
         assert tab.props("b", q)["arrangement.kind"] == "list"
         await until(lambda: tab.watching(("space",), "create"))
         tab.space_event("create", token=TOKEN, parent=q, kind="cell", after=d1)
         made = (await until(tab.created))[-1]
         assert made["token"] == TOKEN
-        await until(lambda: tab.props("b", q).get(CELLS) == [d1, made["id"]])
+        await until(lambda: tab.cells("b", q) == [d1, made["id"]])
 
         # A plane whose prog fails: its slot says so, with the error, never blank.
         tab.shell_event("slots.open", slots=listed(a=p, b=q, c=f))
@@ -240,8 +268,8 @@ async def test_a_tab_drives_doc_and_list_planes_end_to_end(space):
         # The explorer override: its data on the slot node, and no run started for it.
         before = await k.read(runs_of(p))
         tab.shell_event("slots.open", slots=listed(a=p, b=q, c=f, d=(p, "explorer")))
-        info = await until(lambda: tab.held("d").get("explorer"))
-        assert [x["id"] for x in info["cells"]] == [c1, c2]
+        await until(lambda: tab.held("d").get("explorer"))
+        await until(lambda: tab.held("d")["cards"] == [c1, c2])
         await asyncio.sleep(1.0)
         assert await k.read(web.Conn.connections["e2e"].slots["d"].run.fallback("")) == ""
         assert await k.read(runs_of(p)) == before
@@ -251,3 +279,35 @@ async def test_a_tab_drives_doc_and_list_planes_end_to_end(space):
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         del _BOOK.tabs["e2e"]
+
+
+@module_loop
+async def test_a_restarted_slot_names_its_new_run_and_each_run_draws_in_its_own_subtree(space):
+    k = space
+    p = await k.made(nuspace.plane.add(ROOT, DRAWS_ITSELF, classes=["web"], id_into=MADE))
+    c = await k.made(nuspace.cell.add(p, PROGRAM, fabrics=["ui"], classes=["web"], id_into=MADE))
+    tab, task = await opened_tab(k, "rs")
+    try:
+        tab.shell_event("slots.open", slots=listed(a=p))
+        old = await until(lambda: tab.held("a").get("run"))
+        await until(lambda: tab.props("a", p).get("protocol") == 3)
+        tab.shell_event("slot.restart", slot="a")
+        new = await until(lambda: (r := tab.held("a").get("run")) not in ("", old) and r)
+        # The new run draws itself whole under its own run id.
+        await until(lambda: tab.props("a", p).get("protocol") == 3)
+        assert tab.ui("a", p) == ("shell", "ui", "a", new, p)
+        # Every frame either run drew sits under that run's own id: none mixed, none unrooted.
+        drawn = [f.ref for f in tab.frames if tuple(f.ref[:3]) == ("shell", "ui", "a")]
+        assert all(len(ref) > 3 and ref[3] in (old, new) for ref in drawn)
+        assert any(ref[3] == old for ref in drawn)
+        # The cell drew under each run: its old drawing never moved into the new run's subtree.
+        await until(lambda: any(tuple(ref[3:5]) == (new, c) for ref in drawn_now(tab)))
+        assert tab.toasts() == []
+    finally:
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        del _BOOK.tabs["rs"]
+
+
+def drawn_now(tab: Tab) -> list[tuple[str, ...]]:
+    return [tuple(f.ref) for f in tab.frames if tuple(f.ref[:3]) == ("shell", "ui", "a")]

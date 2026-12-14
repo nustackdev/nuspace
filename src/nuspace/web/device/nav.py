@@ -55,11 +55,13 @@ Level the other way too: a live run nav asked for wants an open slot.
 or closed and on the re-checks: what an arm's stop does on its way out,
 done again from the store, so a stop that never landed (its arm cancelled
 in the middle of it) leaves a run live for a moment, not until web starts
-again.
+again. It reads nav's own live runs (``nuspace.run.live_by``), never every
+live run.
 
 Re-checks: the folds over tabs and slots and the waits re-read the store
 on the standard schedule, so a missed notification is late, never lost.
-nav runs in web's driver, beside the tabs it serves.
+The tabs are few and do not grow with the space, so the fold over them
+stays cheap. nav runs in web's driver, beside the tabs it serves.
 """
 
 from __future__ import annotations
@@ -105,41 +107,35 @@ def _gone(run: nu.Str) -> nu.Bool:
 
 
 def stop_left() -> nu.Nu:
-    """Every live run nav asked for, stopped. One commit. Cost: O(live runs).
+    """Every live run nav asked for, stopped. One commit. Cost: O(nav's live runs).
 
     Run as web starts, after Conn is cleared: no tab of a web before
     survives, so nothing should draw on one.
     """
-    live = keys_of(nuspace.Space.run_indexes.live)
-
-    def stopped(at: nu.Nu) -> nu.Nu:
-        run = nu.Str(at)
-        return nu.IfDo(_runs[run].by.fallback("") == BY, nuspace.run.stop(run))
-
-    return atomic(nu.ForEachDo(live, stopped))
+    return atomic(nu.ForEachDo(nuspace.run.live_by(BY), lambda r: nuspace.run.stop(nu.Str(r))))
 
 
 def stop_closed() -> nu.Nu:
-    """Every live run nav asked for whose slot is not open any more, stopped. One commit. Cost: O(live runs).
+    """Every live run nav asked for whose slot is not open any more, stopped. One commit.
 
-    A run names its slot in its env. One whose tab or slot has no row is
-    held by no arm: its arm's stop was cut, or never ran. A run asked to
-    stop already is left alone. A slot open again under the same id keeps
-    what was asked for it: which of its runs is the one its arm holds is the
-    arm's to say, not the store's.
+    A run names its tab and slot in its env. One whose tab or slot has no
+    row is held by no arm: its arm's stop was cut, or never ran. A run
+    asked to stop already is left alone. A slot open again under the same
+    id keeps what was asked for it: which of its runs is the one its arm
+    holds is the arm's to say, not the store's. Cost: O(nav's live runs),
+    never every live run.
     """
-    live = keys_of(nuspace.Space.run_indexes.live)
 
     def stopped(at: nu.Nu) -> nu.Nu:
         run = nu.Str(at)
         row = _runs[run]
         on = nu.Dict(nu.Dict(row.env.fallback({})).get_item(NAMESPACE, {}))
-        sid, slot = nu.Str(on.get_item("sid", "")), nu.Str(on.get_item("slot", ""))
-        open_ = nu.Bool(nu.If(_tabs.contains(sid), _tabs[sid].slots.contains(slot), False))
-        mine = (row.by.fallback("") == BY).and_(row.interrupt_at.exists().not_())
-        return nu.IfDo(mine.and_(open_.not_()), nuspace.run.stop(run))
+        tab, slot = nu.Str(on.get_item("sid", "")), nu.Str(on.get_item("slot", ""))
+        open_ = nu.Bool(nu.If(_tabs.contains(tab), _tabs[tab].slots.contains(slot), False))
+        asked = row.interrupt_at.exists().not_()
+        return nu.IfDo(asked.and_(open_.not_()), nuspace.run.stop(run))
 
-    return atomic(nu.ForEachDo(live, stopped))
+    return atomic(nu.ForEachDo(nuspace.run.live_by(BY), stopped))
 
 
 def _turn(sid: nu.Str, slot: nu.Str, opened: nu.Str, token: nu.Str) -> nu.Nu:
@@ -247,6 +243,11 @@ def _tab(sid: nu.Str) -> nu.Nu:
 
 def nav() -> nu.Nu:
     """The nav driver: :func:`slot` for every slot of every open tab, and :func:`stop_closed` beside it. Never returns.
+
+    A tab's arm lives while its id is listed: a tab closed cancels it, and
+    its slots' stops run on the way out. The fold re-reads the tabs on the
+    standard schedule, so a tab whose notice was lost still gets its arm,
+    and a notice on a tab already followed restarts nothing.
 
     Needs the stores bound (Space and Conn), and a kernel somewhere to
     make the runs it adds true; none up, they wait for the next.

@@ -28,7 +28,16 @@ Messages, each a msgpack array whose first item is the kind:
 
 - worker -> host: ``open(rid, sid)``, ``send(sid, frame)``,
   ``read(rid, sid, path, field)``, ``sub(id, sid, path, event)``, ``unsub(id)``
-- host -> worker: ``reply(rid, ok, value)``, ``notify(id, payload)``
+- host -> worker: ``reply(rid, ok, value)``, ``notify(id, payload)``,
+  ``gone(sid)``
+
+``gone`` says the host has no connection ``sid`` any more: answered to a
+``send`` or a ``sub`` that names it. The worker closes its subscriptions on
+that sid, and every later ``send``, ``read`` or ``sub`` on it raises
+``ConnectionError``, so a run drawing on a tab that went fails at its next
+draw instead of drawing into nothing. The host never lets one worker's
+unread messages pile up past :data:`_MAX_MESSAGE`: past it, it cuts that
+worker's stream, whose runs fail with ``session pipe lost``.
 
 ``frame`` is a frame already encoded the way the browser reads it. ``field``
 and ``event`` are a string or nil, as the session ABC takes them.
@@ -81,6 +90,7 @@ _SUB = "sub"
 _UNSUB = "unsub"
 _REPLY = "reply"
 _NOTIFY = "notify"
+_GONE = "gone"
 
 _HEADER = struct.Struct("!I")
 _MAX_MESSAGE = 16 * 1024 * 1024
@@ -125,6 +135,7 @@ class _Pipe:
         self._ids = itertools.count(1)
         self._replies: dict[int, asyncio.Future[Any]] = {}
         self._subs: dict[int, PipeSubscription] = {}
+        self._gone: set[str] = set()
         self._writer: asyncio.StreamWriter | None = None
         self._task: asyncio.Task[None] | None = None
         self._closed = False
@@ -207,11 +218,18 @@ class _Pipe:
         finally:
             self._replies.pop(rid, None)
 
+    def live(self, sid: str) -> None:
+        """Raise ``ConnectionError`` when the host said ``sid`` is gone."""
+        if sid in self._gone:
+            msg = f"No live connection for {sid!r}"
+            raise ConnectionError(msg)
+
     def subscribe(self, sid: str, path: tuple[str, ...], event: str | None) -> PipeSubscription:
         """A subscription to ``path``'s notifies on ``sid``, asked of the host on first bind."""
         if self._closed:
             msg = "session pipe closed"
             raise ConnectionError(msg)
+        self.live(sid)
         return PipeSubscription(self, next(self._ids), sid, path, event)
 
     def attach(self, sub: PipeSubscription) -> None:
@@ -238,6 +256,8 @@ class _Pipe:
                     sub = self._subs.get(message[1])
                     if sub is not None:
                         sub._fire(message[2])
+                elif kind == _GONE:
+                    self._went(message[1])
                 elif kind == _REPLY:
                     fut = self._replies.get(message[1])
                     if fut is not None and not fut.done():
@@ -249,6 +269,12 @@ class _Pipe:
             error = ConnectionError(f"session pipe lost: {exc}")
         finally:
             self._shut(error)
+
+    def _went(self, sid: str) -> None:
+        """The host has no connection ``sid``: its subscriptions here closed, later calls on it raise."""
+        self._gone.add(sid)
+        for sub in [s for s in self._subs.values() if s.sid == sid]:
+            sub.close()
 
 
 class PipeSubscription:
@@ -316,7 +342,12 @@ class PipeSession(Session):
         self._sid = sid
 
     async def send(self, frame: Frame) -> None:
-        """Ship one frame. Lands on the socket in the order it was sent."""
+        """Ship one frame. Lands on the socket in the order it was sent.
+
+        Raises:
+            ConnectionError: The host said the connection is gone.
+        """
+        self._pipe.live(self._sid)
         await self._pipe.apost([_SEND, self._sid, encode(frame)])
         # A drain with room in the buffer returns without suspending, so a run
         # drawing in a loop would hold the worker's loop until the buffer
@@ -325,6 +356,7 @@ class PipeSession(Session):
 
     async def aread(self, path: tuple[str, ...], field: str | None = None) -> Any:  # noqa: ANN401 -- the browser's blob
         """Round trip read through the host to the browser, of ``field`` when named."""
+        self._pipe.live(self._sid)
         return await self._pipe.request(_READ, self._sid, list(path), field)
 
     def subscribe(self, path: tuple[str, ...], event: str | None = None) -> Subscription:

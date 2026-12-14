@@ -4,23 +4,28 @@
   create, a rename, a delete, a move, or ``items.write``, item writes on
   one desk or more (a move across desks is one of these). A failure toasts
   on the tab (:meth:`~nuspace.web.drivers._arms.Arms.event`) and writes nothing.
-- **store to browser.** Any desk write (a desk created, renamed, moved or
-  deleted, an item set, moved or taken off, by any tab or program): every
-  desk ships again, whole, read back as ``{name, items}``, in sidebar
-  order, with that order as a list. A desk is a few hundred bytes, so
-  shipping all of them is cheaper than tracking which one moved. The roles
-  changed: the roles ship again.
+- **store to browser, per desk.** One arm per desk, followed by its id
+  (``ReactLatestEach``): a desk created or deleted wakes its own arm, which
+  re-reads it. Live, the arm ships it whole as ``set_desk`` (read back as
+  ``{name, items}``) again whenever anything under it is written; gone,
+  ``drop_desk``. A write to one desk ships that desk only.
+- **order.** The desks' sidebar order, by change: ``desks.insert`` and
+  ``desks.remove`` of ids against what was sent, from ``desks.clear``.
+  Woken by a desk added or deleted and by a move, never by a desk's own
+  writes. The desks are a handful the user made, read whole per wake.
+- **roles.** The roles changed: the roles ship again.
 - **looks.** Every plane a desk links to, original or recent, goes into
   the tab's space store (:mod:`nuspace.web.refs.space`) as its node row,
   so a tab names an item it neither has open nor sees in its lazy tree,
-  from the one store every surface reads titles and icons from. Read
-  again when the desks change, or a desk plane's chain to root (a rename,
-  a removal, a restore or a move along it) or icon does, never on a write
-  elsewhere. ``set_nodes`` carries only the rows that differ from the last
-  shipped; a linked plane with no node, or removed, is ``drop_nodes``.
+  from the one store every surface reads titles and icons from. One arm
+  per plane a desk links, under that desk's arm: it ships that plane's
+  row again when its chain to root (a rename, a removal, a restore or a
+  move along it) or icon moves, only when the row differs; with no node,
+  or removed, ``drop_nodes``. Never a read of the other desks' planes.
 
-Level, with no re-checks, as the sidebar: a missed notification leaves
-the tab stale until the next change.
+Each follower re-reads a few times in its first second
+(``nu.RECHECK_AFTER``); a later missed notification leaves the tab stale
+until the next change.
 """
 
 from __future__ import annotations
@@ -36,9 +41,10 @@ from nuspace.utils.watch import follow_chain
 from nuspace.web import ops as web
 from nuspace.web.drivers._arms import Arms, field_dict, field_dicts, field_str
 from nuspace.web.ops.desks import ops as desk_ops
-from nuspace.web.ops.desks.model import DeskPlanes, DesksView, Items
+from nuspace.web.ops.desks.model import DeskView, Items, PlanesOf
 from nuspace.web.ops.info import chain_or_none, node_row
 from nuspace.web.refs import desks as interactions
+from nuspace.web.refs.lists import ListOps, ship_ops
 from nuspace.web.shapes import Web
 
 
@@ -50,33 +56,12 @@ if TYPE_CHECKING:
     from ..refs.space import SpaceRef
 
 
-__all__ = ["desks_feed", "looks"]
+__all__ = ["desks_feed"]
 
 
 def _ship(read: nu.Nu, send: Callable[[nu.Dict], nu.Nu]) -> nu.Nu:
     """``read`` in one snapshot, then ``send(value)`` to the browser."""
     return nu.let(lambda held: send(nu.Dict(held)), held=atomic(read))
-
-
-def looks() -> nu.Dict:
-    """``{rows, gone}`` for every plane a desk links to, original or recent. Bare read.
-
-    ``rows`` is each live one's node row by id (:func:`~nuspace.web.ops.info.node_row`),
-    ``gone`` the ids with no node or removed. Cost: one read of the desks,
-    O(depth) reads a plane on them.
-    """
-    planes = nu.List(nu.Collect(nu.Unique(nu.Iter(nu.List(DeskPlanes(Web.desks.extract()))))))
-
-    def there(p: nu.Nu) -> nu.Bool:
-        return nuspace.cell.exists(nuspace.Cell.from_id(nu.Str(p)))
-
-    def row(at: nu.Nu) -> nu.List:
-        plane = nu.Str(at)
-        return nu.List.of(plane, node_row(plane, parent_of(plane)))
-
-    rows = nu.dict(planes.iter().filter(there).map(row).to_list())
-    gone = planes.iter().filter(lambda p: there(p).not_()).to_list()
-    return nu.Dict.of(rows=rows, gone=gone)
 
 
 def _create(ev: nu.Nu) -> nu.Nu:
@@ -105,50 +90,75 @@ def _write(ev: nu.Nu) -> nu.Nu:
     return nu.ForEachDo(field_dicts(ev, "writes"), one)
 
 
-def _looks(arms: Arms, space: SpaceRef) -> nu.Nu:
-    """The desk planes' rows in the space store, shipped again when a desk changes or a desk plane's chain or icon does.
+def _look(arms: Arms, space: SpaceRef, plane: nu.Str) -> nu.Nu:
+    """One desk plane's row in the space store, shipped when it differs; with no node, or removed, dropped.
 
-    One chain watch per plane a desk links
-    (:func:`~nuspace.utils.watch.follow_chain`): a rename, a removal, a
-    restore or a move along its chain to root, or its own ``icon``. Every
-    wake reads the rows whole (tens of planes) and ships only the rows that
-    differ from the last shipped, and drops what went since: a write to a
-    plane no desk links, or one that changes no row, ships nothing. A plane
-    a desk lets go of stays in the store, which other surfaces may show it
-    from.
+    Followed along its chain to root (:func:`~nuspace.utils.watch.follow_chain`)
+    and its own ``icon``. A plane a desk lets go of stays in the store,
+    which other surfaces may show it from.
     """
 
-    def keep(last: nu.ObjectRef, dropped: nu.ObjectRef) -> nu.Nu:
+    def keep(last: nu.ObjectRef) -> nu.Nu:
         def got(held: nu.ObjectRef) -> nu.Nu:
             now = nu.Dict(held)
-            rows, gone = nu.Dict(now["rows"]), nu.List(now["gone"])
-            was = nu.Dict(last)
-            fresh = nu.List(
-                nu.list(rows.values())
-                .iter()
-                .filter(lambda r: nu.Dict(r) != was.get_item(nu.Dict(r)["id"], None))
-                .to_list()
+            row = nu.List.of(now["row"])
+            sent = nu.IfDo(
+                nu.Bool(now["there"]), space.set_nodes(row), space.drop_nodes(nu.List.of(plane))
             )
-            newly = nu.List(
-                gone.iter().filter(lambda i: nu.List(dropped).contains(i).not_()).to_list()
+            return nu.IfDo(nu.Object(now) != nu.Object(last), sent >> last.set(now))
+
+        there = nuspace.cell.exists(nuspace.Cell.from_id(plane))
+        read = nu.Dict.of(there=there, row=nu.If(there, node_row(plane, parent_of(plane)), None))
+        ship = arms.guard(nu.let(got, held=atomic(read)), "looks")
+        icon = Space.nodes[plane].icon.on_change()
+        return follow_chain(chain_or_none(plane), ship, also=icon)
+
+    return arms.kept(nu.let(keep, last=None), "looks")
+
+
+def _desk(arms: Arms, desks: Ref, space: SpaceRef, desk_id: nu.Str) -> nu.Nu:
+    """One desk, live: shipped whole on any write under it, and its planes' rows; gone, dropped."""
+    desk = Web.desks[desk_id]
+    written = atomic(Web.desks.on_child_change(desk_id))
+
+    def read(into: nu.ObjectRef) -> nu.Nu:
+        return atomic(into.set(DeskView(desk.extract())))
+
+    def send(held: nu.Object) -> nu.Nu:
+        return interactions.set_desk(desks, desk_id, nu.Dict(held))
+
+    planes = nu.List(PlanesOf(desk.extract()))
+    looks = nu.ReconcileLatestEach(
+        atomic(planes),
+        written,
+        lambda p: _look(arms, space, nu.Str(p)),
+        after=nu.RECHECK_AFTER,
+    )
+    shipped = arms.distinct("desk", [written], read, send)
+    live = nu.ParallelAsync(shipped, arms.kept(looks, "looks"))
+    dropped = arms.guard(interactions.drop_desk(desks, desk_id), "desk")
+    return nu.IfDo(atomic(Web.desks.contains(desk_id)), live, dropped)
+
+
+def _order(arms: Arms, desks: Ref) -> nu.Nu:
+    """The desks' sidebar order, by change against what was sent. Never ends."""
+    wake = nu.OnAny(Web.desks.on_children_change(), Web.desks.on_order_change())
+
+    def follow(sent: nu.ObjectRef) -> nu.Nu:
+        def ship(held: nu.ObjectRef) -> nu.Nu:
+            ids = nu.List(held)
+            sends = ship_ops(
+                ListOps(nu.List(sent), ids),
+                lambda i, a: interactions.desks_insert(desks, i, a),
+                lambda i: interactions.desks_remove(desks, i),
             )
-            shipped = nu.IfDo(fresh.len() > 0, space.set_nodes(fresh))
-            drops = nu.IfDo(newly.len() > 0, space.drop_nodes(newly))
-            return shipped >> drops >> last.set(rows) >> dropped.set(gone)
+            return sends >> sent.set(ids)
 
-        ship = arms.guard(nu.let(got, held=atomic(looks())), "looks")
+        passed = arms.guard(nu.let(ship, held=atomic(nu.list(Web.desks.keys()))), "order")
+        cleared = interactions.desks_clear(desks)
+        return cleared >> nu.Reconcile(atomic(wake), passed, after=nu.RECHECK_AFTER)
 
-        def arm(at: nu.Nu) -> nu.Nu:
-            plane = nu.Str(at)
-            icon = Space.nodes[plane].icon.on_change()
-            return arms.kept(follow_chain(chain_or_none(plane), ship, also=icon), "looks")
-
-        linked = nu.Collect(nu.Unique(nu.Iter(nu.List(DeskPlanes(Web.desks.extract())))))
-        each = nu.ReconcileLatestEach(atomic(nu.List(linked)), atomic(Web.desks.on_change()), arm)
-        desked = nu.Reconcile(atomic(Web.desks.on_change()), ship)
-        return nu.ParallelAsync(arms.kept(each, "looks"), arms.kept(desked, "looks"))
-
-    return nu.let(keep, last=nu.Dict.create(), dropped=nu.List.create())
+    return arms.kept(nu.let(follow, sent=nu.List.create()), "order")
 
 
 def desks_feed(desks: Ref, space: SpaceRef, toasts: Ref) -> nu.Nu:
@@ -164,20 +174,20 @@ def desks_feed(desks: Ref, space: SpaceRef, toasts: Ref) -> nu.Nu:
     def op(name: str, change: nu.Nu, run: Callable[[nu.Nu], nu.Nu]) -> nu.Nu:
         return arms.event(name, change, lambda ev: atomic(run(ev)))
 
-    def send_desks(held: nu.Dict) -> nu.Nu:
-        return interactions.set_desks(desks, held, nu.list(held.keys()))
-
-    shipped_desks = _ship(DesksView(Web.desks.extract()), send_desks)
+    each = nu.ReactLatestEach(
+        atomic(Web.desks.on_children_change(emit=lambda k: k[-1])),
+        lambda d: arms.kept(_desk(arms, desks, space, nu.Str(d)), "desk"),
+        initial=atomic(nu.list(Web.desks.keys())),
+    )
     shipped_roles = _ship(Web.roles.extract(), lambda r: interactions.set_roles(desks, r))
-    on_desks = atomic(Web.desks.on_change())
     return nu.ParallelAsync(
-        arms.states("desks", [on_desks], shipped_desks),
+        each,
+        _order(arms, desks),
         arms.states(
             "roles",
             [atomic(Web.roles.on_children_change()), atomic(Web.roles.on_descendants_change("*"))],
             shipped_roles,
         ),
-        _looks(arms, space),
         op("create", interactions.on_create_desk(desks), _create),
         op(
             "rename",

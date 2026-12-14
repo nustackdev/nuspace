@@ -13,6 +13,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { applyDesksWrite, resetDesks } from "../core/desks";
+import { shipDesks } from "../core/desks.testing";
 import { focusedRoute, knownDesks, onReveal, resetRouter } from "../core/router";
 import { endDrag, ITEM_MIME, PANE_MIME, PLANE_MIME, writePlane } from "../desk/dnd";
 import type { Desk, Link } from "../desk/model";
@@ -121,7 +122,7 @@ const DESK_NODES = PLANES.map((id) => ({
 function feed(desks: Record<string, Desk>, order = Object.keys(desks)) {
 	act(() => {
 		applyDesksWrite(null, { op: "set_roles", roles: { home: "h", settings: "", search: "" } });
-		applyDesksWrite(null, { op: "set_desks", desks, order });
+		shipDesks(null, desks, order);
 		spaceOp("set_nodes", { nodes: DESK_NODES });
 	});
 }
@@ -463,8 +464,8 @@ describe("selection", () => {
 	function drawSidebar() {
 		const path = ["sidebar"];
 		act(() => {
-			store.getState().write(path.map((seg) => [seg, null]));
-			store.getState().setProps(path, { registered: [] });
+			store.write(path.map((seg) => [seg, null]));
+			store.setProps(path, { registered: [] });
 			feedTree(tree);
 		});
 		act(() => {

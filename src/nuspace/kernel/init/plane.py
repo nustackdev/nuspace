@@ -76,7 +76,8 @@ def run_main() -> nu.Nu:
     The cell is the plane's first child (``main``), run as an exec of the
     run (its key is its id: the run's cell is ``/.init`` itself), on the
     prog version and restart token it has now. Nothing more: no reconcile,
-    no other cell. Three point reads, then the cell's body.
+    no other cell. A window of one live child and two point reads, then
+    the cell's body.
     """
 
     def run(main: nu.ObjectRef, version: nu.ObjectRef, ran: nu.ObjectRef) -> nu.Nu:
@@ -88,7 +89,7 @@ def run_main() -> nu.Nu:
         ran = atomic(Space.execs[Here.run].cells[main].token.fallback(""))
         return nu.let(run, main=main, version=version, ran=ran)
 
-    return nu.let(found, main=atomic(ops.node.children(here_id())[0]))
+    return nu.let(found, main=atomic(ops.node.children(here_id(), limit=1)[0]))
 
 
 def _held(plane: nu.Str) -> nu.Bool:

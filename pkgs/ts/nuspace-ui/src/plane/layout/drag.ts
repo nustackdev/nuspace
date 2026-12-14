@@ -12,8 +12,8 @@
 //
 //   a Planes tree row (`PLANE_ROW`)   the end of that plane, when it is one
 //                                     the cell may go to: SpaceRef's
-//                                     `targets` answer, asked as the drag
-//                                     starts (live web planes, not system).
+//                                     row's own node says so (a live web
+//                                     plane, not system, as `targets` lists).
 //                                     Its own plane, or one not offered,
 //                                     rings refused
 //   its own plane (`LAYOUT_PLANE`)    a spot in it (`spotIn`), read off the
@@ -59,8 +59,8 @@ import type * as React from "react";
 import { useMemo, useSyncExternalStore } from "react";
 import { dragScroll } from "../../desk/autoscroll";
 import { CHIP_GRAB, dragChipOf } from "../../desk/drag";
-import { ask } from "../../space/ref";
-import { coerceTargets, type Target } from "../transfer";
+import { spaceNode } from "../../space/store";
+import { drawsItself } from "../../space/types";
 import type { LayoutRow } from "../types";
 import { LAYOUT_COLUMN, LAYOUT_PLANE, LAYOUT_ROW, PLANE_ROW } from "./attrs";
 import { type DropOp, dropOp, rowKey, type Side, type Source, type Spot, seatOf } from "./model";
@@ -269,20 +269,15 @@ export type DragFrom = {
 	onClick?: () => void;
 };
 
-/** The planes a cell may go to, as `targets` answered this drag; null until it lands. */
-let targets: Target[] | null = null;
-
-/** Ask SpaceRef where a cell may go, for the drag starting now. */
-function askTargets(): void {
-	targets = null;
-	ask("targets", {}, (value) => {
-		if (now) targets = coerceTargets(value);
-	});
-}
-
-/** Set the targets as an answer would: for tests. */
-export function setDragTargets(next: Target[] | null): void {
-	targets = next;
+/**
+ * Whether a cell may go to `plane`, off the plane's own row (the sidebar
+ * shipped it): a live web plane, not a system one, as `targets` would list
+ * it. Null while its row has not landed.
+ */
+function targetable(plane: string): boolean | null {
+	const node = spaceNode(plane);
+	if (!node) return null;
+	return drawsItself(node) && !node.system;
 }
 
 /** Where a drag of `source` at (`x`, `y`) is aimed, null for nowhere. */
@@ -295,8 +290,9 @@ export function aimAt(source: Source, from: DragFrom, x: number, y: number): Aim
 		if (!plane) return null;
 		const spot: Spot = { kind: "end", plane };
 		if (plane === source.plane) return { spot, op: null, refused: ALREADY_HERE };
-		if (!targets) return null;
-		if (!targets.some((t) => t.id === plane)) return { spot, op: null, refused: NOT_A_TARGET };
+		const ok = targetable(plane);
+		if (ok === null) return null;
+		if (!ok) return { spot, op: null, refused: NOT_A_TARGET };
 		const op = dropOp(source, spot, from.layout());
 		return op ? { spot, op, refused: null } : null;
 	}
@@ -349,7 +345,6 @@ export function startDrag(e: React.PointerEvent, source: Source, from: DragFrom)
 			// Over the slots and the sidebar, which stack above the page.
 			chip.style.zIndex = "50";
 			document.body.append(chip);
-			askTargets();
 			from.onStart?.();
 		}
 		last = { x: ev.clientX, y: ev.clientY };

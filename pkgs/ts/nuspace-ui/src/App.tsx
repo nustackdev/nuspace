@@ -13,6 +13,7 @@
 
 import { TooltipProvider } from "@nustackdev/ui-kit";
 import { useNuspaceConnection } from "./core/connection";
+import { heardFrame } from "./plane/ref";
 import { admits } from "./slot/stage";
 // The node types this shell draws, before the socket opens (./refs/desktop.ts).
 import "./refs/desktop";
@@ -22,7 +23,7 @@ import { KeysDialog } from "./shell/KeysDialog";
 import { Shell } from "./shell/Shell";
 
 export function App() {
-	useNuspaceConnection(admits);
+	useNuspaceConnection(admits, heardFrame);
 
 	return (
 		<TooltipProvider delayDuration={800} skipDelayDuration={300}>

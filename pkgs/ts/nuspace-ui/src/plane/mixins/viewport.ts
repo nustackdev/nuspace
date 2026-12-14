@@ -9,9 +9,12 @@
 //                       one shot, applied once per new seq; the seq applied
 //                       last is kept on the node too, so a remount or the
 //                       same command landing again moves nothing
-//   viewport.scrolled   report {top, height, max}, throttled, while
-//                       `viewport.scroll.enabled`; the same is kept for the
-//                       prog's `viewport.scroll` read
+//   viewport.scrolled   report {top, height, max, first?}, throttled, while
+//                       `viewport.scroll.enabled`; {top, height, max} is kept
+//                       for the prog's `viewport.scroll` read. A List adds
+//                       `first`, the first id its window held when it
+//                       scrolled, so the prog drops a report sent before its
+//                       last slide landed
 //   viewport.resized    report {w, h} while `viewport.screen.enabled`; kept
 //                       for the `viewport.size` read
 //
@@ -22,12 +25,13 @@
 //
 // Commands apply whatever the switches say: a prog that sends one means it.
 //
-// Built in for a List, not a prop: ids landing above the viewport keep what
-// was on screen where it was (`useAnchor`), so a lazy list executor can grow
-// its window upward.
+// Built in for a List, not a prop: the first cell in view stays where it was
+// as ids land or leave above it (`useKeepView`), so the prog's window slides
+// under the reader without moving what they read.
 
 import type { Path } from "@nustackdev/ui-core";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { firstListId } from "../../core/lists";
 import {
 	emitPlane,
 	type Follow,
@@ -157,12 +161,16 @@ export function useScroller({
 	}, [scroll, applied, ready, viewport, content, onApplied]);
 }
 
-/** Viewport on the PlaneRef at `path`: its commands always, and with `scroll` its report and read. */
+/**
+ * Viewport on the PlaneRef at `path`: its commands always, and with `scroll`
+ * its report and read. `list`: the PlaneRef is a List, so its report names
+ * the first id it holds.
+ */
 export function useScroll(
 	path: Path,
 	viewport: RefObject<HTMLElement | null>,
 	content: RefObject<HTMLElement | null>,
-	{ scroll, ready }: { scroll: boolean; ready: boolean },
+	{ scroll, ready, list = false }: { scroll: boolean; ready: boolean; list?: boolean },
 ): void {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
 	const onApplied = useCallback((seq: string) => markApplied(path, seq), [path.join("\0")]);
@@ -188,7 +196,7 @@ export function useScroll(
 			last = Date.now();
 			const state = scrollOf(vp);
 			keepScroll(path, state);
-			emitPlane(path, VIEWPORT.scrolled, state);
+			emitPlane(path, VIEWPORT.scrolled, list ? { ...state, first: firstListId(path) } : state);
 		};
 		const onScroll = () => {
 			if (timer !== null) return;
@@ -200,7 +208,7 @@ export function useScroll(
 			vp.removeEventListener("scroll", onScroll);
 			if (timer !== null) clearTimeout(timer);
 		};
-	}, [scroll, key, viewport]);
+	}, [scroll, list, key, viewport]);
 }
 
 /** Viewport's screen on the PlaneRef at `path`, while `on`: its size report and read. */
@@ -228,21 +236,59 @@ export function useScreen(path: Path, viewport: RefObject<HTMLElement | null>, o
 	}, [on, key, viewport]);
 }
 
-/** A List's anchor, while `on`: ids landing above keep the view where it was. */
-export function useAnchor(
+/** The first cell in view in `vp`, and how far below the viewport's top it sits. */
+function firstInView(vp: HTMLElement): { id: string; top: number } | null {
+	const top = vp.getBoundingClientRect().top;
+	for (const el of vp.querySelectorAll<HTMLElement>("[data-cell]")) {
+		const box = el.getBoundingClientRect();
+		if (box.bottom > top) return { id: el.dataset.cell ?? "", top: box.top - top };
+	}
+	return null;
+}
+
+/**
+ * A List's view, while `on`: the first cell in view stays where it is when
+ * the ids move, whether ids land above it, leave above it or the window
+ * slides. O(cells drawn) per change and per scrolled frame.
+ */
+export function useKeepView(
 	viewport: RefObject<HTMLElement | null>,
 	ids: readonly string[],
 	on: boolean,
 ): void {
-	const first = ids[0] ?? "";
-	const was = useRef<{ first: string; height: number }>({ first: "", height: 0 });
+	const anchor = useRef<{ id: string; top: number } | null>(null);
+	useEffect(() => {
+		const vp = viewport.current;
+		if (!on || !vp) return;
+		let frame = 0;
+		const note = () => {
+			frame = 0;
+			anchor.current = firstInView(vp);
+		};
+		const onScroll = () => {
+			if (!frame) frame = requestAnimationFrame(note);
+		};
+		note();
+		vp.addEventListener("scroll", onScroll, { passive: true });
+		return () => {
+			if (frame) cancelAnimationFrame(frame);
+			vp.removeEventListener("scroll", onScroll);
+		};
+	}, [on, viewport]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once per move of the ids.
 	useLayoutEffect(() => {
 		const vp = viewport.current;
-		if (!vp) return;
-		const { first: old, height } = was.current;
-		if (on && old && first !== old && ids.includes(old)) {
-			vp.scrollTop += vp.scrollHeight - height;
+		if (!on || !vp) return;
+		const was = anchor.current;
+		if (was?.id) {
+			const el = [...vp.querySelectorAll<HTMLElement>("[data-cell]")].find(
+				(cell) => cell.dataset.cell === was.id,
+			);
+			if (el) {
+				const now = el.getBoundingClientRect().top - vp.getBoundingClientRect().top;
+				if (now !== was.top) vp.scrollTop += now - was.top;
+			}
 		}
-		was.current = { first, height: vp.scrollHeight };
-	});
+		anchor.current = firstInView(vp);
+	}, [ids]);
 }

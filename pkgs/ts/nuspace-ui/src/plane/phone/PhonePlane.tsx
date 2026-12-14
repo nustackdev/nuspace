@@ -20,22 +20,19 @@
 // scroller as it drives desktop's slot, and a List keeps its anchor.
 
 import type { Path } from "@nustackdev/ui-core";
-import { pathKey } from "@nustackdev/ui-kit";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { mobilePlaneEmpty } from "../../design";
 import { CellMenu, openSource, SourceScreen } from "../../mobile/plane/CellMenu";
 import { useEditing } from "../../mobile/plane/editing";
 import { MobileCell } from "../../mobile/plane/MobileCell";
 import { deletedCells } from "../../refs/toast";
-import { uiPath } from "../../slot/address";
+import { useUiPath } from "../../slot/address";
 import { Fallback } from "../../slot/Fallback";
 import { useCellSpecs } from "../../slot/stage";
 import { createToken, onCreated } from "../../space/create";
 import { restartNode } from "../../space/ref";
-import { usePlaneCells } from "../cells";
 import { PROTOCOL_FALLBACK, usePlaneRef } from "../face";
-import { readingOrder } from "../layout/model";
-import { canOf, readable, usePlaneProps } from "../ref";
+import { canOf, readable, usePlaneOrder, usePlaneProps } from "../ref";
 import type { CellSpec } from "../types";
 import { AddCellMenu } from "./AddCellMenu";
 
@@ -45,28 +42,22 @@ export function usePlaneOffers(
 	slot: string,
 	plane: string,
 ): { adds: boolean; cells: boolean } {
-	const key = pathKey(shell);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
-	const at = useMemo(() => uiPath(shell, slot, plane), [key, slot, plane]);
+	const at = useUiPath(shell, slot, plane);
 	const props = usePlaneProps(at);
-	return useMemo(
-		() => ({ adds: canOf(props).append, cells: props.arrangement.cells.length > 0 }),
-		[props],
-	);
+	const listed = usePlaneOrder(at).length > 0;
+	const cells = props.arrangement.kind === "layout" ? props.arrangement.rows.length > 0 : listed;
+	return useMemo(() => ({ adds: canOf(props).append, cells }), [props, cells]);
 }
 
 export function PhonePlane({ path }: { path: Path }) {
 	const content = useRef<HTMLDivElement | null>(null);
-	const { props, can, at, host, writes } = usePlaneRef(path, content);
+	const { props, can, at, host, writes, ids: order, rows } = usePlaneRef(path, content);
 	const cellSpecs = useCellSpecs(at.shell);
 	const { shell, slot, plane } = at;
-	const rows = props.arrangement.rows;
 
 	// Deleted here and not yet painted gone by the prog: out of sight meanwhile.
 	const [leaving, setLeaving] = useState<string[]>([]);
-	const order = useMemo(() => readingOrder(rows), [rows]);
-	const all = usePlaneCells(slot, order);
-	const cells = useMemo(() => all.filter((c) => !leaving.includes(c.id)), [all, leaving]);
+	const ids = useMemo(() => order.filter((id) => !leaving.includes(id)), [order, leaving]);
 
 	// The cell just added comes into view once both its id and the cell are here.
 	const added = useRef<string | null>(null);
@@ -89,7 +80,6 @@ export function PhonePlane({ path }: { path: Path }) {
 	const editing = useEditing() === plane && host.active;
 	const [pressed, setPressed] = useState<string | null>(null);
 	const [source, setSource] = useState<string | null>(null);
-	const byId = useMemo(() => new Map(cells.map((c) => [c.id, c])), [cells]);
 
 	if (!readable(props.protocol)) return <Fallback slot={slot} fallback={PROTOCOL_FALLBACK} />;
 
@@ -109,19 +99,19 @@ export function PhonePlane({ path }: { path: Path }) {
 
 	return (
 		<div ref={content} data-plane-ref={plane}>
-			{cells.map((cell) => (
+			{ids.map((id) => (
 				<MobileCell
-					key={cell.id}
+					key={id}
 					shell={shell}
 					slot={slot}
 					plane={plane}
-					cell={cell}
-					pressed={pressed === cell.id}
+					id={id}
+					pressed={pressed === id}
 					editing={editing}
-					onOptions={() => setPressed(cell.id)}
+					onOptions={() => setPressed(id)}
 				/>
 			))}
-			{cells.length === 0 ? (
+			{ids.length === 0 ? (
 				<p className={mobilePlaneEmpty}>
 					{can.append ? "No cells yet. Tap + to add one." : "No cells on this plane."}
 				</p>
@@ -129,7 +119,7 @@ export function PhonePlane({ path }: { path: Path }) {
 			<CellMenu
 				plane={plane}
 				slot={slot}
-				cell={pressed ? byId.get(pressed) : undefined}
+				id={pressed && ids.includes(pressed) ? pressed : null}
 				removable={can.remove}
 				onClose={() => setPressed(null)}
 				onRestart={(id) => restartNode(slot, id)}
@@ -139,7 +129,7 @@ export function PhonePlane({ path }: { path: Path }) {
 				}}
 				onDelete={onDelete}
 			/>
-			{host.active ? <SourceScreen cell={source ? byId.get(source) : undefined} /> : null}
+			{host.active ? <SourceScreen id={source && ids.includes(source) ? source : null} /> : null}
 			{can.append && host.active ? <AddCellMenu cellSpecs={cellSpecs} onPick={onAdd} /> : null}
 		</div>
 	);

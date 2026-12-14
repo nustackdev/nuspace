@@ -29,14 +29,14 @@ const events = () =>
 beforeEach(() => {
 	sent = [];
 	mountSpace();
-	tree.getState().setSender((f) => sent.push(f));
-	tree.getState().setWatchAll(true);
+	tree.setSender((f) => sent.push(f));
+	tree.setWatchAll(true);
 });
 
 afterEach(() => {
-	tree.getState().remove(["space"]);
-	tree.getState().setSender(null);
-	tree.getState().setWatchAll(false);
+	tree.remove(["space"]);
+	tree.setSender(null);
+	tree.setWatchAll(false);
 });
 
 describe("movesTo", () => {

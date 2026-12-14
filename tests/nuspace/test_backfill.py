@@ -1,8 +1,9 @@
-"""``stores.backfill``: a space made before ``Children.modified_at`` and the child planes index gets both.
+"""``stores.backfill``: a space made before the kept child planes index and live counts gets both.
 
-An older space is made here by erasing what the ops wrote: the index and
-every plane's stamp. The backfill writes them back as the ops would have,
-in one commit, once: the index's container is its gate.
+An older space is made here by erasing what the ops wrote: the counts, and
+for the oldest spaces the index as well. The backfill writes them back as
+the ops would have, live planes only, in one commit, once: root's
+``cell_count`` is its gate.
 """
 
 from __future__ import annotations
@@ -42,44 +43,41 @@ async def made(store):
     await do(store, nuspace.cell.remove(nuspace.Cell.from_id("a")))
 
 
-async def indexes(store) -> dict:
-    return {p: await store.read(keys_of(idx[p].ids)) for p in PLANES}
+async def kept(store) -> dict:
+    return {
+        p: (await store.read(keys_of(idx[p].ids)), await store.read(nuspace.plane.counts(p)))
+        for p in PLANES
+    }
 
 
-async def aged(store):
-    """The space as an older nuspace left it: no index, no plane stamps."""
-    await do(store, idx.erase())
+async def aged(store, *, index: bool):
+    """The space as an older nuspace left it: no counts; with ``index``, no index either.
+
+    A space indexed before removals left the index kept removed planes: one is put back.
+    """
     for p in PLANES:
-        await do(store, Space.entries[p].modified_at.erase())
+        await do(store, Space.entries[p].cell_count.erase() >> Space.entries[p].plane_count.erase())
+    if index:
+        await do(store, idx.erase())
+    else:
+        await do(store, idx["p"].ids.insert_before("b", "a"))
 
 
-async def test_backfill_writes_the_index_and_the_stamps_an_older_space_lacks(store):
+async def test_backfill_writes_the_index_and_the_counts_an_older_space_lacks(store):
     await made(store)
-    wanted = await indexes(store)
-    assert wanted["p"] == ["a", "b"]
-    await aged(store)
-    assert not await store.read(idx.exists())
-    await do(store, backfill())
-    assert await indexes(store) == wanted
-    for p in PLANES:
-        node = await store.read(Space.nodes[p].modified_at)
-        assert await store.read(Space.entries[p].modified_at) == node
+    wanted = await kept(store)
+    assert wanted["p"] == (["b"], {"cells": 2, "planes": 1})
+    for index in (True, False):
+        await aged(store, index=index)
+        await do(store, backfill())
+        assert await kept(store) == wanted
 
 
 async def test_backfill_runs_once(store):
     await made(store)
     await do(store, idx["p"].ids.del_item("b"))
     await do(store, backfill())
-    assert await store.read(keys_of(idx["p"].ids)) == ["a"]
-
-
-async def test_a_fresh_space_needs_no_backfill(store):
-    await made(store)
-    wanted = await indexes(store)
-    stamp = await store.read(Space.entries["p"].modified_at)
-    await do(store, backfill())
-    assert await indexes(store) == wanted
-    assert await store.read(Space.entries["p"].modified_at) == stamp
+    assert await store.read(keys_of(idx["p"].ids)) == []
 
 
 async def test_backfill_tags_web_the_planes_that_drew_and_only_them(store):
@@ -102,7 +100,7 @@ async def test_backfill_tags_web_the_planes_that_drew_and_only_them(store):
         >> fixed.cell("kept", SRC, id="k1", name="k1", **ui),
     )
     await do(store, nuspace.cell.remove(nuspace.Cell.from_id("g1")))
-    await do(store, idx.erase())
+    await do(store, idx.erase() >> Space.entries[ROOT].cell_count.erase())
     await do(store, backfill())
 
     async def classes(p):

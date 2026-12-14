@@ -17,8 +17,10 @@ drained (its erase goes first) and a new one ships the slot whole.
 
 **Events.** ``url.resolve`` is answered once on the shell
 (:func:`nuspace.web.resolve`); ``slot.restart`` asks nav for a new run of
-that slot (:func:`nuspace.web.restart_slot`). ``slots.open`` is the
-device's own arm.
+that slot (:func:`nuspace.web.restart_slot`); ``slot.shown`` keeps what a
+slot shows, per id (:func:`nuspace.web.show`), one event at a time in the
+order sent, so a hide never overtakes its show; ``explorer.page`` grows an
+explorer's window a page. ``slots.open`` is the device's own arm.
 
 **Menus.** :func:`listing_feed` ships the ``/`` menu on the shell and the
 ``+`` popup on the sidebar, from the listing the store holds.
@@ -35,7 +37,7 @@ from .. import ops as web
 from ..ops.specs import entries, held
 from ..refs.sidebar import set_registered
 from ..shapes import Conn
-from ._arms import Arms, field_str
+from ._arms import Arms, field_ids, field_str
 from .slot import slot_arm
 
 
@@ -110,7 +112,7 @@ def _slots(arms: Arms, shell: ShellRef, space: SpaceRef, sid: nu.StrArg) -> nu.N
 
 
 def shell_feed(shell: ShellRef, space: SpaceRef, sid: nu.StrArg, toasts: Ref) -> nu.Nu:
-    """The shell of one tab, live: its slots, URL answers and slot restarts. Never ends.
+    """The shell of one tab, live: its slots, URL answers, slot restarts, shown ids and explorer pages. Never ends.
 
     Args:
         shell: The shell's ShellRef, the slots' parent.
@@ -134,4 +136,16 @@ def shell_feed(shell: ShellRef, space: SpaceRef, sid: nu.StrArg, toasts: Ref) ->
             shell.on("slot.restart"),
             lambda ev: atomic(web.restart_slot(sid, field_str(ev, "slot"))),
         ),
+        arms.event("shown", shell.on("slot.shown"), lambda ev: atomic(_shown(sid, ev))),
+        arms.event(
+            "explorer.page",
+            shell.on("explorer.page"),
+            lambda ev: atomic(web.page_explorer(sid, field_str(ev, "slot"))),
+        ),
     )
+
+
+def _shown(sid: nu.StrArg, ev: nu.Nu) -> nu.Nu:
+    """A ``slot.shown``: its hides, then its shows, kept on the tab. Bare."""
+    slot, plane = field_str(ev, "slot"), field_str(ev, "plane")
+    return web.show(sid, slot, plane, field_ids(ev, "show"), field_ids(ev, "hide"))

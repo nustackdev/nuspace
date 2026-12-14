@@ -12,7 +12,7 @@ verbs are plain classmethods, checked by the consumer that needs one
   :class:`SupportsStr`.
 - :mod:`.refs`: :func:`collection`, one node's items of a kind, the one
   spelling of the ``State.entities`` chain.
-- :mod:`.search`: :func:`search`, a full scan of one kind.
+- :mod:`.search`: :func:`search`, one kind scanned a page of nodes at a time.
 
 Programs reach a collection through a cell: ``cell.collection(File)``,
 ``cell.entity(File, key)``. Writes always name a node.

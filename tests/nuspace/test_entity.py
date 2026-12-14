@@ -245,7 +245,7 @@ async def test_a_cells_collection_and_entity_by_class_and_by_name(space):
 
 
 def hits(found):
-    return [(h["kind"], h["node"], h["key"]) for h in found]
+    return [(h["kind"], h["node"], h["key"]) for h in found["hits"]]
 
 
 async def test_search_finds_what_match_holds_for_node_by_node(space):
@@ -261,7 +261,7 @@ async def test_search_finds_what_match_holds_for_node_by_node(space):
     found = await store.read(search(Note, text="basil"))
     assert hits(found) == [(NOTE, "c1", "a"), (NOTE, "p", "t"), (NOTE, ROOT, "s")]
     assert hits(await store.read(search(NOTE, text="basil", min_stars=2))) == [(NOTE, "p", "t")]
-    assert len(await store.read(search(Note))) == 4
+    assert len((await store.read(search(Note)))["hits"]) == 4
     # Other kinds' items are left as they were.
     assert await store.read(collection(Plain, "c1")["a"].body) == "basil, another kind"
     assert await store.read(collection(Loose, "c1")["a"].body) == "basil, unregistered"
@@ -269,12 +269,35 @@ async def test_search_finds_what_match_holds_for_node_by_node(space):
 
 async def test_search_skips_removed_nodes_and_finds_nothing_in_an_empty_kind(space):
     store = space
-    assert await store.read(search(Note)) == []
+    assert await store.read(search(Note)) == {"hits": [], "after": ""}
     await store.run(write(Note, "c1", "a", body="x") >> write(Note, "c2", "a", body="y"))
     await do(store, nuspace.cell.remove(Cell.from_id("c2")))
     assert hits(await store.read(search(Note))) == [(NOTE, "c1", "a")]
     # The removed node keeps its items.
     assert await store.read(collection(Note, "c2")["a"].body) == "y"
+
+
+async def test_search_reads_a_page_of_nodes_and_goes_on_past_its_cursor(space):
+    store = space
+    await store.run(
+        write(Note, "c1", "a", body="basil")
+        >> write(Note, "p", "t", body="mint")
+        >> write(Note, ROOT, "s", body="basil")
+    )
+    first = await store.read(search(Note, text="basil", limit=2))
+    assert (hits(first), first["after"]) == ([(NOTE, "c1", "a")], "p")
+    rest = await store.read(search(Note, text="basil", after=first["after"], limit=2))
+    assert (hits(rest), rest["after"]) == ([(NOTE, ROOT, "s")], "")
+
+
+async def test_search_raises_on_a_cursor_whose_items_were_erased(space):
+    store = space
+    await store.run(write(Note, "c1", "a", body="basil") >> write(Note, "p", "t", body="mint"))
+    first = await store.read(search(Note, limit=1))
+    assert first["after"] == "c1"
+    await do(store, nuspace.cell.clear_state("c1"))
+    with pytest.raises(nuspace.errors.Missing, match="search cursor c1"):
+        await store.read(search(Note, after=first["after"], limit=1))
 
 
 def test_search_refuses_a_kind_with_no_match():

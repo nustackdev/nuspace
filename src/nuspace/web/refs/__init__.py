@@ -9,6 +9,9 @@
   category (arrangement, membership, viewport, view).
 - :mod:`.sidebar`, :mod:`.desks`, :mod:`.toast`, :mod:`.tray`: each region's
   node, what it says and what it hears.
+- :mod:`.lists`: the insert, remove and clear grammar every ordered list
+  of ids on a browser is kept in step by (:class:`~.lists.ListOps`,
+  :func:`~.lists.ship_ops`), for any follower that ships one.
 - :mod:`._base`: the mark every one of them carries and the two halves
   idiom they are spelled in.
 

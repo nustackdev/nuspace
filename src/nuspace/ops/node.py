@@ -15,14 +15,17 @@ the reads and watches of a plane's children) takes a node id term.
 Stamps: every stamp belongs to its Shape and means one thing. A write to a
 node's own slots stamps that node's ``modified_at``, nothing else; its
 ``prog_version`` moves with the prog only. A write to a plane's entries
-(an add, link, move, transfer, rename, remove, restore) stamps that plane's
-``Children.modified_at`` (``Space.entries[plane].modified_at``) only, the
-one key a reader of its membership, order and names watches; no node is
-stamped. Nothing travels to a parent.
+(an add, link, move, transfer, rename, remove, restore) writes those
+entries and the plane's live counts, nothing else: a reader follows each
+child's entry (:func:`on_children_change`), never a stamp over all of
+them. Nothing travels to a parent.
 
-Cost: no op depends on the space's size. Checks walk the chain to root
-(O(depth)) and a node's parents (O(links)); writes touch a constant number
-of keys.
+Cost: checks walk the chain to root (O(depth)) and a node's parents
+(O(links)); writes touch a constant number of keys. One exception: placing
+a plane in its container's child planes index is a few seeks, unless it
+lands between two cells, where the container's entries are walked to the
+next plane (:func:`_planes_listed`). That is paid per plane placed, never
+per cell.
 """
 
 from __future__ import annotations
@@ -58,7 +61,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from nuspace.cell import Cell
-    from nustd.kv import LogDictRef, OrderedDictRef
+    from nustd.kv import IntRef, OrderedDictRef
 
 
 __all__ = [
@@ -67,8 +70,10 @@ __all__ = [
     "add",
     "child_planes",
     "children",
+    "counts",
     "exists",
     "free_name",
+    "has_child",
     "link",
     "move",
     "on_children_change",
@@ -155,18 +160,26 @@ def _told(kind: nu.StrArg, what: nu.StrArg) -> nu.Nu:
     return Track(TELEMETRY, nu.Str(kind) + "_" + what)
 
 
-def _listed(container: nu.StrArg) -> nu.Nu:
-    """A write to a plane's entries: its ``Children.modified_at`` stamped."""
-    return Space.entries[container].modified_at.set(nustd.time.time())
-
-
 def _indexed() -> nu.Bool:
-    """Whether the space keeps the child planes index: made with it, or filled at a kernel start.
+    """Whether the space keeps the child planes index and the live counts: made with it, or filled at a kernel start.
 
-    Every write to the index is skipped without it, so an older space
-    opened by a script is never half indexed: the backfill fills it whole.
+    Root's ``cell_count`` marks it: :func:`~nuspace.shapes.stores.backfill`
+    writes it last. Every write to the index and the counts is skipped
+    without it, so an older space opened by a script is never half kept:
+    the backfill fills them whole. One point read.
     """
-    return Space.indexes.child_planes.exists()
+    return Space.entries[ROOT].cell_count.exists()
+
+
+def _counted(container: nu.StrArg, node: nu.StrArg, by: int) -> nu.Nu:
+    """``container``'s live count of ``node``'s kind moved by ``by`` (``1`` or ``-1``)."""
+    held = Space.entries[container]
+
+    def moved(count: IntRef) -> nu.Nu:
+        return count.set(count.fallback(0) + by)
+
+    kept = nu.IfDo(Space.nodes[node].kind == PLANE, moved(held.plane_count), moved(held.cell_count))
+    return nu.IfDo(_indexed(), kept)
 
 
 def _after(listed: OrderedDictRef, at: nu.StrArg) -> nu.Str:
@@ -174,45 +187,73 @@ def _after(listed: OrderedDictRef, at: nu.StrArg) -> nu.Str:
     return nu.Str(nu.List(listed.keys(after=at, limit=1)).iter().first(default=""))
 
 
-def _next_plane(container: nu.StrArg, node: nu.StrArg) -> nu.Str:
-    """The first child plane after ``node`` among ``container``'s entries, ``""`` for none.
-
-    Cost: one seek each when the plane has no child plane or ``node`` is
-    last, else one seek and one kind read per entry up to the next plane.
-    """
-    listed: OrderedDictRef = Space.entries[container].children  # type: ignore[assignment]
-    found = nu.StepUntil(
-        _after(listed, node),
-        lambda at: _after(listed, nu.Str(at)),
-        lambda at: nu.If(nu.Str(at) == "", True, Space.nodes[nu.Str(at)].kind == PLANE),
-    )
-    none = (Space.indexes.child_planes[container].ids.first(default="") == "").or_(
-        listed.last() == node
-    )
-    return nu.Str(nu.If(none, "", found))
+def _before(listed: OrderedDictRef, at: nu.StrArg) -> nu.Str:
+    """The id before ``at`` in ``listed``, ``""`` at the start. One seek."""
+    return nu.Str(nu.List(listed.reversed_keys(before=at, limit=1)).iter().first(default=""))
 
 
 def _planes_listed(container: nu.StrArg, node: nu.StrArg) -> nu.Nu:
     """Plane ``node``, placed in ``container``'s entries already, put in its child planes index there.
 
-    Before the first child plane that follows it in the entries, else at
-    the end: one rule for an add, a move and a transfer in.
+    One rule for an add, a move, a transfer in and a restore: the index
+    keeps the entries' order. In turn: no live child plane, or ``node`` last
+    among the entries: at the end. A child plane right after it: before
+    that one. A child plane right before it, or ``node`` first: after that
+    one, or first. Each a seek and a point read.
+
+    Else ``node`` lands between two cells, and the entries are walked past
+    it to the next child plane, one index read per entry. Order is the
+    container's, kept in fractional keys the index cannot compare; this
+    walk is the price until it can.
     """
-    ids = Space.indexes.child_planes[container].ids
+    ids: OrderedDictRef = Space.indexes.child_planes[container].ids  # type: ignore[assignment]
+    listed: OrderedDictRef = Space.entries[container].children  # type: ignore[assignment]
 
-    def put(nxt: nu.ObjectRef) -> nu.Nu:
-        n = nu.Str(nxt)
-        return nu.IfDo(n == "", ids.set_item(node, True), ids.insert_before(n, node))
+    def put(nxt: nu.ObjectRef, prev: nu.ObjectRef, head: nu.ObjectRef) -> nu.Nu:
+        n, p, h = nu.Str(nxt), nu.Str(prev), nu.Str(head)
+        walked = nu.Str(
+            nu.StepUntil(
+                n,
+                lambda at: _after(listed, nu.Str(at)),
+                lambda at: nu.If(nu.Str(at) == "", True, ids.contains(nu.Str(at))),
+            )
+        )
 
-    return nu.IfDo(_indexed(), nu.let(put, nxt=_next_plane(container, node)))
+        def before(found: nu.ObjectRef) -> nu.Nu:
+            f = nu.Str(found)
+            return nu.IfDo(f == "", ids.set_item(node, True), ids.insert_before(f, node))
+
+        return nu.IfDo(
+            (h == "").or_(n == ""),
+            ids.set_item(node, True),
+            nu.IfDo(
+                ids.contains(n),
+                ids.insert_before(n, node),
+                nu.IfDo(
+                    p == "",
+                    ids.insert_before(h, node),
+                    nu.IfDo(
+                        ids.contains(p),
+                        ids.insert_after(p, node),
+                        nu.let(before, found=walked),
+                    ),
+                ),
+            ),
+        )
+
+    placed = nu.let(
+        put,
+        nxt=_after(listed, node),
+        prev=_before(listed, node),
+        head=nu.Str(ids.first(default="")),
+    )
+    return nu.IfDo(_indexed(), placed)
 
 
 def _planes_dropped(container: nu.StrArg, node: nu.StrArg) -> nu.Nu:
-    """Node ``node`` out of ``container``'s child planes index, when it is a plane there."""
-    is_plane = Space.nodes[node].kind == PLANE
-    return nu.IfDo(
-        is_plane, nu.IfDo(_indexed(), Space.indexes.child_planes[container].ids.del_item(node))
-    )
+    """Node ``node`` out of ``container``'s child planes index, when it is there."""
+    ids = Space.indexes.child_planes[container].ids
+    return nu.IfDo(_indexed(), nu.IfDo(ids.contains(node), ids.del_item(node)))
 
 
 def _edited(node: nu.StrArg) -> nu.Nu:
@@ -319,13 +360,15 @@ def add(
     name is ``name``, else the id: a falsy one (``""``) is no name.
 
     One commit: the node (its prog, the fabrics worked out from it,
-    ``prog_version`` 1), for a plane its empty entry list and
+    ``prog_version`` 1), for a plane its empty entry list, counts and
     name index, the entry in ``container`` (before or after a sibling, else
     at the end) with its name in ``by_name``, the container in the node's
     ``by_node``, the id appended to ``indexes.planes`` or ``indexes.cells``,
-    the id in ``by_spec[spec]`` when given, the container's
-    ``Children.modified_at`` stamped. Told to telemetry. Cost: O(depth) for the
-    container check, about 25 keys written.
+    the id in ``by_spec[spec]`` when given, the container's live count
+    plus one. Told to telemetry. Cost: O(depth) for the container check,
+    about 25 keys written; a plane also takes its place in the child planes
+    index: a few seeks, unless it lands between two cells (then O(the
+    entries up to the next plane), :func:`_planes_listed`).
 
     The prog is built once (:func:`~nuspace.utils.fabrics.written`): its
     fabrics, then compiled and validated, the one check it gets (runs do
@@ -369,7 +412,8 @@ def add(
                 fields = (
                     fields
                     >> Space.entries[nid].children.set(nu.Dict.create())
-                    >> Space.entries[nid].modified_at.set(now)
+                    >> Space.entries[nid].cell_count.set(0)
+                    >> Space.entries[nid].plane_count.set(0)
                     >> Space.indexes.by_name[nid].ids.set(nu.Dict.create())
                     >> nu.IfDo(
                         _indexed(), Space.indexes.child_planes[nid].ids.set(nu.Dict.create())
@@ -390,7 +434,7 @@ def add(
             >> _placed(container, nid, called, before=before, after=after)
             >> (_planes_listed(container, nid) if kind == PLANE else nu.Noop())
             >> created.set_item(nid, True)
-            >> _listed(container)
+            >> _counted(container, nid, 1)
             >> when(spec, Space.indexes.by_spec[spec].ids.set_item(nid, True))
         )
         if id_into is not UNSET:
@@ -446,8 +490,8 @@ def link(
     """Put a cell in one more plane: a new entry, a hard link. Leaf only: a plane has one parent.
 
     One commit: the entry in ``plane`` (named ``name``, else the name the
-    cell was reached by), indexed by name and by node, ``plane``'s
-    ``Children.modified_at`` stamped. The cell's node, prog and
+    cell was reached by), indexed by name and by node, ``plane``'s live
+    cell count plus one. The cell's node, prog and
     state are the same in both. Cost: O(depth), about 6 keys written.
 
     Raises:
@@ -491,7 +535,7 @@ def link(
                 name_spelled(nm)
                 >> name_free(plane, nm)
                 >> _placed(plane, node, nm, before=before, after=after)
-                >> _listed(plane)
+                >> _counted(plane, node, 1)
             )
 
         return checks >> nu.let(linked, n=called)
@@ -507,12 +551,12 @@ def move(
 ) -> nu.Nu:
     """Reorder a cell among its plane's entries: before or after a sibling, or to the end.
 
-    Writes the plane's entry order (the fractional position) and stamps the
-    plane's ``Children.modified_at``; the node is not written. A
-    system node may be reordered. Another plane is :func:`transfer`. Cost:
-    O(depth), about 5 keys written; a plane moved before a cell also reads
-    the entries up to the next child plane, to keep its place in the
-    child planes index.
+    Writes the plane's entry order (the fractional position); the node is
+    not written. A system node may be reordered. Another plane is
+    :func:`transfer`. Cost: O(depth), about 5 keys written;
+    a plane moved also takes its place in the child planes index: a few
+    seeks, unless it lands between two cells (then O(the entries up to the
+    next plane), :func:`_planes_listed`).
 
     Raises:
         Missing: No cell or anchor with that id.
@@ -539,7 +583,6 @@ def move(
             >> _planes_dropped(container, node)
             >> moved
             >> nu.IfDo(Space.nodes[node].kind == PLANE, _planes_listed(container, node))
-            >> _listed(container)
         )
 
     return with_entry(cell, body)
@@ -578,13 +621,15 @@ def transfer(
 
     One commit: the entry it was reached through leaves its plane (its
     name freed there) and a new one lands in ``to`` under ``name``, else
-    its current name; both planes' ``Children.modified_at`` stamped, the
-    node not written. A plane takes everything below it
+    its current name; both planes' live counts moved, the node not
+    written. A plane takes everything below it
     along; a linked cell moves only the entry it was reached through. Its
     prog, ``prog_version``, spec and state stay. Runs whose chain changed
     are the dispatcher's to restart. Cost: O(depth) for the checks (the
-    cycle check climbs from ``to``), about 12 keys written; a plane landing
-    before a cell also reads the entries up to the next child plane there.
+    cycle check climbs from ``to``), about 12 keys written;
+    a plane transferred also takes its place in the child planes index there: a few
+    seeks, unless it lands between two cells (then O(the entries up to the
+    next plane), :func:`_planes_listed`).
 
     Raises:
         Missing: No cell, target or anchor with that id.
@@ -632,10 +677,10 @@ def transfer(
                 >> Space.indexes.by_name[old].ids.del_item(current)
                 >> parents(node).del_item(old)
                 >> _planes_dropped(old, node)
-                >> _listed(old)
+                >> _counted(old, node, -1)
                 >> _placed(to, node, nm, before=before, after=after)
                 >> nu.IfDo(Space.nodes[node].kind == PLANE, _planes_listed(to, node))
-                >> _listed(to)
+                >> _counted(to, node, 1)
             )
 
         held = entry(old, node).name
@@ -647,9 +692,9 @@ def transfer(
 def rename(cell: Cell, name: nu.StrArg) -> nu.Nu:
     """Rename the entry a cell was reached through. The node is the same; its id and prog stay.
 
-    One commit: the name on the entry, moved in ``by_name``, the plane's
-    ``Children.modified_at`` stamped. The name is the entry's: the node is
-    not written. Cost: O(depth), about 4 keys written.
+    One commit: the name on the entry, moved in ``by_name``. The name is
+    the entry's: the node is not written. Cost: O(depth), about 3 keys
+    written.
 
     Raises:
         Missing: No cell with that id.
@@ -663,12 +708,7 @@ def rename(cell: Cell, name: nu.StrArg) -> nu.Nu:
         at = entry(container, node)
 
         def renamed(current: nu.ObjectRef) -> nu.Nu:
-            return (
-                names.del_item(current)
-                >> names.set_item(name, node)
-                >> at.name.set(name)
-                >> _listed(container)
-            )
+            return names.del_item(current) >> names.set_item(name, node) >> at.name.set(name)
 
         return (
             not_root(node, "renamed")
@@ -687,7 +727,8 @@ def remove(cell: Cell) -> nu.Nu:
 
     One commit: ``removed_at`` on the entry, its name freed in the plane,
     the removal logged in ``Space.removed`` (``<container>/<node>``), the
-    plane's ``Children.modified_at`` stamped. A plane takes
+    plane's live count minus one, a plane out of its child planes index
+    (the entry keeps its place). A plane takes
     everything below it along: nothing below is written, its chain passes
     the stamp. A linked cell leaves only that plane; it is gone once every
     entry of it is stamped. The node, its runs, its state and its Entities
@@ -712,7 +753,8 @@ def remove(cell: Cell) -> nu.Nu:
                     nu.Str(container) + "/" + nu.Str(node),
                     nu.Dict.of(container=container, node=node),
                 )
-                >> _listed(container)
+                >> _planes_dropped(container, node)
+                >> _counted(container, node, -1)
                 >> _told(kind, "removed")
             )
 
@@ -739,13 +781,15 @@ def restore(cell: Cell) -> nu.Nu:
     """Bring back a cell removed by itself: the stamp cleared, back where it was.
 
     Takes back what :func:`remove` wrote: the stamp erased, the name back
-    in the plane's index, the log entry dropped. The entry keeps its
-    position. A plane brings back everything below it (nothing below was
-    stamped by its removal); what was removed below it on its own stays
-    removed. The plane's ``Children.modified_at`` stamped; the node is not
-    written, its ``prog_version`` stays. Its plane's live run sees it back
+    in the plane's index, the log entry dropped, the live count plus one.
+    The entry keeps its position, and a plane takes its place in the child
+    planes index again. A plane brings back everything below it (nothing
+    below was stamped by its removal); what was removed below it on its own
+    stays removed. The node is not written, its ``prog_version`` stays. Its plane's live run sees it back
     in its membership and starts it again. Told to telemetry. Cost:
-    O(depth), about 6 keys written.
+    O(depth), about 6 keys written; a plane restored also takes its place in
+    the child planes index: a few seeks, unless it lands between two cells
+    (then O(the entries up to the next plane), :func:`_planes_listed`).
 
     Raises:
         Missing: No cell with that id, or no entry of it there.
@@ -791,7 +835,8 @@ def restore(cell: Cell) -> nu.Nu:
             at.removed_at.erase()
             >> Space.indexes.by_name[container].ids.set_item(at.name, node)
             >> Space.removed.del_item(nu.Str(container) + "/" + nu.Str(node))
-            >> _listed(container)
+            >> nu.IfDo(Space.nodes[node].kind == PLANE, _planes_listed(container, node))
+            >> _counted(container, node, 1)
             >> _told(kind, "restored")
         )
         return checks >> writes
@@ -954,68 +999,160 @@ def title(cell: Cell) -> nu.Str:
     return nu.Str(with_entry(cell, body))
 
 
-def children(plane: nu.StrArg, *, exclude_planes: nu.BoolArg = False) -> nu.List:
+def has_child(plane: nu.StrArg, node: nu.StrArg) -> nu.Bool:
+    """Whether ``node`` is a live child of ``plane``: an entry there, not stamped. A read, two point reads.
+
+    What a follower of one child re-reads on each wake
+    (:func:`nuspace.utils.watch.follow_children`): the notice says which
+    child, this says what holds now. Asks nothing above the plane.
+    """
+    held = Space.entries[plane].children.contains(node)
+    return nu.Bool(nu.If(held, stamped(plane, node).not_(), False))
+
+
+def children(
+    plane: nu.StrArg,
+    *,
+    exclude_planes: nu.BoolArg = False,
+    after: nu.StrArg | Unset = UNSET,
+    before: nu.StrArg | Unset = UNSET,
+    limit: nu.IntArg | Unset = UNSET,
+) -> nu.List:
     """A plane's live children, cells and planes, in order. A read: ``[]`` for a plane with none.
 
     ``exclude_planes=True`` keeps only its cells: a plane's prog composes
     those, its child planes run when something opens or boots them.
 
-    Cost: O(the plane's entries), live and stamped. ``exclude_planes``
-    reads the child planes index once and keeps what is not in it; in a
-    space with no index yet, one kind read per live child.
+    A window: the first ``limit`` live children from the start, or past
+    ``after``, or the ``limit`` before ``before`` (still in plane order).
+    Removed entries keep their place, so the window reads on past them until
+    it holds ``limit`` or the plane ends: a shorter one means there are no
+    more. The last id of a window is the ``after`` of the next one (the first,
+    the ``before`` of the one above). ``after`` and ``before`` are ids the
+    plane holds, read in the same commit; an absent one raises KeyError.
+
+    Cost: one point read per entry read for its stamp, one more per live
+    entry with ``exclude_planes``. A window reads its keys ``limit`` at a
+    time: O(limit + the removed entries it passes). No ``limit``: every
+    entry.
     """
-    index = Space.indexes.child_planes
+    listed = Space.entries[plane].children
 
-    def cells(p: nu.ObjectRef, planes: nu.ObjectRef) -> nu.Nu:
-        return _live_children(p, keep=lambda n: nu.List(planes).contains(n).not_())
+    def live(p: nu.ObjectRef, kept_up: nu.ObjectRef) -> nu.Nu:
+        pid = nu.Str(p)
+        index = Space.indexes.child_planes[pid].ids
 
-    indexed = nu.let(cells, p=plane, planes=keys_of(index[plane].ids))
-    walked = _live_children(plane, keep=lambda n: Space.nodes[n].kind != PLANE)
-    only_cells = nu.If(index.exists(), indexed, walked)
-    return nu.List(nu.If(exclude_planes, only_cells, _live_children(plane, keep=lambda n: True)))
+        def kept(n: nu.ObjectRef) -> nu.Bool:
+            kid = nu.Str(n)
+            alive = stamped(pid, kid).not_()
+            a_cell = nu.If(kept_up, index.contains(kid).not_(), Space.nodes[kid].kind != PLANE)
+            return alive.and_(nu.If(exclude_planes, a_cell, True))
+
+        def held(keys: nu.Nu) -> nu.List:
+            return nu.list(keys).iter().filter(kept).to_list()
+
+        if limit is UNSET:
+            if before is not UNSET:
+                return held(nu.List(listed.reversed_keys(before=before)).reversed().to_list())
+            return held(listed.keys() if after is UNSET else listed.keys(after=after))
+        return _window(listed, held, after=after, before=before, limit=limit)
+
+    return nu.List(nu.let(live, p=plane, kept_up=_indexed()))
 
 
-def child_planes(plane: nu.StrArg) -> nu.List:
-    """A plane's live child planes, in order. A read: ``[]`` for a plane with none.
+def _window(
+    listed: nu.Nu,
+    held: Callable[[nu.Nu], nu.List],
+    *,
+    after: nu.StrArg | Unset,
+    before: nu.StrArg | Unset,
+    limit: nu.IntArg,
+) -> nu.List:
+    """Up to ``limit`` ids ``held`` keeps, read ``limit`` keys at a time past ``after`` or before ``before``.
 
-    Read off the child planes index. Cost: O(its child planes, live and
-    stamped), one point read each for the stamp. In a space with no index
-    yet (made before it, no kernel started since), the plane's entries are
-    walked: O(its entries) plus a kind read per live child.
+    Each page adds what ``held`` keeps of it, up to ``limit`` in all; the
+    read stops once that many are in or a page comes back short (the
+    plane's end). Backwards, pages are read nearest first and the ids put
+    back in plane order at the end.
     """
-    index = Space.indexes.child_planes
+    back = before is not UNSET
 
-    def listed(p: nu.ObjectRef) -> nu.Nu:
-        held = keys_of(index[nu.Str(p)].ids)
-        return held.iter().filter(lambda n: stamped(p, nu.Str(n)).not_()).to_list()
-
-    walked = _live_children(plane, keep=lambda n: Space.nodes[n].kind == PLANE)
-    return nu.List(nu.If(index.exists(), nu.let(listed, p=plane), walked))
-
-
-def _live_children(plane: nu.StrArg, keep: Callable[[nu.Str], nu.Nu]) -> nu.List:
-    """The live entries of ``plane`` in order, those ``keep`` holds for."""
-
-    def live(node: nu.ObjectRef) -> nu.Nu:
-        listed: LogDictRef = Space.entries[node].children  # type: ignore[assignment]
-
-        def step(kept: nu.List, n: nu.Str) -> nu.Nu:
-            added = nu.List(kept) + nu.List.of(n)
-            return nu.If(stamped(node, n), kept, nu.If(keep(n), added, kept))
-
-        return reduce(
-            step,
-            keys_of(listed),
-            nu.Literal([]),
+    def page(at: nu.StrArg | Unset) -> nu.List:
+        if back:
+            return nu.List(listed.reversed_keys(before=at, limit=limit))
+        return nu.List(
+            listed.keys(limit=limit) if at is UNSET else listed.keys(after=at, limit=limit)
         )
 
-    return nu.List(nu.let(live, node=plane))
+    def grow(ids: nu.Nu, keys: nu.ObjectRef) -> nu.Dict:
+        got, read = nu.List(ids), nu.List(keys)
+        room = nu.Sub(limit, got.len())
+        return nu.Dict.of(
+            ids=got + held(read)[:room],
+            at=nu.If(read.len() == 0, "", read[-1]),
+            end=read.len() < limit,
+        )
+
+    def more(state: nu.ObjectRef) -> nu.Dict:
+        st = nu.Dict(state)
+        return nu.Dict(nu.let(lambda keys: grow(st["ids"], keys), keys=page(nu.Str(st["at"]))))
+
+    def done(state: nu.ObjectRef) -> nu.Bool:
+        st = nu.Dict(state)
+        return nu.Bool(st["end"]).or_(nu.List(st["ids"]).len() >= limit)
+
+    first = nu.let(lambda keys: grow(nu.List.create(), keys), keys=page(before if back else after))
+    ids = nu.List(nu.Dict(nu.StepUntil(first, more, done))["ids"])
+    return ids.reversed().to_list() if back else ids
+
+
+def child_planes(plane: nu.StrArg, *, limit: nu.IntArg | Unset = UNSET) -> nu.List:
+    """A plane's live child planes, in order. A read: ``[]`` for a plane with none.
+
+    Read off the child planes index, which holds live planes only: the
+    first ``limit`` of them, else all. Cost: one read of the keys. In a
+    space not kept yet (made before the index, no kernel started since),
+    the plane's entries are walked: O(its entries).
+    """
+    ids = Space.indexes.child_planes[plane].ids
+    held = keys_of(ids) if limit is UNSET else nu.List(ids.keys(limit=limit))
+    walked = (
+        children(plane, limit=limit).iter().filter(lambda n: Space.nodes[nu.Str(n)].kind == PLANE)
+    )
+    return nu.List(nu.If(_indexed(), held, walked.to_list()))
+
+
+def counts(plane: nu.StrArg) -> nu.Dict:
+    """How many live children a plane holds: ``{cells, planes}``. A read: two point reads.
+
+    Kept by the ops (``Children.cell_count``, ``.plane_count``). In a space
+    not kept yet (made before the counts, no kernel started since), the
+    plane's entries are walked: O(its entries), as :func:`child_planes`.
+    """
+    held = Space.entries[plane]
+    kept = nu.Dict.of(cells=held.cell_count.fallback(0), planes=held.plane_count.fallback(0))
+
+    def walked(every: nu.ObjectRef, cells: nu.ObjectRef) -> nu.Dict:
+        n, c = nu.List(every).len(), nu.List(cells).len()
+        return nu.Dict.of(cells=c, planes=nu.Sub(n, c))
+
+    walk = nu.let(walked, every=children(plane), cells=children(plane, exclude_planes=True))
+    return nu.Dict(nu.If(_indexed(), kept, walk))
 
 
 def on_children_change(plane: nu.StrArg) -> nu.Nu:
-    """A watch over a plane's entries: one added, moved in or out, reordered, renamed, stamped.
+    """A watch over a plane's membership, one notice per child: its id.
 
-    One kv subscription. Not on a child's node: a prog edit is that child's
-    own ``prog_version``. Never raises.
+    Fires for a child added, linked, transferred in or out (its entry put
+    or deleted), removed or restored (its ``removed_at`` stamped or
+    cleared). A rename, a move and a child's own slots wake nothing. A
+    notice says which child to look at, never what happened: the reader
+    re-reads (:func:`has_child`). Two kv subscriptions, each delivering
+    the stored path of the write: ``emit`` picks the child's id out of it.
+    Never raises.
     """
-    return Space.entries[plane].children.on_change()
+    listed = Space.entries[plane].children
+    return nu.OnAny(
+        listed.on_children_change(emit=lambda k: k[-1]),
+        listed.on_descendants_change("*", "removed_at", emit=lambda k: k[-2]),
+    )

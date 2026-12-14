@@ -3,20 +3,31 @@
 // event on the space node.
 
 import { type NodeCtx, OPS, type TreeFrame } from "@nustackdev/ui-core";
-import { flushOutbox, tree } from "@nustackdev/ui-kit";
+import { flushOutbox, register, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { listIds } from "../core/lists";
 import { ask, canSend, placeNode, renameNode, send } from "./ref";
-import { applySpaceOp, SPACE, SpaceRef, spaceNode, useSpaceNode } from "./store";
+import {
+	branchPath,
+	goneIn,
+	holdShown,
+	nodePath,
+	releaseShown,
+	SPACE,
+	SpaceRef,
+	spaceNode,
+	spaceStatus,
+	useSpaceNode,
+} from "./store";
 import { mountSpace, spaceOp } from "./testing";
-import type { SpaceNode } from "./types";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const node = (id: string, extra: Record<string, unknown> = {}) => ({
 	id,
-	kind: "cell",
+	kind: "plane",
 	name: id,
 	title: "",
 	icon: "",
@@ -26,66 +37,111 @@ const node = (id: string, extra: Record<string, unknown> = {}) => ({
 	...extra,
 });
 
-const nodes = (props: Record<string, unknown>) => props.nodes as Record<string, SpaceNode>;
+const listen = (path: string[]) => {
+	const heard = vi.fn();
+	const off = tree.subscribe(path, heard);
+	return { heard, off };
+};
 
 describe("the space store's ops", () => {
+	beforeEach(() => mountSpace());
+	afterEach(() => tree.remove([]));
+
 	it("upserts nodes, the title its name when none is given", () => {
-		const props: Record<string, unknown> = {};
-		applySpaceOp(props, "set_nodes", { nodes: [node("a"), node("b", { title: "Bee" })] });
-		expect(nodes(props).a).toMatchObject({ id: "a", kind: "cell", name: "a", title: "a" });
-		expect(nodes(props).b.title).toBe("Bee");
+		spaceOp("set_nodes", { nodes: [node("a"), node("b", { title: "Bee" })] });
+		expect(spaceNode("a")).toMatchObject({ id: "a", kind: "plane", name: "a", title: "a" });
+		expect(spaceNode("b")?.title).toBe("Bee");
 	});
 
-	it("keeps the object of a node that did not move, and of every other node", () => {
-		const props: Record<string, unknown> = {};
-		applySpaceOp(props, "set_nodes", { nodes: [node("a"), node("b")] });
-		const { a, b } = nodes(props);
-		const before = props.nodes;
-		applySpaceOp(props, "set_nodes", { nodes: [node("a")] });
-		expect(props.nodes).toBe(before);
-		applySpaceOp(props, "set_nodes", { nodes: [node("a", { name: "renamed" })] });
-		expect(nodes(props).a).not.toBe(a);
-		expect(nodes(props).b).toBe(b);
+	it("keeps the object of a node that did not move, and wakes only the readers of the one that did", () => {
+		spaceOp("set_nodes", { nodes: [node("a"), node("b")] });
+		const a = spaceNode("a");
+		const b = spaceNode("b");
+		const onA = listen(nodePath("a"));
+		const onB = listen(nodePath("b"));
+		spaceOp("set_nodes", { nodes: [node("a")] });
+		expect(spaceNode("a")).toBe(a);
+		expect(onA.heard).not.toHaveBeenCalled();
+		spaceOp("set_nodes", { nodes: [node("a", { name: "renamed" })] });
+		expect(spaceNode("a")).not.toBe(a);
+		expect(spaceNode("b")).toBe(b);
+		expect(onA.heard).toHaveBeenCalledTimes(1);
+		expect(onB.heard).not.toHaveBeenCalled();
+		onA.off();
+		onB.off();
 	});
 
 	it("keeps a shown cell's source when a row without one is sent", () => {
-		const props: Record<string, unknown> = {};
-		applySpaceOp(props, "set_nodes", { nodes: [node("a", { source: "x = 1", draws: true })] });
-		applySpaceOp(props, "set_nodes", { nodes: [node("a", { name: "a2" })] });
-		expect(nodes(props).a).toMatchObject({ name: "a2", source: "x = 1", draws: true });
+		holdShown("s1", "a");
+		const cell = (extra: Record<string, unknown>) => node("a", { kind: "cell", ...extra });
+		spaceOp("set_nodes", { nodes: [cell({ source: "x = 1", draws: true })] });
+		spaceOp("set_nodes", { nodes: [cell({ name: "a2" })] });
+		expect(spaceNode("a")).toMatchObject({ name: "a2", source: "x = 1", draws: true });
+		releaseShown("s1", "a");
 	});
 
-	it("drops nodes, marking them gone until they land again", () => {
-		const props: Record<string, unknown> = {};
-		applySpaceOp(props, "set_nodes", { nodes: [node("a")] });
-		applySpaceOp(props, "drop_nodes", { ids: ["a"] });
-		expect(nodes(props).a).toBeUndefined();
-		expect(props.gone).toEqual({ a: true });
-		applySpaceOp(props, "set_nodes", { nodes: [node("a")] });
-		expect(props.gone).toEqual({});
+	it("keeps no cell row a frame does not show: one landing after its hide is let go", () => {
+		spaceOp("set_nodes", { nodes: [node("late", { kind: "cell", source: "" })] });
+		expect(spaceNode("late")).toBeNull();
+	});
+
+	it("drops nodes, marking them gone in each slot that shows them; only a frame's row brings one back", () => {
+		holdShown("s1", "a");
+		spaceOp("set_nodes", { nodes: [node("a", { source: "" })] });
+		spaceOp("drop_nodes", { ids: ["a"] });
+		expect(spaceNode("a")).toBeNull();
+		expect(goneIn("s1")).toEqual(["a"]);
+		expect(goneIn("s2")).toEqual([]);
+		// A sourceless row (a sidebar's, a trail's) revives nothing.
+		spaceOp("set_nodes", { nodes: [node("a")] });
+		expect(goneIn("s1")).toEqual(["a"]);
+		spaceOp("set_nodes", { nodes: [node("a", { source: "" })] });
+		expect(goneIn("s1")).toEqual([]);
+		releaseShown("s1", "a");
 	});
 
 	it("drops a node of a kind it does not know, or with no id", () => {
-		const props: Record<string, unknown> = {};
-		applySpaceOp(props, "set_nodes", { nodes: [node(""), node("x", { kind: "lens" }), null] });
-		expect(props.nodes).toBeUndefined();
+		spaceOp("set_nodes", { nodes: [node(""), node("x", { kind: "lens" }), null] });
+		expect(spaceNode("")).toBeNull();
+		expect(spaceNode("x")).toBeNull();
 	});
 
-	it("keeps child planes by parent, and statuses by slot then id", () => {
-		const props: Record<string, unknown> = {};
-		applySpaceOp(props, "set_planes", { parent: "space", ids: ["a", "b"] });
-		applySpaceOp(props, "set_planes", { parent: "a", ids: [] });
-		expect(props.planes).toEqual({ space: ["a", "b"], a: [] });
-		applySpaceOp(props, "set_status", { slot: "s1", id: "c", state: "failed", error: "boom" });
-		applySpaceOp(props, "set_status", { slot: "s2", id: "c", state: "running" });
-		applySpaceOp(props, "set_status", { slot: "s1", id: "d", state: "nonsense" });
-		expect(props.status).toEqual({
-			s1: {
-				c: { cell_id: "c", state: "failed", error: "boom" },
-				d: { cell_id: "d", state: "idle", error: null },
-			},
-			s2: { c: { cell_id: "c", state: "running", error: null } },
+	it("keeps child planes by parent, by change", () => {
+		spaceOp("tree.insert", { parent: "space", ids: ["a", "b"], after: "" });
+		spaceOp("tree.insert", { parent: "space", ids: ["c"], after: "a" });
+		spaceOp("tree.remove", { parent: "space", ids: ["b"] });
+		spaceOp("tree.more", { parent: "space", more: true });
+		expect(listIds(branchPath("space"))).toEqual(["a", "c"]);
+		expect(tree.getIn(branchPath("space"))?.props.more).toBe(true);
+		spaceOp("tree.clear", { parent: "space" });
+		expect(listIds(branchPath("space"))).toEqual([]);
+		// A clear takes the branch's node: a closed branch keeps nothing.
+		expect(tree.getIn(branchPath("space"))).toBeNull();
+	});
+
+	it("keeps statuses by slot then id, for shown ids only, and lets them go with the hide", () => {
+		holdShown("s1", "c");
+		holdShown("s2", "c");
+		spaceOp("set_status", { slot: "s1", id: "c", state: "failed", error: "boom" });
+		spaceOp("set_status", { slot: "s2", id: "c", state: "running" });
+		spaceOp("set_status", { slot: "s1", id: "d", state: "running" });
+		expect(spaceStatus("s1", "c")).toEqual({ cell_id: "c", state: "failed", error: "boom" });
+		expect(spaceStatus("s2", "c")).toEqual({ cell_id: "c", state: "running", error: null });
+		expect(spaceStatus("s1", "d")).toBeNull();
+		releaseShown("s1", "c");
+		expect(spaceStatus("s1", "c")).toBeNull();
+		expect(spaceStatus("s2", "c")).not.toBeNull();
+		releaseShown("s2", "c");
+	});
+
+	it("lets a cell's row go once no slot shows it", () => {
+		holdShown("s1", "c");
+		spaceOp("set_nodes", {
+			nodes: [node("c", { kind: "cell", source: "" }), node("p", { kind: "plane" })],
 		});
+		releaseShown("s1", "c");
+		expect(spaceNode("c")).toBeNull();
+		expect(spaceNode("p")).not.toBeNull();
 	});
 
 	it("takes the same op as its own frame or as a write naming it", () => {
@@ -93,20 +149,19 @@ describe("the space store's ops", () => {
 		const ctx = (op: string): NodeCtx => ({
 			send: () => {},
 			path: SPACE,
-			node: tree.getState().getIn(SPACE) as never,
+			node: tree.getIn(SPACE) as never,
 			frame: { op, ref: SPACE } as TreeFrame,
 			store: tree,
 			update: (mutate: (p: Record<string, unknown>) => void) => {
-				const props = { ...(tree.getState().getIn(SPACE)?.props ?? {}) };
+				const props = { ...(tree.getIn(SPACE)?.props ?? {}) };
 				mutate(props);
-				tree.getState().setProps(SPACE, props);
+				tree.setProps(SPACE, props);
 			},
 		});
 		SpaceRef.handlers?.set_nodes(ctx("set_nodes"), { nodes: [node("a")] });
 		SpaceRef.handlers?.write(ctx("write"), { op: "set_nodes", nodes: [node("b")] });
 		expect(spaceNode("a")?.id).toBe("a");
 		expect(spaceNode("b")?.id).toBe("b");
-		tree.getState().remove(SPACE);
 	});
 });
 
@@ -127,7 +182,7 @@ describe("a node's reader", () => {
 		act(() => spaceOp("set_nodes", { nodes: [node("a", { name: "a2" })] }));
 		expect(seen).toHaveBeenLastCalledWith("a2");
 		act(() => root.unmount());
-		tree.getState().remove(SPACE);
+		tree.remove(SPACE);
 	});
 });
 
@@ -135,14 +190,14 @@ describe("SpaceRef's sends", () => {
 	let sent: TreeFrame[] = [];
 	beforeEach(() => {
 		sent = [];
-		tree.getState().setSender((f) => sent.push(f));
+		tree.setSender((f) => sent.push(f));
 		mountSpace();
 	});
 	afterEach(() => {
-		tree.getState().setSender(null);
-		tree.getState().unwatchAll();
-		tree.getState().setWatchAll(false);
-		tree.getState().remove(SPACE);
+		tree.setSender(null);
+		tree.unwatchAll();
+		tree.setWatchAll(false);
+		tree.remove(SPACE);
 	});
 
 	it("sends nothing the server does not watch", () => {
@@ -153,8 +208,8 @@ describe("SpaceRef's sends", () => {
 	});
 
 	it("sends one event per core op on the space node, once watched", () => {
-		tree.getState().watch(SPACE, "move");
-		tree.getState().watch(SPACE, "transfer");
+		tree.watch(SPACE, "move");
+		tree.watch(SPACE, "transfer");
 		placeNode("a", "p", "p", { before: "b" });
 		placeNode("a", "p", "q");
 		flushOutbox();
@@ -169,7 +224,7 @@ describe("SpaceRef's sends", () => {
 	});
 
 	it("renames at once in the store, then sends the rename", () => {
-		tree.getState().setWatchAll(true);
+		tree.setWatchAll(true);
 		spaceOp("set_nodes", { nodes: [node("a")] });
 		renameNode("a", "p", "notes");
 		expect(spaceNode("a")).toMatchObject({ name: "notes", title: "notes" });
@@ -180,13 +235,34 @@ describe("SpaceRef's sends", () => {
 	});
 
 	it("asks under a token, and hands the answer to the asker once", () => {
-		tree.getState().setWatchAll(true);
+		tree.setWatchAll(true);
 		const then = vi.fn();
-		const token = ask("info", { id: "a", slot: "s1" }, then);
+		ask("info", { id: "a", slot: "s1" }, then);
 		flushOutbox();
+		const token = (sent[0].payload as { token: string }).token;
 		expect(sent.map((f) => f.payload)).toEqual([{ event: "info", id: "a", slot: "s1", token }]);
 		spaceOp("answer", { token, value: { id: "a", cells: 3 } });
 		spaceOp("answer", { token, value: { id: "a", cells: 4 } });
 		expect(then).toHaveBeenCalledExactlyOnceWith({ id: "a", cells: 3 });
+	});
+
+	it("tells an ask still waiting when the session ends, and keeps no answer", () => {
+		tree.setWatchAll(true);
+		register("SpaceRef", SpaceRef);
+		const then = vi.fn();
+		ask("targets", {}, then);
+		tree.remove([]);
+		expect(then).toHaveBeenCalledExactlyOnceWith(undefined);
+	});
+
+	it("answers an ask nobody listens to at once with nothing, and keeps no waiter", () => {
+		const then = vi.fn();
+		ask("targets", {}, then);
+		expect(then).toHaveBeenCalledExactlyOnceWith(undefined);
+		flushOutbox();
+		expect(sent).toEqual([]);
+		// A stray answer later finds no one.
+		spaceOp("answer", { token: "t1", value: {} });
+		expect(then).toHaveBeenCalledOnce();
 	});
 });

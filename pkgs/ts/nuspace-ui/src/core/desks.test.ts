@@ -17,6 +17,7 @@ import {
 	resetDesks,
 	setRole,
 } from "./desks";
+import { shipDesks } from "./desks.testing";
 import {
 	closeDesk,
 	createDesk,
@@ -64,9 +65,9 @@ beforeEach(() => {
 });
 
 describe("feed in", () => {
-	it("hands set_desks to the router, read whole", () => {
+	it("hands each desk to the router, read whole", () => {
 		roles();
-		applyDesksWrite(AT, { op: "set_desks", desks: { [DESK]: row("a", "b"), junk: 3 } });
+		shipDesks(AT, { [DESK]: row("a", "b"), junk: 3 });
 		expect(knownDesks()).toEqual({ [DESK]: row("a", "b") });
 		window.history.replaceState(null, "", `/d/${DESK}/${STRIP}`);
 		expect(currentRoutes()).toEqual(["a", "b"]);
@@ -78,32 +79,32 @@ describe("feed in", () => {
 			desk0002: { name: "Old", strips: [{ columns }] },
 			desk0003: { name: "Flat", columns },
 		};
-		applyDesksWrite(AT, { op: "set_desks", desks: { [DESK]: row("a", "b"), ...older } });
+		shipDesks(AT, { [DESK]: row("a", "b"), ...older });
 		expect(knownDesks()).toEqual({ [DESK]: row("a", "b") });
 	});
 
-	it("keeps the shipped order, desks it misses after, a closed desk out", () => {
+	it("keeps the shipped order, an id with no desk yet skipped, a create before its echo after, a closed desk out", () => {
 		const desks = { desk0003: row("c"), [DESK]: row("a"), desk0002: row("b") };
-		applyDesksWrite(AT, { op: "set_desks", desks, order: ["desk0002", DESK, "gone0000"] });
+		shipDesks(AT, desks, ["desk0002", DESK, "gone0000", "desk0003"]);
 		expect(deskOrder()).toEqual(["desk0002", DESK, "desk0003"]);
 		const id = createDesk();
 		expect(deskOrder()).toEqual(["desk0002", DESK, "desk0003", id]);
 		closeDesk(DESK);
 		expect(deskOrder()).toEqual(["desk0002", "desk0003", id]);
 		// The new desk's create is not echoed yet: it stays, after the shipped order.
-		applyDesksWrite(AT, { op: "set_desks", desks: { [DESK]: row("a") }, order: [DESK] });
+		shipDesks(AT, { [DESK]: row("a") }, [DESK]);
 		expect(deskOrder()).toEqual([DESK, id]);
 	});
 
 	it("replaces what it had: a desk gone from the feed is gone", () => {
-		applyDesksWrite(AT, { op: "set_desks", desks: { [DESK]: row("a", "b") } });
-		applyDesksWrite(AT, { op: "set_desks", desks: {} });
+		shipDesks(AT, { [DESK]: row("a", "b") });
+		shipDesks(AT, {});
 		expect(knownDesks()).toEqual({});
 	});
 
 	it("takes the shipped desk as the truth, over this tab's own move", () => {
 		roles();
-		applyDesksWrite(AT, { op: "set_desks", desks: { [DESK]: row("a", "b") } });
+		shipDesks(AT, { [DESK]: row("a", "b") });
 		window.history.replaceState(null, "", `/d/${DESK}/${STRIP}`);
 		dropOn(
 			{ kind: "pane", desk: DESK, item: STRIP, plane: "a" },
@@ -115,14 +116,14 @@ describe("feed in", () => {
 			},
 		);
 		expect(currentRoutes()).toEqual(["b", "a"]);
-		applyDesksWrite(AT, { op: "set_desks", desks: { [DESK]: row("a", "b", "c") } });
+		shipDesks(AT, { [DESK]: row("a", "b", "c") });
 		expect(currentRoutes()).toEqual(["a", "b", "c"]);
 	});
 
 	it("hands set_roles to the router, and / lands on home with the desks", async () => {
 		ensureLanding();
 		expect(currentRoute()).toEqual({ kind: "pending" });
-		applyDesksWrite(AT, { op: "set_desks", desks: {} });
+		shipDesks(AT, {});
 		applyDesksWrite(AT, { op: "set_roles", roles: { home: "p_home", settings: "p_set" } });
 		expect(currentRoles()).toEqual({ home: "p_home", settings: "p_set", search: "" });
 		await Promise.resolve();
@@ -137,13 +138,27 @@ describe("feed in", () => {
 	});
 });
 
+describe("desks by id", () => {
+	it("takes a desk and its place in any order, and lets a dropped desk go", () => {
+		applyDesksWrite(AT, { op: "desks.clear" });
+		applyDesksWrite(AT, { op: "desks.insert", ids: ["desk0002", DESK], after: "" });
+		// A place with no desk yet is skipped until the desk lands.
+		applyDesksWrite(AT, { op: "set_desk", desk_id: DESK, desk: row("a") });
+		expect(deskOrder()).toEqual([DESK]);
+		applyDesksWrite(AT, { op: "set_desk", desk_id: "desk0002", desk: row("b") });
+		expect(deskOrder()).toEqual(["desk0002", DESK]);
+		applyDesksWrite(AT, { op: "desks.insert", ids: ["desk0002"], after: DESK });
+		expect(deskOrder()).toEqual([DESK, "desk0002"]);
+		applyDesksWrite(AT, { op: "drop_desk", desk_id: DESK });
+		applyDesksWrite(AT, { op: "desks.remove", ids: [DESK] });
+		expect(deskOrder()).toEqual(["desk0002"]);
+		expect(Object.keys(knownDesks() ?? {})).toEqual(["desk0002"]);
+	});
+});
+
 describe("moving a desk", () => {
 	const three = () =>
-		applyDesksWrite(AT, {
-			op: "set_desks",
-			desks: { aaaa0001: row("a", "b"), bbbb0002: row("a", "b"), cccc0003: row("a", "b") },
-			order: ["aaaa0001", "bbbb0002", "cccc0003"],
-		});
+		shipDesks(AT, { aaaa0001: row("a", "b"), bbbb0002: row("a", "b"), cccc0003: row("a", "b") });
 
 	it("moves it in front of another, or last, here at once, and sends desk.move", () => {
 		three();
@@ -214,7 +229,7 @@ describe("items write", () => {
 
 describe("writes out", () => {
 	it("writes only the items that changed, through the node's path, after the tick", async () => {
-		applyDesksWrite(AT, { op: "set_desks", desks: { [DESK]: row("a", "b") } });
+		shipDesks(AT, { [DESK]: row("a", "b") });
 		dropOn(
 			{ kind: "pane", desk: DESK, item: STRIP, plane: "a" },
 			{
@@ -240,12 +255,12 @@ describe("writes out", () => {
 	});
 
 	it("creates a desk the server does not have, then writes what changes until the echo", async () => {
-		applyDesksWrite(AT, { op: "set_desks", desks: {} });
+		shipDesks(AT, {});
 		const id = createDesk();
 		expect(sent().map((s) => s.op)).toEqual(["desk.create"]);
 		expect(sent()[0].args).toEqual({ desk_id: id, desk: { name: "Untitled", items: [] } });
 		// Another tab's feed before the echo: the new desk stays.
-		applyDesksWrite(AT, { op: "set_desks", desks: {} });
+		shipDesks(AT, {});
 		expect(knownDesks()?.[id]).toEqual({ name: "Untitled", items: [] });
 		renameDesk(id, "Mine");
 		await Promise.resolve();
@@ -254,13 +269,13 @@ describe("writes out", () => {
 			["desk.rename", { desk_id: id, name: "Mine" }],
 		]);
 		// The echo lands: from now on it is the store's.
-		applyDesksWrite(AT, { op: "set_desks", desks: { [id]: { name: "Mine", items: [] } } });
-		applyDesksWrite(AT, { op: "set_desks", desks: {} });
+		shipDesks(AT, { [id]: { name: "Mine", items: [] } });
+		shipDesks(AT, {});
 		expect(knownDesks()).toEqual({});
 	});
 
 	it("deletes a desk at once, and sends the delete", () => {
-		applyDesksWrite(AT, { op: "set_desks", desks: { [DESK]: row("a", "b") } });
+		shipDesks(AT, { [DESK]: row("a", "b") });
 		deleteDesk(DESK);
 		expect(knownDesks()).toEqual({});
 		expect(sent()).toEqual([{ path: AT, op: "desk.delete", args: { desk_id: DESK } }]);
@@ -269,7 +284,7 @@ describe("writes out", () => {
 	it("sends the delete for a desk the router closes, a tab on it going home", () => {
 		roles();
 		const two = { [DESK]: row("a", "b"), desk0002: row("x", "y") };
-		applyDesksWrite(AT, { op: "set_desks", desks: two });
+		shipDesks(AT, two);
 		window.history.replaceState(null, "", `/d/desk0002/${STRIP}`);
 		closeDesk("desk0002");
 		expect(window.location.pathname).toBe("/c/@p_home");
@@ -287,7 +302,7 @@ describe("writes out", () => {
 
 	it("sends a move between desks as one items.write", async () => {
 		const two = { [DESK]: row("a", "b"), desk0002: { name: "Other", items: [] } };
-		applyDesksWrite(AT, { op: "set_desks", desks: two });
+		shipDesks(AT, two);
 		vi.mocked(notifyOp).mockClear();
 		dropOn({ kind: "item", desk: DESK, item: STRIP }, { kind: "end", desk: "desk0002" });
 		await Promise.resolve();

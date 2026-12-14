@@ -1,21 +1,27 @@
 // The planes tree, read off the space store: what the sidebar walks.
 //
-// The sidebar driver ships each open branch as `set_planes {parent, ids}`
-// and its rows as nodes, so the tree is a join of the two: every plane some
-// branch lists, with that branch's own ids as its children, and the space
-// row on top once the top branch landed (`ROOT_ID`, its own parent). A row
-// whose inputs did not move keeps its object, and a join that moved nothing
-// is the same tree, so a cell's write re-renders no tree reader.
+// The sidebar driver ships each open branch by change (`tree.insert`,
+// `.remove`, `.clear` on `planes/<parent>`, ./store.ts) and its rows as
+// nodes, so the tree is a join of the two: every plane some branch lists,
+// with that branch's own ids as its children, and the space row on top once
+// the top branch landed (`ROOT_ID`, its own parent).
+//
+// The join follows only what it reads: the branches, and the node of each
+// plane a branch holds. A cell's write, or a plane no branch lists, wakes
+// nothing here. A wake joins again only the rows it is about, so one
+// branch's change never reads another's. A row whose inputs did not move
+// keeps its object, and a join that moved nothing is the same tree, so no
+// reader re-renders.
 
-import { getNode } from "@nustackdev/ui-core";
-import { useTree } from "@nustackdev/ui-kit";
+import type { Path } from "@nustackdev/ui-core";
+import { tree } from "@nustackdev/ui-kit";
+import { useSyncExternalStore } from "react";
+import { listIds } from "../core/lists";
 import { KIND_PLANE, KIND_SPACE, type PlaneTree, ROOT_ID, type TreeRow } from "../sidebar/types";
-import { spacePath } from "./store";
+import { branchPath, nodePath, spaceNode } from "./store";
 import type { SpaceNode } from "./types";
 
 const EMPTY: PlaneTree = {};
-const NO_NODES: Record<string, SpaceNode> = {};
-const NO_PLANES: Record<string, string[]> = {};
 
 function sameRow(a: TreeRow, b: TreeRow): boolean {
 	return (
@@ -34,7 +40,7 @@ function sameRow(a: TreeRow, b: TreeRow): boolean {
 
 /** The flat tree of `nodes` and `planes`, keeping every row of `before` that did not move. */
 export function joinPlanes(
-	nodes: Record<string, SpaceNode>,
+	nodes: (id: string) => SpaceNode | null | undefined,
 	planes: Record<string, string[]>,
 	before: PlaneTree = EMPTY,
 ): PlaneTree {
@@ -62,7 +68,7 @@ export function joinPlanes(
 	}
 	for (const [parent, ids] of Object.entries(planes)) {
 		for (const id of ids) {
-			const node = nodes[id];
+			const node = nodes(id);
 			if (!node || id in out) continue;
 			put({
 				id,
@@ -82,30 +88,172 @@ export function joinPlanes(
 	return out;
 }
 
-let last: { nodes: unknown; planes: unknown; tree: PlaneTree } = {
-	nodes: null,
-	planes: null,
-	tree: EMPTY,
-};
+// -- The live join ---------------------------------------------------------------
+//
+// One for the tab, kept while anyone reads it: a reader on the branches'
+// parent node (which branches there are), one per branch, and one per plane
+// a branch holds. Each wake joins again only what it is about: a branch op
+// its parent's row and the rows that came or went, a row write that row.
 
-/** The planes tree, joined again only when the nodes or the branches move. */
+const readers = new Set<() => void>();
+let joined: PlaneTree = EMPTY;
+let loaded = false;
+let offPlanes: (() => void) | null = null;
+/** Each branch followed: its ids as last read, and how to stop. */
+const followed = new Map<string, { ids: string[]; off: () => void }>();
+/** Each listed plane: the branch that lists it, and how to stop hearing its row. */
+const listed = new Map<string, { parent: string; off: () => void }>();
+
+function planesPath(): Path {
+	return branchPath("").slice(0, -1);
+}
+
+function branchesHeld(): Record<string, string[]> {
+	const planes: Record<string, string[]> = {};
+	for (const parent of tree.getIn(planesPath())?.children.keys() ?? []) {
+		if (!tree.getIn(branchPath(parent))?.order) continue;
+		planes[parent] = listIds(branchPath(parent));
+	}
+	return planes;
+}
+
+// Not followed (no reader yet, a first render): read once, follow nothing.
+function readOnce(): void {
+	const planes = branchesHeld();
+	joined = joinPlanes(spaceNode, planes, joined);
+	loaded = planes[ROOT_ID] !== undefined;
+}
+
+/** Row `id` as the branches and its node say now, null for none. */
+function rowOf(id: string): TreeRow | null {
+	const children = followed.get(id)?.ids ?? [];
+	if (id === ROOT_ID) {
+		if (!followed.has(ROOT_ID)) return null;
+		return {
+			id: ROOT_ID,
+			kind: KIND_SPACE,
+			title: "",
+			name: "",
+			hidden: false,
+			parent: ROOT_ID,
+			children,
+			spec: "",
+			icon: "",
+			system: false,
+		};
+	}
+	const parent = listed.get(id)?.parent;
+	const node = parent === undefined ? null : spaceNode(id);
+	if (parent === undefined || !node) return null;
+	return {
+		id,
+		kind: KIND_PLANE,
+		title: node.title,
+		name: node.name || node.title,
+		hidden: (node.name || node.title).startsWith("."),
+		parent: node.parent || parent,
+		children,
+		spec: node.spec,
+		icon: node.icon,
+		system: node.system,
+	};
+}
+
+/** Join rows `ids` again, and wake the readers when one moved. */
+function rejoin(ids: Iterable<string>): void {
+	let next: PlaneTree | null = null;
+	for (const id of ids) {
+		const row = rowOf(id);
+		const was = joined[id];
+		if (!row && !was) continue;
+		if (row && was && sameRow(was, row)) continue;
+		next ??= { ...joined };
+		if (row) next[id] = row;
+		else delete next[id];
+	}
+	const nowLoaded = followed.has(ROOT_ID);
+	if (!next && nowLoaded === loaded) return;
+	if (next) joined = next;
+	loaded = nowLoaded;
+	for (const wake of [...readers]) wake();
+}
+
+/** Branch `parent` as it is now: its rows that came or went, and its own. */
+function syncBranch(parent: string): void {
+	const was = followed.get(parent);
+	const order = tree.getIn(branchPath(parent))?.order;
+	const ids = order ? listIds(branchPath(parent)) : null;
+	const before = was?.ids ?? [];
+	if (ids === null) {
+		if (was) {
+			was.off();
+			followed.delete(parent);
+		}
+	} else if (was) was.ids = ids;
+	else
+		followed.set(parent, {
+			ids,
+			off: tree.subscribe(branchPath(parent), () => syncBranch(parent), "children"),
+		});
+	const now = new Set(ids ?? []);
+	const touched = new Set<string>([parent]);
+	for (const id of before) {
+		if (now.has(id) || listed.get(id)?.parent !== parent) continue;
+		listed.get(id)?.off();
+		listed.delete(id);
+		touched.add(id);
+	}
+	for (const id of now) {
+		const held = listed.get(id);
+		if (held?.parent === parent) continue;
+		held?.off();
+		listed.set(id, { parent, off: tree.subscribe(nodePath(id), () => rejoin([id])) });
+		touched.add(id);
+	}
+	rejoin(touched);
+}
+
+/** The branches there are: follow the new ones, let the closed ones go. */
+function syncBranches(): void {
+	const there = new Set(tree.getIn(planesPath())?.children.keys() ?? []);
+	for (const parent of [...followed.keys()]) if (!there.has(parent)) syncBranch(parent);
+	for (const parent of there) if (!followed.has(parent)) syncBranch(parent);
+}
+
+function subscribe(wake: () => void): () => void {
+	readers.add(wake);
+	if (!offPlanes) {
+		offPlanes = tree.subscribe(planesPath(), syncBranches, "children");
+		joined = EMPTY;
+		loaded = false;
+		syncBranches();
+	}
+	return () => {
+		readers.delete(wake);
+		if (readers.size) return;
+		offPlanes?.();
+		offPlanes = null;
+		for (const { off } of [...followed.values(), ...listed.values()]) off();
+		followed.clear();
+		listed.clear();
+	};
+}
+
+function read(): PlaneTree {
+	if (!offPlanes) readOnce();
+	return joined;
+}
+
+/** The planes tree, joined again only when a branch or a listed plane's row moves. */
 export function usePlaneTree(): PlaneTree {
-	return useTree((s) => {
-		const props = getNode(s.root, spacePath())?.props;
-		const nodes = (props?.nodes as Record<string, SpaceNode> | undefined) ?? NO_NODES;
-		const planes = (props?.planes as Record<string, string[]> | undefined) ?? NO_PLANES;
-		if (nodes === last.nodes && planes === last.planes) return last.tree;
-		last = { nodes, planes, tree: joinPlanes(nodes, planes, last.tree) };
-		return last.tree;
-	});
+	return useSyncExternalStore(subscribe, read, read);
 }
 
 /** Whether the top branch landed: an empty tree then is an empty space. */
 export function usePlaneTreeLoaded(): boolean {
-	return useTree((s) => {
-		const planes = getNode(s.root, spacePath())?.props.planes as
-			| Record<string, string[]>
-			| undefined;
-		return planes?.[ROOT_ID] !== undefined;
-	});
+	const get = () => {
+		if (!offPlanes) readOnce();
+		return loaded;
+	};
+	return useSyncExternalStore(subscribe, get, get);
 }

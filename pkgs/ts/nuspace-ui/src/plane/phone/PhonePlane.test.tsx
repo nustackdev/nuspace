@@ -27,7 +27,7 @@ Element.prototype.scrollIntoView = () => {};
 register(PLANE_REF, planeEntry(PhonePlane));
 
 const SHELL = ["shell"];
-const PATH = uiPath(SHELL, "p1", "p1");
+const PATH = uiPath(SHELL, "p1", "", "p1");
 const STRIP = [
 	{ kind: "cell", cell: "a" },
 	{
@@ -38,6 +38,9 @@ const STRIP = [
 		],
 	},
 ];
+
+/** A List's ids, sent by change rather than as a prop. */
+const LISTED = "~listed";
 
 let host: HTMLDivElement;
 let root: Root;
@@ -50,7 +53,7 @@ const events = () =>
 			const { event, ...fields } = f.payload as Record<string, unknown>;
 			return [event, fields];
 		})
-		.filter(([event]) => event !== "shown");
+		.filter(([event]) => event !== "slot.shown");
 
 function paint(props: Record<string, unknown>, ...ids: string[]) {
 	act(() => {
@@ -64,10 +67,15 @@ function paint(props: Record<string, unknown>, ...ids: string[]) {
 				draws: false,
 			})),
 		});
-		tree.getState().write(
+		const { [LISTED]: listed, ...rest } = props;
+		tree.write(
 			PATH.map((s, i) => [s, i === PATH.length - 1 ? PLANE_REF : null]),
-			{ protocol: 2, ...props },
+			{ protocol: 3, ...rest },
 		);
+		if (Array.isArray(listed)) {
+			tree.dispatch({ op: ARRANGEMENT.clear, ref: PATH, payload: {} });
+			tree.dispatch({ op: ARRANGEMENT.insert, ref: PATH, payload: { ids: listed, after: "" } });
+		}
 		root.render(
 			<TooltipProvider>
 				<NodeView path={PATH} />
@@ -81,7 +89,7 @@ function plane(kind: "list" | "layout", shown: unknown[], more: Record<string, u
 	return {
 		[ARRANGEMENT.kind]: kind,
 		[ARRANGEMENT.enabled]: true,
-		[kind === "list" ? ARRANGEMENT.cells : ARRANGEMENT.rows]: shown,
+		[kind === "list" ? LISTED : ARRANGEMENT.rows]: shown,
 		[MEMBERSHIP.addEnabled]: true,
 		[MEMBERSHIP.removeEnabled]: true,
 		...more,
@@ -91,8 +99,8 @@ function plane(kind: "list" | "layout", shown: unknown[], more: Record<string, u
 beforeEach(() => {
 	sent = [];
 	mountSpace();
-	tree.getState().setSender((f) => sent.push(f));
-	tree.getState().setWatchAll(true);
+	tree.setSender((f) => sent.push(f));
+	tree.setWatchAll(true);
 	host = document.createElement("div");
 	document.body.append(host);
 	root = createRoot(host);
@@ -102,10 +110,10 @@ afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
 	document.body.replaceChildren();
-	tree.getState().remove(SHELL);
-	tree.getState().remove(["space"]);
-	tree.getState().setSender(null);
-	tree.getState().setWatchAll(false);
+	tree.remove(SHELL);
+	tree.remove(["space"]);
+	tree.setSender(null);
+	tree.setWatchAll(false);
 });
 
 describe("the phone face", () => {

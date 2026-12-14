@@ -11,6 +11,7 @@ import {
 	childrenOf,
 	KIND_SPACE,
 	type PlaneTree,
+	ROOT_ID,
 	type RowKind,
 	type TreeRow,
 } from "./types";
@@ -113,6 +114,37 @@ export function visibleRows(
 	const out: VisibleRow[] = [];
 	shown.forEach((row, i) => {
 		flatten(tree, row.id, 0, null, i + 1, shown.length, expanded, hidden, out);
+	});
+	return out;
+}
+
+/** A branch whose shown rows end at a row: its parent plane, and the depth its rows sit at. */
+export type BranchEnd = { parent: string; depth: number };
+
+/**
+ * The branches whose shown rows end at each row, innermost first, by row
+ * key: where a branch's "more" line goes. A branch is its rows' plane parent
+ * in the tree, so the children of a hidden role plane, drawn at the top,
+ * are their own branch, never the root's.
+ */
+export function branchEnds(tree: PlaneTree, rows: readonly VisibleRow[]): Map<string, BranchEnd[]> {
+	const byKey = new Map(rows.map((r) => [r.key, r]));
+	const branch = (r: VisibleRow) => tree[r.id]?.parent ?? ROOT_ID;
+	const out = new Map<string, BranchEnd[]>();
+	rows.forEach((row, i) => {
+		const next = rows[i + 1];
+		const ends: BranchEnd[] = [];
+		let at: VisibleRow | undefined = row;
+		while (at) {
+			// The next row is inside this one, or a sibling in its branch: nothing ends.
+			if (next && next.depth > at.depth) break;
+			if (next && next.depth === at.depth && branch(next) === branch(at)) break;
+			ends.push({ parent: branch(at), depth: at.depth });
+			// A row at this depth goes on, under the same parent row: nothing above ends.
+			if (next && next.depth === at.depth) break;
+			at = at.parent === null ? undefined : byKey.get(at.parent);
+		}
+		if (ends.length) out.set(row.key, ends);
 	});
 	return out;
 }

@@ -1,8 +1,8 @@
 """What the web device reads off the space to hand a tab: node rows, infos, statuses, trails.
 
-Bare reads, the caller brackets them. None reads a plane's membership but
-:func:`explorer_info` (the explorer lists cells because the plane does not
-draw itself) and the counts a ``plane.info`` ask makes. Everything a tab
+Bare reads, the caller brackets them. None reads a plane's membership:
+counts are the ones the core ops keep, a page of targets is a window of the
+planes index. Everything a tab
 shows of a node goes through :func:`node_row`, so a slot header, a
 CellFrame and a sidebar row name a node the same way.
 
@@ -25,7 +25,6 @@ from nuspace.shapes import (
     Space,
 )
 from nuspace.shapes.node import ROOT
-from nuspace.utils import keys_of
 from nuspace.utils.tree import chain_of, entry, parent_of, parents
 
 from ..refs.space import (
@@ -41,9 +40,9 @@ from .specs import held
 
 
 __all__ = [
+    "TARGETS_PAGE",
     "cell_info",
     "chain_or_none",
-    "explorer_info",
     "info",
     "node_row",
     "plane_facts",
@@ -55,6 +54,10 @@ __all__ = [
     "trail",
     "wire_id",
 ]
+
+
+#: How many planes one ``targets`` ask reads.
+TARGETS_PAGE = 50
 
 
 def wire_id(node: nu.StrArg) -> nu.Str:
@@ -167,36 +170,31 @@ def cell_info(sid: nu.StrArg, slot: nu.StrArg, plane: nu.StrArg, cell: nu.StrArg
     )
 
 
-def plane_facts(plane: nu.StrArg, *, counted: bool = True) -> nu.Dict:
+def plane_facts(plane: nu.StrArg) -> nu.Dict:
     """What a plane is, with no slot and no run: the part of :func:`plane_info` a tree row shows. Bare read.
 
     ``{plane_id, spec, label, cells, children, created_at, modified_at}``.
     ``spec`` is the name of the PlaneSpec it was made from, ``label`` that
     spec's as the listing holds it, ``""`` for none or one not installed.
-    ``children`` counts the live planes inside it, off the child planes
-    index. ``cells`` counts its live cells, a walk of its entries, so only
-    an ask reads it: ``counted=False`` leaves the key out. Times are epoch
-    seconds, ``0`` for never. Cost: O(child planes), plus O(the plane's
-    entries) counted.
+    ``cells`` and ``children`` count its live cells and child planes, the
+    counts the core ops keep (:func:`nuspace.plane.counts`). Times are
+    epoch seconds, ``0`` for never. Cost: O(1), a few reads.
     """
     row = Space.nodes[plane]
     made = nu.Str(row.spec.fallback(""))
-    facts = {
-        "plane_id": plane,
-        "spec": made,
-        "label": _spec_says("plane_labels", made),
-        "children": nu.List(nuspace.plane.child_planes(plane)).len(),
-        "created_at": row.created_at.fallback(0.0),
-        "modified_at": row.modified_at.fallback(0.0),
-    }
-    if counted:
-        facts["cells"] = nu.List(nuspace.plane.children(plane, exclude_planes=True)).len()
-    return nu.Dict.of(**facts)
+    counts = nu.Dict(nuspace.plane.counts(plane))
+    return nu.Dict.of(
+        plane_id=plane,
+        spec=made,
+        label=_spec_says("plane_labels", made),
+        cells=counts["cells"],
+        children=counts["planes"],
+        created_at=row.created_at.fallback(0.0),
+        modified_at=row.modified_at.fallback(0.0),
+    )
 
 
-def plane_info(
-    sid: nu.StrArg, slot: nu.StrArg, plane: nu.StrArg, *, counted: bool = True
-) -> nu.Dict:
+def plane_info(sid: nu.StrArg, slot: nu.StrArg, plane: nu.StrArg) -> nu.Dict:
     """What a slot's plane is and how it runs in that slot, as an ``info`` ask with a slot is answered. Bare read.
 
     :func:`plane_facts`, with ``prog`` (its prog's source), ``classes`` (its
@@ -208,7 +206,7 @@ def plane_info(
     row = Space.nodes[plane]
     run = slot_run(sid, slot)
     pr = Space.runs[run]
-    return plane_facts(plane, counted=counted).merge(
+    return plane_facts(plane).merge(
         nu.Dict.of(
             prog=nu.str(row.prog.fallback("")),
             classes=row.classes.fallback([]),
@@ -228,29 +226,6 @@ def plane_info(
             ),
         )
     )
-
-
-def explorer_info(sid: nu.StrArg, slot: nu.StrArg, plane: nu.StrArg) -> nu.Dict:
-    """What the explorer shows of a plane: :func:`plane_info` with no count, and its cells. Bare read.
-
-    ``cells`` is each live cell ``{id, name, classes, source}`` in order. The
-    one membership read in the device: a plane that does not draw itself
-    has nobody else to list its cells. Cost: O(the plane's entries).
-    """
-
-    def card(at: nu.Nu) -> nu.Dict:
-        cell = nu.Str(at)
-        row = Space.nodes[cell]
-        return nu.Dict.of(
-            id=cell,
-            name=entry(plane, cell).name.fallback(""),
-            classes=row.classes.fallback([]),
-            source=nu.str(row.prog.fallback("")),
-        )
-
-    cells = nu.List(nuspace.plane.children(plane, exclude_planes=True))
-    listed = cells.iter().map(card).to_list()
-    return plane_info(sid, slot, plane, counted=False).merge(nu.Dict.of(cells=listed))
 
 
 def info(sid: nu.StrArg, slot: nu.StrArg, node: nu.StrArg, parent: nu.StrArg) -> nu.Dict:
@@ -273,12 +248,17 @@ def info(sid: nu.StrArg, slot: nu.StrArg, node: nu.StrArg, parent: nu.StrArg) ->
     )
 
 
-def targets() -> nu.List:
-    """Every plane a cell can be transferred to, as ``{id, title, icon}``, oldest first. Bare read.
+def targets(before: nu.StrArg = "") -> nu.Dict:
+    """One page of the planes a cell can be transferred to, newest first: ``{items, cursor}``. Bare read.
 
-    A live plane of class ``web`` (it draws itself) that is not a system
-    plane: what Move to and a tree drop offer. The browser leaves the
-    cell's own plane out. Cost: O(planes ever added), a few reads each.
+    ``items`` is each ``{id, title, icon}``: a live plane of class ``web``
+    (it draws itself) that is not a system plane, what Move to and a tree
+    drop offer. The browser leaves the cell's own plane out. The page reads
+    :data:`TARGETS_PAGE` planes of every plane ever added, past ``before``
+    (``""``: from the newest), and keeps the ones that qualify, so it may
+    hold fewer, none even. ``cursor`` is the last plane read, the
+    ``before`` of the next page, ``""`` once there are no more. Cost:
+    O(:data:`TARGETS_PAGE`), a few reads each, whatever the space holds.
     """
 
     def target(at: nu.Nu) -> nu.Bool:
@@ -293,8 +273,17 @@ def targets() -> nu.List:
         title = entry(parent_of(plane), plane).name.fallback("")
         return nu.Dict.of(id=plane, title=title, icon=Space.nodes[plane].icon.fallback(""))
 
-    planes = keys_of(Space.indexes.planes)
-    return nu.List(planes).iter().filter(target).map(look).to_list()
+    every = Space.indexes.planes
+    read = nu.List(
+        nu.If(
+            nu.Str(before) == "",
+            nu.list(every.reversed_keys(limit=TARGETS_PAGE)),
+            nu.list(every.reversed_keys(before=before, limit=TARGETS_PAGE)),
+        )
+    )
+    cursor = nu.If(read.len() < TARGETS_PAGE, "", read[-1])
+    items = read.iter().filter(target).map(look).to_list()
+    return nu.Dict.of(items=items, cursor=cursor)
 
 
 def chain_or_none(plane: nu.StrArg) -> nu.List:

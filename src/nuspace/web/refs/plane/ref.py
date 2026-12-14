@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, ClassVar
 import nu
 from nuspace.web.refs._base import MountedRef
 from nuspace.web.refs.shell import Shell
-from nuspace.web.refs.slot import slot_ui
+from nuspace.web.refs.slot import run_ui
 from nustd.ui.core import Emits, Readable, Write
 
 from .arrangement import Arrangement
@@ -30,17 +30,17 @@ __all__ = ["PROTOCOL", "PROTOCOL_PROP", "PlaneRef", "here", "plane_ref"]
 
 #: The protocol major this build speaks. The browser draws its ``protocol``
 #: fallback for a major it does not know, never a guess.
-PROTOCOL = 2
+PROTOCOL = 3
 
 #: The base prop that carries :data:`PROTOCOL`.
 PROTOCOL_PROP = "protocol"
 
 
 class PlaneRef(Readable, Emits, MountedRef):
-    """A plane's ui, driven by its prog: protocol 2, a facet per category.
+    """A plane's ui, driven by its prog: protocol 3, a facet per category.
 
     A leaf: the cells it shows draw at their own paths beside it
-    (``shell/ui/<slot>/<cell>``), never under it. Rooted on the shell, a
+    (``shell/ui/<slot>/<run>/<cell>``), never under it. Rooted on the shell, a
     mounted ref, so no selector's reroot moves it. The device writes
     ``shell/slots/<slot>``, only the plane's prog writes this node.
     """
@@ -73,17 +73,17 @@ class PlaneRef(Readable, Emits, MountedRef):
         return Write(self, nu.Dict.of(**{PROTOCOL_PROP: PROTOCOL}))
 
 
-def plane_ref(shell: Ref, slot: StrArg, plane: StrArg) -> PlaneRef:
-    """The PlaneRef of ``plane`` in ``slot`` under ``shell``: ``shell/ui/<slot>/<plane>``."""
-    return PlaneRef(plane, parent_ref=slot_ui(shell, slot))
+def plane_ref(shell: Ref, slot: StrArg, run: StrArg, plane: StrArg) -> PlaneRef:
+    """The PlaneRef of ``plane`` in ``slot``'s run ``run`` under ``shell``: ``shell/ui/<slot>/<run>/<plane>``."""
+    return PlaneRef(plane, parent_ref=run_ui(shell, slot, run))
 
 
 def here() -> PlaneRef:
-    """The running plane's own PlaneRef, in the slot its run draws in.
+    """The running plane's own PlaneRef, in the slot and run it draws in.
 
-    The slot is the run's ``env["web"]["slot"]`` and the plane is the node
-    running, both read where the prog runs, never baked into it: one built
-    prog serves every slot. A run on no tab reads ``""`` for the slot, and
+    The slot is the run's ``env["web"]["slot"]``, the run ``Here.run`` and
+    the plane the node running, all read where the prog runs, never baked
+    into it: one built prog serves every slot. A run on no tab reads ``""`` for the slot, and
     its writes find no session (the ``.web`` selector binds one only for a
     run on a tab).
 
@@ -95,4 +95,4 @@ def here() -> PlaneRef:
     from nuspace.kernel.here import Here, here_id
 
     web = nu.Dict(nu.Dict(Here.env).get_item("web", {}))
-    return plane_ref(Shell.shell, nu.Str(web.get_item("slot", "")), here_id())
+    return plane_ref(Shell.shell, nu.Str(web.get_item("slot", "")), nu.Str(Here.run), here_id())

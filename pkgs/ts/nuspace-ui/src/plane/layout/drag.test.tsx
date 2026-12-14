@@ -2,8 +2,10 @@
 // a drop sends from there. jsdom lays nothing out, so every box is placed by
 // hand (`place`) and `elementFromPoint` answers what the test says is there.
 
+import { tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { spaceOp } from "../../space/testing";
 import { cell, host, notify, render } from "../plane.testing";
 import type { LayoutRow } from "../types";
 import type { Arrangement } from "../writes";
@@ -22,7 +24,6 @@ import {
 	NOT_A_TARGET,
 	PLANE_ROW,
 	SIDE_BY_SIDE,
-	setDragTargets,
 	spotIn,
 	zoneAt,
 } from "./drag";
@@ -241,12 +242,17 @@ describe("aiming within its plane and onto the sidebar", () => {
 
 	beforeEach(() => {
 		document.elementFromPoint = () => under;
-		setDragTargets([{ id: "p2", title: "Two", icon: "" }]);
+		spaceOp("set_nodes", {
+			nodes: [
+				{ id: "p2", kind: "plane", name: "Two", classes: ["web"] },
+				{ id: "p9", kind: "plane", name: "Nine", classes: [] },
+			],
+		});
 	});
 
 	afterEach(() => {
 		document.elementFromPoint = was;
-		setDragTargets(null);
+		tree.remove([]);
 		document.body.replaceChildren();
 		under = null;
 	});
@@ -304,9 +310,8 @@ describe("aiming within its plane and onto the sidebar", () => {
 		expect(aimAt(a, from(), 10, 10)).toMatchObject({ op: null, refused: NOT_A_TARGET });
 	});
 
-	it("onto a sidebar row before the targets are answered, aims at nothing yet", () => {
-		setDragTargets(null);
-		under = sidebarRow("p2");
+	it("onto a sidebar row whose node has not landed, aims at nothing yet", () => {
+		under = sidebarRow("p7");
 		expect(aimAt(a, from(), 10, 10)).toBeNull();
 	});
 });
@@ -363,7 +368,7 @@ describe("a drag off a cell's grip", () => {
 		expect(host.querySelector(`[data-cell="b"]`)?.hasAttribute(LAYOUT_ROW)).toBe(false);
 	});
 
-	it("asks for targets as it starts, marks the drop, and sends the rows on release", () => {
+	it("asks nothing as it starts, marks the drop, and sends the rows on release", () => {
 		const layout: LayoutRow[] = [
 			{ kind: "cell", cell: "a" },
 			{ kind: "cell", cell: "b" },
@@ -388,7 +393,7 @@ describe("a drag off a cell's grip", () => {
 		act(() => {
 			window.dispatchEvent(at("pointermove", 330, 10));
 		});
-		expect(notify.mock.calls[0]).toEqual(["targets", { token: expect.any(String) }]);
+		expect(notify).not.toHaveBeenCalled();
 		// The chip rides under the pointer, saying what is dragged.
 		const chip = () => document.querySelector<HTMLElement>("[data-drag-chip]");
 		expect(chip()?.textContent).toBe(CELL_CHIP);

@@ -30,6 +30,12 @@ Two kinds of body, one wrap:
   ``interrupt_at`` and ``stopped_at``, the run's ``interrupt_at`` asked
   since it started, and the run's end; flushes into ``Exec.out``.
 
+Cells prepare their program one at a time per event loop (``_Turn``):
+the prog constructed, transformed and compiled, then the next cell's
+turn. The handover crosses a loop iteration, so a cell that is ready
+does its I/O and sends its first frame while the next one prepares,
+instead of every cell of a plane waiting for the last compile.
+
 Interrupt is cooperative: the body watches the store and leaves, so it
 reaches a cell however many processes down. Kill is the dispatcher's.
 Nothing brackets the program: it brackets its own store access. The
@@ -37,6 +43,11 @@ body's own reads and writes are short brackets, never held while it runs.
 """
 
 from __future__ import annotations
+
+import asyncio
+import weakref
+from contextlib import asynccontextmanager, contextmanager
+from typing import TYPE_CHECKING
 
 import nu
 from nu.lang import UNSET, Unset
@@ -49,6 +60,12 @@ from nuspace.utils.tree import entry, stamped
 from nustd.capture import Capture, OutputRef
 
 from .records import Traceback, end_run, error_text
+
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator, Iterator
+
+    from nu.lang.runtime import Context
 
 
 __all__ = ["FLUSH_SECONDS", "cell_body", "load"]
@@ -74,6 +91,46 @@ class _Attempt(nu.Shape):
     """An exec body's attempt id, ``""`` when the run was over and nothing began."""
 
     id = nu.StrRef.slot()
+
+
+#: Each event loop's turn to prepare a program, made on first use.
+_TURNS: weakref.WeakKeyDictionary[asyncio.AbstractEventLoop, asyncio.Lock] = (
+    weakref.WeakKeyDictionary()
+)
+
+
+class _Turn(nu.Bracket):
+    """Bracket: the body holds its event loop's turn, so one program prepares at a time.
+
+    Construct, transform and compile all hold the loop (construct holds
+    the GIL from its thread). A plane starts all its cells at once, so
+    without turns every cell's I/O waits behind every sibling's compile
+    and all first frames leave together. An ``asyncio.Lock`` hands the
+    turn over through a callback on the loop, a loop iteration later, so
+    the cell that just compiled gets its I/O polled before the next one
+    takes the loop. A sync run has no loop to share: it runs the body.
+    """
+
+    def __init__(self, body: nu.Nu) -> None:
+        super().__init__(body)
+
+    @contextmanager
+    def _open(self, ctx: Context) -> Iterator[Context]:
+        yield ctx
+
+    @asynccontextmanager
+    async def _aopen(self, ctx: Context) -> AsyncIterator[Context]:
+        loop = asyncio.get_running_loop()
+        turn = _TURNS.get(loop)
+        if turn is None:
+            turn = _TURNS[loop] = asyncio.Lock()
+        async with turn:
+            yield ctx
+
+
+def _program(cell: nu.Nu, env: nu.Nu) -> nu.Nu:
+    """The prog of ``cell`` prepared in its loop's turn, then run on the loop."""
+    return nu.ParallelAsync(nu.MProgram(_Turn(load(cell, env).compile())).eval())
 
 
 def load(cell: nu.ListArg, env: nu.DictArg[str, object] | Unset = UNSET) -> nu.MNu:
@@ -141,7 +198,7 @@ def _run_body(run: nu.Str, cell: nu.Nu, env: nu.Nu) -> nu.Nu:
     def ending(exit: nu.StrArg, why: nu.StrArg = "") -> nu.Nu:
         return nu.IfDo(open_, end_run(run, exit, why))
 
-    program = nu.ParallelAsync(load(cell, env).compile().eval())
+    program = _program(cell, env)
     exit = nu.If(atomic(asked), EXIT_INTERRUPTED, EXIT_OK)
     done = nu.Race(program, interrupted, nu.ForeverDo(nu.Delay(FLUSH_SECONDS) >> _flush(row.out)))
     finished = done >> _finish(ending(exit), row.out)
@@ -221,7 +278,7 @@ def _exec_body(
     def ending(exit: nu.StrArg, why: nu.StrArg = "") -> nu.Nu:
         return ops.execs.end(run, key, attempt, exit, why)
 
-    program = nu.ParallelAsync(load(cell, env).compile().eval())
+    program = _program(cell, env)
     exit = nu.If(atomic(asked), EXIT_INTERRUPTED, EXIT_OK)
     flusher = nu.ForeverDo(nu.Delay(FLUSH_SECONDS) >> _flush(row.out))
     finished = nu.Race(program, interrupted, flusher) >> _finish(ending(exit), row.out)

@@ -56,8 +56,6 @@ export type FocusReq = {
 	pull: boolean;
 	/** Its markdown editor takes commands: it is consumed once the cell is drawn. */
 	ready?: boolean;
-	/** For a cell asked for and not shipped back yet, which pruning keeps. */
-	fresh?: boolean;
 	/**
 	 * The input line feeding it, which shows `text` and takes the keys typed
 	 * meanwhile until it lands: the end line, or the summoned one.
@@ -141,33 +139,46 @@ export const EMPTY_EDITOR: EditorState = {
 export type EditorPatch = Partial<EditorState> | ((e: EditorState) => Partial<EditorState>);
 
 /**
- * Drop everything in one slot's editor state that points at a cell not in
- * `live`. Drag is dropped outright -- a re-ship means the document moved
- * under it and guessing is worse than nothing. A focus request for a cell
- * asked for here and not shipped yet stays: the cell is on its way, and the
- * first paint that carries it makes it an ordinary request.
+ * Drop everything in one slot's editor state that points at a cell that left
+ * the plane (`left`), never one that only slid out of the window: that keeps
+ * its selection, its caret and its requests for when it is back. `any` says
+ * whether the plane still shows a cell, which a ghost at the top needs. The
+ * same object back when nothing named a cell that left, so a prune with
+ * nothing to do writes nothing.
  */
-export function pruneEditor(local: EditorState, live: Set<string>): EditorState {
+export function pruneEditor(
+	local: EditorState,
+	left: ReadonlySet<string>,
+	any: boolean,
+): EditorState {
+	const stays = (id: string) => !left.has(id);
+	const ghost =
+		local.ghost && (local.ghost.after === null ? any : stays(local.ghost.after))
+			? local.ghost
+			: null;
+	const named =
+		(local.requests ?? []).some((r) => !stays(r.cellId)) ||
+		local.selected.some((id) => !stays(id)) ||
+		(local.anchor !== null && !stays(local.anchor)) ||
+		local.editing.some((id) => !stays(id)) ||
+		(local.leaving ?? []).some((id) => !stays(id)) ||
+		(local.slash?.cellId != null && !stays(local.slash.cellId)) ||
+		ghost !== local.ghost;
+	if (!named) return local;
 	return {
 		...local,
-		requests: (local.requests ?? []).flatMap((r) =>
-			live.has(r.cellId) ? [r.fresh ? { ...r, fresh: false } : r] : r.fresh ? [r] : [],
-		),
-		selected: local.selected.filter((id) => live.has(id)),
-		anchor: local.anchor && live.has(local.anchor) ? local.anchor : null,
-		editing: local.editing.filter((id) => live.has(id)),
-		leaving: (local.leaving ?? []).filter((id) => live.has(id)),
+		requests: (local.requests ?? []).filter((r) => stays(r.cellId)),
+		selected: local.selected.filter(stays),
+		anchor: local.anchor && stays(local.anchor) ? local.anchor : null,
+		editing: local.editing.filter(stays),
+		leaving: (local.leaving ?? []).filter(stays),
 		// A null `cellId` is a ghost at the top of an empty plane, which no
-		// cell list can invalidate.
+		// departure can invalidate.
 		slash:
-			local.slash && (local.slash.cellId === null || live.has(local.slash.cellId))
+			local.slash && (local.slash.cellId === null || stays(local.slash.cellId))
 				? local.slash
 				: null,
-		// A ghost at the top needs a cell under it, or it is the end ghost's twin.
-		ghost:
-			local.ghost && (local.ghost.after === null ? live.size > 0 : live.has(local.ghost.after))
-				? local.ghost
-				: null,
+		ghost,
 	};
 }
 

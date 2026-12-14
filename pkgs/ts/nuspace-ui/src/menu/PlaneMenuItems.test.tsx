@@ -51,8 +51,8 @@ beforeEach(() => {
 	root = createRoot(host);
 	writeText.mockClear();
 	sent = [];
-	tree.getState().setSender((f) => sent.push(f));
-	tree.getState().setWatchAll(true);
+	tree.setSender((f) => sent.push(f));
+	tree.setWatchAll(true);
 	mountSpace();
 	Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
 	// The writeText spy is the secure-page path: jsdom is not one.
@@ -63,9 +63,9 @@ afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
 	for (const id of getTrays().order) closeTrayPane(id);
-	tree.getState().setSender(null);
-	tree.getState().setWatchAll(false);
-	tree.getState().remove(SPACE);
+	tree.setSender(null);
+	tree.setWatchAll(false);
+	tree.remove(SPACE);
 });
 
 /** Plain parts, so the rows render without a menu open: an item is a button, a label a div. */

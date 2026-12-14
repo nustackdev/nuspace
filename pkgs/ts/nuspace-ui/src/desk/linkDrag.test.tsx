@@ -32,14 +32,14 @@ afterEach(() => {
 	off();
 	act(() => root.unmount());
 	host.remove();
-	tree.getState().remove([]);
+	tree.remove([]);
 	endDrag();
 });
 
 /** Draw the node `type` with `props` in the host, as a cell draws it. */
 function drawNode(type: string, props: Record<string, unknown>) {
 	act(() => {
-		tree.getState().write([["n", type, props]]);
+		tree.write([["n", type, props]]);
 		root.render(
 			<TooltipProvider>
 				<div data-pane="host_plane">

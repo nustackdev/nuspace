@@ -2,6 +2,8 @@
 
 - :func:`follow_chain`: a pass whenever an entry or the parents of a node
   along a chain of ids change, the chain followed as it moves.
+- :func:`follow_children`: one run per child of a plane, started again
+  whenever that child's membership changes.
 
 Internal: the kernel, web and nuverse import it from here. Each helper
 brackets its own reads and subscriptions; the body brackets itself.
@@ -14,18 +16,21 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.kv
 from nu.lang import UNSET, Unset
+from nuspace.ops.node import children, has_child, on_children_change
+from nuspace.shapes.node import PLANE
 from nuspace.shapes.space import Space
 
+from .policies import kept
 from .tree import parents
 
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
     from nu.lang import Arg, FloatArg, NoneArg
 
 
-__all__ = ["follow_chain"]
+__all__ = ["follow_chain", "follow_children"]
 
 
 def _hop(pair: nu.ObjectRef) -> nu.Nu:
@@ -82,3 +87,53 @@ def follow_chain(
         return nu.ReconcileWhile(change, same, body, after=after, every=every)
 
     return nu.ForeverDo(nu.let(held, ids=current))
+
+
+def follow_children(
+    plane: nu.StrArg,
+    body: Callable[[nu.Str], nu.Nu],
+    *,
+    exclude_planes: nu.BoolArg = False,
+) -> nu.Nu:
+    """``body(child)`` per child of ``plane``, started again whenever that child's membership changes.
+
+    Subscribed first, then the live children read (in a commit of their
+    own), each started; after that, each notice of
+    :func:`~nuspace.ops.node.on_children_change` (a child added, linked,
+    transferred in or out, removed, restored) restarts that child's run
+    only. A notice is never history: each start re-reads the child
+    (:func:`~nuspace.ops.node.has_child`) and runs ``body`` only for a live
+    one, so a child removed or transferred out has its run ended and none
+    started. A rename, a move and a child's own slots restart nothing.
+    Never returns.
+
+    One membership change is one notice, so a live child is restarted
+    only when a notice lands between the subscribe and the first read (a
+    child added just then): rare, and the body re-reads what holds.
+
+    Each child's run is kept on its own (:func:`~nuspace.utils.policies.kept`):
+    a raise is reported and that child's run starts again after a backoff,
+    re-reading the child first. The others are not touched.
+
+    Cost: O(live children) at the start, then O(1) per notice whatever the
+    plane holds. Two subscriptions.
+
+    Args:
+        plane: the plane's id.
+        body: one live child's run, given its id. Brackets its own reads
+            and writes. May never finish (a live view per child); the next
+            notice for that child is what ends it.
+        exclude_planes: cells only: the live child planes are not started,
+            and a notice for a plane starts nothing.
+    """
+
+    def one(child: nu.Str) -> nu.Nu:
+        wanted = nu.If(nu.Bool(exclude_planes), Space.nodes[child].kind != PLANE, True)
+        live = nustd.kv.atomic(nu.If(has_child(plane, child), wanted, False))
+        return kept(nu.IfDo(live, body(child)), "follow_children", child)
+
+    return nu.ReactLatestEach(
+        nustd.kv.atomic(on_children_change(plane)),
+        lambda k: one(nu.Str(k)),
+        initial=nustd.kv.atomic(children(plane, exclude_planes=exclude_planes)),
+    )

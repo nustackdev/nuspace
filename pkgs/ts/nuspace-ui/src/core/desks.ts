@@ -1,10 +1,14 @@
 // The browser side of desks and roles (the task's contract.md).
 //
-// In: the `DesksRef` node (../refs/desks.ts) ships `set_desks` (every desk,
-// whole, and `order`: the desk ids in creation order, Favorites first) and
-// `set_roles` (home, settings, search). Each write replaces what this tab
-// had. Desks and roles go on to the router (`setDesks`, `setRoles`), which
-// is what the tab shows. The title and icon of a plane on a desk are the
+// In: the `DesksRef` node (../refs/desks.ts) ships each desk on its own,
+// `set_desk {desk_id, desk}` (the desk whole, again whenever anything in it
+// changes) and `drop_desk {desk_id}` (deleted), the desks' sidebar order by
+// change (`desks.insert`, `.remove`, `.clear`, ./lists.ts) and `set_roles`
+// (home, settings, search). Desks are kept by id and drawn in the order's
+// order; an id in the order with no desk yet is skipped until it lands, as a
+// desk and its place may arrive in any order. `desks.clear` comes as the
+// follower starts: desks are known from then. Desks and roles go on to the
+// router (`setDesks`, `setRoles`), which is what the tab shows. The title and icon of a plane on a desk are the
 // space store's (../space/store.ts, read by ./looks.ts), as everywhere. The
 // shipped desk is the truth, this tab's own echo included: last write wins.
 //
@@ -14,7 +18,7 @@
 // goes: a new name as `desk.rename`, the items as `items.write` (the items
 // set or added, the ids gone, and the new order). Every desk written in one
 // tick goes in one `items.write`, so a drag between desks is one commit on
-// the server. A create is "pending" until a `set_desks` carries its id, so a
+// the server. A create is "pending" until a `set_desk` carries its id, so a
 // second move before the echo is a write, not a second create, and the desk
 // stays on screen while it waits. A desk the router closes comes through
 // `onDeskDelete` and goes out as `desk.delete`.
@@ -27,10 +31,11 @@
 // (the node is found by type, like the other regions). Nothing is sent
 // before the first feed: there is no desk to write before then.
 
-import type { Path } from "@nustackdev/ui-core";
+import { KeyedOrder, type Path } from "@nustackdev/ui-core";
 import { useSyncExternalStore } from "react";
 import type { Desk, Item, PlaneItem, Strip } from "../desk/model";
 import { readDesk } from "../desk/model";
+import { applyList } from "./lists";
 import { onDeskDelete, onDeskWrite, setDesks, setRoles } from "./router";
 import { notifyOp } from "./wire";
 
@@ -61,22 +66,25 @@ export type DeskOps = {
 };
 
 let at: Path | null = null;
-/** The last `set_desks`, as shipped. Null until it lands. */
+/** Every desk shipped, by id. Null until the desks' follower started. */
 let shipped: Record<string, Desk> | null = null;
-/** Desks this tab created that no `set_desks` has carried yet. */
+/** Desks this tab created that no `set_desk` has carried yet. */
 const pending = new Map<string, Desk>();
 /** What the tab knows: shipped, plus pending creates, plus its own writes since. */
 let desks: Record<string, Desk> | null = null;
 let roles: Roles | null = null;
-/** The last shipped `order`: desk ids in creation order. */
+/** The desks' sidebar order as shipped, by change. */
+const shippedOrder = new KeyedOrder();
+/** The order drawn from: the shipped one, or this tab's own move since. */
 let order: string[] = [];
-/** The desk ids to draw: `order` first, then any desk it misses (a create before its echo). */
+/** The desk ids to draw: `order` first, then this tab's creates it misses (before their echo). */
 let ids: string[] = [];
 
 function reorder(): void {
 	const known = desks ?? {};
 	const next = order.filter((id) => Object.hasOwn(known, id));
-	for (const id of Object.keys(known)) if (!next.includes(id)) next.push(id);
+	const placed = new Set(next);
+	for (const id of pending.keys()) if (!placed.has(id)) next.push(id);
 	if (next.length !== ids.length || next.some((id, i) => id !== ids[i])) ids = next;
 }
 
@@ -155,14 +163,15 @@ function push(id: string, desk: Desk): void {
 	if (!batch.has(id)) batch.set(id, was);
 }
 
-function readDesks(raw: unknown): Record<string, Desk> {
-	const out: Record<string, Desk> = {};
-	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return out;
-	for (const [id, value] of Object.entries(raw)) {
-		const desk = readDesk(value);
-		if (desk) out[id] = desk;
-	}
-	return out;
+/** What the tab knows now: the shipped desks, over this tab's creates not shipped yet. */
+function known(): void {
+	// A create is shipped once its desk and its place both landed.
+	for (const id of [...pending.keys()])
+		if (shipped?.[id] && shippedOrder.has(id)) pending.delete(id);
+	desks = { ...Object.fromEntries(pending), ...(shipped ?? {}) };
+	reorder();
+	setDesks(desks);
+	emit();
 }
 
 function readRoles(raw: unknown): Roles | null {
@@ -184,14 +193,22 @@ export function applyDesksWrite(path: Path | null, payload: unknown): void {
 	onDeskDelete(deleteDesk);
 	const p = (payload ?? {}) as Record<string, unknown>;
 	const op = String(p.op ?? "");
-	if (op === "set_desks") {
-		shipped = readDesks(p.desks);
-		for (const id of [...pending.keys()]) if (shipped[id]) pending.delete(id);
-		desks = { ...Object.fromEntries(pending), ...shipped };
-		order = Array.isArray(p.order) ? p.order.filter((x): x is string => typeof x === "string") : [];
-		reorder();
-		setDesks(desks);
-		emit();
+	const id = typeof p.desk_id === "string" ? p.desk_id : "";
+	if (op === "set_desk") {
+		const desk = id ? readDesk(p.desk) : null;
+		if (!id || !desk) return;
+		shipped = { ...(shipped ?? {}), [id]: desk };
+		known();
+	} else if (op === "drop_desk") {
+		if (!id || !shipped?.[id]) return;
+		const { [id]: _, ...rest } = shipped;
+		shipped = rest;
+		known();
+	} else if (op === "desks.insert" || op === "desks.remove" || op === "desks.clear") {
+		if (op === "desks.clear") shipped ??= {};
+		if (applyList(shippedOrder, op.slice("desks.".length), p)) return;
+		order = [...shippedOrder];
+		known();
 	} else if (op === "set_roles") {
 		roles = readRoles(p.roles);
 		setRoles(roles);
@@ -201,7 +218,7 @@ export function applyDesksWrite(path: Path | null, payload: unknown): void {
 
 // -- Reads --------------------------------------------------------------------
 
-/** Every desk this tab knows, by id. Null until the first `set_desks`. */
+/** Every desk this tab knows, by id. Null until the desks' follower started. */
 export function useDesks(): Record<string, Desk> | null {
 	return useSyncExternalStore(
 		subscribe,
@@ -210,7 +227,7 @@ export function useDesks(): Record<string, Desk> | null {
 	);
 }
 
-/** The desk ids in creation order (Favorites first), as the sidebar draws them. Empty until the first `set_desks`. */
+/** The desk ids in the sidebar's order, as the sidebar draws them. Empty until desks land. */
 export function useDeskOrder(): string[] {
 	return useSyncExternalStore(
 		subscribe,
@@ -241,7 +258,7 @@ export function currentRoles(): Roles | null {
 // -- Writes -------------------------------------------------------------------
 
 /**
- * Delete a desk. Gone here at once; the next `set_desks` is the store's word.
+ * Delete a desk. Gone here at once; the next `drop_desk` is the store's word.
  * The router's `closeDesk` is the way in from the ui: it also moves a tab on
  * the desk.
  */
@@ -260,7 +277,7 @@ export function deleteDesk(id: string): void {
 
 /**
  * Move desk `id` in the sidebar's order, in front of desk `before`, last for
- * `""`. Moved here at once; the next `set_desks` is the store's word.
+ * `""`. Moved here at once; the next `desks.*` change is the store's word.
  */
 export function moveDesk(id: string, before: string): void {
 	if (id === before) return;
@@ -289,5 +306,6 @@ export function resetDesks(): void {
 	roles = null;
 	order = [];
 	ids = [];
+	for (const id of [...shippedOrder]) shippedOrder.delete(id);
 	emit();
 }

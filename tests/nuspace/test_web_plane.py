@@ -29,8 +29,11 @@ from nustd.ui.core.session import Session
 ENV = {"web": {"sid": "tab-7", "slot": "left", "plane": "p1"}}
 CHAIN = [ROOT, "p1"]
 
-#: Where its PlaneRef sits.
-AT = ("shell", "ui", "left", "p1")
+#: The run drawing.
+RUN = "r1"
+
+#: Where its PlaneRef sits: under its slot's run.
+AT = ("shell", "ui", "left", RUN, "p1")
 
 #: The facets, one per category.
 FACETS = (plane.Arrangement, plane.Membership, plane.Viewport, plane.View)
@@ -52,7 +55,7 @@ class Tab(FakeSession):
 async def drawn(term: nu.Nu, *, env: dict = ENV, tab: Tab | None = None) -> Tab:
     """``term`` run as plane ``p1``'s prog in ``env``, on ``tab``. The tab, with what went out."""
     tab = tab or Tab()
-    held = nu.let(Here, term, cell=CHAIN, run="", env=env)
+    held = nu.let(Here, term, cell=CHAIN, run=RUN, env=env)
     await nu.arun(held, nu.Context().bind(Session, tab))
     return tab
 
@@ -67,7 +70,7 @@ def frames(tab: Tab) -> list[tuple[str, tuple[str, ...], object]]:
 def test_one_mounted_leaf_of_wire_type_plane_with_a_facet_per_category():
     assert PlaneRef._wire_type == "Plane"
     assert issubclass(PlaneRef, MountedRef)
-    ref = plane_ref(Shell.shell, "left", "p1")
+    ref = plane_ref(Shell.shell, "left", RUN, "p1")
     got = (ref.arrangement, ref.membership, ref.viewport, ref.view)
     assert tuple(type(f) for f in got) == FACETS
     with pytest.raises(TypeError, match="leaf"):
@@ -90,7 +93,7 @@ def test_every_wire_name_is_its_category_dot_member_and_none_repeats():
         assert all(n.startswith(f"{category}.") for n in names)
         seen += names
     assert len(seen) == len(set(seen))
-    assert plane.PROTOCOL == 2
+    assert plane.PROTOCOL == 3
 
 
 async def test_here_is_the_running_plane_in_the_slot_its_run_draws_in():
@@ -100,8 +103,8 @@ async def test_here_is_the_running_plane_in_the_slot_its_run_draws_in():
         env = {"web": {**ENV["web"], "slot": slot}}
         tab = await drawn(prog, env=env)
         ((op, ref, payload),) = frames(tab)
-        assert (op, ref) == ("write", ("shell", "ui", slot, "p1"))
-        assert payload == {"protocol": 2}
+        assert (op, ref) == ("write", ("shell", "ui", slot, RUN, "p1"))
+        assert payload == {"protocol": 3}
         assert [step[1] for step in tab.frames[0].chain][-1] == "Plane"
 
 
@@ -119,7 +122,6 @@ async def test_each_prop_is_a_write_by_whole_key():
     tab = await drawn(
         ref.arrangement.enable("layout", True)
         >> ref.arrangement.set_enabled(False)
-        >> ref.arrangement.show_cells(["c1", "c2"])
         >> ref.arrangement.show_rows(rows)
         >> ref.membership.enable(True, False)
         >> ref.membership.set_add(False)
@@ -130,7 +132,6 @@ async def test_each_prop_is_a_write_by_whole_key():
     assert frames(tab) == [
         ("write", AT, {"arrangement.kind": "layout", "arrangement.enabled": True}),
         ("write", AT, {"arrangement.enabled": False}),
-        ("write", AT, {"arrangement.cells": ["c1", "c2"]}),
         ("write", AT, {"arrangement.rows": rows}),
         ("write", AT, {"membership.add.enabled": True, "membership.remove.enabled": False}),
         ("write", AT, {"membership.add.enabled": False}),
@@ -187,6 +188,23 @@ async def test_commands_ship_as_their_namespaced_ops():
     assert got[4][2] == {"token": "t1", "id": "c9", "name": "Notes"}
 
 
+async def test_list_commands_ship_insert_remove_and_clear_by_id():
+    """A List ships changes, never its whole list: ids in after an anchor, ids out, all out."""
+    ref = here()
+    tab = await drawn(
+        ref.arrangement.insert(["c1", "c2"])
+        >> ref.arrangement.insert(["c3"], after="c1")
+        >> ref.arrangement.remove(["c2"])
+        >> ref.arrangement.clear()
+    )
+    assert [(op, at, p) for op, at, p in frames(tab)] == [
+        ("arrangement.insert", AT, {"ids": ["c1", "c2"], "after": ""}),
+        ("arrangement.insert", AT, {"ids": ["c3"], "after": "c1"}),
+        ("arrangement.remove", AT, {"ids": ["c2"]}),
+        ("arrangement.clear", AT, {}),
+    ]
+
+
 # --- Reads ------------------------------------------------------------------------------
 
 
@@ -199,7 +217,7 @@ async def test_reads_are_a_round_trip_of_what_the_browser_kept():
             Here,
             nu.List.of(ref.viewport.scroll(), ref.viewport.size()),
             cell=CHAIN,
-            run="",
+            run=RUN,
             env=ENV,
         ),
         nu.Context().bind(Session, tab),
@@ -230,7 +248,7 @@ async def test_the_prog_hears_each_event_by_name_and_no_other(hear, event, field
     )
     tab = Tab()
     listening = nu.ReactEvery(hear(here()), lambda ev: keep(ev, 0))
-    held = nu.let(Here, listening, cell=CHAIN, run="", env=ENV)
+    held = nu.let(Here, listening, cell=CHAIN, run=RUN, env=ENV)
     task = asyncio.create_task(nu.arun(held, nu.Context().bind(Session, tab)))
     try:
         # The session counts the prog's listeners: what it tells the browser to send.

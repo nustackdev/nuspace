@@ -361,3 +361,134 @@ async def test_runs_on_one_loop_share_one_stream(host):
 
     assert await in_worker(work)
     await _until(lambda: not pipe_host._workers)
+
+
+async def test_a_send_for_a_missing_tab_is_told_gone_and_later_calls_raise(host):
+    """No silent drop: the worker hears the tab went, and its next draw, read or watch fails."""
+    _, tab, address = host
+
+    async def work() -> list[str]:
+        pipe = await _Pipe.acquire(address)
+        try:
+            gone = PipeSession(pipe, "gone")
+            await gone.send(Frame("write", ref=("rows",), payload={}))
+            # Told once the host has read the send: a read on the live tab orders after it.
+            await PipeSession(pipe, "s1").aread(("form", "name"))
+            said = []
+            for call in (
+                gone.send(Frame("write", ref=("rows",), payload={})),
+                gone.aread(("form", "name")),
+            ):
+                try:
+                    await call
+                except ConnectionError as exc:
+                    said.append(str(exc))
+            try:
+                gone.subscribe(("x",))
+            except ConnectionError as exc:
+                said.append(str(exc))
+            # The live tab is untouched.
+            await PipeSession(pipe, "s1").send(Frame("write", ref=("ok",), payload={}))
+            return said
+        finally:
+            await pipe.release()
+
+    said = await in_worker(work)
+    assert len(said) == 3
+    assert all("gone" in s for s in said)
+    assert [f.ref for f in tab.frames] == [("ok",)]
+
+
+async def test_a_send_that_fails_on_a_live_tab_drops_that_frame_and_keeps_the_tab(host):
+    """A frame that fails to go out on a tab still in the book is dropped: the worker is never told gone."""
+    _, tab, address = host
+    real = tab._write
+
+    async def flaky(frame: Frame) -> None:
+        if frame.ref == ("bad",):
+            raise RuntimeError("no")
+        await real(frame)
+
+    tab._write = flaky
+
+    async def work() -> bool:
+        pipe = await _Pipe.acquire(address)
+        try:
+            session = PipeSession(pipe, "s1")
+            await session.send(Frame("write", ref=("bad",), payload={}))
+            await session.aread(("form", "name"))
+            await session.send(Frame("write", ref=("ok",), payload={}))
+            await session.aread(("form", "name"))
+            return "s1" in pipe._gone
+        finally:
+            await pipe.release()
+
+    assert await in_worker(work) is False
+    assert [f.ref for f in tab.frames] == [("ok",)]
+
+
+async def test_a_tab_that_closes_mid_send_is_told_gone(host):
+    pipe_host, _, address = host
+    closing = FakeSession()
+    pipe_host._web.sessions["s2"] = closing
+
+    async def closed(frame: Frame) -> None:
+        del pipe_host._web.sessions["s2"]
+        raise ConnectionError("closed")
+
+    closing._write = closed
+
+    async def work() -> bool:
+        pipe = await _Pipe.acquire(address)
+        try:
+            await PipeSession(pipe, "s2").send(Frame("write", ref=("x",), payload={}))
+            await PipeSession(pipe, "s1").aread(("form", "name"))
+            return "s2" in pipe._gone
+        finally:
+            await pipe.release()
+
+    assert await in_worker(work) is True
+
+
+async def test_a_sub_for_a_missing_tab_is_told_gone_and_closed(host):
+    _, _, address = host
+
+    async def work() -> tuple[bool, bool]:
+        pipe = await _Pipe.acquire(address)
+        try:
+            sub = PipeSession(pipe, "gone").subscribe(("x",), "click")
+            sub.bind(lambda _: None)
+            await PipeSession(pipe, "s1").aread(("form", "name"))
+            return sub._closed, sub.id in pipe._subs
+        finally:
+            await pipe.release()
+
+    assert await in_worker(work) == (True, False)
+
+
+async def test_a_worker_over_its_buffer_is_cut():
+    """A worker that stops reading is cut off, never grown without bound on the host."""
+    from nuspace.web.device.sessions import _Worker
+    from nuspace.web.tab.session import _MAX_MESSAGE
+
+    class Transport:
+        def get_write_buffer_size(self) -> int:
+            return _MAX_MESSAGE + 1
+
+    class Writer:
+        transport = Transport()
+        closed = False
+
+        def is_closing(self) -> bool:
+            return self.closed
+
+        def close(self) -> None:
+            self.closed = True
+
+        def write(self, data: bytes) -> None:
+            raise AssertionError(data)
+
+    worker = _Worker(Writer())  # type: ignore[arg-type]
+    with pytest.raises(ConnectionError, match="cut"):
+        worker.post(["notify", 1, {}])
+    assert worker.writer.closed

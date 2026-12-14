@@ -10,7 +10,7 @@ slot's header or the phone is the same ``rename``. Entry ops address
     NodeActions   create, rename, set_icon, remove, restore, move, transfer
     ProgActions   set_prog, set_classes
     RunActions    restart
-    InfoActions   info, targets, shown
+    InfoActions   info, targets
 
 The groups are for reading only: every client gets every event.
 
@@ -20,11 +20,20 @@ sidebar's) never collide:
 
     set_nodes    upsert ``{nodes: [node]}``, each :data:`NODE_FIELDS`
     drop_nodes   ``{ids}``: removed, or gone from the space
-    set_planes   ``{parent, ids}``: a parent's child planes in order (the sidebar tree)
+    tree.insert  ``{parent, ids, after}``: child planes in, right after ``after``
+    tree.remove  ``{parent, ids}``: child planes out
+    tree.clear   ``{parent}``: every child plane of a branch out (it closed)
+    tree.more    ``{parent, more}``: whether a branch holds child planes past its page
     set_status   ``{slot, id, state, error}``: a shown id's state in one slot's run
 
+A sidebar branch is a window of a parent's child planes, kept by change in
+the grammar of :mod:`.lists`; the browser asks a page more with
+SidebarRef ``plane.page``.
+
 **Answers**, one :class:`Answer` command per ``info`` or ``targets`` ask,
-``{token, value}``, under the ask's throwaway token.
+``{token, value}``, under the ask's throwaway token. ``targets {token,
+before}`` answers a page, ``{items, cursor}``: ask again with ``before:
+cursor`` for the next, until ``cursor`` is ``""``.
 
 Nothing here reads or writes a store. Which op an event runs is
 :mod:`nuspace.web.drivers.space`.
@@ -39,7 +48,7 @@ from nustd.ui.core import Changed, Send
 
 
 if TYPE_CHECKING:
-    from nu.lang import ListArg, Nu, StrArg
+    from nu.lang import BoolArg, ListArg, Nu, StrArg
     from nustd.ui.core import Ref
 
 
@@ -59,8 +68,11 @@ __all__ = [
     "answer",
     "drop_nodes",
     "set_nodes",
-    "set_planes",
     "set_status",
+    "tree_clear",
+    "tree_insert",
+    "tree_more",
+    "tree_remove",
 ]
 
 
@@ -82,7 +94,6 @@ EVENTS = (
     "restart",
     "info",
     "targets",
-    "shown",
 )
 
 #: What one node of ``set_nodes`` carries. ``source`` and ``draws`` only for
@@ -144,9 +155,24 @@ def drop_nodes(space: Ref, ids: ListArg[str]) -> Nu:
     return write(space, "drop_nodes", ids=ids)
 
 
-def set_planes(space: Ref, parent: StrArg, ids: ListArg[str]) -> Nu:
-    """Replace one parent's child planes, in order. ``ids`` empty is a branch closed."""
-    return write(space, "set_planes", parent=parent, ids=ids)
+def tree_insert(space: Ref, parent: StrArg, ids: ListArg[str], after: StrArg) -> Nu:
+    """Child planes ``ids`` of ``parent``, in order, right after ``after`` (``""``: first). One held moves."""
+    return write(space, "tree.insert", parent=parent, ids=ids, after=after)
+
+
+def tree_remove(space: Ref, parent: StrArg, ids: ListArg[str]) -> Nu:
+    """Child planes ``ids`` of ``parent`` out of its branch."""
+    return write(space, "tree.remove", parent=parent, ids=ids)
+
+
+def tree_clear(space: Ref, parent: StrArg) -> Nu:
+    """Every child plane of ``parent`` out of its branch: it closed."""
+    return write(space, "tree.clear", parent=parent)
+
+
+def tree_more(space: Ref, parent: StrArg, more: BoolArg) -> Nu:
+    """Whether ``parent`` holds child planes past its branch's page."""
+    return write(space, "tree.more", parent=parent, more=more)
 
 
 def set_status(space: Ref, slot: StrArg, id: StrArg, state: StrArg, error: StrArg) -> Nu:
@@ -192,9 +218,21 @@ class SpaceRef(MountedRef):
         """Drop nodes by id."""
         return drop_nodes(self, ids)
 
-    def set_planes(self, parent: StrArg, ids: ListArg[str]) -> Nu:
-        """Replace one parent's child planes."""
-        return set_planes(self, parent, ids)
+    def tree_insert(self, parent: StrArg, ids: ListArg[str], after: StrArg) -> Nu:
+        """Child planes in, right after ``after``."""
+        return tree_insert(self, parent, ids, after)
+
+    def tree_remove(self, parent: StrArg, ids: ListArg[str]) -> Nu:
+        """Child planes out."""
+        return tree_remove(self, parent, ids)
+
+    def tree_clear(self, parent: StrArg) -> Nu:
+        """A branch emptied."""
+        return tree_clear(self, parent)
+
+    def tree_more(self, parent: StrArg, more: BoolArg) -> Nu:
+        """Whether a branch holds child planes past its page."""
+        return tree_more(self, parent, more)
 
     def set_status(self, slot: StrArg, id: StrArg, state: StrArg, error: StrArg) -> Nu:
         """Say what ``id`` is doing in slot ``slot``'s run."""

@@ -12,10 +12,11 @@ import { currentRoute, currentRoutes, setDesks, setRoles } from "../core/router"
 import type { SlotAt } from "../desk/drag";
 import { SPACE } from "../space/store";
 import { mountSpace, spaceOp } from "../space/testing";
-import { slotPath, uiPath } from "./address";
+import { drawnRun, slotPath, uiPath } from "./address";
 import { FALLBACK_TEXT, OPEN_IN_EXPLORER } from "./Fallback";
 import { SILENT_AFTER } from "./PlaneBody";
 import { Slot } from "./Slot";
+import { settleSlots } from "./stage";
 import { applySlotOp } from "./state";
 import { ABSENT_TEXT } from "./titles";
 import { setSlotViewer } from "./viewers";
@@ -49,10 +50,10 @@ function at(path: string) {
 function slotOp(slot: string, op: string, payload: unknown) {
 	act(() => {
 		const path = slotPath(SHELL, slot);
-		tree.getState().write(path.map((s) => [s, null]));
-		const props = { ...(tree.getState().getIn(path)?.props ?? {}) };
+		tree.write(path.map((s) => [s, null]));
+		const props = { ...(tree.getIn(path)?.props ?? {}) };
 		applySlotOp(props, op, payload);
-		tree.getState().setProps(path, props);
+		tree.setProps(path, props);
 	});
 }
 
@@ -88,7 +89,7 @@ beforeEach(() => {
 	document.body.append(host);
 	root = createRoot(host);
 	sent = [];
-	tree.getState().setSender((f) => sent.push(f));
+	tree.setSender((f) => sent.push(f));
 	mountSpace();
 	setDesks({});
 	setRoles({ home: "", settings: "", search: "" });
@@ -97,10 +98,10 @@ beforeEach(() => {
 afterEach(() => {
 	act(() => root.unmount());
 	host.remove();
-	tree.getState().setSender(null);
-	tree.getState().setWatchAll(false);
-	tree.getState().remove(SHELL);
-	tree.getState().remove(SPACE);
+	tree.setSender(null);
+	tree.setWatchAll(false);
+	tree.remove(SHELL);
+	tree.remove(SPACE);
 });
 
 describe("a slot's head", () => {
@@ -122,11 +123,9 @@ describe("a slot's head", () => {
 		nodes(plane("p"));
 		expect(host.querySelector("[data-viewer-skeleton]")).not.toBeNull();
 		act(() => {
-			tree
-				.getState()
-				.write(
-					uiPath(SHELL, "p", "p").map((s, i, all) => [s, i === all.length - 1 ? "Plane" : null]),
-				);
+			tree.write(
+				uiPath(SHELL, "p", "", "p").map((s, i, all) => [s, i === all.length - 1 ? "Plane" : null]),
+			);
 		});
 		expect(host.querySelector("[data-viewer-skeleton]")).toBeNull();
 	});
@@ -146,11 +145,12 @@ describe("a plane that cannot draw itself", () => {
 			expect(host.textContent).toContain(FALLBACK_TEXT.silent);
 			expect(button(OPEN_IN_EXPLORER)).toBeDefined();
 			act(() => {
-				tree
-					.getState()
-					.write(
-						uiPath(SHELL, "p", "p").map((s, i, all) => [s, i === all.length - 1 ? "Plane" : null]),
-					);
+				tree.write(
+					uiPath(SHELL, "p", "", "p").map((s, i, all) => [
+						s,
+						i === all.length - 1 ? "Plane" : null,
+					]),
+				);
 			});
 			expect(host.querySelector("[data-fallback]")).toBeNull();
 			expect(host.querySelector("[data-viewer-skeleton]")).toBeNull();
@@ -181,6 +181,49 @@ describe("a plane that cannot draw itself", () => {
 		expect(host.textContent).toContain(FALLBACK_TEXT.protocol);
 		slotOp("p", "set_fallback", null);
 		expect(host.querySelector("[data-fallback]")).toBeNull();
+	});
+});
+
+describe("a restarted slot", () => {
+	const planeRef = (run: string) =>
+		act(() => {
+			tree.write(
+				uiPath(SHELL, "p", run, "p").map((s, i, all) => [s, i === all.length - 1 ? "Plane" : null]),
+			);
+		});
+
+	it("keeps the old drawing while the new run draws nothing, then says it is silent", () => {
+		vi.useFakeTimers();
+		try {
+			nodes(plane("p"));
+			slotOp("p", "set_run", { run: "r1" });
+			planeRef("r1");
+			draw("p");
+			expect(drawnRun(SHELL, "p")).toBe("r1");
+			slotOp("p", "set_run", { run: "r2" });
+			act(() => vi.advanceTimersByTime(SILENT_AFTER - 1));
+			expect(drawnRun(SHELL, "p")).toBe("r1");
+			expect(host.querySelector("[data-fallback]")).toBeNull();
+			act(() => vi.advanceTimersByTime(1));
+			expect(drawnRun(SHELL, "p")).toBe("r2");
+			expect(host.querySelector('[data-fallback="silent"]')).not.toBeNull();
+			act(() => settleSlots(SHELL, []));
+			settleSlots(SHELL, ["p"]);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("swaps at once to none", () => {
+		nodes(plane("p"));
+		slotOp("p", "set_run", { run: "r1" });
+		planeRef("r1");
+		draw("p");
+		slotOp("p", "set_run", { run: "" });
+		expect(drawnRun(SHELL, "p")).toBe("");
+		expect(tree.getIn(uiPath(SHELL, "p", "r1", "p"))).toBeNull();
+		act(() => settleSlots(SHELL, []));
+		settleSlots(SHELL, ["p"]);
 	});
 });
 
@@ -230,7 +273,7 @@ describe("an absent plane", () => {
 describe("a slot's writes", () => {
 	it("restarts through the shell, never the plane's own ops", async () => {
 		const { useSlotMenu } = await import("./menu");
-		tree.getState().setWatchAll(true);
+		tree.setWatchAll(true);
 		nodes(plane("p"));
 		let restart: (() => void) | undefined;
 		function Probe() {

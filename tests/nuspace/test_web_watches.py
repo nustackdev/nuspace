@@ -1,13 +1,13 @@
 """What wakes a tab's feeds: each watches the keys of what it shows, and ships that alone.
 
 One tab over a fake session: slots ``xa`` and ``xb`` on web planes ``pa``
-and ``pb`` under ``top``, each showing its one cell (SpaceRef ``shown``), a
-desk linking both, ``top`` open in the sidebar, and plane ``z`` (with a
-cell) under root, neither open nor shown. A feed watches a node's own
-slots, one entry, a plane's ``Children.modified_at`` (the sidebar's open
-branches) or one chain to root, never a space-wide pattern and never a
-plane's membership, so a write ships what it changed where it is shown and
-nothing anywhere else.
+and ``pb`` under ``top``, each showing its one cell (ShellRef
+``slot.shown``), a desk linking both, ``top`` open in the sidebar, and
+plane ``z`` (with a cell) under root, neither open nor shown. A feed
+watches a node's own slots, one entry, a plane's child planes index (the
+sidebar's open branches) or one chain to root, never a space-wide pattern
+and never a plane's membership, so a write ships what it changed where it
+is shown and nothing anywhere else.
 
 Verifies:
 - a shown cell's edit reships that one node; a meta write ships nothing at all
@@ -15,7 +15,8 @@ Verifies:
   and a plane's size never moves what a slot costs
 - a shown cell renamed reships its node alone; a move ships nothing
 - a write in a plane no feed shows wakes nothing
-- a reorder of planes reships the branch's order alone; a rename reships
+- a show or a hide of one id births or ends that one frame
+- a reorder of planes ships one ``tree.insert`` alone; a rename reships
   the row once per writer that shows it, the desks' among them for a desk plane
 - an icon above reships its row; a class change reships the row and turns
   the explorer on and off
@@ -134,12 +135,12 @@ async def tab(store):
     ctx = store.ctx.bind(Session, session)
     task = asyncio.create_task(nu.arun(scan(["testing"]) >> connection(nu.Str("s1")), ctx))
     try:
-        await _until(lambda: session.writes("set_planes"), BOOT_TIMEOUT)
+        await _until(lambda: session.writes("tree.insert"), BOOT_TIMEOUT)
         session.open_slots(xa="pa", xb="pb")
         # The browser mounts a slot's frames once its plane draws, after the slot is there.
         await _until(lambda: all(session.slot(s, "set_slot") for s in SLOTS), BOOT_TIMEOUT)
         for slot, cell in SHOWN.items():
-            session.space_event("shown", slot=slot, ids=[cell])
+            session.shown(slot, SLOTS[slot], show=[cell])
         await _until(lambda: _framed(session), BOOT_TIMEOUT)
         await _quiet(session)
         # Every other feed shipped its rows: the next rows of pa and pb are the desks'.
@@ -154,9 +155,9 @@ async def tab(store):
 
 
 def _desked(session, since: int) -> bool:
-    """The desk planes' rows shipped since the ``since``-th ``set_nodes``."""
+    """The desk planes' rows shipped since the ``since``-th ``set_nodes``, one write each."""
     shipped = session.writes("set_nodes")[since:]
-    return any({r["id"] for r in w["nodes"]} == {"pa", "pb"} for w in shipped)
+    return {r["id"] for w in shipped for r in w["nodes"]} >= {"pa", "pb"}
 
 
 async def _after(store, session, term) -> dict[tuple, int]:
@@ -184,7 +185,7 @@ async def test_a_cell_added_ships_nothing_until_it_is_shown(store, tab):
     got = await _after(store, tab, fixed.cell("pa", "y = 1", id="c_new", name="two"))
     assert got == {}
     since = _frames(tab)
-    tab.space_event("shown", slot="xa", ids=["c_pa", "c_new"])
+    tab.shown("xa", "pa", show=["c_new"])
     await _until(lambda: tab.statuses("xa").get("c_new"))
     await _quiet(tab)
     assert _shipped(tab, since) == {("space", "set_nodes"): 1, ("space", "set_status"): 1}
@@ -202,7 +203,7 @@ async def test_a_slot_costs_what_it_shows_never_its_planes_size(store, tab):
         since = _frames(tab)
         tab.open_slots(xa="pa", xb="pb", **{slot: plane})
         await _until(lambda: tab.slot(slot, "set_slot"))
-        tab.space_event("shown", slot=slot, ids=[f"{plane}_0", f"{plane}_1"])
+        tab.shown(slot, plane, show=[f"{plane}_0", f"{plane}_1"])
         await _until(lambda: len(tab.statuses(slot)) == 2)
         await _quiet(tab)
         return {k: v for k, v in _shipped(tab, since).items() if k[0] in (slot, "space")}
@@ -238,8 +239,31 @@ async def test_a_write_in_a_plane_no_feed_shows_wakes_nothing(store, tab):
 
 async def test_a_reorder_of_planes_reships_the_branch_order_alone(store, tab):
     got = await _after(store, tab, nuspace.cell.move(nuspace.Cell.from_id("pb"), before="pa"))
-    assert got == {("space", "set_planes"): 1}
+    assert got == {("space", "tree.insert"): 1}
+    assert tab.writes("tree.insert")[-1] == {
+        "op": "tree.insert",
+        "parent": "top",
+        "ids": ["pb"],
+        "after": "",
+    }
     assert tab.tree()["top"]["children"] == ["pb", "pa"]
+
+
+async def test_a_cell_added_to_an_open_branch_ships_nothing(store, tab):
+    """A branch follows its child planes only: a cell in the plane wakes it, if at all, to ship nothing."""
+    assert await _after(store, tab, fixed.cell("top", "y = 1", id="c_top", name="cell")) == {}
+
+
+async def test_a_hide_ends_that_frame_and_a_show_brings_it_back(store, tab):
+    tab.shown("xa", "pa", hide=["c_pa"])
+    await _quiet(tab)
+    # Its frame is gone: a write to it ships nothing; the other slot's is untouched.
+    assert await _after(store, tab, nuspace.cell.set_prog("c_pa", "x = 5")) == {}
+    since = _frames(tab)
+    tab.shown("xa", "pa", show=["c_pa"])
+    await _until(lambda: tab.nodes()["c_pa"]["source"] == "x = 5")
+    await _quiet(tab)
+    assert _shipped(tab, since) == {("space", "set_nodes"): 1, ("space", "set_status"): 1}
 
 
 async def test_a_rename_reships_the_row_once_per_writer_that_shows_it(store, tab):
@@ -263,16 +287,20 @@ async def test_an_icon_above_reships_its_row(store, tab):
 async def test_a_class_change_reships_the_row_and_turns_the_explorer_on_and_off(store, tab):
     await do(store, nuspace.cell.set_classes("pb", []))
     await _until(lambda: tab.nodes()["pb"]["classes"] == [])
-    await _until(lambda: tab.slot("xb", "set_explorer"))
+    await _until(lambda: tab.slot("xb", "explorer.info"))
+    await _until(lambda: tab.held("xb")["cards"] == ["c_pb"])
     await _quiet(tab)
-    assert tab.slot("xa", "set_explorer") == []
+    assert tab.slot("xa", "explorer.info") == []
     info = tab.held("xb")["explorer"]
-    assert info["plane_id"] == "pb" and [c["id"] for c in info["cells"]] == ["c_pb"]
-    pushed = len(tab.slot("xb", "set_explorer"))
+    assert info["plane_id"] == "pb" and info["cells"] == 1
+    assert tab.held("xb")["more"] is False
+    pushed = len(tab.slot("xb", "explorer.info"))
     await do(store, nuspace.cell.set_classes("pb", ["web"]))
     await _until(lambda: tab.nodes()["pb"]["classes"] == ["web"])
+    # Off the explorer, its cards are cleared.
+    await _until(lambda: tab.held("xb")["cards"] == [])
     await _quiet(tab)
-    assert len(tab.slot("xb", "set_explorer")) == pushed
+    assert len(tab.slot("xb", "explorer.info")) == pushed
 
 
 async def test_a_removal_above_turns_the_slots_absent_and_a_restore_brings_them_back(store, tab):

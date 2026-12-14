@@ -14,6 +14,7 @@ import { useNuspaceConnection } from "../core/connection";
 // its sidebar footer; the phone has no footer.
 import "../core/theme";
 import { PlaneDialog } from "../menu/PlaneDialog";
+import { heardFrame } from "../plane/ref";
 import { ConfirmDialog } from "../shell/ConfirmDialog";
 import { admits } from "../slot/stage";
 import { clearTrays } from "../tray/store";
@@ -22,7 +23,7 @@ import "./refs";
 import { MobileShell } from "./Shell";
 
 export function MobileApp() {
-	useNuspaceConnection(admits);
+	useNuspaceConnection(admits, heardFrame);
 	useEffect(clearTrays, []);
 
 	return (
