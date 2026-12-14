@@ -64,6 +64,7 @@ Safe for a worker to import.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
@@ -122,7 +123,7 @@ class OnTab:
             its process reads it again.
     """
 
-    __slots__ = ("address", "around", "uploads")
+    __slots__ = ("address", "around", "key", "uploads")
 
     def __init__(
         self, address: nu.StrArg, uploads: str | Unset = UNSET, around: nu.Nu | Unset = UNSET
@@ -130,6 +131,8 @@ class OnTab:
         self.address = address
         self.uploads = uploads
         self.around = around
+        # Which entry asked: a cell reuses a plane's answer only from its own entry.
+        self.key = uuid.uuid4().hex
 
     def __call__(self, cell: Cell, env: Mapping[str, object]) -> tuple[nu.Transform, ...]:
         """The one transform drawing the running node on the tab, or none when the run has no tab.
@@ -139,7 +142,7 @@ class OnTab:
         """
         if not _on_tab(env):
             return ()
-        address, uploads, around = self.address, self.uploads, self.around
+        address, uploads, around, key = self.address, self.uploads, self.around, self.key
 
         # Asked with its client open for the read only, never for the node's life.
         looked = address if around is UNSET else nu.With(around, body=address)
@@ -156,8 +159,9 @@ class OnTab:
 
             # The plane asks once and holds the answer for the cells it runs
             # in its process; a cell with no plane frame in scope asks itself.
-            plane = nu.let(_Asked, piped(nu.Str(_Asked.address), term), address=looked)
-            known = nu.TryCatch(nu.Str(_Asked.address), errors=LookupError, catch=looked)
+            plane = nu.let(_Asked, piped(nu.Str(_Asked.address), term), entry=key, address=looked)
+            held = nu.If(nu.Str(_Asked.entry) == key, _Asked.address, looked)
+            known = nu.TryCatch(held, errors=LookupError, catch=looked)
             cell = nu.let(lambda at: piped(nu.Str(at), ui.erase() >> _held(rooted, ui)), at=known)
             return nu.IfDo(node == _env("plane"), plane, cell)
 
@@ -168,9 +172,11 @@ class _Asked(nu.Shape):
     """Web's session address as the slot's plane asked it: bound with ``let`` around its run.
 
     The cells it runs in its own process read it here rather than ask
-    again. Its run is tab bound, so the answer outlives no web it names.
+    again, those of the same entry (``entry``, its key) only. Its run is
+    tab bound, so the answer outlives no web it names.
     """
 
+    entry = nu.StrRef.slot()
     address = nu.StrRef.slot()
 
 

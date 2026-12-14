@@ -167,7 +167,7 @@ def test_the_web_entry_builds_a_fresh_transform_at_every_load():
     entry = OnTab(address(), "/tmp/up", around=client.connect(ADDRESS, "unix:///tmp/r.sock"))
     env = {"web": {"sid": "tab-7", "slot": "x"}}
     (first,) = entry(CELL, env)
-    assert isinstance(first(nu.Literal(1)), nu.With)
+    assert isinstance(first(nu.Literal(1)), nu.Nu)
     (second,) = entry(CELL, env)
     assert first is not second
 

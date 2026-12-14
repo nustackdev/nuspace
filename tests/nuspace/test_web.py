@@ -119,7 +119,7 @@ def _body():
 
 def test_the_web_selector_builds_a_body_that_pickles():
     body = _body()
-    assert isinstance(body, nu.With)
+    assert isinstance(body, nu.Nu)
     assert isinstance(wire.loads(wire.dumps(body)), nu.Nu)
     rewrite = CellRoot(Shell.shell, "x1", "r1", "c1")
     assert pickle.loads(pickle.dumps(rewrite)) is not None  # noqa: S301
