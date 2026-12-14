@@ -2,7 +2,7 @@
 // debounced ShellRef `slot.shown` change per flush, every id again for a new
 // session), waits on
 // its own skeleton holding the name it last had, draws the cell's UI off
-// the slot's path, says its status with a glyph and its error in place, and
+// the slot's path, shows its error in place, and
 // drops its gutter when bare.
 
 import type { TreeFrame } from "@nustackdev/ui-core";
@@ -167,14 +167,9 @@ describe("a frame's body", () => {
 		expect(frameOf("a")?.textContent).toContain("No view");
 	});
 
-	it("shows its status as a glyph, and its error in place", () => {
+	it("shows its error in place", () => {
 		cell("a");
 		draw(["a"]);
-		expect(frameOf("a")?.querySelector("[data-cell-status]")).toBeNull();
-		act(() => spaceOp("set_status", { slot: SLOT, id: "a", state: "running" }));
-		expect(
-			frameOf("a")?.querySelector("[data-cell-status]")?.getAttribute("data-cell-status"),
-		).toBe("running");
 		act(() => spaceOp("set_status", { slot: SLOT, id: "a", state: "failed", error: "boom" }));
 		expect(frameOf("a")?.textContent).toContain("boom");
 		// Another slot's status is not this frame's.

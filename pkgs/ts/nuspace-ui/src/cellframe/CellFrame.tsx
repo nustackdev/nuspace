@@ -9,7 +9,7 @@
 //   the cell's UI    what the cell's prog draws, at `<shell>/ui/<slot>/<run>/<id>`
 //                    for the run its slot draws (../slot/address.ts), through
 //                    `NodeView` (./Program.tsx)
-//   its status       a glyph while it is not idle, the error in place
+//   its status       the error in place
 //   its wait         its own skeleton until its node lands, holding the name
 //                    it last had a moment, so a cell never blanks: there is
 //                    no all-or-nothing gate over the plane
@@ -35,14 +35,12 @@
 // (`onCaret`): in what the cell draws, elsewhere in its row, or gone from it.
 
 import type { Path } from "@nustackdev/ui-core";
-import { Skeleton, StatusDot } from "@nustackdev/ui-kit";
+import { Skeleton } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import {
-	CELL_STATUS,
 	cellFrameBare,
 	cellFrameName,
-	cellFrameStatus,
 	docCell,
 	docCellRow,
 	docProgramLoading,
@@ -151,12 +149,10 @@ export function CellFrame(props: CellFrameProps) {
 		) : gone ? null : (
 			<FrameWait name={held.current} />
 		);
-	const glyph = status.state === "idle" ? null : <StatusGlyph status={status} />;
 
 	if (frame === "bare") {
 		return (
 			<div className={cellFrameBare} data-cell={id} data-frame="bare">
-				{glyph}
 				{body}
 			</div>
 		);
@@ -204,21 +200,10 @@ export function CellFrame(props: CellFrameProps) {
 			/>
 			<div className={docCell({ selected: props.selected })} data-cell-body="">
 				{props.marks}
-				{glyph}
 				{body}
 			</div>
 			{props.onPlus ? <RightGutter onPlus={props.onPlus} /> : null}
 		</div>
-	);
-}
-
-/** The status as a glyph: a dot of the state's tone, pulsing while it is on its way. */
-function StatusGlyph({ status }: { status: CellStatus }) {
-	const token = CELL_STATUS[status.state];
-	return (
-		<span className={cellFrameStatus} data-cell-status={status.state} title={token.label}>
-			<StatusDot tone={token.tone} pulse={token.transient} />
-		</span>
 	);
 }
 

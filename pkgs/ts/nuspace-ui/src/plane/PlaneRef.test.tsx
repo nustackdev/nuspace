@@ -13,7 +13,7 @@ import { OPS, type TreeFrame } from "@nustackdev/ui-core";
 import { NodeView, register, TooltipProvider, tree, unbatch } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { slotPath, uiPath } from "../slot/address";
 import { mountSpace, spaceOp } from "../space/testing";
 import { PlaneRef } from "./PlaneRef";
@@ -30,6 +30,21 @@ globalThis.ResizeObserver ??= class {
 Element.prototype.scrollIntoView = () => {};
 
 register(PLANE_REF, planeEntry(PlaneRef));
+
+/** Renders of each cell's body (`ProgramCell`), which its frame renders whenever it does. */
+const renders = vi.hoisted(() => new Map<string, number>());
+
+vi.mock("../cellframe/Program", async (load) => {
+	const real = await load<typeof import("../cellframe/Program")>();
+	return {
+		...real,
+		ProgramCell: (props: Parameters<typeof real.ProgramCell>[0]) => {
+			const id = props.uiPath.at(-1) ?? "";
+			renders.set(id, (renders.get(id) ?? 0) + 1);
+			return real.ProgramCell(props);
+		},
+	};
+});
 
 const SHELL = ["shell"];
 const PATH = uiPath(SHELL, "p1", "", "p1");
@@ -281,6 +296,16 @@ describe("a List's cells, by change", () => {
 		expect(drawnIds()).toEqual(["c", "a"]);
 		command(ARRANGEMENT.clear, {});
 		expect(drawnIds()).toEqual([]);
+	});
+
+	it("renders only the cell an insert puts in", () => {
+		paint(on("list", ["a", "b", "c"]));
+		feed("a", "b", "c");
+		renders.clear();
+		command(ARRANGEMENT.insert, { ids: ["d"], after: "b" });
+		feed("d");
+		expect(drawnIds()).toEqual(["a", "b", "d", "c"]);
+		expect([...renders.keys()]).toEqual(["d"]);
 	});
 
 	it("refuses an insert after an id it does not hold, and changes nothing", () => {
