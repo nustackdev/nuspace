@@ -5,6 +5,7 @@
 // desktop's.
 
 import type { Path } from "@nustackdev/ui-core";
+import { pathKey } from "@nustackdev/ui-kit";
 import { type RefObject, useMemo } from "react";
 import { useSlotHost } from "../slot/host";
 import { readingOrder } from "./layout/model";
@@ -23,9 +24,12 @@ export const PROTOCOL_FALLBACK = { reason: "protocol", error: "" } as const;
  */
 export function usePlaneRef(path: Path, content: RefObject<HTMLElement | null>) {
 	const props = usePlaneProps(path);
-	const at = planeAt(path);
 	const host = useSlotHost();
-	const key = path.join("\0");
+	const key = pathKey(path);
+	// Kept by the path's value, not its identity: the shell is a prop of every
+	// memoized cell, so a fresh array each render would render every cell.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
+	const at = useMemo(() => planeAt(path), [key]);
 	const kind = props.arrangement.kind;
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
 	const writes = useMemo(() => planeWrites(path, at.plane, kind), [key, kind]);

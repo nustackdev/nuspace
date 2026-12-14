@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Adding or removing a cell repaints only that cell; cells drop their status dots
 - Plane cells prepare their programs in turns, so ready cells draw before slower siblings
 - The browser hears list changes per id and repaints only what actually changed
 - The kernel follows planes and runs per row, so cost stays flat at scale
