@@ -13,7 +13,6 @@ import { register, ScrollArea, TooltipProvider, tree, unbatch } from "@nustackde
 import { act, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { applyListAt } from "../../core/lists";
 import { coerceScroll, PLANE_REF, planeEntry } from "../ref";
 import { VIEWPORT } from "../wire";
 import { applyScroll, SCROLL_THROTTLE_MS, useKeepView, useScreen, useScroll } from "./viewport";
@@ -116,7 +115,7 @@ type Wiring = {
 function Body({ scroll = true, screen = false, list = false, ids = [] }: Wiring) {
 	const viewport = useRef<HTMLDivElement | null>(null);
 	const content = useRef<HTMLDivElement | null>(null);
-	useScroll(PATH, viewport, content, { scroll, ready: true, list });
+	useScroll(PATH, viewport, content, { scroll, ready: true });
 	useScreen(PATH, viewport, screen);
 	useKeepView(viewport, ids, list);
 	return (
@@ -272,22 +271,6 @@ describe("viewport.scrolled and the viewport.scroll read", () => {
 		expect(events()).toEqual([]);
 		act(() => vi.advanceTimersByTime(SCROLL_THROTTLE_MS));
 		expect(events()).toEqual([[VIEWPORT.scrolled, { top: 30, height: 100, max: 400 }]]);
-		expect(read(VIEWPORT.scroll)).toEqual({ top: 30, height: 100, max: 400 });
-	});
-
-	it("names the first id a List holds, so a report from before a slide slides nothing", () => {
-		vi.useFakeTimers();
-		box.height = 500;
-		mount();
-		act(() => {
-			applyListAt(PATH, "insert", { ids: ["c3", "c4"], after: "" });
-		});
-		draw({ list: true });
-		userScroll(30);
-		act(() => vi.advanceTimersByTime(SCROLL_THROTTLE_MS));
-		expect(events()).toEqual([
-			[VIEWPORT.scrolled, { top: 30, height: 100, max: 400, first: "c3" }],
-		]);
 		expect(read(VIEWPORT.scroll)).toEqual({ top: 30, height: 100, max: 400 });
 	});
 

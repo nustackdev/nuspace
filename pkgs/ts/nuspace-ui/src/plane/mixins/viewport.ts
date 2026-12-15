@@ -9,12 +9,9 @@
 //                       one shot, applied once per new seq; the seq applied
 //                       last is kept on the node too, so a remount or the
 //                       same command landing again moves nothing
-//   viewport.scrolled   report {top, height, max, first?}, throttled, while
-//                       `viewport.scroll.enabled`; {top, height, max} is kept
-//                       for the prog's `viewport.scroll` read. A List adds
-//                       `first`, the first id its window held when it
-//                       scrolled, so the prog drops a report sent before its
-//                       last slide landed
+//   viewport.scrolled   report {top, height, max}, throttled, while
+//                       `viewport.scroll.enabled`; kept for the prog's
+//                       `viewport.scroll` read
 //   viewport.resized    report {w, h} while `viewport.screen.enabled`; kept
 //                       for the `viewport.size` read
 //
@@ -31,7 +28,6 @@
 
 import type { Path } from "@nustackdev/ui-core";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
-import { firstListId } from "../../core/lists";
 import {
 	emitPlane,
 	type Follow,
@@ -161,16 +157,12 @@ export function useScroller({
 	}, [scroll, applied, ready, viewport, content, onApplied]);
 }
 
-/**
- * Viewport on the PlaneRef at `path`: its commands always, and with `scroll`
- * its report and read. `list`: the PlaneRef is a List, so its report names
- * the first id it holds.
- */
+/** Viewport on the PlaneRef at `path`: its commands always, and with `scroll` its report and read. */
 export function useScroll(
 	path: Path,
 	viewport: RefObject<HTMLElement | null>,
 	content: RefObject<HTMLElement | null>,
-	{ scroll, ready, list = false }: { scroll: boolean; ready: boolean; list?: boolean },
+	{ scroll, ready }: { scroll: boolean; ready: boolean },
 ): void {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
 	const onApplied = useCallback((seq: string) => markApplied(path, seq), [path.join("\0")]);
@@ -196,7 +188,7 @@ export function useScroll(
 			last = Date.now();
 			const state = scrollOf(vp);
 			keepScroll(path, state);
-			emitPlane(path, VIEWPORT.scrolled, list ? { ...state, first: firstListId(path) } : state);
+			emitPlane(path, VIEWPORT.scrolled, state);
 		};
 		const onScroll = () => {
 			if (timer !== null) return;
@@ -208,7 +200,7 @@ export function useScroll(
 			vp.removeEventListener("scroll", onScroll);
 			if (timer !== null) clearTimeout(timer);
 		};
-	}, [scroll, list, key, viewport]);
+	}, [scroll, key, viewport]);
 }
 
 /** Viewport's screen on the PlaneRef at `path`, while `on`: its size report and read. */

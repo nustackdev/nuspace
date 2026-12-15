@@ -35,11 +35,7 @@ export function usePlaneRef(path: Path, content: RefObject<HTMLElement | null>) 
 	const writes = useMemo(() => planeWrites(path, at.plane, kind), [key, kind]);
 	const can = useMemo(() => canOf(props), [props]);
 	const ready = props.protocol !== null;
-	useScroll(path, host.viewport, content, {
-		scroll: props.viewport.scroll,
-		ready,
-		list: kind === "list",
-	});
+	useScroll(path, host.viewport, content, { scroll: props.viewport.scroll, ready });
 	useScreen(path, host.viewport, props.viewport.screen);
 	const order = usePlaneOrder(path);
 	const layoutRows = props.arrangement.rows;

@@ -130,13 +130,29 @@ async def test_each_prop_is_a_write_by_whole_key():
         >> ref.view.set("board", "bare", False)
     )
     assert frames(tab) == [
-        ("write", AT, {"arrangement.kind": "layout", "arrangement.enabled": True}),
+        (
+            "write",
+            AT,
+            {
+                "arrangement.kind": "layout",
+                "arrangement.enabled": True,
+                "arrangement.lazy.enabled": False,
+            },
+        ),
         ("write", AT, {"arrangement.enabled": False}),
         ("write", AT, {"arrangement.rows": rows}),
         ("write", AT, {"membership.add.enabled": True, "membership.remove.enabled": False}),
         ("write", AT, {"membership.add.enabled": False}),
         ("write", AT, {"membership.remove.enabled": True}),
-        ("write", AT, {"viewport.scroll.enabled": True, "viewport.screen.enabled": False}),
+        (
+            "write",
+            AT,
+            {
+                "viewport.scroll.enabled": True,
+                "viewport.screen.enabled": False,
+                "viewport.virtualize.enabled": False,
+            },
+        ),
         ("write", AT, {"view.width": "board", "view.frame": "bare", "view.gutter": False}),
     ]
 
@@ -233,6 +249,7 @@ async def test_reads_are_a_round_trip_of_what_the_browser_kept():
     ("hear", "event", "fields"),
     [
         (lambda r: r.arrangement.on_reorder(), "arrangement.reorder", {"rows": []}),
+        (lambda r: r.arrangement.on_near_edge(), "arrangement.near_edge", {"edge": "start"}),
         (lambda r: r.membership.on_add(), "membership.add", {"token": "t1", "at": []}),
         (lambda r: r.viewport.on_scrolled(), "viewport.scrolled", {"top": 0, "max": 20}),
         (lambda r: r.viewport.on_resized(), "viewport.resized", {"w": 1, "h": 2}),
