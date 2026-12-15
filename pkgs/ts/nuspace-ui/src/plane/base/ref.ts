@@ -9,11 +9,14 @@
 //                .remove {ids}, .clear {} (List: its cells by change, kept
 //                as the node's keyed order, ../../core/lists.ts); request
 //                arrangement.reorder {rows} (Layout; a List reorder is
-//                SpaceRef `move`)
+//                SpaceRef `move`); prop arrangement.lazy.enabled and
+//                request arrangement.near_edge {edge} (a List holding a
+//                window of its cells, ../arrangement/list/List.tsx)
 //   Membership   props membership.add.enabled, membership.remove.enabled;
 //                request membership.add {token, at, spec?} (Layout; a List
 //                add is SpaceRef `create`), answered by membership.added
-//   Viewport     props viewport.scroll.enabled, viewport.screen.enabled;
+//   Viewport     props viewport.scroll.enabled, viewport.screen.enabled,
+//                viewport.virtualize.enabled;
 //                reports viewport.scrolled, viewport.resized;  commands
 //                viewport.scroll_to, viewport.follow;  reads viewport.scroll,
 //                viewport.size
@@ -35,7 +38,7 @@ import {
 	type Props,
 	type TreeNode,
 } from "@nustackdev/ui-core";
-import type { NodeEntry } from "@nustackdev/ui-kit";
+import type { Edge, NodeEntry } from "@nustackdev/ui-kit";
 import { emit, nodeAt, pathKey, shallowEqual, tree, useNodeSelect } from "@nustackdev/ui-kit";
 import { useMemo } from "react";
 import type { Frame } from "../../cellframe/CellFrame";
@@ -62,9 +65,12 @@ export type PlaneProps = {
 		enabled: boolean;
 		/** The Layout's rows; empty for a List, whose cells are its order (`usePlaneOrder`). */
 		rows: LayoutRow[];
+		/** A List holds a window of its cells and asks for more near an edge. */
+		lazy: boolean;
 	};
 	membership: { add: boolean; remove: boolean };
-	viewport: { scroll: boolean; screen: boolean };
+	/** `virtualize`: only the cells near the view are mounted. */
+	viewport: { scroll: boolean; screen: boolean; virtualize: boolean };
 	view: { width: PlaneWidth; frame: Frame; gutter: boolean };
 };
 
@@ -146,6 +152,7 @@ export function coercePlane(props: Props): PlaneProps {
 						rowIds(rawRows).map((id) => ({ id })),
 					)
 				: [],
+			lazy: props[ARRANGEMENT.lazyEnabled] === true,
 		},
 		membership: {
 			add: props[MEMBERSHIP.addEnabled] === true,
@@ -154,6 +161,7 @@ export function coercePlane(props: Props): PlaneProps {
 		viewport: {
 			scroll: props[VIEWPORT.scrollEnabled] === true,
 			screen: props[VIEWPORT.screenEnabled] === true,
+			virtualize: props[VIEWPORT.virtualizeEnabled] === true,
 		},
 		view: {
 			width: PLANE_WIDTHS.includes(width) ? width : "doc",
@@ -215,10 +223,12 @@ const KEYS = [
 	ARRANGEMENT.kind,
 	ARRANGEMENT.enabled,
 	ARRANGEMENT.rows,
+	ARRANGEMENT.lazyEnabled,
 	MEMBERSHIP.addEnabled,
 	MEMBERSHIP.removeEnabled,
 	VIEWPORT.scrollEnabled,
 	VIEWPORT.screenEnabled,
+	VIEWPORT.virtualizeEnabled,
 	VIEW.width,
 	VIEW.frame,
 	VIEW.gutter,
@@ -269,8 +279,10 @@ export type PlaneEvents = {
 	[ARRANGEMENT.reorder]: { rows: LayoutRow[] };
 	/** Layout: a new cell where the token sits in `at`, the rows. Answered by `membership.added`. */
 	[MEMBERSHIP.add]: { token: string; at: LayoutRow[]; spec?: string };
-	/** Where the body is scrolled to, throttled; a List's names the first id it held (`first`). */
-	[VIEWPORT.scrolled]: ScrolledReport;
+	/** List: the view came near an edge of the cells it holds, once per batch there. */
+	[ARRANGEMENT.nearEdge]: { edge: Edge };
+	/** Where the body is scrolled to, throttled. */
+	[VIEWPORT.scrolled]: ScrollState;
 	/** How big the body is on screen. */
 	[VIEWPORT.resized]: SizeState;
 };
@@ -293,9 +305,8 @@ export type ScrollCommand = { to: ScrollTo; cell: string; smooth: boolean; seq: 
 
 export type Follow = "none" | "bottom";
 
-/** Where the body is scrolled to. A List's report also names `first`, the first id it held then. */
+/** Where the body is scrolled to. */
 export type ScrollState = { top: number; height: number; max: number };
-export type ScrolledReport = ScrollState & { first?: string };
 export type SizeState = { w: number; h: number };
 
 /** Browser side keys on the node: where a command lands, and what the prog reads. */

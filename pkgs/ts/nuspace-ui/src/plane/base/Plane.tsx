@@ -44,8 +44,12 @@
 // drawn. The plane walks ids: each cell's record (name, source, status) is
 // read off the space store when it is read (./cells.ts), never rendered for.
 //
-// A List holds the window its prog keeps (the server's), drawn whole. A
-// Layout draws its rows whole for now. Each cell is a `PlaneCell`, memoized
+// A List holds the cells its prog keeps (the server's) and draws them through
+// `list` (../arrangement/list/List.tsx, handed in by the PlaneRef), which may
+// mount only the ones near the view; a request for a cell not mounted brings
+// it into view (`reveal`) so it draws and takes what waits for it. Without
+// `list` every row is drawn. A Layout draws its rows whole for now. Each
+// cell is a `PlaneCell`, memoized
 // on what it shows and reading its own facts, so a change to one cell's row
 // or status re-renders that cell alone, and the plane not at all. A cell that slides out of a window has not left the plane: the
 // editor's state for it (selection, caret, requests) stays. Only a cell its
@@ -134,6 +138,8 @@ export function Plane({
 	onTitle,
 	focused = false,
 	sugars = SUGARS,
+	list,
+	reveal,
 }: {
 	/** The ShellRef node: the slot and every cell's ui hang under it. */
 	shell: Path;
@@ -165,6 +171,10 @@ export function Plane({
 	focused?: boolean;
 	/** The sugar sets. The registry's (../cells/sugar) unless a test hands its own. */
 	sugars?: readonly Sugar[];
+	/** A List's body: draws each id by `cell` (../arrangement/list/List.tsx). Unset: every row drawn. */
+	list?: (cell: (id: string) => React.ReactNode) => React.ReactNode;
+	/** Brings cell `id` into view, mounted or not. */
+	reveal?: (id: string) => void;
 }) {
 	// In reading order already: what the caret, the selection and the keys walk.
 	const cells = usePlaneCells(slot, ids);
@@ -415,6 +425,15 @@ export function Plane({
 		if (focused && cells.length === 0 && !keyboardBusy()) endGhost.current?.focus();
 	}, []);
 
+	// A request for a cell not mounted: it comes into view, so it draws and
+	// takes what waits for it.
+	useEffect(() => {
+		if (!reveal) return;
+		for (const r of editor.requests) {
+			if (byId.has(r.cellId) && !elRefs.current.has(r.cellId)) reveal(r.cellId);
+		}
+	}, [reveal, editor.requests, byId]);
+
 	// -- Render ---------------------------------------------------------------
 
 	const setEl = useCallback((id: string, el: HTMLElement | null) => {
@@ -554,7 +573,7 @@ export function Plane({
 					<Ghost {...ghostProps(null, true)} />
 				</div>
 			) : null}
-			{layout.map(renderRow)}
+			{list ? list((id) => renderCell(id, true)) : layout.map(renderRow)}
 			{mark?.kind === "end" ? (
 				<div className={docRow}>
 					<div className={`${docContentTrack} relative h-0`}>

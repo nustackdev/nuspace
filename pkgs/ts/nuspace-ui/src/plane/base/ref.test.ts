@@ -24,7 +24,8 @@ describe("coercePlane", () => {
 		expect(p.arrangement.kind).toBeNull();
 		expect(p.arrangement.enabled).toBe(false);
 		expect(p.membership).toEqual({ add: false, remove: false });
-		expect(p.viewport).toEqual({ scroll: false, screen: false });
+		expect(p.arrangement.lazy).toBe(false);
+		expect(p.viewport).toEqual({ scroll: false, screen: false, virtualize: false });
 		expect(coercePlane({ [VIEW.frame]: "bare", [VIEW.gutter]: false }).view).toMatchObject({
 			frame: "bare",
 			gutter: false,
@@ -39,11 +40,14 @@ describe("coercePlane", () => {
 			[MEMBERSHIP.removeEnabled]: true,
 			[VIEWPORT.scrollEnabled]: true,
 			[VIEWPORT.screenEnabled]: true,
+			[ARRANGEMENT.lazyEnabled]: true,
+			[VIEWPORT.virtualizeEnabled]: true,
 		});
 		expect(p.arrangement.kind).toBe("list");
 		expect(p.arrangement.enabled).toBe(true);
+		expect(p.arrangement.lazy).toBe(true);
 		expect(p.membership).toEqual({ add: true, remove: true });
-		expect(p.viewport).toEqual({ scroll: true, screen: true });
+		expect(p.viewport).toEqual({ scroll: true, screen: true, virtualize: true });
 		expect(coercePlane({ [ARRANGEMENT.kind]: "zones" }).arrangement.kind).toBeNull();
 	});
 

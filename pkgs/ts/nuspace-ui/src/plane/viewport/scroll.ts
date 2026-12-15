@@ -1,57 +1,39 @@
-// Viewport: the prog reads and drives the slot's scroll and hears its size.
-// The UI half of the category (../base/ref.ts, names in ../base/wire.ts); the viewport
-// is the slot's (../../slot/host.ts).
+// Viewport's scroll: the prog drives the slot's scroller and reads where it
+// is. The UI half of the category (../base/ref.ts, names in ../base/wire.ts);
+// the viewport is the slot's (../../slot/host.ts).
 //
-//   viewport.follow     command {mode}: "bottom" keeps the body at its end as
-//                       it grows. The person scrolling up pauses it, coming
-//                       back to the end resumes it. The pause is the browser's
 //   viewport.scroll_to  command {to: top|bottom|cell, cell?, smooth, seq}:
 //                       one shot, applied once per new seq; the seq applied
 //                       last is kept on the node too, so a remount or the
-//                       same command landing again moves nothing
+//                       same command landing again moves nothing. A windowed
+//                       List applies it through its list (./virtualize.ts),
+//                       so a cell not mounted is reached too
 //   viewport.scrolled   report {top, height, max}, throttled, while
 //                       `viewport.scroll.enabled`; kept for the prog's
 //                       `viewport.scroll` read
-//   viewport.resized    report {w, h} while `viewport.screen.enabled`; kept
-//                       for the `viewport.size` read
-//
-// Growth is heard with a ResizeObserver on the plane's content and on the
-// viewport itself (a slot made shorter is growth too). A scroll that moves
-// the body down never pauses: only a move up does, so a smooth scroll to the
-// end, or the browser clamping the top when content shrinks, keeps following.
 //
 // Commands apply whatever the switches say: a prog that sends one means it.
-//
-// Built in for a List, not a prop: the first cell in view stays where it was
-// as ids land or leave above it (`useKeepView`), so the prog's window slides
-// under the reader without moving what they read.
+// The rest of the category has its own module: ./follow.ts, ./screen.ts,
+// ./virtualize.ts.
 
 import type { Path } from "@nustackdev/ui-core";
-import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { type RefObject, useCallback, useEffect } from "react";
 import {
 	emitPlane,
-	type Follow,
 	keepScroll,
-	keepSize,
 	markApplied,
 	type ScrollCommand,
 	type ScrollState,
 	usePlaneApplied,
 	usePlaneCommand,
-	usePlaneFollow,
 } from "../base/ref";
 import { VIEWPORT } from "../base/wire";
-
-/** Within this many px of the end reads as at the end: subpixel rounding, zoom. */
-const AT_END_SLACK = 2;
 
 /** At most one `viewport.scrolled` report per this many ms; the last position always goes. */
 export const SCROLL_THROTTLE_MS = 100;
 
-/** Whether the viewport shows its end. */
-export function atEnd(vp: HTMLElement): boolean {
-	return vp.scrollHeight - vp.scrollTop - vp.clientHeight <= AT_END_SLACK;
-}
+/** Applies one command to the viewport; false when it cannot yet. */
+export type ApplyScroll = (vp: HTMLElement, cmd: ScrollCommand) => boolean;
 
 function scrollTop(vp: HTMLElement, top: number, smooth: boolean): void {
 	if (smooth && typeof vp.scrollTo === "function") vp.scrollTo({ top, behavior: "smooth" });
@@ -62,7 +44,7 @@ function scrollTop(vp: HTMLElement, top: number, smooth: boolean): void {
  * Apply one command to the viewport. False when it cannot yet: the cell it
  * names is not drawn. Scrolls the viewport alone, never the strip around it.
  */
-export function applyScroll(vp: HTMLElement, cmd: ScrollCommand): boolean {
+export const applyScroll: ApplyScroll = (vp, cmd) => {
 	if (cmd.to === "top") {
 		scrollTop(vp, 0, cmd.smooth);
 		return true;
@@ -77,7 +59,7 @@ export function applyScroll(vp: HTMLElement, cmd: ScrollCommand): boolean {
 	const top = el.getBoundingClientRect().top - vp.getBoundingClientRect().top + vp.scrollTop;
 	scrollTop(vp, top, cmd.smooth);
 	return true;
-}
+};
 
 /** Where the viewport is scrolled to, as the event and the read say it. */
 export function scrollOf(vp: HTMLElement): ScrollState {
@@ -89,61 +71,33 @@ export function scrollOf(vp: HTMLElement): ScrollState {
 }
 
 /**
- * Drive the viewport: follow while asked, and each new one shot command
- * once. A command waits for `ready` (the plane drawn), and one to a cell not
- * drawn yet waits for the content to grow it in.
+ * Each new one shot command once, through `apply`. A command waits for
+ * `ready` (the plane drawn), and one that cannot apply yet (a cell not drawn)
+ * is tried again as the content grows.
  */
-export function useScroller({
+export function useScrollCommands({
 	viewport,
 	content,
-	follow,
 	scroll,
 	applied,
 	ready,
 	onApplied,
+	apply = applyScroll,
 }: {
 	viewport: RefObject<HTMLElement | null>;
 	content: RefObject<HTMLElement | null>;
-	follow: Follow;
 	scroll: ScrollCommand | null;
 	applied: string | null;
 	ready: boolean;
 	onApplied: (seq: string) => void;
+	apply?: ApplyScroll;
 }): void {
-	const pinned = useRef(true);
-
-	useEffect(() => {
-		const vp = viewport.current;
-		const body = content.current;
-		if (follow !== "bottom" || !vp || !body) return;
-		pinned.current = true;
-		vp.scrollTop = vp.scrollHeight;
-		let last = vp.scrollTop;
-		const onScroll = () => {
-			const top = vp.scrollTop;
-			if (atEnd(vp)) pinned.current = true;
-			else if (top < last) pinned.current = false;
-			last = top;
-		};
-		const grew = new ResizeObserver(() => {
-			if (pinned.current) vp.scrollTop = vp.scrollHeight;
-			last = vp.scrollTop;
-		});
-		grew.observe(body);
-		grew.observe(vp);
-		vp.addEventListener("scroll", onScroll, { passive: true });
-		return () => {
-			grew.disconnect();
-			vp.removeEventListener("scroll", onScroll);
-		};
-	}, [follow, viewport, content]);
-
 	useEffect(() => {
 		const vp = viewport.current;
 		if (!scroll || scroll.seq === applied || !ready || !vp) return;
 		let done = false;
 		const attempt = () => {
-			if (done || !applyScroll(vp, scroll)) return false;
+			if (done || !apply(vp, scroll)) return false;
 			done = true;
 			onApplied(scroll.seq);
 			return true;
@@ -154,26 +108,26 @@ export function useScroller({
 		});
 		grew.observe(content.current);
 		return () => grew.disconnect();
-	}, [scroll, applied, ready, viewport, content, onApplied]);
+	}, [scroll, applied, ready, viewport, content, onApplied, apply]);
 }
 
-/** Viewport on the PlaneRef at `path`: its commands always, and with `scroll` its report and read. */
+/** Viewport's scroll on the PlaneRef at `path`: its commands always, and with `scroll` its report and read. */
 export function useScroll(
 	path: Path,
 	viewport: RefObject<HTMLElement | null>,
 	content: RefObject<HTMLElement | null>,
-	{ scroll, ready }: { scroll: boolean; ready: boolean },
+	{ scroll, ready, apply }: { scroll: boolean; ready: boolean; apply?: ApplyScroll },
 ): void {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
 	const onApplied = useCallback((seq: string) => markApplied(path, seq), [path.join("\0")]);
-	useScroller({
+	useScrollCommands({
 		viewport,
 		content,
-		follow: usePlaneFollow(path),
 		scroll: usePlaneCommand(path),
 		applied: usePlaneApplied(path),
 		ready,
 		onApplied,
+		apply,
 	});
 
 	const key = path.join("\0");
@@ -201,86 +155,4 @@ export function useScroll(
 			if (timer !== null) clearTimeout(timer);
 		};
 	}, [scroll, key, viewport]);
-}
-
-/** Viewport's screen on the PlaneRef at `path`, while `on`: its size report and read. */
-export function useScreen(path: Path, viewport: RefObject<HTMLElement | null>, on: boolean): void {
-	const key = path.join("\0");
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
-	useEffect(() => {
-		const vp = viewport.current;
-		if (!on || !vp || typeof ResizeObserver === "undefined") return;
-		let w = -1;
-		let h = -1;
-		const report = () => {
-			const nw = Math.round(vp.clientWidth);
-			const nh = Math.round(vp.clientHeight);
-			if (nw === w && nh === h) return;
-			w = nw;
-			h = nh;
-			keepSize(path, { w, h });
-			emitPlane(path, VIEWPORT.resized, { w, h });
-		};
-		const seen = new ResizeObserver(report);
-		seen.observe(vp);
-		report();
-		return () => seen.disconnect();
-	}, [on, key, viewport]);
-}
-
-/** The first cell in view in `vp`, and how far below the viewport's top it sits. */
-function firstInView(vp: HTMLElement): { id: string; top: number } | null {
-	const top = vp.getBoundingClientRect().top;
-	for (const el of vp.querySelectorAll<HTMLElement>("[data-cell]")) {
-		const box = el.getBoundingClientRect();
-		if (box.bottom > top) return { id: el.dataset.cell ?? "", top: box.top - top };
-	}
-	return null;
-}
-
-/**
- * A List's view, while `on`: the first cell in view stays where it is when
- * the ids move, whether ids land above it, leave above it or the window
- * slides. O(cells drawn) per change and per scrolled frame.
- */
-export function useKeepView(
-	viewport: RefObject<HTMLElement | null>,
-	ids: readonly string[],
-	on: boolean,
-): void {
-	const anchor = useRef<{ id: string; top: number } | null>(null);
-	useEffect(() => {
-		const vp = viewport.current;
-		if (!on || !vp) return;
-		let frame = 0;
-		const note = () => {
-			frame = 0;
-			anchor.current = firstInView(vp);
-		};
-		const onScroll = () => {
-			if (!frame) frame = requestAnimationFrame(note);
-		};
-		note();
-		vp.addEventListener("scroll", onScroll, { passive: true });
-		return () => {
-			if (frame) cancelAnimationFrame(frame);
-			vp.removeEventListener("scroll", onScroll);
-		};
-	}, [on, viewport]);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: runs once per move of the ids.
-	useLayoutEffect(() => {
-		const vp = viewport.current;
-		if (!on || !vp) return;
-		const was = anchor.current;
-		if (was?.id) {
-			const el = [...vp.querySelectorAll<HTMLElement>("[data-cell]")].find(
-				(cell) => cell.dataset.cell === was.id,
-			);
-			if (el) {
-				const now = el.getBoundingClientRect().top - vp.getBoundingClientRect().top;
-				if (now !== was.top) vp.scrollTop += now - was.top;
-			}
-		}
-		anchor.current = firstInView(vp);
-	}, [ids]);
 }

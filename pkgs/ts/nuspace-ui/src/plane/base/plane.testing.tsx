@@ -140,9 +140,9 @@ export function render(
 	const rows = layout ?? plainLayout(cells);
 	const can = canOf({
 		protocol: 3,
-		arrangement: { kind: arrangement, enabled, rows: [] },
+		arrangement: { kind: arrangement, enabled, rows: [], lazy: false },
 		membership: { add, remove },
-		viewport: { scroll: false, screen: false },
+		viewport: { scroll: false, screen: false, virtualize: false },
 		view: { width: "doc", frame: "full", gutter },
 	});
 	act(() => {
