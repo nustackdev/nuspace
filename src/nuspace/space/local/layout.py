@@ -14,9 +14,7 @@ Inside the data dir (``.nuspace/``, with ``meta.json``, both the blocks')::
     devices/web/uploads/       files tabs posted, wiped when web starts
     infra/infra.lock           one infra per space
     infra/infra.log            what infra says
-    infra/redis/               the notification server's dir; its redis
-                               also holds where web's tab sessions answer
-                               (:mod:`.session`)
+    infra/redis/               the notification server's dir
 
 Every name is relative to the data dir, which local's entry points bind
 as one ``nustd.fs`` mount under a tag of local's own (:data:`DATA`): the

@@ -3,8 +3,9 @@
 For each slot in ``Conn.connections[sid].slots`` whose viewer is the plane
 (:func:`~nuspace.web.ops.viewer_of`, the slot's override first), nav adds a
 run of its plane for the slot (``run.add`` with
-``env={"web": {"sid": sid, "slot": slot, "plane": plane}}``) and records it
-in the slot (``Slot.run``):
+``env={"web": {"sid": sid, "slot": slot, "plane": plane, "address": address}}``,
+``address`` where this web serves its tab sessions, read by the ``.web``
+selector of every node in the run) and records it in the slot (``Slot.run``):
 
     slot opened         a run added, recorded in the slot
     slot closed         its run stopped (interrupted, killed past the grace)
@@ -138,20 +139,22 @@ def stop_closed() -> nu.Nu:
     return atomic(nu.ForEachDo(nuspace.run.live_by(BY), stopped))
 
 
-def _turn(sid: nu.Str, slot: nu.Str, opened: nu.Str, token: nu.Str) -> nu.Nu:
+def _turn(sid: nu.Str, slot: nu.Str, opened: nu.Str, token: nu.Str, address: nu.Str) -> nu.Nu:
     """One run of the slot: added, recorded, held until the token moves off ``token`` or the run is gone, stopped.
 
     The stop runs on every way out, from the start of the add on: before
     the add lands ``made`` reads ``""``, which stops nothing. Only for the
     open ``opened`` names: a slot listed again with another plane or viewer
     is rewritten in place under a new token, and the arm of the old open,
-    about to be cancelled, must not start what the new one will.
+    about to be cancelled, must not start what the new one will. ``address``
+    goes in the run's env, for its nodes to open their tab sessions at.
     """
     slots = _tabs[sid].slots
     mine = slots[slot].opened.fallback("") == opened
     asked = slots[slot].restart
     plane = nu.Str(slots[slot].plane.fallback(""))
-    env = nu.Dict.of(**{NAMESPACE: nu.Dict.of(sid=sid, slot=slot, plane=plane)})
+    on = nu.Dict.of(sid=sid, slot=slot, plane=plane, address=address)
+    env = nu.Dict.of(**{NAMESPACE: on})
 
     # A plane made in the same breath may land after its slot opened, and
     # only a slot the plane draws owns a run: wait for both, on the
@@ -193,7 +196,7 @@ def _turn(sid: nu.Str, slot: nu.Str, opened: nu.Str, token: nu.Str) -> nu.Nu:
     return nu.let(held, made="")
 
 
-def slot(sid: nu.StrArg, slot: nu.StrArg, opened: nu.StrArg) -> nu.Nu:
+def slot(sid: nu.StrArg, slot: nu.StrArg, opened: nu.StrArg, address: nu.StrArg) -> nu.Nu:
     """One open of a slot: a run per restart token or gone run, for as long as it is open. Never returns.
 
     Cancelled when the slot closes, which stops its run.
@@ -202,11 +205,13 @@ def slot(sid: nu.StrArg, slot: nu.StrArg, opened: nu.StrArg) -> nu.Nu:
         sid: The tab.
         slot: The slot id in it.
         opened: The open's token (``Slot.opened``): the arm acts for that open only.
+        address: ``host:port`` where web serves its tab sessions, named in each run's env.
     """
-    sid, slot, opened = nu.Str(sid), nu.Str(slot), nu.Str(opened)
+    sid, slot, opened, address = nu.Str(sid), nu.Str(slot), nu.Str(opened), nu.Str(address)
     asked = _tabs[sid].slots[slot].restart
     turn = nu.let(
-        lambda token: _turn(sid, slot, opened, nu.Str(token)), token=atomic(asked.fallback(""))
+        lambda token: _turn(sid, slot, opened, nu.Str(token), address),
+        token=atomic(asked.fallback("")),
     )
     return nu.ForeverDo(restarting(turn, "nav", slot))
 
@@ -215,7 +220,7 @@ def slot(sid: nu.StrArg, slot: nu.StrArg, opened: nu.StrArg) -> nu.Nu:
 _OPEN = ":"
 
 
-def _tab(sid: nu.Str) -> nu.Nu:
+def _tab(sid: nu.Str, address: nu.Str) -> nu.Nu:
     """One tab: :func:`slot` per slot, opens and closes included. Never returns.
 
     Keyed by the slot and its ``opened`` token: a slot opened again (closed
@@ -235,13 +240,13 @@ def _tab(sid: nu.Str) -> nu.Nu:
         # its row, which notifies it too.
         atomic(slots.on_descendants_change("*", "opened")),
         lambda at: slot(
-            sid, nu.Str(nu.Str(at).partition(_OPEN)[0]), nu.Str(at).partition(_OPEN)[2]
+            sid, nu.Str(nu.Str(at).partition(_OPEN)[0]), nu.Str(at).partition(_OPEN)[2], address
         ),
         **_RECHECK,
     )
 
 
-def nav() -> nu.Nu:
+def nav(address: nu.StrArg) -> nu.Nu:
     """The nav driver: :func:`slot` for every slot of every open tab, and :func:`stop_closed` beside it. Never returns.
 
     A tab's arm lives while its id is listed: a tab closed cancels it, and
@@ -252,11 +257,16 @@ def nav() -> nu.Nu:
     Needs the stores bound (Space and Conn), and a kernel somewhere to
     make the runs it adds true; none up, they wait for the next.
     Only web's driver runs it.
+
+    Args:
+        address: ``host:port`` where web serves its tab sessions, named in
+            the env of every run it adds.
     """
+    address = nu.Str(address)
     slots = nu.ReconcileLatestEach(
         atomic(keys_of(_tabs)),
         atomic(_tabs.on_children_change()),
-        lambda sid: restarting(_tab(nu.Str(sid)), "nav", nu.Str(sid)),
+        lambda sid: restarting(_tab(nu.Str(sid), address), "nav", nu.Str(sid)),
         **_RECHECK,
     )
     swept = nu.Reconcile(atomic(_tabs.on_children_change()), stop_closed(), **_RECHECK)

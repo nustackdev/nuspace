@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Tab cells get web's address from their run, with no redis lookup per cell
 - Tab cells reuse their plane's web address, not one redis connection each
 - Specs group folds stay in the browser, so the sidebar stops opening phantom plane branches
 - Adding or removing a cell repaints only that cell; cells drop their status dots

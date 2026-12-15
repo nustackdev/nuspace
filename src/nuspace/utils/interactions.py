@@ -1,15 +1,18 @@
 """Nu interactions nuspace needs and nu does not have yet. Generic: nothing here knows a plane.
 
 - :class:`MintId`: a fresh time ordered id, minted each time it evaluates.
+- :data:`FreeAddress`: ``host:port`` with a port nothing listens on, picked each time it evaluates.
 """
 
 from __future__ import annotations
 
 import itertools
+import socket
 import time
 import uuid
 from typing import TYPE_CHECKING
 
+import nu
 from nu.lang import ScalarQuery, is_null
 
 
@@ -20,7 +23,9 @@ if TYPE_CHECKING:
 
 
 __all__ = [
+    "FreeAddress",
     "MintId",
+    "free_address",
     "mint_ordered_id",
 ]
 
@@ -80,3 +85,14 @@ def _minted(prefix: object) -> str:
         msg = "MintId: the prefix read NULL"
         raise ValueError(msg)
     return mint_ordered_id(str(prefix))
+
+
+def free_address(host: str = "127.0.0.1") -> str:
+    """``host:port`` with a port nothing listens on now."""
+    with socket.socket() as s:
+        s.bind((host, 0))
+        return f"{host}:{s.getsockname()[1]}"
+
+
+#: ``FreeAddress(host="127.0.0.1")``: :func:`free_address` as a term, picked each time it runs.
+FreeAddress = nu.host(free_address, name="FreeAddress")

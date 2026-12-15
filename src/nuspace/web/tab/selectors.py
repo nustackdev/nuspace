@@ -2,14 +2,15 @@
 
 Declared as data, importable without starting the device: the kernel and
 every carrier import this module, never the web server. An assembly hands
-:func:`selectors` the two things only it knows, where web's tab sessions
-answer and where uploads land, and puts the result first in the kernel's
-selector map (``nuspace.selector.ordered``), so a web started later needs no
-kernel restart.
+:func:`selectors` the one thing only it knows, where uploads land, and puts
+the result first in the kernel's selector map (``nuspace.selector.ordered``),
+so a web started later needs no kernel restart.
 
-A run on a tab has ``env["web"] = {"sid": ..., "slot": ..., "plane": ...}``
-(nav asks for it on every plane viewer slot's run, and a plane hands its
-env to its children). Three kinds of node load in one:
+A run on a tab has ``env["web"] = {"sid": ..., "slot": ..., "plane": ...,
+"address": ...}`` (nav asks for it on every plane viewer slot's run, and a
+plane hands its env to its children). ``address`` is where the web that
+added the run serves its tab sessions, ``host:port``. Three kinds of node
+load in one:
 
 **The slot's plane** (the node running is ``env["web"]["plane"]``):
 :class:`OnTab` gives it the tab's session and nothing more::
@@ -54,17 +55,17 @@ own entry binds.
 The env is read where the prog runs (``Here.env``), never baked into the
 transform, so one built prog serves every tab and slot. No ``web``
 namespace in the env (a run from ``/.init``, an agent, a test): no
-transform, the node runs headless. The slot's plane asks the address at
-every load, so a web restarted on another port is found by its next run,
-and holds the answer for the cells in its process; asking it raises when no
-web says where it is, and that fails the node loading.
+transform, the node runs headless. The address comes with the run, from
+the web that added it, so no node asks anyone for it: runs are tab bound,
+and a web restarted on another port stops the runs it left (nav's
+``stop_left``) and adds fresh ones naming the new address. A run on a tab
+whose env names no address fails the node loading.
 
 Safe for a worker to import.
 """
 
 from __future__ import annotations
 
-import uuid
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
@@ -84,14 +85,17 @@ if TYPE_CHECKING:
     from nuspace.selector import Entry
 
 
-__all__ = ["CLASS", "NAMESPACE", "SELECTOR", "OffTab", "OnTab", "selectors"]
+__all__ = ["CLASS", "NAMESPACE", "NO_ADDRESS", "SELECTOR", "OffTab", "OnTab", "selectors"]
 
 
 #: The selector the web device's entry is declared under: cells of class ``web``.
 SELECTOR = f".{CLASS}"
 
-#: The env namespace it reads: ``env["web"] = {"sid": ..., "slot": ..., "plane": ...}``.
+#: The env namespace it reads: ``env["web"] = {"sid": ..., "slot": ..., "plane": ..., "address": ...}``.
 NAMESPACE = "web"
+
+#: What a node on a tab raises when its run's env says nowhere its tab answers.
+NO_ADDRESS = "This run's env names no web address: nothing says where its tab answers"
 
 
 def _on_tab(env: Mapping[str, object]) -> bool:
@@ -110,29 +114,17 @@ def _env(field: str) -> nu.Str:
 class OnTab:
     """``(cell, env) -> transforms``: the node on tab ``env["web"]["sid"]``, the plane as it is, a cell rooted in its slot.
 
+    Its session opens at ``env["web"]["address"]``, read where the node runs.
+
     Args:
-        address: Where web serves its tab sessions, ``host:port``: a term,
-            read when the node's piped session opens. The assembly says how
-            (local keeps it with its infra).
         uploads: The upload area's root, where the tab's posted files land.
             Not given, no upload view is bound.
-        around: A bracket reading ``address`` opens inside, for what it
-            needs (a client to where it is kept), shut once read. Not given,
-            none. The slot's plane reads it and holds it for the cells it
-            runs in its process, so only a node with no plane above it in
-            its process reads it again.
     """
 
-    __slots__ = ("address", "around", "key", "uploads")
+    __slots__ = ("uploads",)
 
-    def __init__(
-        self, address: nu.StrArg, uploads: str | Unset = UNSET, around: nu.Nu | Unset = UNSET
-    ) -> None:
-        self.address = address
+    def __init__(self, uploads: str | Unset = UNSET) -> None:
         self.uploads = uploads
-        self.around = around
-        # Which entry asked: a cell reuses a plane's answer only from its own entry.
-        self.key = uuid.uuid4().hex
 
     def __call__(self, cell: Cell, env: Mapping[str, object]) -> tuple[nu.Transform, ...]:
         """The one transform drawing the running node on the tab, or none when the run has no tab.
@@ -142,10 +134,7 @@ class OnTab:
         """
         if not _on_tab(env):
             return ()
-        address, uploads, around, key = self.address, self.uploads, self.around, self.key
-
-        # Asked with its client open for the read only, never for the node's life.
-        looked = address if around is UNSET else nu.With(around, body=address)
+        uploads = self.uploads
 
         def on_tab(term: nu.Nu) -> nu.Nu:
             from nuspace.kernel.here import Here, here_id
@@ -153,31 +142,12 @@ class OnTab:
             node, slot, run = here_id(), _env("slot"), nu.Str(Here.run)
             ui = cell_ui(Shell.shell, slot, run, node)
             rooted = CellRoot(Shell.shell, slot, run, node)(term)
-
-            def piped(at: nu.StrArg, body: nu.Nu) -> nu.Nu:
-                return piped_session(at, _env("sid"), body, uploads=uploads)
-
-            # The plane asks once and holds the answer for the cells it runs
-            # in its process; a cell with no plane frame in scope asks itself.
-            plane = nu.let(_Asked, piped(nu.Str(_Asked.address), term), entry=key, address=looked)
-            held = nu.If(nu.Str(_Asked.entry) == key, _Asked.address, looked)
-            known = nu.TryCatch(held, errors=LookupError, catch=looked)
-            cell = nu.let(lambda at: piped(nu.Str(at), ui.erase() >> _held(rooted, ui)), at=known)
-            return nu.IfDo(node == _env("plane"), plane, cell)
+            body = nu.IfDo(node == _env("plane"), term, ui.erase() >> _held(rooted, ui))
+            at = _env("address")
+            address = nu.Require(at != "", at, NO_ADDRESS, exc_cls=ConnectionError)
+            return piped_session(address, _env("sid"), body, uploads=uploads)
 
         return (on_tab,)
-
-
-class _Asked(nu.Shape):
-    """Web's session address as the slot's plane asked it: bound with ``let`` around its run.
-
-    The cells it runs in its own process read it here rather than ask
-    again, those of the same entry (``entry``, its key) only. Its run is
-    tab bound, so the answer outlives no web it names.
-    """
-
-    entry = nu.StrRef.slot()
-    address = nu.StrRef.slot()
 
 
 def _held(term: nu.Nu, ui: nu.Nu) -> nu.Nu:
@@ -213,17 +183,13 @@ def _off_tab(term: nu.Nu) -> nu.Nu:
     return nu.Unbind(Session, term)
 
 
-def selectors(
-    address: nu.StrArg, uploads: str | Unset = UNSET, around: nu.Nu | Unset = UNSET
-) -> dict[str, Entry]:
+def selectors(uploads: str | Unset = UNSET) -> dict[str, Entry]:
     """The web device's selector map, for the kernel's: ``{".web": OnTab(...), "*": OffTab()}``.
 
     In that order, so for a node of class web the session :class:`OnTab`
     binds sits inside the one :class:`OffTab` hides.
 
     Args:
-        address: Where web serves its tab sessions, a term read when a cell's session opens.
         uploads: The upload area's root. Not given, no upload view is bound.
-        around: The bracket reading ``address`` needs. Not given, none.
     """
-    return {SELECTOR: OnTab(address, uploads, around), EVERY: OffTab()}
+    return {SELECTOR: OnTab(uploads), EVERY: OffTab()}

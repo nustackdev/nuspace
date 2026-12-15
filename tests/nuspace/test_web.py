@@ -69,7 +69,7 @@ from nuspace.web.refs.shell import Shell
 from nuspace.web.shapes import PAGE, Web
 from nuspace.web.tab import selectors as web_selectors
 from nuspace.web.tab.rooting import CellRoot
-from nuspace.web.tab.selectors import OffTab, OnTab
+from nuspace.web.tab.selectors import NO_ADDRESS, OffTab, OnTab
 from nustd.ui.core.session import Session
 from nustd.ws_server import SessionId
 from nustd.ws_server.fabric import _Connection
@@ -113,7 +113,7 @@ CELL = Cell.from_entry(CHAIN)
 
 def _body():
     """A cell's program as the ``.web`` selector wraps it for a run on a tab."""
-    (on_tab,) = OnTab("127.0.0.1:9")(CELL, ENV)
+    (on_tab,) = OnTab()(CELL, ENV)
     return on_tab(nustd.ui.TextRef("t").set("hi"))
 
 
@@ -148,7 +148,7 @@ async def test_a_cells_refs_land_in_a_column_with_no_gap():
 async def test_the_web_selector_roots_the_ui_under_the_slot_its_env_names(monkeypatch):
     """One cell run from two slots draws in each slot's run's own node, its old drawing erased first."""
     monkeypatch.setattr(web_selectors, "piped_session", lambda _at, _sid, body, **_: body)
-    entry = OnTab("127.0.0.1:9")
+    entry = OnTab()
     for slot in ("left", "right"):
         env = {"web": {"sid": "tab-7", "slot": slot}}
         session = FakeSession()
@@ -164,7 +164,7 @@ async def test_the_web_selector_roots_the_ui_under_the_slot_its_env_names(monkey
 async def test_a_cell_cancelled_loses_its_drawing_and_one_that_ends_keeps_it(monkeypatch):
     """A cell's drawing lives while it is in its run's set: cancelled (it left), erased; returned or raised, kept."""
     monkeypatch.setattr(web_selectors, "piped_session", lambda _at, _sid, body, **_: body)
-    (on_tab,) = OnTab("127.0.0.1:9")(CELL, ENV)
+    (on_tab,) = OnTab()(CELL, ENV)
     at = ("shell", "ui", "x1", "r1", "c1")
 
     async def ran(prog: nu.Nu, *, cancel: bool = False) -> FakeSession:
@@ -190,7 +190,7 @@ async def test_the_slots_plane_draws_its_planeref_unrooted_and_unerased(monkeypa
     """The plane named in the env gets the session alone: ``here()`` lands at ``shell/ui/<slot>/<run>/<plane>``."""
     monkeypatch.setattr(web_selectors, "piped_session", lambda _at, _sid, body, **_: body)
     env = {"web": {"sid": "tab-7", "slot": "left", "plane": "p1"}}
-    (on_tab,) = OnTab("127.0.0.1:9")(Cell.from_entry([ROOT, "p1"]), env)
+    (on_tab,) = OnTab()(Cell.from_entry([ROOT, "p1"]), env)
     painted = refs_plane.here().paint_protocol()
     bare = nustd.ui.TextRef("t").set("hi")
     session = FakeSession()
@@ -203,6 +203,20 @@ async def test_the_slots_plane_draws_its_planeref_unrooted_and_unerased(monkeypa
     assert first.chain[-1][1] == "Plane"
     # Not rerooted: a plane's bare ref is its own business, at the path it names.
     assert tuple(second.ref) == ("t",)
+
+
+async def test_a_tab_node_opens_its_session_at_the_address_its_runs_env_names(monkeypatch):
+    """The address comes with the run, for the plane and a cell alike: no store read. None there, it fails."""
+    monkeypatch.setattr(web_selectors, "piped_session", lambda at, _sid, body, **_: nu.Str(at))
+    for node in (CHAIN, [ROOT, "p1"]):
+        env = {"web": {"sid": "tab-7", "slot": "x1", "plane": "p1", "address": "127.0.0.1:4242"}}
+        (on_tab,) = OnTab()(Cell.from_entry(node), env)
+        term = nu.let(Here, on_tab(nu.Noop()), cell=node, run="r1", env=env)
+        assert (await nu.arun(term))[0] == "127.0.0.1:4242"
+    (on_tab,) = OnTab()(CELL, ENV)
+    term = nu.let(Here, on_tab(nu.Noop()), cell=CHAIN, run="r1", env=ENV)
+    with pytest.raises(ConnectionError, match=NO_ADDRESS):
+        await nu.arun(term)
 
 
 async def test_every_node_on_a_tab_runs_with_the_tabs_session_hidden():
@@ -254,7 +268,7 @@ def test_the_refs_load_no_op_driver_or_device():
 def test_the_tab_side_loads_no_web_server(tmp_path):
     """The border: a carrier imports ``web.tab`` and unpickles what ``.web`` builds, and no server loads."""
     env = {"web": {"sid": "tab-7", "slot": "left", "plane": "p1"}}
-    (on_tab,) = OnTab("127.0.0.1:9", "/tmp/uploads")(CELL, env)
+    (on_tab,) = OnTab("/tmp/uploads")(CELL, env)
     body = nu.let(Here, on_tab(nustd.ui.TextRef("t").set("hi")), cell=CHAIN, run="", env=env)
     path = tmp_path / "body.pkl"
     path.write_bytes(wire.dumps(body))

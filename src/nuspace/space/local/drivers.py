@@ -21,8 +21,7 @@ not run (``local.init``). Only infra takes a throwaway root (no path),
 a ``nustd.fs.tmp`` dir it inits first: nothing else could find it, so the
 kernel and web take a root, a path or a term yielding one (eg the
 ref a ``nustd.fs.tmp`` lambda hands, beside infra in one term). The kernel and web open the space the same way
-(:mod:`.opening`) and meet only through the stores, the notifier (whose
-redis also holds where web's tab sessions answer, :mod:`.session`) and
+(:mod:`.opening`) and meet only through the stores, the notifier and
 the uploads dir, named by :mod:`.layout`.
 
 Each runs with local's mounts of the root and the data dir bound
@@ -51,16 +50,15 @@ context, the selectors, and the backend web's blob routes serve.
     worker pool           spare workers, each mounting the data dir and
                           binding the same stores, blobs and selectors
     selectors             web's .web entry (reading web's address from the
-                          space's redis at every load) first, then the
-                          assembly's, in order
+                          run's env) first, then the assembly's, in order
     race                  the kernel's driver (reap, stamp, system planes,
                           loop, finally close), and the body when given
 
 ``web``, inside the shared brackets::
 
     uploads               the dir wiped: no tab of a web before outlives it
-    session address       a free address picked for the tab sessions, set
-                          in the space's redis, deleted when web stops
+    session address       a free address picked for the tab sessions, named
+                          in the env of every run nav adds
     race                  web's driver (Conn cleared, nav's old runs stopped,
                           wakes, server and nav), the plane opened on
                           when given, and the body when given
@@ -84,7 +82,8 @@ from nu.lang import UNSET, Unset
 from nuspace import kernel as _kernel
 from nuspace._telemetry.usage import opened
 from nuspace.selector import ordered as _ordered
-from nustd.redis import client as redis_client
+from nuspace.utils.interactions import FreeAddress
+from nuspace.web.tab.selectors import selectors as _web_selectors
 from nustd.webbrowser import tab_opened
 
 from ..blocks.logs import logged_to
@@ -108,7 +107,6 @@ from .layout import (
 )
 from .opening import ROOTS, bracketed, fresh, path_set
 from .plane import plane_of
-from .session import ADDRESS, FreeAddress, recorded, web_selectors
 
 
 if TYPE_CHECKING:
@@ -124,16 +122,16 @@ if TYPE_CHECKING:
 __all__ = ["infra", "kernel", "web"]
 
 
-def selectors_of(
-    url: str, uploads: str, selectors: Mapping[str, Entry]
-) -> tuple[tuple[str, Entry], ...]:
+def selectors_of(uploads: str, selectors: Mapping[str, Entry]) -> tuple[tuple[str, Entry], ...]:
     """Every selector entry a local space's progs load with: each device type's first, then the assembly's.
 
     Local knows one device type, web: its ``.web`` entry reads web's
-    session address from the space's redis at ``url`` at every load. Made
-    where the kernel opens, from local's mount of the data dir.
+    session address from the run's env, and lands uploads in ``uploads``,
+    the upload area's dir on local's mount of the data dir, asked where the
+    kernel opens. Carriers run on this machine, so it holds in every process
+    a prog loads in.
     """
-    return _ordered([web_selectors(url, uploads)], selectors)
+    return _ordered([_web_selectors(uploads)], selectors)
 
 
 def infra(path: PathLikeArg | Unset = UNSET, *, body: nu.Nu | Unset = UNSET) -> nu.Nu:
@@ -229,7 +227,6 @@ def kernel(
     blobs = binding.blobs() if blobs is UNSET else blobs
     ordered = nu.Literal(
         factory=selectors_of,
-        url=binding.redis_url(),
         uploads=DATA.where(UPLOADS_DIR),
         selectors=nu.Literal(own),
     )
@@ -385,9 +382,7 @@ def web(
             upload_root=DATA.where(UPLOADS_DIR),
             blobs=blob_backend,
         )
-        running = nu.Race(driver, *beside) if beside else driver
-        # Where the tabs answer, for the kernel's carriers: set while web runs, gone when it stops.
-        return redis_client.connect(ADDRESS, binding.redis_url(), body=recorded(address, running))
+        return nu.Race(driver, *beside) if beside else driver
 
     running = DATA.remove(UPLOADS_DIR, tree=True) >> nu.let(served, address=FreeAddress())
     return bracketed(

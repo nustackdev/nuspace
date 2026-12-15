@@ -4,10 +4,11 @@ One space for the module: the kernel up with its carriers, the web
 device's stores beside the core ones, nav running in the host as the web
 device runs it, and a web that answers every tab (a session pipe over tabs
 with no socket), since a plane on a tab draws on it and fails with no web.
+nav names the pipe's address in every run it adds, as web names its own.
 Cells run headless (no ``web`` class: the ``*`` entry hides the plane's
-session from them), except where a test gives one the class of a web entry
-with no web, and a cell added from a tab, which gets ``web`` and draws on
-that tab.
+session from them), except where a test runs one on a tab whose env names
+an address nobody answers, and a cell added from a tab, which gets ``web``
+and draws on that tab.
 Every test opens its own tab and planes and polls the store until nav and
 the kernel have acted.
 """
@@ -20,7 +21,6 @@ import shutil
 import socket
 import tempfile
 import time
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -53,17 +53,14 @@ from nuspace.selector import ordered
 from nuspace.shapes import EXIT_FAILED, EXIT_LOST, ROOT, Space
 from nuspace.space.blocks.workers import worker_pool
 from nuspace.space.local import binding
-from nuspace.space.local.layout import DATA, REDIS_DIR
-from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, address
+from nuspace.space.local.layout import DATA
 from nuspace.web.device.nav import BY, _turn, nav
 from nuspace.web.device.nav import slot as slot_arm
 from nuspace.web.device.sessions import SessionPipe
 from nuspace.web.ops.space import PROGRAM
 from nuspace.web.ops.specs import scan
 from nuspace.web.stores import CONN_STORE, WEB_STORE
-from nuspace.web.tab.selectors import OffTab, OnTab
-from nustd.redis import client
-from nustd.redis.server.resources import socket_path_at
+from nuspace.web.tab.selectors import selectors
 from nustd.ui.core import OP_NOTIFY, Frame, WsSession
 from nustd.ui.core.session import Session
 
@@ -116,23 +113,13 @@ def _dead_address() -> str:
 
 _DEAD = _dead_address()
 
-#: The module space's data dir, and its redis url as the kernel's mount derives it.
+#: The module space's data dir.
 _DATA = tempfile.mkdtemp(prefix="nuspace-nav-")
 # Every xdist worker imports this module; only the one whose ``space`` fixture runs removes it.
 atexit.register(shutil.rmtree, _DATA, ignore_errors=True)
-_URL = f"unix://{socket_path_at(Path(_DATA).resolve() / REDIS_DIR)}"
 
-#: Web's entry with no web: at an address nobody answers (class ``deadweb``),
-#: and through local's key in the space's redis with no key set (the real ``.web``).
-SELECTORS = ordered(
-    [
-        {".web": OnTab(address(), around=client.connect(ADDRESS, _URL)), "*": OffTab()},
-        {".deadweb": OnTab(_DEAD)},
-    ]
-)
-
-#: A client to the module space's redis, standing in for local's web.
-_WEB = client.RedisRef("test.nav.web")
+#: Web's own entries, as local hands them to the kernel.
+SELECTORS = ordered([selectors()])
 
 
 class _Tab(WsSession):
@@ -178,24 +165,20 @@ class _Book:
 _BOOK = _Book()
 
 
-async def _say_web(at: str) -> None:
-    """Where local's web says its tabs answer: the ``.web`` entry reads it at every load."""
-    await nu.arun(client.connect(_WEB, _URL, body=_WEB.set(ADDRESS_KEY, at)))
-
-
-async def _no_web() -> None:
-    await nu.arun(client.connect(_WEB, _URL, body=_WEB.delete(ADDRESS_KEY)))
-
-
 @pytest_asyncio.fixture(loop_scope="module", scope="module")
 async def space():
     data = _DATA
+    # The web first: nav names where it answers in every run it adds.
+    pipe = SessionPipe("127.0.0.1:0")
+    pipe._web = _BOOK
+    pipe._server = await asyncio.start_server(pipe._serve, "127.0.0.1", 0)
+    _BOOK.at = f"127.0.0.1:{pipe._server.sockets[0].getsockname()[1]}"
     loop = asyncio.get_running_loop()
     ready, done = loop.create_future(), asyncio.Event()
     stores = nu.With(*(nustd.kv.memory_navigator(tags=(s.root,)) for s in (WEB_STORE, CONN_STORE)))
     init = nustd.kv.atomic(WEB_STORE.init()) >> nustd.kv.atomic(CONN_STORE.init())
     held = nu.let(lambda _: nu.Noop(), _=_Hold(ready, done))
-    body = nu.With(MADE_STORE, stores, body=init >> nu.Race(nav(), held))
+    body = nu.With(MADE_STORE, stores, body=init >> nu.Race(nav(_BOOK.at), held))
     task = asyncio.create_task(
         nu.arun(kernel_open(body, data=data, name=NAME, spares=0, selectors=SELECTORS))
     )
@@ -204,11 +187,6 @@ async def space():
     if task in finished:
         task.result()
     k = Kernel(await waiting, done, task, data, owned=True)
-    pipe = SessionPipe("127.0.0.1:0")
-    pipe._web = _BOOK
-    pipe._server = await asyncio.start_server(pipe._serve, "127.0.0.1", 0)
-    _BOOK.at = f"127.0.0.1:{pipe._server.sockets[0].getsockname()[1]}"
-    await _say_web(_BOOK.at)
     yield k
     await k.close()
     await pipe.acleanup()
@@ -274,7 +252,8 @@ async def test_a_slot_opened_gets_its_own_run_in_its_tab(space):
     one, two = await slot_run(k, "n1", "a"), await slot_run(k, "n2", "a")
     assert one != two
     row = await k.read(Space.runs[one].extract())
-    assert row["by"] == BY and row["env"] == {"web": {"sid": "n1", "slot": "a", "plane": p}}
+    on = {"sid": "n1", "slot": "a", "plane": p, "address": _BOOK.at}
+    assert row["by"] == BY and row["env"] == {"web": on}
     await k.do(web.close_tab("n1"))
     await k.do(web.close_tab("n2"))
     await ended(k, one)
@@ -306,7 +285,10 @@ async def test_one_plane_in_two_slots_is_two_runs_each_on_its_own_slot(space):
     left, right = await slot_run(k, "two", "left"), await slot_run(k, "two", "right")
     assert left != right
     envs = [(await k.read(Space.runs[r].env)) for r in (left, right)]
-    assert envs == [{"web": {"sid": "two", "slot": slot, "plane": p}} for slot in ("left", "right")]
+    on = [
+        {"sid": "two", "slot": slot, "plane": p, "address": _BOOK.at} for slot in ("left", "right")
+    ]
+    assert envs == [{"web": w} for w in on]
 
     # Each run's cell reads its own slot off its env.
     async def said(run: str) -> list[str]:
@@ -552,7 +534,7 @@ async def test_a_restarted_slots_turn_is_ended_by_its_cancel_not_by_its_tab_clos
         nustd.kv.atomic(row.run.on_change()), nustd.kv.atomic(row.run.fallback("") != "")
     )
     closed = recorded >> nustd.kv.atomic(web.close_tab("tc")) >> nu.Delay(0.5)
-    turn = _turn(nu.Str("tc"), nu.Str("a"), nu.Str("o1"), nu.Str("rs1"))
+    turn = _turn(nu.Str("tc"), nu.Str("a"), nu.Str("o1"), nu.Str("rs1"), nu.Str(_BOOK.at))
     raced = nu.Race(turn >> MADE.set("ended"), closed >> MADE.set("held"))
     opened = nustd.kv.atomic(CONN_STORE.init()) >> nustd.kv.atomic(web.open_tab("tc") >> restarted)
     own = nustd.kv.memory_navigator(tags=(CONN_STORE.root,))
@@ -588,23 +570,25 @@ async def test_an_arm_whose_slot_has_no_row_starts_nothing_and_says_nothing(spac
     """A tab closed as its slot's arm started: the arm reads no plane until it is cancelled."""
     k = space
     capsys.readouterr()
-    await k.run(nu.Race(slot_arm("no-such-tab", "ghost", "o1"), nu.Delay(1.0)))
+    await k.run(nu.Race(slot_arm("no-such-tab", "ghost", "o1", _BOOK.at), nu.Delay(1.0)))
     assert _said(capsys, "nuspace nav ghost") == []
 
 
 @module_loop
 async def test_a_tab_cell_run_with_no_web_fails_and_the_kernel_goes_on(space):
-    """A cell whose web is gone fails in its run on a tab; the plane drawing on a live web goes on."""
+    """A cell on a tab whose run names an address nobody answers (its web gone) fails; the kernel goes on.
+
+    The plane is headless, so only the cell draws: the env is nav's, the address in it dead.
+    """
     k = space
-    p, (c,) = await web_plane(k, SET_42, classes=("deadweb",))
-    await k.do(web.open_tab("nw-cell"))
-    await open_slots(k, "nw-cell", a=p)
-    run = await slot_run(k, "nw-cell", "a")
+    p = await k.made(nuspace.plane.add(ROOT, ASYNC, id_into=MADE))
+    c = await k.made(nuspace.cell.add(p, SET_42, fabrics=["ui"], classes=["web"], id_into=MADE))
+    env = {"web": {"sid": "nw-cell", "slot": "a", "plane": p, "address": _DEAD}}
+    run = await k.start(p, env=env, by="test")
     assert (await ended(k, run))["exit"] == EXIT_FAILED
     row = await k.read(Space.execs[run].cells[c].extract())
     assert row["exit"] == EXIT_FAILED
     assert f"No web answers at {_DEAD}" in row["error"]
-    await k.do(web.close_tab("nw-cell"))
     # The kernel is untouched: the next run, on no tab, runs bare.
     again = await k.start(p)
     assert (await ended(k, again))["exit"] == "ok"
@@ -612,20 +596,35 @@ async def test_a_tab_cell_run_with_no_web_fails_and_the_kernel_goes_on(space):
 
 @module_loop
 async def test_a_plane_on_a_tab_with_no_web_fails_its_run_and_the_kernel_goes_on(space):
-    """The plane draws on its tab, so no web is its own run failing, said in place by its slot."""
+    """A slot's run whose env names a web that is gone: the plane draws on its tab, so its run fails.
+
+    The arm runs on a Conn of its own, at an address nobody answers, so nav's fold holds no arm for it.
+    """
     k = space
-    p, _ = await web_plane(k, SET_42)
-    await _no_web()
+    p, (c,) = await web_plane(k, SET_42)
+    row = web.Conn.connections["nw-plane"].slots["a"]
+    opened = nustd.kv.atomic(CONN_STORE.init()) >> nustd.kv.atomic(
+        web.open_tab("nw-plane")
+        >> row.plane.set(p)
+        >> row.restart.set("r1")
+        >> row.opened.set("o1")
+    )
+    recorded = nu.WaitUntil(
+        nustd.kv.atomic(row.run.on_change()), nustd.kv.atomic(row.run.fallback("") != "")
+    )
+    kept = recorded >> MADE.set(nustd.kv.atomic(row.run))
+    arm = nu.Race(slot_arm("nw-plane", "a", "o1", _DEAD), kept >> nu.Delay(SLOW))
+    own = nustd.kv.memory_navigator(tags=(CONN_STORE.root,))
+    task = asyncio.create_task(k.run(nu.With(own, body=opened >> arm)))
     try:
-        await k.do(web.open_tab("nw-plane"))
-        await open_slots(k, "nw-plane", a=p)
-        run = await slot_run(k, "nw-plane", "a")
-        row = await ended(k, run)
-        assert row["exit"] == EXIT_FAILED
-        assert "No web runs on this space" in row["error"]
-        await k.do(web.close_tab("nw-plane"))
+        run = await k.until(lambda: k.run(MADE), lambda r: r not in (p, c), SLOW)
+        row_ = await ended(k, run)
+        assert row_["exit"] == EXIT_FAILED
+        assert f"No web answers at {_DEAD}" in row_["error"]
+        assert row_["env"]["web"]["address"] == _DEAD
     finally:
-        await _say_web(_BOOK.at)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
     again = await k.start(p)
     assert (await ended(k, again))["exit"] == "ok"
 
@@ -786,7 +785,7 @@ async def _nav_alone(data: str) -> Kernel:
     mem = nu.With(*(nustd.kv.memory_navigator(tags=(s.root,)) for s in (WEB_STORE, CONN_STORE)))
     init = init_stores() >> nustd.kv.atomic(WEB_STORE.init()) >> nustd.kv.atomic(CONN_STORE.init())
     held = nu.let(lambda _: nu.Noop(), _=_Hold(ready, done))
-    body = nu.With(MADE_STORE, mem, body=init >> nu.Race(nav(), held))
+    body = nu.With(MADE_STORE, mem, body=init >> nu.Race(nav(_DEAD), held))
     task = asyncio.create_task(
         nu.arun(nu.With(_mounted(data), binding.served(), navigators(data), body=body))
     )

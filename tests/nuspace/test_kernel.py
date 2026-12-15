@@ -28,7 +28,6 @@ import os
 import signal
 import subprocess
 import sys
-import tempfile
 import time
 from pathlib import Path
 
@@ -75,8 +74,8 @@ from nuspace.shapes import (
     Space,
     State,
 )
-from nuspace.space.local.session import web_selectors
 from nuspace.utils.tree import chain_of, path_of
+from nuspace.web.tab.selectors import NO_ADDRESS, selectors
 
 
 module_loop = pytest.mark.asyncio(loop_scope="module")
@@ -89,12 +88,9 @@ SLOW = 20.0
 
 _live = Space.run_indexes.live
 
-#: Where no web ever answers: the ``.web`` selector fails a cell it wraps.
-_NO_WEB = f"unix://{Path(tempfile.gettempdir()) / 'nuspace-kernel-no-web.sock'}"
-
 #: The module kernel's selectors: the web device's and a test device's first, the assembly's on top.
 SELECTORS = ordered(
-    [web_selectors(_NO_WEB, ""), {".tagged": Tagged(), ".marked": (Mark("d"),)}],
+    [selectors(), {".tagged": Tagged(), ".marked": (Mark("d"),)}],
     {".late": (Mark("L"),), ".marked": (Mark("M"),), ".boom": (Boom(),)},
 )
 
@@ -502,11 +498,11 @@ async def test_a_web_cell_runs_headless_with_no_tab_in_its_env(space):
     row = await space.run_row(r, ended, SLOW)
     assert (row["exit"], cell_of(row, c)["exit"]) == (EXIT_OK, EXIT_OK)
     assert await space.read(tick(c).n) == 42
-    # From a tab, the entry asks where web is: none answers here, so the cell fails saying so.
+    # From a tab, the entry reads where web is off the run's env: none named here, so the cell fails saying so.
     r2 = await space.start(p, env={"web": {"sid": "t1", "slot": "x"}})
     row = await space.run_row(r2, ended, SLOW)
     assert cell_of(row, c)["exit"] == EXIT_FAILED
-    assert "No web runs on this space" in cell_of(row, c)["error"]
+    assert NO_ADDRESS in cell_of(row, c)["error"]
 
 
 @module_loop

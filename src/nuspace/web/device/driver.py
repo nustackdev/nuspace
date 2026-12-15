@@ -99,7 +99,8 @@ def driver(
         open_browser: Open the URL once the server is up.
         log_level: How much the server says.
         session_address: ``host:port`` where workers reach the tab sessions,
-            the assembly's choice. The kernel's ``.web`` selector is handed the same.
+            the assembly's choice. Nav names it in the env of every run it
+            adds, where the kernel's ``.web`` selector reads it.
         upload_root: The upload area's dir, absolute, the assembly's choice.
             Wiping it before start is the assembly's too.
         blobs: A term yielding the backend the server's blob routes serve,
@@ -120,5 +121,8 @@ def driver(
         blobs=blobs,
     )
     return (
-        _cleared() >> _nav.stop_left() >> scan(extensions) >> nu.ParallelAsync(served, _nav.nav())
+        _cleared()
+        >> _nav.stop_left()
+        >> scan(extensions)
+        >> nu.ParallelAsync(served, _nav.nav(session_address))
     )

@@ -16,7 +16,6 @@ import atexit
 import shutil
 import tempfile
 import time
-from pathlib import Path
 
 import pytest
 import pytest_asyncio
@@ -31,17 +30,13 @@ import nuspace.web as web
 import nustd.kv
 from nuspace.selector import ordered
 from nuspace.shapes import ROOT, Space
-from nuspace.space.local.layout import REDIS_DIR
-from nuspace.space.local.session import ADDRESS, ADDRESS_KEY, address
 from nuspace.web.device.connection import connection
 from nuspace.web.device.nav import nav
 from nuspace.web.device.sessions import SessionPipe
 from nuspace.web.ops.space import PROGRAM
 from nuspace.web.ops.specs import scan
 from nuspace.web.stores import CONN_STORE, WEB_STORE
-from nuspace.web.tab.selectors import OffTab, OnTab
-from nustd.redis import client
-from nustd.redis.server.resources import socket_path_at
+from nuspace.web.tab.selectors import selectors
 from nustd.ui.core.session import Session
 
 
@@ -81,13 +76,8 @@ TOKEN = "t1"  # noqa: S105
 
 _DATA = tempfile.mkdtemp(prefix="nuspace-web-e2e-")
 atexit.register(shutil.rmtree, _DATA, ignore_errors=True)
-_URL = f"unix://{socket_path_at(Path(_DATA).resolve() / REDIS_DIR)}"
 
-SELECTORS = ordered(
-    [{".web": OnTab(address(), around=client.connect(ADDRESS, _URL)), "*": OffTab()}]
-)
-
-_WEB = client.RedisRef("test.e2e.web")
+SELECTORS = ordered([selectors()])
 
 
 class Tab(FakeSession):
@@ -146,12 +136,17 @@ _BOOK = _Book()
 
 @pytest_asyncio.fixture(loop_scope="module", scope="module")
 async def space():
+    # The web first: nav names where it answers in every run it adds.
+    pipe = SessionPipe("127.0.0.1:0")
+    pipe._web = _BOOK
+    pipe._server = await asyncio.start_server(pipe._serve, "127.0.0.1", 0)
+    at = f"127.0.0.1:{pipe._server.sockets[0].getsockname()[1]}"
     loop = asyncio.get_running_loop()
     ready, done = loop.create_future(), asyncio.Event()
     stores = nu.With(*(nustd.kv.memory_navigator(tags=(s.root,)) for s in (WEB_STORE, CONN_STORE)))
     init = nustd.kv.atomic(WEB_STORE.init()) >> nustd.kv.atomic(CONN_STORE.init())
     held = nu.let(lambda _: nu.Noop(), _=_Hold(ready, done))
-    body = nu.With(MADE_STORE, stores, body=init >> nu.Race(nav(), held))
+    body = nu.With(MADE_STORE, stores, body=init >> nu.Race(nav(at), held))
     task = asyncio.create_task(
         nu.arun(kernel_open(body, data=_DATA, name=NAME, spares=0, selectors=SELECTORS))
     )
@@ -160,11 +155,6 @@ async def space():
     if task in finished:
         task.result()
     k = Kernel(await waiting, done, task, _DATA, owned=True)
-    pipe = SessionPipe("127.0.0.1:0")
-    pipe._web = _BOOK
-    pipe._server = await asyncio.start_server(pipe._serve, "127.0.0.1", 0)
-    at = f"127.0.0.1:{pipe._server.sockets[0].getsockname()[1]}"
-    await nu.arun(client.connect(_WEB, _URL, body=_WEB.set(ADDRESS_KEY, at)))
     yield k
     await k.close()
     await pipe.acleanup()
