@@ -53,7 +53,7 @@ import {
 import { headerDragProps, type SlotAt } from "../desk/drag";
 import { NodeIcon } from "../icon/NodeIcon";
 import type { PlaneMenuProps } from "../menu/PlaneMenuItems";
-import type { Crumb } from "../plane/types";
+import type { Crumb } from "../plane/base/types";
 import { PLANE_MENU, PlaneContextMenu, PlaneDropdown } from "./SlotMenu";
 
 /** The parents a header shows: all of them up to two, else the top one, a fold, the nearest. */

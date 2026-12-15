@@ -26,7 +26,7 @@ import { Ellipsis, Plus } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { mobilePlaneBody, mobilePlaneScroll, mobileScreen } from "../design";
 import type { SlotAt } from "../desk/drag";
-import type { PlaneHandle } from "../plane/api";
+import type { PlaneHandle } from "../plane/base/api";
 import { usePlaneOffers } from "../plane/phone/PhonePlane";
 import { useSlotPath } from "../slot/address";
 import { type SlotHost, SlotHostContext } from "../slot/host";
@@ -123,7 +123,7 @@ export function EditHeader() {
 	);
 }
 
-/** The + that opens the add cell menu (../plane/phone/AddCellMenu.tsx). */
+/** The + that opens the add cell menu (../plane/membership/AddCellMenu.tsx). */
 function AddCellButton() {
 	return <AppBarAction label="Add cell" icon={<Plus />} data-add-cell="" onClick={openAddCell} />;
 }

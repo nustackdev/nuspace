@@ -55,8 +55,8 @@ import {
 	docProgramLoadingLineShort,
 	docStatusTrace,
 } from "../design";
-import type { FocusReq } from "../plane/state";
-import type { CellState, CellStatus, ExitDir } from "../plane/types";
+import type { FocusReq } from "../plane/base/state";
+import type { CellState, CellStatus, ExitDir } from "../plane/base/types";
 import { useDrew as useCellHasUi } from "../slot/address";
 import { SourceEditor } from "./Code";
 

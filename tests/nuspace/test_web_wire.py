@@ -81,14 +81,14 @@ def const_object(rel: str, name: str) -> dict[str, str]:
 
 
 def computed_keys(rel: str, opener: str) -> set[str]:
-    """The ``[<OBJECT>.<key>]:`` keys of the object right after ``opener``, resolved against ``plane/wire.ts``."""
+    """The ``[<OBJECT>.<key>]:`` keys of the object right after ``opener``, resolved against ``plane/base/wire.ts``."""
     body = _block(ts(rel), opener)
     keys, depth = set(), 0
     for line in body.splitlines():
         if depth == 0:
             m = re.match(r"\s*\[(\w+)\.(\w+)\]:", line)
             if m:
-                keys.add(const_object("plane/wire.ts", m.group(1))[m.group(2)])
+                keys.add(const_object("plane/base/wire.ts", m.group(1))[m.group(2)])
         depth += line.count("{") - line.count("}") + line.count("(") - line.count(")")
     return keys
 
@@ -185,8 +185,8 @@ def test_slot_paths_are_the_browsers():
 
 
 def test_plane_wire_type_and_protocol():
-    assert f'PLANE_REF = "{planes.PlaneRef._wire_type}"' in ts("plane/ref.ts")
-    assert f"PROTOCOL = {planes.PROTOCOL};" in ts("plane/wire.ts")
+    assert f'PLANE_REF = "{planes.PlaneRef._wire_type}"' in ts("plane/base/ref.ts")
+    assert f"PROTOCOL = {planes.PROTOCOL};" in ts("plane/base/wire.ts")
 
 
 @pytest.mark.parametrize(
@@ -200,25 +200,25 @@ def test_plane_wire_type_and_protocol():
 )
 def test_plane_wire_names_are_the_browsers_one_list(name, names):
     """One constants list per category on each side, the same names."""
-    assert set(names) == set(const_object("plane/wire.ts", name).values())
+    assert set(names) == set(const_object("plane/base/wire.ts", name).values())
 
 
 def test_plane_values_are_the_browsers():
     assert set(planes.view.WIDTHS) == str_array("design/document.ts", "PLANE_WIDTHS")
     assert set(planes.view.FRAMES) == {"full", "bare"}
-    assert '=== "bare"' in ts("plane/ref.ts")
+    assert '=== "bare"' in ts("plane/base/ref.ts")
 
 
 def test_plane_commands_have_handlers():
     listed = (planes.arrangement.Insert, planes.arrangement.Remove, planes.arrangement.Clear)
     commands = {cls._op for cls in (planes.ScrollTo, planes.Follow, planes.Added, *listed)}
-    assert commands == computed_keys("plane/ref.ts", "handlers:")
-    assert set(planes.ScrollTo._payload_fields) == type_keys("plane/ref.ts", "ScrollCommand")
+    assert commands == computed_keys("plane/base/ref.ts", "handlers:")
+    assert set(planes.ScrollTo._payload_fields) == type_keys("plane/base/ref.ts", "ScrollCommand")
 
 
 def test_plane_reads_have_readers():
     reads = {planes.viewport.SCROLL, planes.viewport.SIZE}
-    assert computed_keys("plane/ref.ts", "reads:") == reads
+    assert computed_keys("plane/base/ref.ts", "reads:") == reads
 
 
 # --- The other static refs ------------------------------------------------------

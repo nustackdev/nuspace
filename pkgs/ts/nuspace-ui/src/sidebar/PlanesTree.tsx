@@ -32,7 +32,7 @@
 // line on a gap between rows, the ring on a row. A row also drags onto a desk folder
 // or the stage, as a plane.
 //
-// A cell dragged off a pane lands on a row too (../plane/layout/drag.ts,
+// A cell dragged off a pane lands on a row too (../plane/arrangement/layout/drag.ts,
 // `PLANE_ROW`): it goes to the end of that plane. The row rings as a tree
 // drop would, "Move here", or refused when the plane takes no cell from it.
 //
@@ -78,7 +78,7 @@ import { NodeIcon } from "../icon/NodeIcon";
 import { openPlaneDialog, type PlaneEdit } from "../menu/dialog";
 import { PlaneMenuItems, type PlaneMenuProps } from "../menu/PlaneMenuItems";
 import { contextParts, dropdownParts } from "../menu/parts";
-import { PLANE_ROW, useSidebarAim } from "../plane/layout/drag";
+import { PLANE_ROW, useSidebarAim } from "../plane/arrangement/layout/drag";
 import { renameNode, setNodeIcon } from "../space/ref";
 import { useBranchMore } from "../space/store";
 import { NEW_INSIDE_KEYS, openAddPlane } from "./add";

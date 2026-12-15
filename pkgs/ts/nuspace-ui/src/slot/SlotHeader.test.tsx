@@ -9,7 +9,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetRouter } from "../core/router";
 import type { PlaneMenuProps } from "../menu/PlaneMenuItems";
-import type { Crumb } from "../plane/types";
+import type { Crumb } from "../plane/base/types";
 import { crumbsOf, SlotHeader } from "./SlotHeader";
 import { PLANE_MENU } from "./SlotMenu";
 

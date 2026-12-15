@@ -202,7 +202,7 @@ export const CHIP_GRAB = 14;
  * The chip itself (design `dragChip`): a copy of `icon` when given, shown
  * even when it was carried hidden, then `text`. Not yet in the document.
  * A native drag takes it as its image (`setDragChip`); a pointer drag
- * carries it under the pointer itself (../plane/layout/drag.ts).
+ * carries it under the pointer itself (../plane/arrangement/layout/drag.ts).
  */
 export function dragChipOf(icon: Element | null, text: string): HTMLElement {
 	const chip = document.createElement("div");

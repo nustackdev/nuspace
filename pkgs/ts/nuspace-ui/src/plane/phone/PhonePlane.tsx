@@ -1,5 +1,5 @@
 // The PlaneRef, the phone's face: the same node, the same props, the same
-// writes as desktop's (../PlaneRef.tsx), flattened for a phone. Registered
+// writes as desktop's (../base/PlaneRef.tsx), flattened for a phone. Registered
 // for the wire type `Plane` by the mobile shell (../../mobile/refs.ts).
 //
 // Its cells one under another at the full width, in the reading order
@@ -11,8 +11,8 @@
 // Membership is reached through sheets (every menu is a kit menu, drawn as
 // a bottom sheet on the phone). The slot's header + (../../mobile/MobileSlot.tsx,
 // shown while `usePlaneOffers` says the plane takes an add) opens the add
-// menu (./AddCellMenu.tsx), which always appends, through the arrangement's
-// add (../writes.ts): the phone never inserts between cells. Editing cells
+// menu (../membership/AddCellMenu.tsx), which always appends, through the arrangement's
+// add (../base/writes.ts): the phone never inserts between cells. Editing cells
 // (../../mobile/plane/editing.ts), a tap on a cell opens its options
 // (../../mobile/plane/CellMenu.tsx) with its facts, View source and, with
 // the remove switch on, Delete. Only the plane on screen (the slot host's
@@ -31,10 +31,10 @@ import { Fallback } from "../../slot/Fallback";
 import { useCellSpecs } from "../../slot/stage";
 import { createToken, onCreated } from "../../space/create";
 import { restartNode } from "../../space/ref";
-import { PROTOCOL_FALLBACK, usePlaneRef } from "../face";
-import { canOf, readable, usePlaneOrder, usePlaneProps } from "../ref";
-import type { CellSpec } from "../types";
-import { AddCellMenu } from "./AddCellMenu";
+import { PROTOCOL_FALLBACK, usePlaneRef } from "../base/face";
+import { canOf, readable, usePlaneOrder, usePlaneProps } from "../base/ref";
+import type { CellSpec } from "../base/types";
+import { AddCellMenu } from "../membership/AddCellMenu";
 
 /** What the slot around the PlaneRef of `plane` in `slot` offers: its header's +, the menu's Edit cells. */
 export function usePlaneOffers(

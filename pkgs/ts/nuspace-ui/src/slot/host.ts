@@ -1,7 +1,7 @@
 // What a slot hands the PlaneRef it hosts: the parts of the slot a plane
 // drives without owning them. Each face of a slot (./Slot.tsx desktop's and
 // the tray's, ../mobile/MobileSlot.tsx the phone's) provides one around its
-// body; the PlaneRef reads it (../plane/PlaneRef.tsx).
+// body; the PlaneRef reads it (../plane/base/PlaneRef.tsx).
 //
 //   focused   the slot is the focused one: an empty plane takes the caret
 //   active    the phone's: the plane on screen, the one its + adds to
@@ -11,7 +11,7 @@
 //             start a box selection over its cells
 
 import { createContext, type RefObject, useContext } from "react";
-import type { PlaneHandle } from "../plane/api";
+import type { PlaneHandle } from "../plane/base/api";
 
 export type SlotHost = {
 	focused: boolean;

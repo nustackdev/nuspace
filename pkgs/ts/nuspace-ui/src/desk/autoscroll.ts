@@ -11,7 +11,7 @@
 // Native drags (the sidebar's, the desk's) all share one, fed by a listener
 // on the window (`useDragScroll`): it stops on drop, on drag end, or when
 // drag events stop coming. The cell drag, a pointer drag, runs its own
-// (../plane/layout/drag.ts) and stops it on release or Escape.
+// (../plane/arrangement/layout/drag.ts) and stops it on release or Escape.
 
 import { useEffect } from "react";
 

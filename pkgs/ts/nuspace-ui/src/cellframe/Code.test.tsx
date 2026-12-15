@@ -7,7 +7,7 @@ import { SAVE_DELAY } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { FocusReq } from "../plane/state";
+import type { FocusReq } from "../plane/base/state";
 import { SourceEditor } from "./Code";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

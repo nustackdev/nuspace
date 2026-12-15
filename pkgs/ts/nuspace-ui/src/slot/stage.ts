@@ -35,7 +35,7 @@ import type { Frame, Path } from "@nustackdev/ui-core";
 import { nodeAt, pathKey, tree, useProps } from "@nustackdev/ui-kit";
 import { useMemo } from "react";
 import { forgetShown } from "../cellframe/shown";
-import type { CellSpec } from "../plane/types";
+import type { CellSpec } from "../plane/base/types";
 import { runUiPath, SLOTS, slotPath, slotUiPath } from "./address";
 
 // -- Refused drawings ----------------------------------------------------------

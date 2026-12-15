@@ -26,7 +26,7 @@
 //
 // The editor's own wiring (caret, selection, the source a plane opens, a
 // press in the row, the drop marks of a drag) is the PlaneRef's to hand in
-// (../plane/Plane.tsx); left out, the frame keeps its source toggle to
+// (../plane/base/Plane.tsx); left out, the frame keeps its source toggle to
 // itself and offers no delete.
 //
 // Nothing here knows what the cell draws. A press inside it is reported
@@ -47,9 +47,9 @@ import {
 	docProgramLoadingLine,
 	docProgramLoadingLineShort,
 } from "../design";
-import { LAYOUT_ROW } from "../plane/layout/attrs";
-import type { FocusReq } from "../plane/state";
-import type { CellStatus, ExitDir } from "../plane/types";
+import { LAYOUT_ROW } from "../plane/arrangement/layout/attrs";
+import type { FocusReq } from "../plane/base/state";
+import type { CellStatus, ExitDir } from "../plane/base/types";
 import { useUiPath } from "../slot/address";
 import type { SlotId } from "../slot/id";
 import { restartNode, setProg } from "../space/ref";

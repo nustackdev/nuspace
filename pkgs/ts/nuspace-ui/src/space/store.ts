@@ -35,7 +35,7 @@ import { type NodeHandler, OP_ERROR, type Path, type Props } from "@nustackdev/u
 import { type NodeEntry, nodeAt, shallowEqual, tree, useNodeSelect } from "@nustackdev/ui-kit";
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { applyListAt, ensureNode, useListIds } from "../core/lists";
-import type { CellStatus } from "../plane/types";
+import type { CellStatus } from "../plane/base/types";
 import { coerceNode, coerceState, type SpaceNode, sameNode } from "./types";
 
 /** Where the SpaceRef node sits when nothing has said otherwise. */

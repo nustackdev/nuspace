@@ -15,7 +15,7 @@
 // them.
 
 import { useEffect, useMemo, useState } from "react";
-import type { CellState } from "../plane/types";
+import type { CellState } from "../plane/base/types";
 import { ask as askSpace } from "./ref";
 
 /** One run, a cell's or a plane's. */

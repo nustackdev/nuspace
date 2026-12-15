@@ -20,8 +20,8 @@
 import { Code, type CodeProps, type FocusAt, Shortcut, useLeaveGuard } from "@nustackdev/ui-kit";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { docSourceDot, docSourceFoot } from "../design";
-import type { FocusReq } from "../plane/state";
-import type { ExitDir } from "../plane/types";
+import type { FocusReq } from "../plane/base/state";
+import type { ExitDir } from "../plane/base/types";
 
 /** The live view the kit's block hands up through `onView`. */
 type CodeView = NonNullable<Parameters<NonNullable<CodeProps["onView"]>>[0]>;

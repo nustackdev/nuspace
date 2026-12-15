@@ -10,7 +10,7 @@ import { TooltipProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CellState } from "../plane/types";
+import type { CellState } from "../plane/base/types";
 import { holdShown } from "../space/store";
 import { mountSpace, spaceOp } from "../space/testing";
 import { CellFrame } from "./CellFrame";

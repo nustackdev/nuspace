@@ -7,7 +7,7 @@
 // to a frame that shows it (../cellframe). msgpack payloads arrive untyped,
 // so every field is narrowed here and nowhere else.
 
-import type { CellState, CellStatus } from "../plane/types";
+import type { CellState, CellStatus } from "../plane/base/types";
 
 /** What a node is: a plane, a cell, or the space row the sidebar roots on. */
 export type NodeKind = "plane" | "cell" | "space";

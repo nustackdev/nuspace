@@ -3,13 +3,13 @@
 // prog, for the run the slot draws (`drawn`, ./state.ts).
 //
 // A restart names a new run while the old one still shows. The old drawing
-// stays until the new run's PlaneRef paints (../plane/ref.ts `painted`),
+// stays until the new run's PlaneRef paints (../plane/base/ref.ts `painted`),
 // then the slot swaps to it at once (./stage.ts `swapRun`), so a restart
 // never blanks the plane. A run named "" (none) swaps at once; one that has
 // not painted `SILENT_AFTER` in is swapped to all the same.
 //
 // The slot only hosts it. The PlaneRef component (wire type `Plane`, each
-// shell its own face: ../plane/PlaneRef.tsx, ../plane/phone/PhonePlane.tsx)
+// shell its own face: ../plane/base/PlaneRef.tsx, ../plane/phone/PhonePlane.tsx)
 // draws the plane's cells, each in a CellFrame (../cellframe), from the
 // props its prog paints; until a node of that type lands the slot holds its
 // skeleton. One that has not landed `SILENT_AFTER` in says `silent`
@@ -20,7 +20,7 @@
 import type { Path } from "@nustackdev/ui-core";
 import { NodeView, nodeAt, pathKey, useNodeSelect } from "@nustackdev/ui-kit";
 import { useEffect, useMemo, useState } from "react";
-import { PLANE_REF, painted } from "../plane/ref";
+import { PLANE_REF, painted } from "../plane/base/ref";
 import { slotPath, uiPath, useDrawnRun } from "./address";
 import { Fallback } from "./Fallback";
 import type { SlotId } from "./id";

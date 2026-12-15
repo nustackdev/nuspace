@@ -3,8 +3,8 @@
 // so it loads with the desktop shell's chunk and never on a phone.
 
 import { type NodeEntry, register } from "@nustackdev/ui-kit";
-import { PlaneRef } from "../plane/PlaneRef";
-import { PLANE_REF, planeEntry } from "../plane/ref";
+import { PlaneRef } from "../plane/base/PlaneRef";
+import { PLANE_REF, planeEntry } from "../plane/base/ref";
 import { ShellRef } from "./shell";
 import { SidebarRef } from "./sidebar";
 

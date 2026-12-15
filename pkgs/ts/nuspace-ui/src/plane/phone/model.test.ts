@@ -1,8 +1,8 @@
 // The phone face's logic: what the add menu lists. Where Add cell adds a
-// cell is the arrangement's (../writes.test.ts).
+// cell is the arrangement's (../base/writes.test.ts).
 
 import { describe, expect, it } from "vitest";
-import type { CellSpec } from "../types";
+import type { CellSpec } from "../base/types";
 import { addCellGroups } from "./model";
 
 const spec = (name: string, label = name): CellSpec => ({ name, label });
