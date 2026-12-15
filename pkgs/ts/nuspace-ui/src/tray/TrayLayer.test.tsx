@@ -17,7 +17,7 @@ import type { Desk } from "../desk/model";
 import type { PlaneTree } from "../sidebar/types";
 import { slotPath } from "../slot/address";
 import { SPACE } from "../space/store";
-import { feedTree, spaceOp } from "../space/testing";
+import { feedTree, seedNodes } from "../space/testing";
 import { closeTrayPane, getTrays, inTray, setTrayState, trayLink, trayPlane } from "./store";
 import { REPLACE, TrayLayer } from "./TrayLayer";
 
@@ -48,9 +48,7 @@ beforeEach(() => {
 	root = createRoot(host);
 	act(() => trayPlane({ plane: "p1", params: {} }));
 	act(() => {
-		spaceOp("set_nodes", {
-			nodes: [{ id: "p1", kind: "plane", name: "notes", title: "Notes", classes: ["web"] }],
-		});
+		seedNodes([{ id: "p1", kind: "plane", name: "notes", title: "Notes", classes: ["web"] }]);
 		tree.write(
 			slotPath(STAGE, "p1").map((s) => [s, null] as [string, null]),
 			{ plane: "p1", trail: [] },

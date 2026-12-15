@@ -5,10 +5,11 @@ anyone. Per tab, one arm:
 
 1. ``web.open_tab(sid)``: the tab's ``Conn.connections[sid]`` row;
 2. in parallel: the slot arm, and the shell boot followed by the listing,
-   sidebar, shell, space, desks and tray drivers. The slot arm subscribes
+   sidebar, shell, space, rows, desks and tray drivers. The slot arm subscribes
    beside the boot rather than after it, so the browser's first
    ``slots.open`` cannot land before anybody listens;
-3. on every way out, ``web.close_tab(sid)``: nav stops its slots' runs.
+3. on every way out, ``web.close_tab(sid)``: nav stops its slots' runs,
+   and the store rows the tab watched go with its row.
 
 **The slot arm.** ShellRef's ``slots.open`` carries the full ordered list
 of open slots, ``{slot, plane, params, viewer}`` each, left to right. It
@@ -42,6 +43,7 @@ from nuspace.ops.brackets import atomic
 from .. import ops as web
 from ..drivers._arms import Arms, field_dicts
 from ..drivers.desks import desks_feed
+from ..drivers.rows import rows_feed
 from ..drivers.shell import listing_feed, shell_feed
 from ..drivers.sidebar import sidebar_feed
 from ..drivers.space import space_feed
@@ -171,9 +173,10 @@ def connection(sid: nu.StrArg) -> nu.Nu:
     feeds = Shell.boot() >> nu.ParallelAsync(
         listing_feed(Shell.shell, Shell.sidebar),
         sidebar_feed(Shell.sidebar, Shell.space, sid, Shell.toast),
-        shell_feed(Shell.shell, Shell.space, sid, Shell.toast),
+        shell_feed(Shell.shell, sid, Shell.toast),
         space_feed(Shell.space, sid, Shell.toast),
-        desks_feed(Shell.desks, Shell.space, Shell.toast),
+        rows_feed(Shell.space, sid, Shell.toast),
+        desks_feed(Shell.desks, Shell.toast),
         tray_feed(Shell.tray, sid),
     )
     gone = atomic(nu.IfDo(Conn.connections.contains(sid), web.close_tab(sid)))

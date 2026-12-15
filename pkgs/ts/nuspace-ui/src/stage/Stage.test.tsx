@@ -31,7 +31,7 @@ import { slotPath } from "../slot/address";
 import { NOT_FOUND_TEXT } from "../slot/NotFound";
 import type { SlotRecord } from "../slot/shown";
 import { SPACE } from "../space/store";
-import { spaceOp } from "../space/testing";
+import { seedNodes } from "../space/testing";
 import { closeTrayPane, getTrays, inTray, trayLink, trayPlane } from "../tray/store";
 import { Stage } from "./Stage";
 
@@ -163,11 +163,11 @@ function landSlot(
 		const nodes = [...trail, ...(title === undefined ? [] : [{ id: plane, title }])].map((n) => ({
 			id: n.id,
 			kind: "plane",
-			name: n.id,
-			title: n.title,
+			// An entry has one name, which every face draws.
+			name: n.title || n.id,
 			classes: ["web"],
 		}));
-		if (nodes.length) spaceOp("set_nodes", { nodes });
+		if (nodes.length) seedNodes(nodes);
 		tree.write(
 			slotPath(VIEWER, plane).map((s) => [s, null]),
 			{ plane, trail: trail.map((c) => c.id) },

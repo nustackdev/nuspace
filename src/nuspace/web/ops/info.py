@@ -1,10 +1,12 @@
-"""What the web device reads off the space to hand a tab: node rows, infos, statuses, trails.
+"""What the web device reads off the space to hand a tab: store rows, infos, statuses, trails.
 
 Bare reads, the caller brackets them. None reads a plane's membership:
 counts are the ones the core ops keep, a page of targets is a window of the
-planes index. Everything a tab
-shows of a node goes through :func:`node_row`, so a slot header, a
-CellFrame and a sidebar row name a node the same way.
+planes index. Every row the tab's store holds is read here, one reader per
+table (:data:`~nuspace.web.refs.space.TABLES`): :func:`node_row`,
+:func:`source_row`, :func:`entry_row`, :func:`run_row`. Each reads ``None``
+for a key whose thing is gone, so every surface names a node, an entry or a
+run the same way.
 
 Safe for a worker to import: it pulls in no server.
 """
@@ -25,7 +27,8 @@ from nuspace.shapes import (
     Space,
 )
 from nuspace.shapes.node import ROOT
-from nuspace.utils.tree import chain_of, entry, parent_of, parents
+from nuspace.shapes.run import KEY_SEP
+from nuspace.utils.tree import chain_of, entry, parent_of, parents, path_of, stamped, stamped_above
 
 from ..refs.space import (
     ROOT_ID,
@@ -43,11 +46,18 @@ __all__ = [
     "TARGETS_PAGE",
     "cell_info",
     "chain_or_none",
+    "entry_at",
+    "entry_chain",
+    "entry_row",
     "info",
     "node_row",
+    "permalink",
     "plane_facts",
     "plane_info",
+    "run_at",
+    "run_row",
     "slot_run",
+    "source_row",
     "status_of",
     "store_id",
     "targets",
@@ -70,32 +80,173 @@ def store_id(node: nu.StrArg) -> nu.Str:
     return nu.Str(nu.Switch(node, {ROOT_ID: ROOT}, default=node))
 
 
-def node_row(node: nu.StrArg, parent: nu.StrArg, *, framed: bool = False) -> nu.Dict:
-    """One node as the space store holds it, reached through ``parent``. Bare read.
+def node_row(node: nu.StrArg) -> nu.Dict:
+    """One node's row of the ``nodes`` table, ``None`` for no node by that id. Bare read.
 
-    ``{id, kind, name, title, icon, classes, system, parent, spec}``:
-    ``name`` and ``title`` are its entry's name in ``parent``, ``parent`` the
-    browser's id for it. ``framed`` adds what a CellFrame draws: ``source``
-    and ``draws`` (whether its prog draws, ``"ui"`` among its fabrics). Cost:
-    O(1), a few reads.
+    ``{id, kind, classes, icon, spec, system, draws}``: the node itself,
+    wherever it sits. ``draws`` is whether its prog draws (``"ui"`` among
+    its fabrics). Its names are its entries' (:func:`entry_row`), its
+    source a row of its own (:func:`source_row`). Cost: O(1), a few reads.
     """
     row = Space.nodes[node]
-    name = entry(parent, node).name.fallback("")
-    fields = {
-        "id": node,
-        "kind": row.kind.fallback(""),
-        "name": name,
-        "title": name,
-        "icon": row.icon.fallback(""),
-        "classes": row.classes.fallback([]),
-        "system": row.system.fallback(False),
-        "parent": wire_id(parent),
-        "spec": row.spec.fallback(""),
-    }
-    if framed:
-        fields["source"] = nu.str(row.prog.fallback(""))
-        fields["draws"] = nu.List(row.fabrics.fallback([])).contains("ui")
-    return nu.Dict.of(**fields)
+    fields = nu.Dict.of(
+        id=node,
+        kind=row.kind.fallback(""),
+        classes=row.classes.fallback([]),
+        icon=row.icon.fallback(""),
+        spec=row.spec.fallback(""),
+        system=row.system.fallback(False),
+        draws=nu.List(row.fabrics.fallback([])).contains("ui"),
+    )
+    return nu.Dict(nu.If(Space.nodes.contains(node), fields, None))
+
+
+def source_row(node: nu.StrArg) -> nu.Dict:
+    """One node's row of the ``sources`` table, ``{id, source}``, ``None`` for no node by that id. Bare read."""
+    source = nu.Dict.of(id=node, source=nu.str(Space.nodes[node].prog.fallback("")))
+    return nu.Dict(nu.If(Space.nodes.contains(node), source, None))
+
+
+def permalink(chain: nu.ListArg) -> nu.Str:
+    """The entry a chain of ids ends on, as the store keys it: ``/@<plane>``, or ``/@<parent>/@<cell>`` for a leaf.
+
+    Planes form a tree, so a plane's key is its id alone. A leaf cell may
+    sit in several planes, so its key names the one it sits in, by the id
+    the browser calls it (:func:`wire_id`). Cost: O(1), one read.
+    """
+    ids = nu.List(chain)
+    node = nu.Str(ids[-1])
+    plane = Space.nodes[node].kind.fallback("") == "plane"
+    alone = plane.or_(ids.len() < 2)
+    return nu.Str(nu.If(alone, nu.Str("/@") + node, nu.Str("/@") + wire_id(ids[-2]) + "/@" + node))
+
+
+def entry_at(key: nu.StrArg) -> nu.List:
+    """What a permalink names, ``[parent, node]`` by store ids, ``[]`` for a malformed one. A read.
+
+    ``/@<plane>`` is the plane through its one parent, ``/@<parent>/@<cell>``
+    the cell through ``parent`` (:data:`~nuspace.web.refs.space.ROOT_ID` for
+    the top level). Cost: O(links) for a plane's, nothing for a leaf's.
+    """
+    parts = nu.List(nu.Str(key).split("/@"))
+    leaf = parts.len() == 3
+    well = (nu.Str(parts[0]) == "").and_(leaf.or_(parts.len() == 2))
+    node = nu.Str(parts[-1])
+    parent = nu.If(leaf, store_id(nu.Str(parts[1])), parent_of(node))
+    return nu.List(nu.If(well.and_(node != ""), nu.List.of(parent, node), nu.Literal([])))
+
+
+def entry_chain(parent: nu.StrArg, node: nu.StrArg) -> nu.List:
+    """The chain of ids from root to ``node`` reached through plane ``parent``, ``[]`` while ``parent`` is not in the space. A read.
+
+    Cost: O(depth).
+    """
+    above = nu.List(nu.If(nu.Str(parent) == ROOT, nu.List.of(ROOT), chain_or_none(parent)))
+    return nu.List(nu.If(above.len() > 0, above + nu.List.of(node), nu.Literal([])))
+
+
+def entry_row(key: nu.StrArg) -> nu.Dict:
+    """One entry's row of the ``entries`` table, by its permalink (:func:`permalink`). Bare read.
+
+    ``{key, node, parent, name, path, removed}``: ``parent`` is the plane
+    it sits in as the browser names it, ``name`` its name there, ``path``
+    its named path through that plane (``/home/growth/roadmap``), as a
+    cell path spells it (:func:`~nuspace.utils.tree.path_of`). ``removed``
+    when its entry or one above it carries a removal stamp: the restore
+    path reads it. ``None`` when the key names no entry: malformed, no
+    node, no entry in that plane, or a plane not in the space. Cost:
+    O(depth).
+    """
+    at = entry_at(key)
+
+    def read(parent: nu.Str, node: nu.Str) -> nu.Dict:
+        chain = entry_chain(parent, node)
+        there = (
+            (chain.len() > 0)
+            .and_(Space.nodes.contains(node))
+            .and_(Space.entries[parent].children.contains(node))
+        )
+        row = nu.Dict.of(
+            key=key,
+            node=node,
+            parent=wire_id(parent),
+            name=entry(parent, node).name.fallback(""),
+            path=path_of(chain),
+            removed=stamped(parent, node).or_(stamped_above(parent) != ""),
+        )
+        return nu.Dict(nu.If(there, row, None))
+
+    return nu.Dict(nu.If(at.len() == 2, read(nu.Str(at[0]), nu.Str(at[1])), None))
+
+
+def run_at(key: nu.StrArg) -> nu.List:
+    """What a run key names, ``[run, exec]``: ``exec`` ``""`` for the run itself, ``[]`` for a malformed key. A read.
+
+    ``<run>`` is a run, ``<run>/<exec key>`` one exec inside it, keyed as
+    the run keys its execs (``Space.execs[run].cells``: a cell's id, or the
+    chain below the run's cell joined by ``/``).
+    """
+    split = nu.Str(key).partition(KEY_SEP)
+    run = nu.Str(split[0])
+    return nu.List(nu.If(run != "", nu.List.of(run, split[2]), nu.Literal([])))
+
+
+def _run_state(run: nu.StrArg) -> nu.Str:
+    """What a run is doing, one of :data:`~nuspace.web.refs.space.STATES`. Bare read.
+
+    Ended, by its exit as an exec's reads (failed, stopped, else idle).
+    Started and not ended, running; not started yet, starting.
+    """
+    row = Space.runs[run]
+    ended = nu.Str(nu.Switch(row.exit.fallback(""), _ENDED, default=STATE_IDLE))
+    going = nu.If(row.started_at.exists(), STATE_RUNNING, STATE_STARTING)
+    return nu.Str(nu.If(row.ended_at.exists(), ended, going))
+
+
+def run_row(key: nu.StrArg) -> nu.Dict:
+    """One run's row of the ``runs`` table, by its run key (:func:`run_at`). Bare read.
+
+    ``{id, node, entry, state, error, started, ended}``: ``id`` is the key,
+    ``node`` what runs, ``entry`` the permalink it was reached through
+    (:func:`permalink`), ``state`` one of
+    :data:`~nuspace.web.refs.space.STATES`, ``error`` its error when
+    failed, else ``""``. ``started`` and ``ended`` are epoch seconds or
+    ``None``. A run's own key reads the run; ``<run>/<exec key>`` reads
+    that exec in it (:func:`status_of`), so one cell shown in two runs is
+    two keys. ``None`` when the run is not there or the key is malformed.
+    Cost: O(1), a few reads.
+    """
+    at = run_at(key)
+
+    def read(run: nu.Str, cell: nu.Str) -> nu.Dict:
+        row = Space.runs[run]
+        chain = nu.List(row.cell.fallback([]))
+        state = _run_state(run)
+        own = nu.Dict.of(
+            id=key,
+            node=chain[-1],
+            entry=permalink(chain),
+            state=state,
+            error=nu.If(state == STATE_FAILED, row.error.fallback(""), ""),
+            started=row.started_at.fallback(None),
+            ended=row.ended_at.fallback(None),
+        )
+        ex = Space.execs[run].cells[cell]
+        status = nu.Dict(status_of(run, cell))
+        node = nu.Str(ex.node.fallback(nu.Str(cell).rpartition(KEY_SEP)[2]))
+        cells = nu.Dict.of(
+            id=key,
+            node=node,
+            entry=permalink(nu.List(ex.cell.fallback(chain + nu.List.of(node)))),
+            state=status["state"],
+            error=status["error"],
+            started=ex.started_at.fallback(None),
+            ended=ex.ended_at.fallback(None),
+        )
+        there = Space.runs.contains(run).and_(chain.len() > 0)
+        return nu.Dict(nu.If(there, nu.If(cell == "", own, cells), None))
+
+    return nu.Dict(nu.If(at.len() == 2, read(nu.Str(at[0]), nu.Str(at[1])), None))
 
 
 def slot_run(sid: nu.StrArg, slot: nu.StrArg) -> nu.Str:

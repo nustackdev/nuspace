@@ -1,8 +1,8 @@
 """A tab's session with no socket, for tests and benches that boot a tab's feeds in process.
 
 Besides keeping the frames, it joins them the way the browser does: the
-space store (``set_nodes``, ``drop_nodes``, ``tree.*``, ``set_status`` on
-``space``), each slot's node (``shell/slots/<slot>``, the explorer's
+space store (``set_rows``, ``drop_rows``, ``tree.*`` on ``space``), each
+slot's node (``shell/slots/<slot>``, the explorer's
 ``explorer.*`` among it), the desks and the planes tree. Every ordered list
 is applied change by change, as the browser keeps it.
 """
@@ -58,9 +58,10 @@ class FakeSession(WsSession):
         """One ShellRef event, as the browser emits it."""
         self.notify(SHELL, {"event": event, **fields})
 
-    def shown(self, slot: str, plane: str, show: list[str] = (), hide: list[str] = ()) -> None:
-        """``slot.shown``: what slot ``slot`` started and stopped showing of ``plane``."""
-        self.shell_event("slot.shown", slot=slot, plane=plane, show=list(show), hide=list(hide))
+    def watch(self, table: str, *keys: str, on: bool = True) -> None:
+        """SpaceRef ``watch``: each key of ``table`` gets its first user (``on``), or loses its last."""
+        for key in keys:
+            self.space_event("watch", table=table, key=key, on=on)
 
     def open_slots(self, *planes: str, params: dict | None = None, **slots: str) -> None:
         """``slots.open``: slot ``x<plane>`` per plane given, then any ``slot=plane`` pairs, left to right."""
@@ -97,26 +98,41 @@ class FakeSession(WsSession):
 
     # --- What the browser holds, from the writes so far -----------------------------
 
-    def nodes(self) -> dict[str, dict]:
-        """The space store's nodes by id: upserts merged, drops applied."""
+    def rows(self, table: str) -> dict[str, dict]:
+        """The space store's rows of ``table`` by key: upserts whole, drops applied."""
         out: dict[str, dict] = {}
         for w in self.writes_on(SPACE):
-            if w["op"] == "set_nodes":
-                for row in w["nodes"]:
-                    out[row["id"]] = {**out.get(row["id"], {}), **row}
-            elif w["op"] == "drop_nodes":
-                for i in w["ids"]:
-                    out.pop(i, None)
+            if w.get("table") != table:
+                continue
+            if w["op"] == "set_rows":
+                out.update(w["rows"])
+            elif w["op"] == "drop_rows":
+                for k in w["keys"]:
+                    out.pop(k, None)
         return out
 
-    def dropped(self) -> set[str]:
-        """Every id a ``drop_nodes`` named and no later ``set_nodes`` brought back."""
+    def nodes(self) -> dict[str, dict]:
+        """The space store's ``nodes`` rows by id."""
+        return self.rows("nodes")
+
+    def entries(self) -> dict[str, dict]:
+        """The space store's ``entries`` rows by permalink."""
+        return self.rows("entries")
+
+    def runs(self) -> dict[str, dict]:
+        """The space store's ``runs`` rows by run key."""
+        return self.rows("runs")
+
+    def dropped(self, table: str) -> set[str]:
+        """Every key of ``table`` a ``drop_rows`` named and no later ``set_rows`` brought back."""
         gone: set[str] = set()
         for w in self.writes_on(SPACE):
-            if w["op"] == "drop_nodes":
-                gone |= set(w["ids"])
-            elif w["op"] == "set_nodes":
-                gone -= {r["id"] for r in w["nodes"]}
+            if w.get("table") != table:
+                continue
+            if w["op"] == "drop_rows":
+                gone |= set(w["keys"])
+            elif w["op"] == "set_rows":
+                gone -= set(w["rows"])
         return gone
 
     def planes(self) -> dict[str, list[str]]:
@@ -148,10 +164,6 @@ class FakeSession(WsSession):
                 held.pop(w["desk_id"], None)
         return order, held
 
-    def statuses(self, slot: str) -> dict[str, dict]:
-        """One slot's statuses by id, the latest per id."""
-        return {w["id"]: w for w in self.writes("set_status", SPACE) if w["slot"] == slot}
-
     def held(self, slot: str) -> dict:
         """What slot ``slot``'s node holds: ``plane``, ``trail``, ``fallback``, ``run``, ``explorer``, ``cards``, ``more``."""
         out: dict = {"fallback": None, "cards": []}
@@ -176,16 +188,18 @@ class FakeSession(WsSession):
     def tree(self) -> dict[str, dict]:
         """The planes tree as the browser joins it: every listed plane with its branch's ``children``.
 
-        The space row (``space``) is there once its branch shipped.
+        Each plane carries its node row and its entry row (``/@<id>``),
+        whichever the test watched. The space row (``space``) is there once
+        its branch shipped.
         """
-        nodes, planes = self.nodes(), self.planes()
+        nodes, entries, planes = self.nodes(), self.entries(), self.planes()
         out: dict[str, dict] = {}
         if "space" in planes:
             out["space"] = {"id": "space", "kind": "space", "children": planes["space"]}
         for ids in planes.values():
             for i in ids:
-                if i in nodes:
-                    out[i] = {**nodes[i], "children": planes.get(i, [])}
+                row = {**nodes.get(i, {}), **entries.get(f"/@{i}", {})}
+                out[i] = {"id": i, **row, "children": planes.get(i, [])}
         return out
 
     def writes_on(self, at: tuple[str, ...]) -> list[dict]:

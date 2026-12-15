@@ -28,7 +28,7 @@ import { slotPath } from "../slot/address";
 import { slotIdOf } from "../slot/id";
 import type { Fallback } from "../slot/state";
 import { TITLE_FALLBACK } from "../slot/titles";
-import { useSpaceNode } from "../space/store";
+import { usePlaneNode } from "../space/store";
 
 /** The product name, the title with nothing open. */
 export const DEFAULT_TITLE = "nuspace";
@@ -141,7 +141,7 @@ export function useTab(stage: Path | null): void {
 	const desk = route.kind === "item" || route.kind === "desk" ? route.name || DEFAULT_TITLE : "";
 	const empty = route.kind === "desk";
 	const focused = useFocusedRoute();
-	const node = useSpaceNode(stage && focused ? focused : null);
+	const node = usePlaneNode(stage && focused ? focused : null);
 	const absent = useNodeSelect(
 		stage && focused ? slotPath(stage, slotIdOf(focused)) : NOWHERE,
 		(n) => (n?.props.fallback as Fallback | null | undefined)?.reason === "absent",

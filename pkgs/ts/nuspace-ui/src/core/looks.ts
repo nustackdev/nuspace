@@ -2,9 +2,9 @@
 // it may not have open, a desk folder row first.
 //
 // Off the space store (../space/store.ts), where every surface names a node,
-// so a rename shows in a desk folder the moment it lands anywhere. The desks
-// feed puts every plane a desk links to there; one not landed yet, or gone,
-// reads "Untitled".
+// so a rename shows in a desk folder the moment it lands anywhere. Each
+// plane's entry and node are held while a reader shows it; one not landed
+// yet, or gone, reads "Untitled".
 //
 // The browser tab names only the focused slot's plane (../shell/tab.ts).
 

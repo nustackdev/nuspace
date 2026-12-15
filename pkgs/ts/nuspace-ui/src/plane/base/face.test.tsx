@@ -29,7 +29,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { uiPath } from "../../slot/address";
 import { type SlotHost, SlotHostContext } from "../../slot/host";
-import { mountSpace, spaceOp } from "../../space/testing";
+import { mountSpace, seedNodes } from "../../space/testing";
 import { PlaneRef } from "./PlaneRef";
 import { PLANE_REF, planeEntry } from "./ref";
 import { ARRANGEMENT, MEMBERSHIP, VIEWPORT } from "./wire";
@@ -111,8 +111,8 @@ const events = () =>
 
 function feed(...ids: string[]) {
 	act(() =>
-		spaceOp("set_nodes", {
-			nodes: ids.map((id) => ({
+		seedNodes(
+			ids.map((id) => ({
 				id,
 				kind: "cell",
 				name: id,
@@ -120,7 +120,7 @@ function feed(...ids: string[]) {
 				source: "",
 				draws: false,
 			})),
-		}),
+		),
 	);
 }
 

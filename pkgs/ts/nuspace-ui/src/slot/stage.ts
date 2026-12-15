@@ -34,7 +34,6 @@
 import type { Frame, Path } from "@nustackdev/ui-core";
 import { nodeAt, pathKey, tree, useProps } from "@nustackdev/ui-kit";
 import { useMemo } from "react";
-import { forgetShown } from "../cellframe/shown";
 import type { CellSpec } from "../plane/base/types";
 import { runUiPath, SLOTS, slotPath, slotUiPath } from "./address";
 
@@ -107,7 +106,6 @@ export function settleSlots(shell: Path, open: readonly string[]): void {
 		replaced.delete(id);
 		takeDown(ui);
 		tree.remove([...slots, id]);
-		forgetShown(id);
 	}
 }
 

@@ -12,7 +12,8 @@
 //
 // The bar: while a plane shows solo, its path is its slot's trail (the
 // planes above it, top first, root left out) and its own name, names being
-// required and unique per parent, all read off the space store. Once all
+// required and unique per parent, all read off the space store, their rows
+// held while the bar follows them. Once all
 // have landed the router is told (`showPath`), and again on every change, so
 // a rename or a move while it shows moves the bar too, and on every move of
 // the bar, so a permalink to the plane already shown lands on its path.
@@ -23,7 +24,7 @@ import { useEffect, useMemo } from "react";
 import { slotPath } from "../slot/address";
 import { slotIdOf } from "../slot/id";
 import { sendShell } from "../slot/shown";
-import { useSpaceNodesOf } from "../space/store";
+import { usePlaneNodes } from "../space/store";
 import type { SpaceNode } from "../space/types";
 import { onResolveAsk, setResolved, showPath, useBarPath, useRoute } from "./router";
 import { useWatched } from "./watched";
@@ -60,7 +61,7 @@ export function useSlotNames(slot: Path | null | undefined, plane: string): stri
 		slot ? (n?.props.trail as string[] | undefined) : undefined,
 	);
 	const ids = useMemo(() => (trail ? [...trail, plane] : NO_IDS), [trail, plane]);
-	const nodes = useSpaceNodesOf(ids);
+	const nodes = usePlaneNodes(ids);
 	const names = trail ? nodes.map((node) => nameOf(node ?? undefined)) : [];
 	const key = trail && names.every(Boolean) ? JSON.stringify(names) : "";
 	return useMemo(() => (key ? (JSON.parse(key) as string[]) : null), [key]);

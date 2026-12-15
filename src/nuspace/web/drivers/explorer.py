@@ -13,9 +13,8 @@ The explorer is read-only and asks nothing. Its slot gets, on its node
   ``explorer.remove``), and ``explorer.more`` when that flips. Woken by a
   child added, removed, restored or transferred, the order moving, and the
   window's size: never by a cell's own write. A card is a CellFrame: the
-  browser shows it in ``slot.shown`` and its row, source included, comes
-  live from there (:mod:`.cellframe`), so a rename or a prog edit reaches
-  the card, not the window. Cost a wake: O(window).
+  browser watches its rows, source included (:mod:`.rows`), so a rename
+  or a prog edit reaches the card, not the window. Cost a wake: O(window).
 
 A slot the plane's own PlaneRef draws gets nothing here: its menu asks
 SpaceRef ``info``. Follows the viewer as it changes (the plane given or

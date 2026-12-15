@@ -29,7 +29,7 @@ import { useLayoutEffect, useMemo, useState } from "react";
 import { usePlaneLooks } from "../../core/looks";
 import { focusPane, type Route } from "../../core/router";
 import { mobileDesk } from "../../design";
-import { useSpaceNode } from "../../space/store";
+import { usePlaneNode } from "../../space/store";
 import { EditHeader, MenuButton, MobileSlot } from "../MobileSlot";
 import { useEditing } from "../plane/editing";
 import { PlaneMenu } from "../plane/PlaneMenu";
@@ -119,7 +119,7 @@ function DeskHeader({
 	count: string | null;
 	onMenu: () => void;
 }) {
-	const node = useSpaceNode(plane || null);
+	const node = usePlaneNode(plane || null);
 	const looks = usePlaneLooks(useMemo(() => (plane ? [plane] : []), [plane]));
 	const title = node?.title || looks[plane]?.title || "";
 	const where = [title, count].filter(Boolean).join(" · ");

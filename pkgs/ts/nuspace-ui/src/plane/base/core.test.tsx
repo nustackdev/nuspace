@@ -20,8 +20,7 @@ import {
 } from "@nustackdev/ui-kit";
 import { act, useEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { flushShown } from "../../cellframe/shown";
-import { holdsShown } from "../../space/store";
+import { cellKey, watchesRow } from "../../space/store";
 import { spaceOp } from "../../space/testing";
 import { sugars as SUGARS, type Sugar } from "../cells/sugar";
 import type { PlaneApi } from "./api";
@@ -48,7 +47,6 @@ import {
 	root,
 	row,
 	SLOT,
-	SLOT_ID,
 	selected,
 	title,
 	typeInto,
@@ -96,6 +94,20 @@ function spy(cls = "prose", claim = false) {
 	};
 	return { sugar, seen, api: () => api as PlaneApi | null };
 }
+
+describe("what the plane asks for", () => {
+	it("holds the node of a cell whose editor takes commands, and lets it go as the editor leaves", () => {
+		render([cell("a"), cell("b", [])]);
+		expect(watchesRow("nodes", "a")).toBe(false);
+		mountDoc("a");
+		expect(watchesRow("nodes", "a")).toBe(true);
+		expect(watchesRow("nodes", "b")).toBe(false);
+		act(() => {
+			for (const leave of leaves.splice(0)) leave();
+		});
+		expect(watchesRow("nodes", "a")).toBe(false);
+	});
+});
 
 describe("the sugar layer removed", () => {
 	it("is what every test here runs: the registry has sets, these planes get none", () => {
@@ -470,16 +482,14 @@ describe("cell selection", () => {
 		expect(row("b")).toBeNull();
 	});
 
-	it("lets a List cell go from what names it when its drop lands after its frame let it go", () => {
+	it("lets a List cell go from what names it when its entry drops after it left the window", () => {
 		render([cell("a", []), cell("b", [])], { arrangement: "list" });
 		act(() => patchEditor(SLOT, { selected: ["b"], anchor: "b" }));
 		// Out of the window first: still the plane's, still selected.
 		render([cell("a", [])], { arrangement: "list" });
-		act(() => flushShown());
-		expect(holdsShown(SLOT_ID, "b")).toBe(false);
 		expect(selected()).toEqual(["b"]);
-		// Its drop comes later, with no slot holding it shown: let go all the same.
-		act(() => spaceOp("drop_nodes", { ids: ["b"] }));
+		// Its entry drops later: let go all the same.
+		act(() => spaceOp("drop_rows", { table: "entries", keys: [cellKey("p1", "b")] }));
 		expect(selected()).toEqual([]);
 		expect(readEditor(SLOT).anchor).toBeNull();
 	});

@@ -1,29 +1,26 @@
 // CellFrame: the generic frame around every cell a PlaneRef shows. The
-// PlaneRef mounts one per id it draws and never reads a cell itself: the
-// frame asks for its own data, so not shown means not sent.
+// PlaneRef mounts one per id it draws and never reads a cell itself.
 //
-// As it mounts it registers its id under its slot and plane (./shown.ts);
-// the server then feeds the space store that id's node (name, source, draws,
-// classes) and its status in the slot's run (../space/store.ts). It draws:
+// It draws what the cell draws at once and waits on nothing: a cell scrolled
+// into view, first time or not, shows its ui the moment it is there. At rest
+// it asks the server for nothing; what its chrome shows is asked for by the
+// part that shows it, while it shows it (../space/store.ts):
 //
 //   the cell's UI    what the cell's prog draws, at `<shell>/ui/<slot>/<run>/<id>`
 //                    for the run its slot draws (../slot/address.ts), through
-//                    `NodeView` (./Program.tsx)
-//   its status       the error in place
-//   its wait         its own skeleton until its node lands, holding the name
-//                    it last had a moment, so a cell never blanks: there is
-//                    no all-or-nothing gate over the plane. Shown only once
-//                    the wait runs past the kit's skeleton delay
-//                    (./CellSkeleton.tsx), so a quick node never flashes it
+//                    `NodeView` (./Program.tsx). A cell that died draws its
+//                    own error there
 //   its hold         50px while it has drawn nothing, gone once anything
 //                    draws (../design/cellframe.ts `cellFrameUndrawn`)
-//   No view          a cell that draws nothing keeps one quiet line
-//   its source       the editor, saved as SpaceRef `set_prog`
+//   No view          a cell that draws nothing keeps one quiet line: its
+//                    node, held only once the view is late, says so
+//   its source       the editor, fed while open, saved as SpaceRef `set_prog`
 //   its gutter       the chip and the menu: info, copy id, source, restart
-//                    (all SpaceRef), plus what the PlaneRef hands it: the
-//                    drag (an enabled arrangement's; none, the chip is the
-//                    menu icon), add (Membership add), delete and transfer
-//                    (Membership remove)
+//                    (all SpaceRef), the menu holding the cell's node, entry
+//                    and exec while open, plus what the PlaneRef hands it:
+//                    the drag (an enabled arrangement's; none, the chip is
+//                    the menu icon), add (Membership add), delete and
+//                    transfer (Membership remove)
 //
 // `frame` is the prog's: `full` draws the row with its gutters, `bare` the
 // cell's body alone, no gutter, no chrome (a chat's bubbles, the phone).
@@ -39,21 +36,19 @@
 // (`onCaret`): in what the cell draws, elsewhere in its row, or gone from it.
 
 import type { Path } from "@nustackdev/ui-core";
-import { cn } from "@nustackdev/ui-kit";
+import { cn, SKELETON_DELAY_MS, useAfter } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import { cellFrameBare, cellFrameUndrawn, docCell, docCellRow } from "../design";
 import { LAYOUT_ROW } from "../plane/arrangement/layout/attrs";
 import type { FocusReq } from "../plane/base/state";
-import type { CellStatus, ExitDir } from "../plane/base/types";
-import { useUiPath } from "../slot/address";
+import type { ExitDir } from "../plane/base/types";
+import { useDrawnRun, useDrew, useUiPath } from "../slot/address";
 import type { SlotId } from "../slot/id";
 import { restartNode, setProg } from "../space/ref";
-import { useSpaceGone, useSpaceNode, useSpaceStatus } from "../space/store";
-import { CellSkeleton } from "./CellSkeleton";
+import { runKey, useHoldRow, useRow } from "../space/store";
 import { LeftGutter, RightGutter } from "./Gutter";
 import { ProgramCell } from "./Program";
-import { useShown } from "./shown";
 
 /** How a frame draws: the row with its gutters, or the body alone. */
 export type Frame = "full" | "bare";
@@ -107,15 +102,19 @@ export type CellFrameProps = {
 	onDelete?: () => void;
 };
 
-const IDLE = (id: string): CellStatus => ({ cell_id: id, state: "idle", error: null });
-
 export function CellFrame(props: CellFrameProps) {
 	const { shell, slot, plane, id, frame = "full" } = props;
-	useShown(shell, slot, plane, id);
-	const node = useSpaceNode(id);
-	const gone = useSpaceGone(slot, id);
-	const status = useSpaceStatus(slot, id) ?? IDLE(id);
+	const run = useDrawnRun(shell, slot);
 	const at = useUiPath(shell, slot, id);
+	const hasUi = useDrew(at);
+	// Nothing drawn past the skeleton delay, and never drawn: whether it
+	// draws at all is its node's, held from then on. A quick view never
+	// asks.
+	const drewOnce = useRef(false);
+	if (hasUi) drewOnce.current = true;
+	const late = useAfter(!hasUi && !drewOnce.current, SKELETON_DELAY_MS);
+	useHoldRow("nodes", late ? id : null);
+	const draws = useRow("nodes", id)?.draws ?? null;
 
 	// The source toggle: the plane's when it hands one, else the frame's own.
 	const [ownEditing, setOwnEditing] = useState(false);
@@ -123,29 +122,22 @@ export function CellFrame(props: CellFrameProps) {
 	const setEditing = props.onSetEditing ?? setOwnEditing;
 	const nothing = useCallback(() => {}, []);
 
-	// The name held while the node is on its way back.
-	const held = useRef("");
-	if (node) held.current = node.name || node.title;
-
-	const body =
-		node && node.source !== undefined ? (
-			<ProgramCell
-				source={node.source}
-				draws={node.draws ?? null}
-				uiPath={at}
-				status={status}
-				editing={editing}
-				focusReq={props.focusReq ?? null}
-				onFocusConsumed={props.onFocusConsumed ?? nothing}
-				onDrawn={props.onDrawn}
-				onCommit={(src) => (src === node.source ? restartNode(slot, id) : setProg(id, src))}
-				onExit={props.onExit ?? nothing}
-				onSelectSelf={props.onSelect ?? nothing}
-				onSetEditing={setEditing}
-			/>
-		) : gone ? null : (
-			<CellSkeleton part="frame" name={held.current} />
-		);
+	const body = (
+		<ProgramCell
+			id={id}
+			draws={draws}
+			uiPath={at}
+			hasUi={hasUi}
+			editing={editing}
+			focusReq={props.focusReq ?? null}
+			onFocusConsumed={props.onFocusConsumed ?? nothing}
+			onDrawn={props.onDrawn}
+			onCommit={(src, changed) => (changed ? setProg(id, src) : restartNode(slot, id))}
+			onExit={props.onExit ?? nothing}
+			onSelectSelf={props.onSelect ?? nothing}
+			onSetEditing={setEditing}
+		/>
+	);
 
 	if (frame === "bare") {
 		return (
@@ -183,8 +175,7 @@ export function CellFrame(props: CellFrameProps) {
 		>
 			<LeftGutter
 				info={{ id, parent: plane, slot }}
-				state={status.state}
-				error={status.error}
+				run={runKey(run, id)}
 				editing={editing}
 				onSetEditing={setEditing}
 				onDrag={props.onDrag}

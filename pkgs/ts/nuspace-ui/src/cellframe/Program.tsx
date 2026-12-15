@@ -1,69 +1,62 @@
-// A program cell's interior: live Nu output, its diagnostic, and its source.
+// A program cell's interior: live Nu output, and its source.
 //
 // Per cell, never per plane. v0 had one code/display toggle for the whole
 // document, which meant editing anything restarted everything. Here each
 // cell flips independently, its neighbours keep running, and a save restarts
 // exactly one cell. That is most of the DX win in this task.
 //
-// There is no chrome in here. Status, the cell id and the code toggle live
-// in the gutter (see ./Gutter.tsx), where every cell gets them, so what is
-// left below is purely what the program produced. A cell that draws nothing
-// keeps one quiet line, a "No view" chip, on any plane, so it is never an
-// invisible gap; an error or an open editor stands in for it.
+// There is no chrome in here. The cell id, its status and the code toggle
+// live in the gutter's menu (see ./Gutter.tsx), so what is left below is
+// purely what the program produced. A cell that died says so in what it
+// draws: its own session draws the error into its ui, so it shows with
+// nothing watched. A cell that draws nothing keeps one quiet line, a "No
+// view" chip, on any plane, so it is never an invisible gap; an open editor
+// stands in for it.
 //
 // A cell whose view has not arrived yet is not the same as one that draws
-// nothing. The server says per cell whether its program holds ui refs at all
-// (`draws`). One that does not gets the chip at once. One that does (or an
-// older cell that never said) waits: nothing for the kit's skeleton delay, so a
-// quick view never flashes a placeholder, then a skeleton until the view
-// lands; at once when it takes over from the frame's (./CellSkeleton). The
-// wait happens once: a cell that drew and then cleared its view gets the
-// chip, never the skeleton again. An error stands in for either.
+// nothing. Whether its program holds ui refs at all (`draws`) is its node's,
+// which the frame asks for only once the view is late (./CellFrame.tsx). One
+// that does not gets the chip as that lands. One that does (or one not said
+// yet) waits: nothing for the kit's skeleton delay, so a quick view never
+// flashes a placeholder, then a skeleton until the view lands. The wait
+// happens once: a cell that drew and then cleared its view gets the chip,
+// never the skeleton again.
 //
-// The chrome still consumes the fixed status contract:
-//
-//   { cell_id, state, error }
-//
-// How those six states *look* is not decided here -- `../../design` owns the
-// vocabulary (hue, silhouette, label, payload well) so the editor never picks
-// a token at the call site. `invalid` and `failed` stay distinguishable
-// without color: a triangle that never compiled versus a diamond that ran and
-// died.
+// The source is fed only while the editor is open (`useSource`): a cell at
+// rest asks for nothing. Until it lands the editor holds a skeleton line.
 
 import type { Path } from "@nustackdev/ui-core";
 import {
-	Alert,
-	AlertDescription,
-	AlertIcon,
-	AlertTitle,
 	Badge,
 	NodeView,
+	Skeleton,
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
 } from "@nustackdev/ui-kit";
 import { useCallback, useEffect, useRef } from "react";
 import {
-	CELL_STATUS,
 	docProgram,
 	docProgramFields,
 	docProgramHeadless,
 	docProgramHeadlessChip,
-	docStatusTrace,
+	docProgramLoadingLine,
 } from "../design";
 import type { FocusReq } from "../plane/base/state";
-import type { CellState, CellStatus, ExitDir } from "../plane/base/types";
-import { useDrew as useCellHasUi } from "../slot/address";
+import type { ExitDir } from "../plane/base/types";
+import { useSource } from "../space/store";
 import { CellSkeleton } from "./CellSkeleton";
 import { SourceEditor } from "./Code";
 
 export type ProgramProps = {
-	source: string;
-	/** Whether the program draws, per the server. Null: it never said. */
+	/** The cell: whose source the editor opens. */
+	id: string;
+	/** Whether the program draws, per its node. Null: not said, or not asked yet. */
 	draws: boolean | null;
 	/** Where this cell's own refs live in the tree. See ./address.ts. */
 	uiPath: Path;
-	status: CellStatus | null;
+	/** Whether anything drew at `uiPath`. */
+	hasUi: boolean;
 	editing: boolean;
 	focusReq: FocusReq | null;
 	onFocusConsumed: () => void;
@@ -72,7 +65,8 @@ export type ProgramProps = {
 	 * mounted in the same commit, so a document drawn there has registered.
 	 */
 	onDrawn?: () => void;
-	onCommit: (source: string) => void;
+	/** A submit: `changed` when it differs from the source held. */
+	onCommit: (source: string, changed: boolean) => void;
 	onExit: (dir: ExitDir, column: number | undefined) => void;
 	onSelectSelf: () => void;
 	onSetEditing: (on: boolean) => void;
@@ -82,10 +76,10 @@ export type ProgramProps = {
 
 export function ProgramCell(props: ProgramProps) {
 	const {
-		source,
+		id,
 		draws,
 		uiPath,
-		status,
+		hasUi,
 		editing,
 		focusReq,
 		onFocusConsumed,
@@ -97,14 +91,11 @@ export function ProgramCell(props: ProgramProps) {
 		readOnly = false,
 	} = props;
 
-	const hasUi = useCellHasUi(uiPath);
-	const state: CellState = status?.state ?? "idle";
-	const token = CELL_STATUS[state];
 	// Once a view has shown, an empty cell cleared it: no waiting again.
 	const drewOnce = useRef(false);
 	if (hasUi) drewOnce.current = true;
 	// No view mounted, nothing else in its place, and one may still come.
-	const waiting = !hasUi && !drewOnce.current && !editing && !status?.error && draws !== false;
+	const waiting = !hasUi && !drewOnce.current && !editing && draws !== false;
 
 	// Once, when the view arrives: the callback changes every render.
 	const drawn = useRef(onDrawn);
@@ -124,22 +115,9 @@ export function ProgramCell(props: ProgramProps) {
 
 	return (
 		<div className={docProgram} data-cell-program="">
-			{/* A diagnostic and a traceback are both inline messages with a tone,
-			    an icon and a title, which is the kit's `Alert` exactly. The only
-			    document-specific part is that the body is preformatted text. */}
-			{status?.error ? (
-				<Alert tone={token.tone}>
-					<AlertIcon />
-					<div className="min-w-0 flex-1">
-						<AlertTitle>{state === "invalid" ? "Does not compile" : "Ran and died"}</AlertTitle>
-						<AlertDescription className={docStatusTrace}>{status.error}</AlertDescription>
-					</div>
-				</Alert>
-			) : null}
-
 			{editing ? (
-				<SourceEditor
-					source={source}
+				<OpenSource
+					id={id}
 					focusReq={focusReq}
 					onFocusConsumed={onFocusConsumed}
 					onCommit={onCommit}
@@ -155,8 +133,8 @@ export function ProgramCell(props: ProgramProps) {
 					<NodeView path={uiPath} />
 				</div>
 			) : waiting ? (
-				<CellSkeleton part="view" />
-			) : !editing && !status?.error ? (
+				<CellSkeleton />
+			) : !editing ? (
 				<div className={docProgramHeadless}>
 					<Tooltip>
 						<TooltipTrigger asChild>
@@ -170,4 +148,25 @@ export function ProgramCell(props: ProgramProps) {
 			) : null}
 		</div>
 	);
+}
+
+/** The source editor, its source fed while it is open. A skeleton line until the source lands. */
+function OpenSource({
+	id,
+	onCommit,
+	...props
+}: Pick<ProgramProps, "focusReq" | "onFocusConsumed" | "onExit" | "readOnly" | "onCommit"> & {
+	id: string;
+	onEscape: (unsaved: boolean) => void;
+}) {
+	const row = useSource(id);
+	const source = row?.source;
+	const commit = useCallback((next: string) => onCommit(next, next !== source), [onCommit, source]);
+	if (source === undefined)
+		return (
+			<div aria-busy="true" data-source-loading="">
+				<Skeleton shape="text" className={docProgramLoadingLine} />
+			</div>
+		);
+	return <SourceEditor {...props} source={source} onCommit={commit} />;
 }

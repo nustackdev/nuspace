@@ -19,6 +19,11 @@
 // (it is let go). Which of the two it is decides only that, never whether
 // the cell shows: that is the request's business (../../base/Plane.tsx).
 //
+// A cell with an editor that takes commands has its node row held while it
+// does (../../../space/store.ts): its classes are what the sugar routes by,
+// at event time, there and in the cells the caret crosses into. A cell that
+// draws no editor (a log line, a card) is asked for nothing.
+//
 // Registration happens in the editor's own mount, which runs before this
 // plane's effects on the first render. So the subscription is followed by a
 // sweep over the cells for editors already there, and the sweep runs again
@@ -34,6 +39,7 @@ import {
 } from "@nustackdev/ui-kit";
 import { useEffect, useRef } from "react";
 import { uiPath as cellUiPath, runUiPath } from "../../../slot/address";
+import { watchRow } from "../../../space/store";
 import type { Cell } from "../../base/types";
 
 export function useEditors(
@@ -76,7 +82,15 @@ export function useEditors(
 		was?.off();
 		map.delete(id);
 		if (!doc) return;
-		map.set(id, { doc, off: doc.onIntent((i) => cb.current.intent(id, i)) });
+		const offIntent = doc.onIntent((i) => cb.current.intent(id, i));
+		const release = watchRow("nodes", id);
+		map.set(id, {
+			doc,
+			off: () => {
+				offIntent();
+				release();
+			},
+		});
 		cb.current.registered(id);
 	}).current;
 

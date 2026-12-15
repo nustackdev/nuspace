@@ -4,17 +4,16 @@ One event is one core op in one commit, whatever surface sent it, and
 holds no logic of its own: the ops say what is allowed. A failure toasts
 on the tab (:meth:`~nuspace.web.drivers._arms.Arms.event`). The browser
 shows a rename and an icon before the answer comes; one refused also ships
-the node's true row, read after the refusal, so the browser puts it right
-with no rollback of its own.
+the true row (the entry's for a rename, the node's for an icon), read after
+the refusal, so the browser puts it right with no rollback of its own.
 
 The two asks, ``info`` and ``targets``, are read in one commit and
 answered once under their token (:func:`~nuspace.web.refs.space.answer`).
 ``targets`` is a page: ``{before}`` asks the one past a cursor.
 
-The store side, what the browser's space store holds, is fed by the
-drivers that show things: a slot its plane and trail (:mod:`.slot`), a
-CellFrame its cell (:mod:`.cellframe`), the sidebar its open branches
-(:mod:`.sidebar`). This one only hears.
+The store side, what the browser's space store holds, is fed by the rows
+the tab watches (:mod:`.rows`, which hears ``watch``) and the sidebar's
+open branches (:mod:`.sidebar`). This one only hears the ops.
 """
 
 from __future__ import annotations
@@ -26,11 +25,10 @@ import nuspace
 from nuspace.cell import Cell
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import Space
-from nuspace.utils.tree import parent_of
 
 from .. import ops as web
 from ..ops import space as ops
-from ..ops.info import info, node_row, store_id, targets
+from ..ops.info import entry_row, info, node_row, permalink, store_id, targets
 from ._arms import Arms, field_ids, field_opt, field_str, placed
 
 
@@ -70,16 +68,39 @@ def _created(arms: Arms, ev: nu.Nu) -> nu.Nu:
     return arms.created(field_str(ev, "token"), make)
 
 
-def _righted(space: SpaceRef, op: nu.Nu, node: nu.Str, parent: nu.Str) -> nu.Nu:
-    """``op``, an edit the browser showed before sending; refused, the node's true row shipped, then the refusal raised on.
+def _righted(
+    space: SpaceRef, op: nu.Nu, node: nu.Str, table: str, key: nu.Str, read: nu.Nu
+) -> nu.Nu:
+    """``op``, an edit the browser showed before sending; refused, the true row shipped, then the refusal raised on.
 
-    The row is read in its own commit, after the refusal: what holds now.
+    ``read`` is the row of ``key`` in ``table``, both read in one commit of
+    their own, after the refusal: what holds now. Whether the tab watches that key or
+    not, the row it showed is put right.
     """
-    row = nu.let(
-        lambda held: space.set_nodes(nu.List.of(held)), held=atomic(node_row(node, parent))
-    )
-    shipped = nu.IfDo(atomic(Space.nodes.contains(node)), row)
+
+    def ship(held: nu.ObjectRef) -> nu.Nu:
+        pair = nu.List(held)
+        listed = space.set_rows(table, nu.dict(nu.List.of(pair)))
+        return nu.IfDo(nu.Object(pair[1]).is_(None).not_(), listed)
+
+    read_pair = atomic(nu.List.of(key, read))
+    shipped = nu.IfDo(atomic(Space.nodes.contains(node)), nu.let(ship, held=read_pair))
     return nu.TryCatch(op, catch=lambda err: shipped >> nu.Raise(err))
+
+
+def _renamed(space: SpaceRef, ev: nu.Nu) -> nu.Nu:
+    """A ``rename`` of one entry; refused, that entry's row put right."""
+    node, parent = field_str(ev, "id"), store_id(field_str(ev, "parent"))
+    key = permalink(nu.List.of(parent, node))
+    op = atomic(nuspace.cell.rename(_entry(ev), field_str(ev, "name")))
+    return _righted(space, op, node, "entries", key, entry_row(key))
+
+
+def _iconed(space: SpaceRef, ev: nu.Nu) -> nu.Nu:
+    """A ``set_icon`` of one node; refused, its node row put right."""
+    node = field_str(ev, "id")
+    op = atomic(nuspace.cell.set_icon(node, field_str(ev, "icon")))
+    return _righted(space, op, node, "nodes", node, node_row(node))
 
 
 def _asked(space: SpaceRef, ev: nu.Nu, read: nu.Nu) -> nu.Nu:
@@ -109,24 +130,8 @@ def space_feed(space: SpaceRef, sid: nu.StrArg, toasts: Ref) -> nu.Nu:
     return nu.ParallelAsync(
         # NodeActions
         on("create", lambda ev: _created(arms, ev)),
-        on(
-            "rename",
-            lambda ev: _righted(
-                space,
-                atomic(nuspace.cell.rename(_entry(ev), field_str(ev, "name"))),
-                field_str(ev, "id"),
-                store_id(field_str(ev, "parent")),
-            ),
-        ),
-        on(
-            "set_icon",
-            lambda ev: _righted(
-                space,
-                atomic(nuspace.cell.set_icon(field_str(ev, "id"), field_str(ev, "icon"))),
-                field_str(ev, "id"),
-                parent_of(field_str(ev, "id")),
-            ),
-        ),
+        on("rename", lambda ev: _renamed(space, ev)),
+        on("set_icon", lambda ev: _iconed(space, ev)),
         on(
             "remove",
             lambda ev: atomic(ops.remove(field_ids(ev, "ids"), field_str(ev, "parent"))),

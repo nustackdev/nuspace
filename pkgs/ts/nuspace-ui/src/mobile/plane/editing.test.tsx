@@ -6,8 +6,7 @@ import { History, TooltipProvider, TouchProvider, tree } from "@nustackdev/ui-ki
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { holdShown } from "../../space/store";
-import { mountSpace, spaceOp } from "../../space/testing";
+import { mountSpace, seedNodes } from "../../space/testing";
 import { doneEditing, EDITING_MARK, editCells, editingNow } from "./editing";
 import { MobileCell } from "./MobileCell";
 
@@ -72,11 +71,9 @@ describe("a cell in and out of editing", () => {
 	let root: Root;
 	beforeEach(() => {
 		mountSpace();
-		// Its row lands once its frame shows it.
-		holdShown("p1", "c1");
-		spaceOp("set_nodes", {
-			nodes: [{ id: "c1", kind: "cell", name: "welcome", parent: "p1", source: "", draws: false }],
-		});
+		seedNodes([
+			{ id: "c1", kind: "cell", name: "welcome", parent: "p1", source: "", draws: false },
+		]);
 		host = document.createElement("div");
 		document.body.append(host);
 		root = createRoot(host);

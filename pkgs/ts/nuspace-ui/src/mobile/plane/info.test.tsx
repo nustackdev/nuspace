@@ -13,7 +13,7 @@ import { confirm } from "../../core/confirm";
 import { PlaneDialog } from "../../menu/PlaneDialog";
 import { openAddPlane } from "../../sidebar/add";
 import { SPACE } from "../../space/store";
-import { mountSpace, spaceOp } from "../../space/testing";
+import { mountSpace, seedNodes, spaceOp } from "../../space/testing";
 import { CellMenu } from "./CellMenu";
 import { PlaneMenu } from "./PlaneMenu";
 
@@ -39,20 +39,17 @@ let sent: TreeFrame[] = [];
 /** The plane's node, as the slot driver feeds it. */
 function plane(extra: Record<string, unknown> = {}) {
 	act(() =>
-		spaceOp("set_nodes", {
-			nodes: [
-				{
-					id: PLANE,
-					kind: "plane",
-					name: "jobs",
-					title: "Jobs",
-					icon: "emoji:🌱",
-					classes: ["web"],
-					parent: "space",
-					...extra,
-				},
-			],
-		}),
+		seedNodes([
+			{
+				id: PLANE,
+				kind: "plane",
+				name: "Jobs",
+				icon: "emoji:🌱",
+				classes: ["web"],
+				parent: "space",
+				...extra,
+			},
+		]),
 	);
 }
 
@@ -230,6 +227,7 @@ describe("a cell's options", () => {
 			<CellMenu
 				plane={PLANE}
 				slot={PLANE}
+				run=""
 				id="c1"
 				removable={removable}
 				onClose={() => {}}

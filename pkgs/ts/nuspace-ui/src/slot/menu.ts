@@ -16,7 +16,7 @@ import type { PlaneMenuProps } from "../menu/PlaneMenuItems";
 import { deletedPlane } from "../refs/toast";
 import { openAddPlane } from "../sidebar/add";
 import { removeNodes, renameNode, setNodeIcon } from "../space/ref";
-import { useSpaceNode } from "../space/store";
+import { usePlaneNode } from "../space/store";
 import { useSlotPath } from "./address";
 import type { SlotId } from "./id";
 import { closeOf, placeOf, slotParams } from "./place";
@@ -46,7 +46,7 @@ export function useSlotMenu({
 	inTray?: boolean;
 }): PlaneMenuProps {
 	const path = useSlotPath(shell, slot);
-	const node = useSpaceNode(plane);
+	const node = usePlaneNode(plane);
 	const fallback = useSlotFallback(path);
 	const override = useSlotViewer(slot);
 	const landed = node != null && fallback?.reason !== "absent";

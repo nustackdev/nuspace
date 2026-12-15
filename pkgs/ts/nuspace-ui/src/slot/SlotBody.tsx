@@ -11,7 +11,7 @@ import type { SlotAt } from "../desk/drag";
 import { Explorer } from "../explorer/Explorer";
 import type { PlaneMenuProps } from "../menu/PlaneMenuItems";
 import type { Crumb } from "../plane/base/types";
-import { useSpaceLooks, useSpaceNode } from "../space/store";
+import { useNode, usePlaneNode, useSpaceLooks } from "../space/store";
 import { closeTrayPane } from "../tray/store";
 import { useSlotPath } from "./address";
 import { Fallback } from "./Fallback";
@@ -42,7 +42,7 @@ export type SlotHead = {
 /** The head of slot `slot` showing `plane` at `at`, off the space store and the Slot node. */
 export function useSlotHead(shell: Path, at: SlotAt, slot: SlotId, plane: string): SlotHead {
 	const path = useSlotPath(shell, slot);
-	const node = useSpaceNode(plane);
+	const node = usePlaneNode(plane);
 	const fallback = useSlotFallback(path);
 	const absent = fallback?.reason === "absent";
 	const looks = useSpaceLooks(useSlotTrail(path));
@@ -80,7 +80,8 @@ export function SlotBody({
 	close?: () => void;
 }) {
 	const path = useSlotPath(shell, slot);
-	const node = useSpaceNode(plane);
+	// The viewer is the node's classes: the node alone is held here.
+	const node = useNode(plane);
 	const fallback = useSlotFallback(path);
 	const override = useSlotViewer(slot);
 	if (fallback?.reason === "absent") {

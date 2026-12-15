@@ -105,7 +105,7 @@ async def test_open_and_close_tab(store):
     assert await store.read(tabs["t1"].extract()) == {
         "order": [],
         "slots": {},
-        "shown": {},
+        "watched": {"nodes": {}, "sources": {}, "entries": {}, "runs": {}},
         "expanded": {},
         "tray": {},
     }
@@ -221,7 +221,7 @@ async def test_set_slots_raises(store):
     assert await store.read(tabs["t"].extract()) == {
         "order": [],
         "slots": {},
-        "shown": {},
+        "watched": {"nodes": {}, "sources": {}, "entries": {}, "runs": {}},
         "expanded": {},
         "tray": {},
     }
@@ -246,36 +246,28 @@ async def test_a_slot_listed_with_another_viewer_is_a_new_slot(store):
         await do(store, web.set_slots("t", ["q"], {"q": "a"}, {"q": "inspector"}))
 
 
-async def test_show_keeps_what_a_slot_shows_per_id(store):
-    await plane(store, "a")
+async def test_watch_keeps_the_keys_a_tab_reads_per_table(store):
     await do(store, web.open_tab("t"))
-    ids = tabs["t"].shown["pa"].planes["a"].ids
-    # A show before the slot's open lands is kept.
-    await do(store, web.show("t", "pa", "a", ["c1", "c2"], []))
-    await do(store, web.set_slots("t", *shown(pa="a")))
-    assert await store.read(nu.list(ids.keys())) == ["c1", "c2"]
-    # Hides first, then shows; a resend and a hide of one not held change nothing.
-    await do(store, web.show("t", "pa", "a", ["c3", "c1"], ["c1", "c9"]))
-    assert sorted(await store.read(nu.list(ids.keys()))) == ["c1", "c2", "c3"]
-    await do(store, web.show("t", "pa", "a", [], ["c2"]))
-    assert sorted(await store.read(nu.list(ids.keys()))) == ["c1", "c3"]
+    entries = tabs["t"].watched.entries
+    await do(store, web.watch("t", "entries", "/@a", True))
+    await do(store, web.watch("t", "entries", "/@a/@c1", True))
+    # A resend holds one key; a let go of one not held moves nothing.
+    await do(store, web.watch("t", "entries", "/@a", True))
+    await do(store, web.watch("t", "entries", "/@nope", False))
+    assert sorted(await store.read(nu.list(entries.keys()))) == ["/@a", "/@a/@c1"]
+    await do(store, web.watch("t", "entries", "/@a", False))
+    assert await store.read(nu.list(entries.keys())) == ["/@a/@c1"]
+    await do(store, web.watch("t", "runs", "r1/c1", True))
+    assert await store.read(nu.list(tabs["t"].watched.runs.keys())) == ["r1/c1"]
+    with pytest.raises(Refused):
+        await do(store, web.watch("t", "tables", "x", True))
+    with pytest.raises(Refused):
+        await do(store, web.watch("t", "nodes", "", True))
     with pytest.raises(Missing):
-        await do(store, web.show("nope", "pa", "a", [], []))
-
-
-async def test_a_slot_on_another_plane_forgets_the_old_planes_ids_only(store):
-    await plane(store, "a")
-    await plane(store, "b")
-    await do(store, web.open_tab("t"))
-    await do(store, web.set_slots("t", *shown(pa="a")))
-    await do(store, web.show("t", "pa", "a", ["c1"], []))
-    await do(store, web.show("t", "pa", "b", ["c2"], []))
-    await do(store, web.set_slots("t", *shown(pa="b")))
-    planes = tabs["t"].shown["pa"].planes
-    assert await store.read(nu.list(planes.keys())) == ["b"]
-    # Closed, the slot forgets what it showed.
-    await do(store, web.set_slots("t", [], {}))
-    assert await store.read(tabs["t"].shown.contains("pa")) is False
+        await do(store, web.watch("nope", "nodes", "x", True))
+    # Closed, the tab's watches go with it.
+    await do(store, web.close_tab("t"))
+    assert await store.read(tabs.contains("t")) is False
 
 
 async def test_page_explorer_grows_the_window_a_page(store):

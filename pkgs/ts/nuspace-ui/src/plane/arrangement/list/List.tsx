@@ -33,7 +33,7 @@ import type * as React from "react";
 import { type RefObject, useEffect, useState } from "react";
 import { useSlotHost } from "../../../slot/host";
 import type { Follow } from "../../base/ref";
-import { CELL_ESTIMATE, CELL_OVERSCAN, useKeptRows } from "../../viewport/virtualize";
+import { CELL_ESTIMATE, CELL_OVERSCAN } from "../../viewport/virtualize";
 import { ListItem } from "./item";
 
 /** How a List draws and scrolls, from its PlaneRef's props (../../base/face.tsx `usePlaneRef`). */
@@ -112,7 +112,6 @@ export function List({
 		endKey: ids.at(-1) ?? null,
 		enabled: lazy,
 	});
-	useKeptRows(ids, virtualize);
 
 	if (!virtualize)
 		return (

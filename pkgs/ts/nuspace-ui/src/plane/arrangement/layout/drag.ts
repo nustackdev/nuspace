@@ -59,7 +59,7 @@ import type * as React from "react";
 import { useMemo, useSyncExternalStore } from "react";
 import { dragScroll } from "../../../desk/autoscroll";
 import { CHIP_GRAB, dragChipOf } from "../../../desk/drag";
-import { spaceNode } from "../../../space/store";
+import { readRow } from "../../../space/store";
 import { drawsItself } from "../../../space/types";
 import type { LayoutRow } from "../../base/types";
 import { LAYOUT_COLUMN, LAYOUT_PLANE, LAYOUT_ROW, PLANE_ROW } from "./attrs";
@@ -270,12 +270,12 @@ export type DragFrom = {
 };
 
 /**
- * Whether a cell may go to `plane`, off the plane's own row (the sidebar
- * shipped it): a live web plane, not a system one, as `targets` would list
+ * Whether a cell may go to `plane`, off the plane's own node row (the
+ * sidebar holds it): a live web plane, not a system one, as `targets` would list
  * it. Null while its row has not landed.
  */
 function targetable(plane: string): boolean | null {
-	const node = spaceNode(plane);
+	const node = readRow("nodes", plane);
 	if (!node) return null;
 	return drawsItself(node) && !node.system;
 }

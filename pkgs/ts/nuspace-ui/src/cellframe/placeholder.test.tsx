@@ -15,9 +15,8 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cellFrameUndrawn } from "../design";
-import type { CellState } from "../plane/base/types";
-import { holdShown } from "../space/store";
-import { mountSpace, spaceOp } from "../space/testing";
+import { watches } from "../space/store";
+import { mountSpace, seedNodes } from "../space/testing";
 import { CellFrame } from "./CellFrame";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -53,22 +52,18 @@ afterEach(() => {
 	host.remove();
 	tree.remove(["space"]);
 	tree.remove(["shell"]);
+	watches.reset();
 	vi.useRealTimers();
 });
 
 type Frame = "bare" | "full";
-type Row = { land?: boolean; draws?: boolean | null; state?: CellState; error?: string };
+type Row = { land?: boolean; draws?: boolean | null };
 
-/** Frame `c1` as `frame`, its row landed as `row` says (`land: false` keeps it on its way). */
+/** Frame `c1` as `frame`, its node landed as `row` says (`land: false`: none asked for or sent). */
 function render(frame: Frame, row: Row = {}, editing = false) {
-	const { land = true, draws = true, state = "running", error = "" } = row;
+	const { land = true, draws = true } = row;
 	act(() => {
-		holdShown("p1", "c1");
-		if (land)
-			spaceOp("set_nodes", {
-				nodes: [{ id: "c1", kind: "cell", name: "c1", parent: "p1", source: "", draws }],
-			});
-		spaceOp("set_status", { slot: "p1", id: "c1", state, error });
+		if (land) seedNodes([{ id: "c1", kind: "cell", name: "c1", parent: "p1", draws }]);
 		root.render(
 			<TooltipProvider>
 				<CellFrame
@@ -135,9 +130,9 @@ describe("the placeholder class", () => {
 });
 
 describe.each(["bare", "full"] as const)("a %s frame", (frame) => {
-	it("holds 50px while its node is on its way", () => {
+	it("holds 50px with no row at all, drawing its program's box at once", () => {
 		render(frame, { land: false });
-		expect(host.querySelector("[data-frame-loading]")).not.toBeNull();
+		expect(host.querySelector("[data-cell-program]")).not.toBeNull();
 		expect(holds(frame)).toBe(true);
 	});
 
@@ -164,22 +159,9 @@ describe.each(["bare", "full"] as const)("a %s frame", (frame) => {
 		expect(holds(frame)).toBe(true);
 	});
 
-	it("holds nothing once dropped: a gone frame is on its way out", () => {
-		render(frame);
-		expect(holds(frame)).toBe(true);
-		act(() => spaceOp("drop_nodes", { ids: ["c1"] }));
-		expect(holds(frame)).toBe(false);
-	});
-
 	it("holds nothing for a cell that draws no view", () => {
 		render(frame, { draws: false });
 		expect(host.textContent).toContain("No view");
-		expect(holds(frame)).toBe(false);
-	});
-
-	it("holds nothing for a cell that shows an error in place", () => {
-		render(frame, { state: "failed", error: "boom" });
-		expect(host.textContent).toContain("boom");
 		expect(holds(frame)).toBe(false);
 	});
 
@@ -197,7 +179,7 @@ describe("a frame drawn inside another cell's view", () => {
 		const outer = holder("bare");
 		const ui = outer.querySelector<HTMLElement>("[data-cell-ui]");
 		const inner = document.createElement("div");
-		inner.innerHTML = '<div data-frame-loading=""></div>';
+		inner.innerHTML = '<div data-cell-program=""></div>';
 		ui?.append(inner);
 		expect(getComputedStyle(outer).minHeight).not.toBe("50px");
 		inner.remove();

@@ -11,7 +11,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openAddCell } from "../../mobile/addCell";
 import { uiPath } from "../../slot/address";
-import { mountSpace, spaceOp } from "../../space/testing";
+import { mountSpace, seedNodes } from "../../space/testing";
 import { PLANE_REF, planeEntry } from "../base/ref";
 import { ARRANGEMENT, MEMBERSHIP } from "../base/wire";
 import { PhonePlane } from "./PhonePlane";
@@ -57,8 +57,8 @@ const events = () =>
 
 function paint(props: Record<string, unknown>, ...ids: string[]) {
 	act(() => {
-		spaceOp("set_nodes", {
-			nodes: ids.map((id) => ({
+		seedNodes(
+			ids.map((id) => ({
 				id,
 				kind: "cell",
 				name: id,
@@ -66,7 +66,7 @@ function paint(props: Record<string, unknown>, ...ids: string[]) {
 				source: "",
 				draws: false,
 			})),
-		});
+		);
 		const { [LISTED]: listed, ...rest } = props;
 		tree.write(
 			PATH.map((s, i) => [s, i === PATH.length - 1 ? PLANE_REF : null]),

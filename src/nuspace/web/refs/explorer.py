@@ -10,8 +10,8 @@ explorer (:func:`nuspace.web.ops.viewer_of`):
 - ``explorer.insert {ids, after}``, ``explorer.remove {ids}``,
   ``explorer.clear {}``: the ids of the cards it shows, a window of the
   plane's live cells in order, kept by change (the grammar is
-  :mod:`.lists`). A card is a CellFrame: the browser shows it in
-  ``slot.shown`` and its row comes from there, never from here.
+  :mod:`.lists`). A card is a CellFrame: it watches its own entry and
+  node rows in the space store (:mod:`.space`), never from here.
 - ``explorer.more {more}``: whether the plane holds cells past the window.
   The browser asks for a page more with ShellRef ``explorer.page {slot}``.
 """

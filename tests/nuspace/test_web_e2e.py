@@ -232,12 +232,15 @@ async def test_a_tab_drives_doc_and_list_planes_end_to_end(space):
         await until(lambda: tab.props("a", p)[ROWS] == swapped)
         assert await k.read(nuspace.Cell.from_id(p).state(LayoutState).layout) == swapped
 
-        # Shown ids: the device feeds those ids' nodes and statuses, and no others.
-        tab.shown("a", p, show=[c1])
-        await until(lambda: tab.statuses("a").get(c1, {}).get("state") == "running")
-        assert tab.nodes()[c1]["name"] == "one"
-        assert c2 not in tab.nodes()
-        assert set(tab.statuses("a")) == {c1}
+        # Watched keys: the device feeds those rows, c1's exec in the slot's run among them, and no others.
+        run = await until(lambda: tab.held("a").get("run"))
+        tab.watch("runs", f"{run}/{c1}")
+        tab.watch("entries", f"/@{p}/@{c1}")
+        await until(lambda: tab.runs().get(f"{run}/{c1}", {}).get("state") == "running")
+        await until(lambda: f"/@{p}/@{c1}" in tab.entries())
+        assert tab.entries()[f"/@{p}/@{c1}"]["name"] == "one"
+        assert set(tab.runs()) == {f"{run}/{c1}"}
+        assert set(tab.entries()) == {f"/@{p}/@{c1}"}
 
         # A ListPlane in a second slot: a SpaceRef create after its last cell, made there in
         # one commit, shows in its cells.

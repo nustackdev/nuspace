@@ -1,5 +1,6 @@
-// The planes tree as the space store feeds it: nodes and `tree.*` branches
-// kept apart, joined into the flat tree the sidebar walks.
+// The planes tree as the space store feeds it: entry and node rows and
+// `tree.*` branches kept apart, joined into the flat tree the sidebar walks,
+// each listed plane's rows held while the join follows it.
 
 import { tree } from "@nustackdev/ui-kit";
 import { act } from "react";
@@ -7,17 +8,16 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { listIds } from "../core/lists";
 import type { PlaneTree } from "../sidebar/types";
-import { branchPath, spaceNode } from "./store";
-import { mountSpace, spaceOp } from "./testing";
+import { branchPath, planeKey, planeNode, watches, watchesRow } from "./store";
+import { mountSpace, type Seed, seedNodes, spaceOp } from "./testing";
 import { joinPlanes, usePlaneTree } from "./tree";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const node = (id: string, parent = "space", name = id) => ({
+const node = (id: string, parent = "space", name = id): Seed => ({
 	id,
 	kind: "plane",
 	name,
-	title: name.toUpperCase(),
 	icon: "",
 	classes: ["web"],
 	system: false,
@@ -31,12 +31,12 @@ function feeder() {
 	let joined: PlaneTree = {};
 	const branches: Record<string, string[]> = {};
 	const join = () => {
-		joined = joinPlanes(spaceNode, { ...branches }, joined);
+		joined = joinPlanes(planeNode, { ...branches }, joined);
 		return joined;
 	};
 	return {
-		nodes: (...raw: unknown[]) => {
-			spaceOp("set_nodes", { nodes: raw });
+		nodes: (...raw: Seed[]) => {
+			seedNodes(raw);
 			return join();
 		},
 		planes: (parent: string, ids: string[]) => {
@@ -46,7 +46,7 @@ function feeder() {
 			return join();
 		},
 		drop: (...ids: string[]) => {
-			spaceOp("drop_nodes", { ids });
+			spaceOp("drop_rows", { table: "entries", keys: ids.map(planeKey) });
 			return join();
 		},
 	};
@@ -59,7 +59,7 @@ describe("the planes tree", () => {
 		expect(f.planes("a", []).space).toBeUndefined();
 		const tree = f.planes("space", ["a", "b"]);
 		expect(tree.space).toMatchObject({ kind: "space", parent: "space", children: ["a", "b"] });
-		expect(tree.a).toMatchObject({ title: "A", name: "a", parent: "space", children: [] });
+		expect(tree.a).toMatchObject({ title: "a", name: "a", parent: "space", children: [] });
 	});
 
 	it("joins a branch that landed before its parent's row", () => {
@@ -81,7 +81,7 @@ describe("the planes tree", () => {
 		expect(tree.space.children).toEqual(["b", "a"]);
 		expect(tree.b).toBe(b);
 		tree = f.nodes(node("a", "space", "renamed"));
-		expect(tree.a.title).toBe("RENAMED");
+		expect(tree.a.title).toBe("renamed");
 		expect(tree.b).toBe(b);
 		// A cell's write moves no plane: the same tree.
 		expect(f.nodes({ ...node("x", "a"), kind: "cell" })).toBe(tree);
@@ -112,7 +112,7 @@ describe("the live planes tree", () => {
 	it("wakes on a branch op and a listed plane's row, never on a cell's write", () => {
 		tree.remove([]);
 		mountSpace();
-		spaceOp("set_nodes", { nodes: [node("a"), node("b")] });
+		seedNodes([node("a"), node("b")]);
 		spaceOp("tree.insert", { parent: "space", ids: ["a", "b"], after: "" });
 		const seen = vi.fn();
 		function Reader() {
@@ -122,20 +122,25 @@ describe("the live planes tree", () => {
 		const root = createRoot(document.createElement("div"));
 		act(() => root.render(<Reader />));
 		expect(seen).toHaveBeenLastCalledWith("a,b,space");
+		// Each listed plane's rows are held while the join follows it.
+		expect(watchesRow("entries", planeKey("a"))).toBe(true);
+		expect(watchesRow("nodes", "b")).toBe(true);
 		const renders = seen.mock.calls.length;
-		act(() => spaceOp("set_nodes", { nodes: [{ ...node("x", "a"), kind: "cell" }] }));
+		act(() => seedNodes([{ ...node("x", "a"), kind: "cell" }]));
 		expect(seen).toHaveBeenCalledTimes(renders);
 		act(() => spaceOp("tree.insert", { parent: "a", ids: ["c"], after: "" }));
-		act(() => spaceOp("set_nodes", { nodes: [node("c", "a")] }));
+		act(() => seedNodes([node("c", "a")]));
 		expect(seen).toHaveBeenLastCalledWith("a,b,c,space");
 		act(() => root.unmount());
+		expect(watchesRow("nodes", "a")).toBe(false);
+		watches.reset();
 		tree.remove([]);
 	});
 
 	it("joins again only the branch a change is about, and lets a closed branch go", () => {
 		tree.remove([]);
 		mountSpace();
-		spaceOp("set_nodes", { nodes: [node("a"), node("b"), node("c", "a")] });
+		seedNodes([node("a"), node("b"), node("c", "a")]);
 		spaceOp("tree.insert", { parent: "space", ids: ["a", "b"], after: "" });
 		spaceOp("tree.insert", { parent: "a", ids: ["c"], after: "" });
 		let now: PlaneTree = {};
@@ -146,8 +151,8 @@ describe("the live planes tree", () => {
 		const root = createRoot(document.createElement("div"));
 		act(() => root.render(<Reader />));
 		const { space, b, c } = now;
-		act(() => spaceOp("set_nodes", { nodes: [node("c", "a", "renamed")] }));
-		expect(now.c.title).toBe("RENAMED");
+		act(() => seedNodes([node("c", "a", "renamed")]));
+		expect(now.c.title).toBe("renamed");
 		expect(now.c).not.toBe(c);
 		expect(now.space).toBe(space);
 		expect(now.b).toBe(b);
@@ -156,6 +161,7 @@ describe("the live planes tree", () => {
 		expect(now.a.children).toEqual([]);
 		expect(now.b).toBe(b);
 		act(() => root.unmount());
+		watches.reset();
 		tree.remove([]);
 	});
 });

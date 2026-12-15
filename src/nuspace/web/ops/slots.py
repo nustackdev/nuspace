@@ -2,8 +2,8 @@
 
 Conn (cleared when web starts) holds the open tabs: each one's slots in
 order, by their own ids, each slot's plane, params and viewer override, the
-run nav keeps for it and its restart token, the ids each slot shows, and
-the sidebar branches it has open with their page sizes. The browser turns clicks into these ops; nav
+run nav keeps for it and its restart token, the store rows the tab
+watches, and the sidebar branches it has open with their page sizes. The browser turns clicks into these ops; nav
 runs what the slots show. The ops over Web are :mod:`.web`.
 
 Every op is a bare term the caller brackets, as the core ops are:
@@ -26,10 +26,11 @@ from nuspace.ops import execs
 from nuspace.ops.brackets import atomic
 from nuspace.shapes.node import ROOT
 from nuspace.shapes.space import Space
-from nuspace.utils import MintId, keys_of
+from nuspace.utils import MintId
 from nuspace.utils.checks import node_live
 from nuspace.utils.tree import parent_of
 
+from ..refs.space import TABLES
 from ..shapes import PAGE, VIEWERS, Conn
 
 
@@ -45,7 +46,7 @@ __all__ = [
     "reveal",
     "set_slot_params",
     "set_slots",
-    "show",
+    "watch",
 ]
 
 
@@ -80,7 +81,7 @@ def _slot_known(sid: nu.StrArg, slot: nu.StrArg) -> nu.Nu:
 
 
 def open_tab(sid: nu.StrArg) -> nu.Nu:
-    """A browser tab connected: its ``Conn.connections[sid]`` row, no slots. Cost: O(1), 6 keys.
+    """A browser tab connected: its ``Conn.connections[sid]`` row, no slots, no watches. Cost: O(1), 8 keys.
 
     Raises:
         Exists: A tab with that id is open.
@@ -90,14 +91,17 @@ def open_tab(sid: nu.StrArg) -> nu.Nu:
         nu.Reject(_tabs.contains(sid), "tab ", sid, " is open already", exc_cls=Exists)
         >> row.order.set(nu.List.create())
         >> row.slots.set(nu.Dict.create())
-        >> row.shown.set(nu.Dict.create())
+        >> row.watched.nodes.set(nu.Dict.create())
+        >> row.watched.sources.set(nu.Dict.create())
+        >> row.watched.entries.set(nu.Dict.create())
+        >> row.watched.runs.set(nu.Dict.create())
         >> row.expanded.set(nu.Dict.create())
         >> row.tray.set(nu.Dict.create())
     )
 
 
 def close_tab(sid: nu.StrArg) -> nu.Nu:
-    """The tab went away: its row and slots deleted, a real delete. nav stops their runs.
+    """The tab went away: its row, slots and watches deleted, a real delete. nav stops their runs.
 
     Cost: O(its slots).
 
@@ -111,9 +115,7 @@ def _slot(sid: nu.StrArg, slot: nu.StrArg, plane: nu.StrArg, viewer: nu.StrArg) 
     """A new slot on ``plane``: no params, no run yet, no restart asked, a first page, a fresh ``opened`` token.
 
     The window goes back to one page, so a slot reused in place for another
-    plane or viewer never keeps the old explorer's pages. What it shows is
-    the tab's (:func:`show`), never written here: a show the browser sent
-    before this open landed is kept.
+    plane or viewer never keeps the old explorer's pages.
     """
     row = _tabs[sid].slots[slot]
     return (
@@ -141,14 +143,10 @@ def set_slots(
     record (nav starts its run once its plane is there and its viewer is the
     plane's); one left out loses it (nav stops its run). A slot listed with
     another plane or another viewer than it had is a new slot. Reordering
-    touches the order only. What a slot shows goes with it when it closes,
-    and so does a show for a slot not listed that landed after its close
-    (a late ``slot.shown``); a slot rewritten on another plane forgets what
-    it showed of the old plane only, so a show for the new plane that
-    landed first is kept. One plane may show in several slots. A plane not
+    touches the order only. One plane may show in several slots. A plane not
     in the space or removed gets its slot all the same: the slot tells why
     there is nothing to draw, and a tab never gets stuck on a plane another
-    tab removed. Cost: O(its slots and the slots it holds shows for).
+    tab removed. Cost: O(its slots).
 
     Raises:
         Missing: No tab with that id, or the space's root listed new.
@@ -171,39 +169,24 @@ def set_slots(
             same = (was.plane.fallback("") == plane).and_(was.viewer.fallback("") == viewer)
             had = before.contains(slot).and_(same)
             known = nu.List.of("", *VIEWERS).contains(viewer)
-            old = nu.Str(was.plane.fallback(""))
-            moved = before.contains(slot).and_(old != plane)
-            forgot = nu.IfDo(
-                moved.and_(row.shown.contains(slot)),
-                row.shown[slot].planes.del_item(old, missing_ok=True),
-            )
             fresh = (
                 nu.Reject(slot == "", "an empty slot id", exc_cls=Refused)
                 >> nu.Reject(plane == "", "slot ", slot, " shows no plane", exc_cls=Refused)
                 >> nu.Reject(plane == ROOT, "no plane ", plane, exc_cls=Missing)
                 >> nu.Ensure(known, "no viewer ", viewer, exc_cls=Refused)
-                >> forgot
                 >> _slot(sid, slot, plane, viewer)
             )
             return nu.IfDo(had.not_(), fresh)
 
         def closed(at: nu.Nu) -> nu.Nu:
             slot = nu.Str(at)
-            gone = row.slots.del_item(slot, missing_ok=True) >> row.shown.del_item(
-                slot, missing_ok=True
-            )
+            gone = row.slots.del_item(slot, missing_ok=True)
             return nu.IfDo(wanted.contains(slot).not_(), gone)
-
-        def stray(at: nu.Nu) -> nu.Nu:
-            # A show for a slot no longer listed, written after its close.
-            slot = nu.Str(at)
-            return nu.IfDo(wanted.contains(slot).not_(), row.shown.del_item(slot, missing_ok=True))
 
         twice = nu.Int(nu.Count(nu.Unique(nu.Iter(wanted)))) != wanted.len()
         return (
             nu.Reject(twice, "a slot listed twice in tab ", sid, exc_cls=Refused)
             >> nu.ForEachDo(before, closed)
-            >> nu.ForEachDo(keys_of(row.shown), stray)
             >> nu.ForEachDo(wanted, opened)
             >> row.order.set(wanted)
         )
@@ -222,35 +205,35 @@ def set_slot_params(sid: nu.StrArg, slot: nu.StrArg, params: nu.DictArg[str, str
     return _slot_known(sid, slot) >> _tabs[sid].slots[slot].params.set(params)
 
 
-def show(
-    sid: nu.StrArg,
-    slot: nu.StrArg,
-    plane: nu.StrArg,
-    shown: nu.ListArg[str],
-    hidden: nu.ListArg[str],
-) -> nu.Nu:
-    """What slot ``slot`` shows of ``plane`` moved: ``hidden`` let go, then ``shown`` held, one id each.
+def watch(sid: nu.StrArg, table: nu.StrArg, key: nu.StrArg, on: nu.BoolArg) -> nu.Nu:
+    """The tab reads ``key`` of store table ``table`` (``on``), or no longer does: one key of its watches.
 
-    What the CellFrame driver follows, one frame per id held. An id
-    shown already, or hidden and not held, moves nothing, so a resend is
-    harmless. Kept whether or not the slot's open has landed yet; it goes
-    when the slot closes or the tab does, and a show that lands after its
-    slot closed goes at the tab's next :func:`set_slots`. Cost: O(ids in
-    the change), one key each.
+    What the rows driver follows, one subscription per key held
+    (:mod:`nuspace.web.drivers.rows`). A key held already, or let go and
+    not held, moves nothing, so a resend after a reconnect is harmless.
+    Cost: O(1), one key.
 
     Raises:
         Missing: No tab with that id.
+        Refused: ``table`` is none of :data:`~nuspace.web.refs.space.TABLES`, or ``key`` is empty.
     """
-    ids = _tabs[sid].shown[slot].planes[plane].ids
+    held = _tabs[sid].watched
 
-    def holds(at: nu.Nu) -> nu.Bool:
-        return nu.Bool(nu.If(ids.exists(), ids.contains(at), False))
+    def kept(keys: nu.Ref) -> nu.Nu:
+        there = nu.Bool(nu.If(keys.exists(), keys.contains(key), False))
+        return nu.IfDo(
+            on,
+            nu.IfDo(there.not_(), keys.set_item(key, True)),
+            nu.IfDo(there, keys.del_item(key)),
+        )
 
-    def held(at: nu.Nu) -> nu.Nu:
-        return nu.IfDo(holds(at).not_(), ids.set_item(at, True))
-
-    let_go = nu.ForEachDo(hidden, lambda at: nu.IfDo(holds(at), ids.del_item(at)))
-    return _tab_known(sid) >> let_go >> nu.ForEachDo(shown, held)
+    unknown = nu.Raise(nu.Str("no store table ") + table, exc_cls=Refused)
+    cases = {t: kept(getattr(held, t)) for t in TABLES}
+    return (
+        _tab_known(sid)
+        >> nu.Reject(nu.Str(key) == "", "an empty key in table ", table, exc_cls=Refused)
+        >> nu.SwitchDo(table, cases, default=unknown)
+    )
 
 
 def page_explorer(sid: nu.StrArg, slot: nu.StrArg) -> nu.Nu:

@@ -12,19 +12,36 @@ slot's header or the phone is the same ``rename``. Entry ops address
     RunActions    restart
     InfoActions   info, targets
 
-The groups are for reading only: every client gets every event.
+The groups are for reading only: every client gets every event. One more
+event is no core op: ``watch``, the store rows the tab reads (below).
+
+**The store.** The browser keeps four tables of rows, each row at
+``space/<table>/<key>`` (:data:`TABLES`). It says which keys it reads with
+``watch {table, key, on}``, sent when a key's first user appears (``on:
+true``) and when its last one leaves (``on: false``), counted across the
+whole tab. The device follows each watched key and writes its row on
+every change (:mod:`nuspace.web.drivers.rows`):
+
+    nodes     node id     ``{id, kind, classes, icon, spec, system, draws}``
+    sources   node id     ``{id, source}``
+    entries   permalink   ``{key, node, parent, name, path, removed}``
+    runs      run key     ``{id, node, entry, state, error, started, ended}``
+
+A permalink is ``/@<plane>`` for a plane (planes form a tree) and
+``/@<parent plane>/@<cell>`` for a leaf cell (it may sit in several
+planes), the parent :data:`ROOT_ID` at the top level. A run key is a run's
+id, or ``<run>/<exec key>`` for one exec inside that run (a cell its plane's
+prog runs directly is keyed by its id).
 
 **Writes**, host to browser, on the node's own path, tagged with an ``op``
-key. Each is keyed so many writers (a slot's driver, a CellFrame's, the
-sidebar's) never collide:
+key:
 
-    set_nodes    upsert ``{nodes: [node]}``, each :data:`NODE_FIELDS`
-    drop_nodes   ``{ids}``: removed, or gone from the space
+    set_rows     ``{table, rows: {key: row}}``: rows upserted, whole
+    drop_rows    ``{table, keys}``: the keys' things are gone
     tree.insert  ``{parent, ids, after}``: child planes in, right after ``after``
     tree.remove  ``{parent, ids}``: child planes out
     tree.clear   ``{parent}``: every child plane of a branch out (it closed)
     tree.more    ``{parent, more}``: whether a branch holds child planes past its page
-    set_status   ``{slot, id, state, error}``: a shown id's state in one slot's run
 
 A sidebar branch is a window of a parent's child planes, kept by change in
 the grammar of :mod:`.lists`; the browser asks a page more with
@@ -48,13 +65,12 @@ from nustd.ui.core import Changed, Send
 
 
 if TYPE_CHECKING:
-    from nu.lang import BoolArg, ListArg, Nu, StrArg
+    from nu.lang import BoolArg, DictArg, ListArg, Nu, StrArg
     from nustd.ui.core import Ref
 
 
 __all__ = [
     "EVENTS",
-    "NODE_FIELDS",
     "ROOT_ID",
     "STATES",
     "STATE_FAILED",
@@ -63,12 +79,12 @@ __all__ = [
     "STATE_RUNNING",
     "STATE_STARTING",
     "STATE_STOPPED",
+    "TABLES",
     "Answer",
     "SpaceRef",
     "answer",
-    "drop_nodes",
-    "set_nodes",
-    "set_status",
+    "drop_rows",
+    "set_rows",
     "tree_clear",
     "tree_insert",
     "tree_more",
@@ -96,22 +112,9 @@ EVENTS = (
     "targets",
 )
 
-#: What one node of ``set_nodes`` carries. ``source`` and ``draws`` only for
-#: a shown cell (its CellFrame's); a node sent without them keeps the ones
-#: the browser holds.
-NODE_FIELDS = (
-    "id",
-    "kind",
-    "name",
-    "title",
-    "icon",
-    "classes",
-    "system",
-    "parent",
-    "spec",
-    "source",
-    "draws",
-)
+#: The browser's store tables, each a row per watched key: the ``table`` of
+#: ``watch``, ``set_rows`` and ``drop_rows``.
+TABLES = ("nodes", "sources", "entries", "runs")
 
 #: Its source does not build: nothing runs.
 STATE_INVALID = "invalid"
@@ -145,14 +148,14 @@ STATES = (
 # --- Writes: host -> browser --------------------------------------------------
 
 
-def set_nodes(space: Ref, nodes: ListArg[dict]) -> Nu:
-    """Upsert nodes by id, each :data:`NODE_FIELDS`. A field left out keeps what the browser holds."""
-    return write(space, "set_nodes", nodes=nodes)
+def set_rows(space: Ref, table: StrArg, rows: DictArg[str, dict]) -> Nu:
+    """Upsert whole rows of ``table`` (one of :data:`TABLES`), ``{key: row}``."""
+    return write(space, "set_rows", table=table, rows=rows)
 
 
-def drop_nodes(space: Ref, ids: ListArg[str]) -> Nu:
-    """Drop nodes by id: removed, or gone from the space."""
-    return write(space, "drop_nodes", ids=ids)
+def drop_rows(space: Ref, table: StrArg, keys: ListArg[str]) -> Nu:
+    """Drop rows of ``table`` by key: their things are gone (a node never made, an entry gone, a run dropped)."""
+    return write(space, "drop_rows", table=table, keys=keys)
 
 
 def tree_insert(space: Ref, parent: StrArg, ids: ListArg[str], after: StrArg) -> Nu:
@@ -173,11 +176,6 @@ def tree_clear(space: Ref, parent: StrArg) -> Nu:
 def tree_more(space: Ref, parent: StrArg, more: BoolArg) -> Nu:
     """Whether ``parent`` holds child planes past its branch's page."""
     return write(space, "tree.more", parent=parent, more=more)
-
-
-def set_status(space: Ref, slot: StrArg, id: StrArg, state: StrArg, error: StrArg) -> Nu:
-    """Say what ``id`` is doing in slot ``slot``'s run: one of :data:`STATES`, its error when failed."""
-    return write(space, "set_status", slot=slot, id=id, state=state, error=error)
 
 
 class Answer(Send):
@@ -210,13 +208,17 @@ class SpaceRef(MountedRef):
             raise ValueError(msg)
         return Changed(self, event)
 
-    def set_nodes(self, nodes: ListArg[dict]) -> Nu:
-        """Upsert nodes by id."""
-        return set_nodes(self, nodes)
+    def on_watch(self) -> Changed:
+        """Every ``watch {table, key, on}``: a key's first user appeared, or its last one left. No core op."""
+        return Changed(self, "watch")
 
-    def drop_nodes(self, ids: ListArg[str]) -> Nu:
-        """Drop nodes by id."""
-        return drop_nodes(self, ids)
+    def set_rows(self, table: StrArg, rows: DictArg[str, dict]) -> Nu:
+        """Upsert whole rows of ``table``."""
+        return set_rows(self, table, rows)
+
+    def drop_rows(self, table: StrArg, keys: ListArg[str]) -> Nu:
+        """Drop rows of ``table`` by key."""
+        return drop_rows(self, table, keys)
 
     def tree_insert(self, parent: StrArg, ids: ListArg[str], after: StrArg) -> Nu:
         """Child planes in, right after ``after``."""
@@ -233,10 +235,6 @@ class SpaceRef(MountedRef):
     def tree_more(self, parent: StrArg, more: BoolArg) -> Nu:
         """Whether a branch holds child planes past its page."""
         return tree_more(self, parent, more)
-
-    def set_status(self, slot: StrArg, id: StrArg, state: StrArg, error: StrArg) -> Nu:
-        """Say what ``id`` is doing in slot ``slot``'s run."""
-        return set_status(self, slot, id, state, error)
 
     def answer(self, token: StrArg, value: object) -> Nu:
         """Answer the ask sent with ``token``."""

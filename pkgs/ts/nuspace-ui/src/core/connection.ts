@@ -9,8 +9,8 @@
 // toast for the whole outage: an action replayed into a session that never
 // saw what it acted on is worse than one refused. What the new session needs
 // to know the browser says again from its own state once it boots: the open
-// slots (`slots.open`), every shown id (`slot.shown`), the open folds
-// (`plane.expand`), each watch gated on the server listening.
+// slots (`slots.open`), every row it holds (SpaceRef `watch`), the open
+// folds (`plane.expand`), each watch gated on the server listening.
 //
 // The status is browser state and not a node. It is a fact about the socket,
 // not about the space, so it has no business in a tree the server writes: a

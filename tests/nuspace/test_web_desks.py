@@ -20,7 +20,6 @@ import nuspace
 import nuspace.web as web
 from nu.lang import is_null
 from nuspace.errors import Exists, Missing, Refused
-from nuspace.ops.node import DEFAULT_ICON
 from nuspace.shapes import ROOT
 from nuspace.utils.tree import entry
 from nuspace.web.device.driver import ensure_favorites as install_favorites
@@ -547,21 +546,6 @@ class FakeSession(WsSession):
     def toasts(self) -> list[dict]:
         return [p for p in self._on_toast() if p.get("op") == "show"]
 
-    def nodes(self) -> dict[str, dict]:
-        """The space store's nodes by id, upserts merged and drops applied, as the browser joins them."""
-        out: dict[str, dict] = {}
-        for f in self.frames:
-            said = f.payload
-            if f.ref != ("space",) or not isinstance(said, dict):
-                continue
-            if said.get("op") == "set_nodes":
-                for row in said["nodes"]:
-                    out[row["id"]] = {**out.get(row["id"], {}), **row}
-            elif said.get("op") == "drop_nodes":
-                for i in said["ids"]:
-                    out.pop(i, None)
-        return out
-
     def space_writes(self, op: str) -> list[dict]:
         return [
             f.payload
@@ -689,71 +673,24 @@ async def test_two_tabs_get_desks_and_roles_live(store):
         await asyncio.gather(first, second, return_exceptions=True)
 
 
-# --- Looks ------------------------------------------------------------------------------
+# --- Plane rows ---------------------------------------------------------------------------
 
 
-async def test_looks_cover_the_planes_on_a_desk_originals_and_recents(store):
-    """Every plane a desk links, original or recent, ships its row; a removed one is dropped."""
+async def test_a_desk_ships_no_plane_rows_the_browser_watches_them(store):
+    """A desk item names a plane by id: its rows come from the tab's watches, never from the desks feed."""
     await install(store)
-    await do(store, plane("p1", name="Train-run-42", icon="lucide:flame"))
-    await do(store, plane("p4", name="Train-run-43"))
-    await do(store, plane("kid", parent="p1", name="Logs"))
-    await do(store, plane("p9", name="Not-on-a-desk"))
-    await do(store, plane("p3", name="Gone"))
-    await do(store, nuspace.cell.remove(nuspace.Cell.from_id("p3")))
-    await do(store, plane("r1", name="Only-a-recent"))
-    # The removed p3 is gone. p4 is only a plane item's recent, r1 only a strip
-    # pane's: both in.
-    strip = _broken(("columns", 0, "panes", 0, "original", "plane"), "kid")
-    strip = _broken(("columns", 0, "panes", 1, "recent"), link("r1"), strip)
-    p3 = {"kind": "plane", "original": link("p3")}
-    items = [{"id": "k3x9ab", **PLANE}, {"id": "q7m2zz", **strip}, {"id": "z1z1z1", **p3}]
-    await made(store, desk={"name": "x", "items": items})
-    one, task = _tab(store, "s1")
-    wanted = {
-        "p1": ("Train-run-42", "lucide:flame", "space"),
-        "p4": ("Train-run-43", DEFAULT_ICON, "space"),
-        "kid": ("Logs", DEFAULT_ICON, "p1"),
-        "r1": ("Only-a-recent", DEFAULT_ICON, "space"),
-    }
-
-    def looks() -> dict:
-        rows = one.nodes()
-        return {
-            i: (rows[i]["title"], rows[i]["icon"], rows[i]["parent"]) for i in wanted if i in rows
-        }
-
-    try:
-        await _until(lambda: looks() == wanted, BOOT_TIMEOUT)
-        await _until(lambda: any("p3" in w["ids"] for w in one.space_writes("drop_nodes")))
-        assert "p9" not in one.nodes()
-    finally:
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-
-
-async def test_desk_planes_land_in_the_space_store_live_and_again_on_a_rename_or_an_icon(store):
-    await install(store)
-    # Under a branch the sidebar keeps closed: only the desks feed ships their rows.
     await do(store, plane("box", name="Box"))
-    for pid in ("p1", "p2", "p3", "p9"):
+    for pid in ("p1", "p2", "p3"):
         await do(store, plane(pid, parent="box", name=pid.upper()))
     one, task = _tab(store, "s1")
-
-    def title(p: str) -> str | None:
-        return one.nodes().get(p, {}).get("title")
-
     try:
         await _until(lambda: _order(one), BOOT_TIMEOUT)
+        rows = len(one.space_writes("set_rows"))
         one.notify("desk.create", {"desk_id": "abcd1234", "desk": DESK})
-        await _until(lambda: all(title(p) == p.upper() for p in ("p1", "p2", "p3")))
+        await _until(lambda: "abcd1234" in one.desks()[1])
         await do(store, nuspace.cell.rename(nuspace.Cell.from_id("p2"), "Logs"))
-        await _until(lambda: title("p2") == "Logs")
-        await do(store, nuspace.cell.set_icon("p3", "lucide:flame"))
-        await _until(lambda: one.nodes()["p3"]["icon"] == "lucide:flame")
-        assert "p9" not in one.nodes()
-        await do(store, nuspace.cell.remove(nuspace.Cell.from_id("p1")))
-        await _until(lambda: "p1" not in one.nodes())
+        await asyncio.sleep(0.4)
+        assert one.space_writes("set_rows")[rows:] == []
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)

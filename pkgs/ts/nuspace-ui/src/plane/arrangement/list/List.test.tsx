@@ -1,7 +1,7 @@
 // A List composed from its props, one kit piece per prop, with the kit's
 // hooks watched: drawn plainly (every cell, each item marked with its key)
-// or through the kit's WindowedList (its item boxes marked, the items not,
-// the rows of every cell kept); the scroll anchor always on the slot's
+// or through the kit's WindowedList (its item boxes marked, the items not);
+// the scroll anchor always on the slot's
 // scroller over the plane's content, in bottom mode while following and
 // pinned as following starts, its `correct` the windowed list's `onLayout`;
 // the edge loader on while lazy, keyed by the first and last cell. Outside a
@@ -59,16 +59,6 @@ function pinOnce() {
 	kit.pins++;
 }
 
-const kept = vi.hoisted(() => ({ ids: [] as string[] }));
-vi.mock("../../../space/store", () => ({
-	keepRow: (id: string) => {
-		kept.ids.push(id);
-		return () => {
-			kept.ids = kept.ids.filter((k) => k !== id);
-		};
-	},
-}));
-
 let host: HTMLDivElement;
 let root: Root;
 let scroller: HTMLDivElement;
@@ -124,7 +114,6 @@ beforeEach(() => {
 	kit.edge = [];
 	kit.list = null;
 	kit.pins = 0;
-	kept.ids = [];
 	onNearEdge.mockReset();
 	scroller = document.createElement("div");
 	host = document.createElement("div");
@@ -177,11 +166,6 @@ describe("drawn plainly", () => {
 		draw([], settings());
 		expect(items()).toEqual([]);
 	});
-
-	it("keeps no rows: every cell is drawn and shown", () => {
-		draw(["a", "b"], settings());
-		expect(kept.ids).toEqual([]);
-	});
 });
 
 describe("drawn through the kit's WindowedList", () => {
@@ -231,15 +215,6 @@ describe("drawn through the kit's WindowedList", () => {
 	it("hands the anchor's correct to the list as its layout pass", () => {
 		draw(["a"], settings({ virtualize: true }));
 		expect(kit.list?.onLayout).toBe(kit.correct);
-	});
-
-	it("keeps the row of every cell it holds, and lets go as they leave", () => {
-		draw(["a", "b", "c"], settings({ virtualize: true }));
-		expect(kept.ids.sort()).toEqual(["a", "b", "c"]);
-		draw(["b", "c", "d"], settings({ virtualize: true }));
-		expect(kept.ids.sort()).toEqual(["b", "c", "d"]);
-		draw(["b", "c", "d"], settings({ virtualize: false }));
-		expect(kept.ids).toEqual([]);
 	});
 
 	it("scrolls with the page outside a slot", () => {

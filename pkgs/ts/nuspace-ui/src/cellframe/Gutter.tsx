@@ -4,7 +4,7 @@
 // Left, the chip (`LeftGutter`): with a drag it is the six-dot grip, which
 // drags and, clicked, opens the cell's menu; with none (the arrangement
 // off) it is the menu icon and only opens the menu. The menu opens on the
-// cell's facts (./InfoBlock.tsx), asked for as it opens, then its id, a row
+// cell's facts (./InfoBlock.tsx), asked for and held while it is open, then its id, a row
 // that copies, then what to do: insert a line above or below (an insert),
 // the source, restart, move the cell to another plane (../transfer.ts) and
 // delete (a remove). Each shows only when handed. A broken cell says so in
@@ -51,15 +51,13 @@ import type * as React from "react";
 import { useRef, useState } from "react";
 import { useCopyRow } from "../core/clipboard";
 import { docDragHandle, docGutterControls, docGutterLane } from "../design";
-import type { CellState } from "../plane/base/types";
 import type { InfoAsk } from "../space/info";
 import { CellInfoBlock } from "./InfoBlock";
 
 /** The left gutter: the grip, with the cell's menu. */
 export function LeftGutter({
 	info,
-	state,
-	error,
+	run,
 	editing,
 	onSetEditing,
 	onDrag,
@@ -72,9 +70,8 @@ export function LeftGutter({
 }: {
 	/** The cell, its plane and the slot whose run: what its menu asks `info` about. */
 	info: InfoAsk;
-	/** Its live status, which heads the menu. */
-	state: CellState;
-	error: string | null;
+	/** Its exec in the slot's run, the runs key whose status heads the menu. */
+	run: string;
 	editing: boolean;
 	onSetEditing: (on: boolean) => void;
 	/** A press on the grip. `onClick` runs when it never becomes a drag. None: a press is a click. */
@@ -147,7 +144,7 @@ export function LeftGutter({
 							if (!sent.current) onSelect?.();
 						}}
 					>
-						<CellInfoBlock info={info} state={state} error={error} />
+						<CellInfoBlock info={info} run={run} />
 						<DropdownMenuSeparator />
 						<DropdownMenuItem onSelect={copy.onSelect} aria-label="Copy cell ID">
 							{copy.copied ? <Check /> : <Hash />}

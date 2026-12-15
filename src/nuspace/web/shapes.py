@@ -19,7 +19,7 @@ data: its width, lock and layout are its prog's to keep::
       connections[sid]                   Tab
         order                            [slot id], the slots left to right
         slots[slot_id]                   Slot: plane, params, run, restart, opened, viewer, window
-        shown[slot_id].planes[plane_id]  Shown: ids, what the slot shows of that plane
+        watched.<table>[key]             Watched: the store rows the tab reads, per table
         expanded[plane_id]               sidebar folds open in this tab, each its page size
         tray[command_id]                 tray commands waiting for the tab, in order
 """
@@ -40,10 +40,9 @@ __all__ = [
     "VIEWER_PLANE",
     "Conn",
     "Desk",
-    "Showing",
-    "Shown",
     "Slot",
     "Tab",
+    "Watched",
     "Web",
 ]
 
@@ -134,8 +133,6 @@ class Slot(nu.Shape):
     (:func:`~nuspace.web.ops.viewer_of`), else one of :data:`VIEWERS`.
     ``window`` is how many cards the explorer shows, :data:`PAGE` at first
     and a page more each time the browser asks; absent reads :data:`PAGE`.
-    What the slot shows is not here: it lives on the tab
-    (:class:`Shown`), so a show that lands before its slot does is kept.
     """
 
     plane = nustd.kv.StrRef.slot()
@@ -147,26 +144,20 @@ class Slot(nu.Shape):
     window = nustd.kv.IntRef.slot()
 
 
-class Shown(nu.Shape):
-    """The ids one slot shows of one plane: ``Conn.connections[sid].shown[slot].planes[plane]``.
+class Watched(nu.Shape):
+    """The store rows one tab reads: ``Conn.connections[sid].watched``, a set of keys per table.
 
-    ``ids`` is a set, one CellFrame each, kept one id at a time as the
-    browser shows and hides them (``slot.shown``): exactly what the
-    CellFrame driver follows, per id.
+    One slot per table of :data:`~nuspace.web.refs.space.TABLES`, each a
+    set of keys, kept one key at a time as the browser's SpaceRef
+    ``watch`` says a key's first user appeared or its last one left. What
+    the rows driver follows, one subscription per key
+    (:mod:`nuspace.web.drivers.rows`). Goes with the tab.
     """
 
-    ids = nustd.kv.DictRef.slot(bool)
-
-
-class Showing(nu.Shape):
-    """What one slot shows, by plane: ``Conn.connections[sid].shown[slot]``.
-
-    Keyed by plane, so a slot rewritten in place on another plane forgets
-    the old plane's ids and keeps any the browser showed for the new one
-    before the rewrite landed.
-    """
-
-    planes = nustd.kv.DictRef.slot(Shown)
+    nodes = nustd.kv.DictRef.slot(bool)
+    sources = nustd.kv.DictRef.slot(bool)
+    entries = nustd.kv.DictRef.slot(bool)
+    runs = nustd.kv.DictRef.slot(bool)
 
 
 class Tab(nu.Shape):
@@ -174,8 +165,8 @@ class Tab(nu.Shape):
 
     ``order`` is its slots' ids left to right, rewritten whole as the
     browser sends it. ``slots`` holds each open slot's record by slot id, so
-    nav and params write one slot without touching the order. ``shown`` is
-    what each slot shows (:class:`Showing`), by slot id. ``expanded`` is
+    nav and params write one slot without touching the order. ``watched``
+    is the store rows the tab reads (:class:`Watched`). ``expanded`` is
     the plane ids whose sidebar branch is open in this tab, each with how
     many child planes it shows (:data:`PAGE` at first, a page more each
     time the browser asks); root's branch is always open, and a size kept
@@ -186,7 +177,7 @@ class Tab(nu.Shape):
 
     order = nustd.kv.ListRef.slot(str)
     slots = nustd.kv.DictRef.slot(Slot)
-    shown = nustd.kv.DictRef.slot(Showing)
+    watched = nustd.kv.ShapeRef.slot(Watched)
     expanded = nustd.kv.DictRef.slot(int)
     tray = nustd.kv.OrderedDictRef.slot(nustd.kv.PrimitiveDictRef)
 

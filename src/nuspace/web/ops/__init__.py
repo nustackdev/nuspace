@@ -31,7 +31,7 @@ from .slots import (
     reveal,
     set_slot_params,
     set_slots,
-    show,
+    watch,
 )
 from .tray import Tray, tray
 from .web import set_role, viewer_of, visit
@@ -58,9 +58,9 @@ __all__ = [
     "set_role",
     "set_slot_params",
     "set_slots",
-    "show",
     "slot_id",
     "tray",
     "viewer_of",
     "visit",
+    "watch",
 ]

@@ -70,11 +70,11 @@ if TYPE_CHECKING:
         set_role,
         set_slot_params,
         set_slots,
-        show,
         slot_id,
         tray,
         viewer_of,
         visit,
+        watch,
     )
     from .ops.urls import url
     from .shapes import (
@@ -125,12 +125,12 @@ __all__ = [
     "set_role",
     "set_slot_params",
     "set_slots",
-    "show",
     "slot_id",
     "tray",
     "url",
     "viewer_of",
     "visit",
+    "watch",
 ]
 
 
@@ -155,13 +155,13 @@ _PUBLIC = {
     "restart_slot": ".ops",
     "reveal": ".ops",
     "set_role": ".ops",
-    "show": ".ops",
     "set_slot_params": ".ops",
     "set_slots": ".ops",
     "slot_id": ".ops",
     "tray": ".ops",
     "viewer_of": ".ops",
     "visit": ".ops",
+    "watch": ".ops",
     "url": ".ops.urls",
     "RECENTS_CAP": ".shapes",
     "ROLES": ".shapes",

@@ -5,7 +5,7 @@
 import { tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { spaceOp } from "../../../space/testing";
+import { seedNodes } from "../../../space/testing";
 import { cell, host, notify, render } from "../../base/plane.testing";
 import type { LayoutRow } from "../../base/types";
 import type { Arrangement } from "../../base/writes";
@@ -242,12 +242,10 @@ describe("aiming within its plane and onto the sidebar", () => {
 
 	beforeEach(() => {
 		document.elementFromPoint = () => under;
-		spaceOp("set_nodes", {
-			nodes: [
-				{ id: "p2", kind: "plane", name: "Two", classes: ["web"] },
-				{ id: "p9", kind: "plane", name: "Nine", classes: [] },
-			],
-		});
+		seedNodes([
+			{ id: "p2", kind: "plane", name: "Two", classes: ["web"] },
+			{ id: "p9", kind: "plane", name: "Nine", classes: [] },
+		]);
 	});
 
 	afterEach(() => {

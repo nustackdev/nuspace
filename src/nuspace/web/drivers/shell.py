@@ -17,9 +17,7 @@ drained (its erase goes first) and a new one ships the slot whole.
 
 **Events.** ``url.resolve`` is answered once on the shell
 (:func:`nuspace.web.resolve`); ``slot.restart`` asks nav for a new run of
-that slot (:func:`nuspace.web.restart_slot`); ``slot.shown`` keeps what a
-slot shows, per id (:func:`nuspace.web.show`), one event at a time in the
-order sent, so a hide never overtakes its show; ``explorer.page`` grows an
+that slot (:func:`nuspace.web.restart_slot`); ``explorer.page`` grows an
 explorer's window a page. ``slots.open`` is the device's own arm.
 
 **Menus.** :func:`listing_feed` ships the ``/`` menu on the shell and the
@@ -37,7 +35,7 @@ from .. import ops as web
 from ..ops.specs import entries, held
 from ..refs.sidebar import set_registered
 from ..shapes import Conn
-from ._arms import Arms, field_ids, field_str
+from ._arms import Arms, field_str
 from .slot import slot_arm
 
 
@@ -48,7 +46,6 @@ if TYPE_CHECKING:
     from nustd.ui.core import Ref
 
     from ..refs.shell import ShellRef
-    from ..refs.space import SpaceRef
 
 
 __all__ = ["OPEN", "listing_feed", "shell_feed", "slash_entries"]
@@ -85,7 +82,7 @@ def listing_feed(shell: ShellRef, sidebar: Ref) -> nu.Nu:
     return Arms("listing").state("listing", atomic(Conn.listing.on_change()), shipped)
 
 
-def _slots(arms: Arms, shell: ShellRef, space: SpaceRef, sid: nu.StrArg) -> nu.Nu:
+def _slots(arms: Arms, shell: ShellRef, sid: nu.StrArg) -> nu.Nu:
     """One :func:`~nuspace.web.drivers.slot.slot_arm` per open of a slot. Never ends."""
     tab = Conn.connections[sid]
 
@@ -98,9 +95,7 @@ def _slots(arms: Arms, shell: ShellRef, space: SpaceRef, sid: nu.StrArg) -> nu.N
         # The slot's plane is fixed for its open: read once. None read: the slot
         # closed as its arm started (its tab went), and there is nothing to draw.
         return nu.let(
-            lambda got: nu.IfDo(
-                nu.Str(got) != "", slot_arm(arms, shell, space, sid, slot, nu.Str(got))
-            ),
+            lambda got: nu.IfDo(nu.Str(got) != "", slot_arm(arms, shell, sid, slot, nu.Str(got))),
             got=atomic(tab.slots[slot].plane.fallback("")),
         )
 
@@ -111,12 +106,11 @@ def _slots(arms: Arms, shell: ShellRef, space: SpaceRef, sid: nu.StrArg) -> nu.N
     return arms.kept(nu.ReconcileLatestEach(atomic(listed), atomic(changed), arm), "slots")
 
 
-def shell_feed(shell: ShellRef, space: SpaceRef, sid: nu.StrArg, toasts: Ref) -> nu.Nu:
-    """The shell of one tab, live: its slots, URL answers, slot restarts, shown ids and explorer pages. Never ends.
+def shell_feed(shell: ShellRef, sid: nu.StrArg, toasts: Ref) -> nu.Nu:
+    """The shell of one tab, live: its slots, URL answers, slot restarts and explorer pages. Never ends.
 
     Args:
         shell: The shell's ShellRef, the slots' parent.
-        space: The tab's SpaceRef, the store every slot feeds.
         sid: The tab, whose row must exist before this runs.
         toasts: The tab's toast ref, where a failed event shows.
     """
@@ -129,23 +123,16 @@ def shell_feed(shell: ShellRef, space: SpaceRef, sid: nu.StrArg, toasts: Ref) ->
         )
 
     return nu.ParallelAsync(
-        _slots(Arms("slot", toasts), shell, space, sid),
+        _slots(Arms("slot", toasts), shell, sid),
         arms.event("resolve", shell.on("url.resolve"), answer),
         arms.event(
             "restart",
             shell.on("slot.restart"),
             lambda ev: atomic(web.restart_slot(sid, field_str(ev, "slot"))),
         ),
-        arms.event("shown", shell.on("slot.shown"), lambda ev: atomic(_shown(sid, ev))),
         arms.event(
             "explorer.page",
             shell.on("explorer.page"),
             lambda ev: atomic(web.page_explorer(sid, field_str(ev, "slot"))),
         ),
     )
-
-
-def _shown(sid: nu.StrArg, ev: nu.Nu) -> nu.Nu:
-    """A ``slot.shown``: its hides, then its shows, kept on the tab. Bare."""
-    slot, plane = field_str(ev, "slot"), field_str(ev, "plane")
-    return web.show(sid, slot, plane, field_ids(ev, "show"), field_ids(ev, "hide"))

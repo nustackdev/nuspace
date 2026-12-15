@@ -174,7 +174,6 @@ async def _timed(space, term, runs=5) -> tuple[float, int]:
 
 
 async def bench_ops(n: int) -> list[tuple[str, float, int]]:
-    from nuspace.web.drivers.sidebar import branch
     from nuspace.web.ops.info import plane_facts
 
     async with Space_() as space:
@@ -217,7 +216,7 @@ async def bench_ops(n: int) -> list[tuple[str, float, int]]:
         await row("child_planes", nuspace.atomic(nuspace.plane.child_planes("p").len()))
         await row("tail 30", nuspace.atomic(nu.List(nu.list(listed.reversed_keys(limit=30))).len()))
         await row("plane_facts (asked)", nuspace.atomic(plane_facts("p")))
-        await row("sidebar branch", nuspace.atomic(branch("p").len()))
+        await row("sidebar branch", nuspace.atomic(nu.List(nuspace.plane.child_planes("p")).len()))
         return out
 
 
@@ -338,10 +337,10 @@ async def bench_wakes(n: int) -> tuple[list, dict]:
         opened_at = time.monotonic()
         session.open_slots(**planes)
         await _until(lambda: all(session.slot(s, "set_slot") for s in planes))
-        # Every cell shown, as a plane drawing them all would mount a frame each.
+        # Every cell's entry watched, as a plane showing them all with their chrome would.
         for slot, ids in shown.items():
-            session.shown(slot, planes[slot], show=ids)
-        drawn = await _until(lambda: len(session.statuses("xa")) >= n)
+            session.watch("entries", *(f"/@{planes[slot]}/@{c}" for c in ids))
+        drawn = await _until(lambda: len(session.entries()) >= n)
         startup["slot open, cells framed (s)"] = (
             round(time.monotonic() - opened_at, 2) if drawn else f">{CAP}"
         )
@@ -355,7 +354,8 @@ async def bench_wakes(n: int) -> tuple[list, dict]:
             "items": [{"id": "k3x9ab", **_link("pa")}, {"id": "q7m2zz", **_link("pb")}],
         }
         session.notify(("desks", "ops", "desk.create"), {"desk_id": "abcd1234", "desk": desk})
-        await _until(lambda: all(session.statuses(s) for s in planes))
+        session.watch("runs", *(f"{run}/{c}" for c in shown["xa"]))
+        await _until(lambda: len(session.runs()) >= len(shown["xa"]))
         await _settle(session)
 
         one, two = cells[0], cells[1]

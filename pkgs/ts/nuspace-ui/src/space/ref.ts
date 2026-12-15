@@ -17,15 +17,17 @@
 // answer, it goes to whoever asked. A create answers the
 // same way it always has, as `created` on the toast ref (./create.ts).
 //
-// Optimistic where a surface shows the change at once: a rename and an icon
-// patch the store's node now, and the next `set_nodes` confirms them. A
-// refused one comes back as the node's true row, before the error toast,
-// which puts it back: no rollback here.
+// Optimistic where a surface shows the change at once: a rename patches the
+// held entry rows, an icon the node row, a prog the source row, now, and the
+// next `set_rows` confirms them. A refused one comes back as the true row,
+// before the error toast, which puts it back: no rollback here.
+//
+// One event is no core op: `watch` (./store.ts), the rows this tab wants fed.
 
 import { emit, isWatched } from "@nustackdev/ui-kit";
 import { online } from "../core/connection";
 import { createToken } from "./create";
-import { dropAnswer, onAnswer, patchSpaceNode, spacePath } from "./store";
+import { cellKey, dropAnswer, onAnswer, patchRow, planeKey, spacePath } from "./store";
 
 /** Where a placed thing goes: before or after a sibling, neither for the end. */
 export type Anchor = { before?: string; after?: string };
@@ -105,13 +107,15 @@ export function ask<K extends "info" | "targets">(
 
 /** Rename `id` in `parent`, shown at once. */
 export function renameNode(id: string, parent: string, name: string): void {
-	patchSpaceNode(id, { name, title: name });
+	// Whichever it is, a plane or a cell of `parent`: only a held row moves.
+	patchRow("entries", planeKey(id), { name });
+	patchRow("entries", cellKey(parent, id), { name });
 	send("rename", { id, parent, name });
 }
 
 /** Set `id`'s icon, shown at once. */
 export function setNodeIcon(id: string, icon: string): void {
-	patchSpaceNode(id, { icon });
+	patchRow("nodes", id, { icon });
 	send("set_icon", { id, icon });
 }
 
@@ -133,7 +137,7 @@ export function placeNode(id: string, parent: string, to: string, anchor: Anchor
 
 /** Replace `id`'s prog. */
 export function setProg(id: string, source: string): void {
-	patchSpaceNode(id, { source });
+	patchRow("sources", id, { source });
 	send("set_prog", { id, source });
 }
 

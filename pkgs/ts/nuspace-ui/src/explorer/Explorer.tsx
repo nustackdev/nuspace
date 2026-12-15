@@ -12,9 +12,9 @@
 // ("Show more", ShellRef `explorer.page`). The last facts are held while new
 // ones are on their way, so the body never blinks back to its skeleton.
 //
-// A card is a frame like a CellFrame: it shows its id in the slot
-// (../cellframe/shown.ts) and reads its own row off the space store (name,
-// classes, source), so a change to one cell redraws that one card.
+// A card draws a cell's name, classes and source, so it holds those three
+// rows while it is mounted (../space/store.ts): its entry in the plane, its
+// node and its source. A change to one cell redraws that one card.
 //
 // It edits nothing, nor does its slot's header: a plane's name, icon and
 // cells are edited where it draws itself. A plane flips to its PlaneRef when
@@ -37,7 +37,6 @@ import {
 	TableRow,
 } from "@nustackdev/ui-kit";
 import { memo, type ReactNode, useMemo, useRef } from "react";
-import { useShown } from "../cellframe/shown";
 import {
 	explorerCellHead,
 	explorerCells,
@@ -51,7 +50,7 @@ import { At } from "../menu/InfoParts";
 import { sendShell } from "../slot/shown";
 import { useExplorerCards, useExplorerMore, useSlotExplorer } from "../slot/state";
 import { coercePlaneInfo, type PlaneInfo } from "../space/info";
-import { useSpaceGone, useSpaceNode } from "../space/store";
+import { cellKey, useEntry, useNode, useRowGone, useSource } from "../space/store";
 
 /** How tall a source shows before it scrolls inside its block, in px. */
 const SOURCE_MAX = 240;
@@ -94,7 +93,7 @@ export function Explorer({
 						<ul className={explorerCells}>
 							{cards.map((id) => (
 								<li key={id}>
-									<CellCard shell={shell} slot={slot} plane={planeId} id={id} />
+									<CellCard plane={planeId} id={id} />
 								</li>
 							))}
 						</ul>
@@ -221,31 +220,23 @@ function FactsLoading() {
 }
 
 /**
- * One cell: its name and classes over its source, read-only. Shown in its
- * slot while it is drawn, its row read off the space store: a skeleton until
- * it lands, nothing once its slot's driver dropped it.
+ * One cell: its name and classes over its source, read-only, each row held
+ * while it is drawn: a skeleton until it lands, nothing once its entry in
+ * the plane is dropped or removed.
  */
-const CellCard = memo(function CellCard({
-	shell,
-	slot,
-	plane,
-	id,
-}: {
-	shell: Path;
-	slot: string;
-	plane: string;
-	id: string;
-}) {
-	useShown(shell, slot, plane, id);
-	const node = useSpaceNode(id);
-	const gone = useSpaceGone(slot, id);
+const CellCard = memo(function CellCard({ plane, id }: { plane: string; id: string }) {
+	const key = cellKey(plane, id);
+	const entry = useEntry(key);
+	const node = useNode(id);
+	const source = useSource(id)?.source;
+	const gone = useRowGone("entries", key) || entry?.removed === true;
 	if (gone) return null;
 	return (
 		<Card size="sm" variant="outline" data-cell={id}>
 			<CardHeader>
 				<div className={explorerCellHead}>
-					{node ? (
-						<span className="truncate font-mono text-sm text-text-primary">{node.name}</span>
+					{entry ? (
+						<span className="truncate font-mono text-sm text-text-primary">{entry.name}</span>
 					) : (
 						<Skeleton shape="text" className="h-3 w-32" />
 					)}
@@ -253,10 +244,10 @@ const CellCard = memo(function CellCard({
 				</div>
 			</CardHeader>
 			<CardContent className="pb-(--card-pad)">
-				{node?.source === undefined ? (
+				{source === undefined ? (
 					<Skeleton shape="text" className="h-3 w-full" />
-				) : node.source ? (
-					<Code block language="python" value={node.source} maxHeight={SOURCE_MAX} />
+				) : source ? (
+					<Code block language="python" value={source} maxHeight={SOURCE_MAX} />
 				) : (
 					<span className="text-sm text-text-muted">Empty</span>
 				)}

@@ -1,8 +1,8 @@
 """The sidebar as one node on the browser's tree: the planes tree's folds and the add plane popup.
 
 What the tree shows is the space store's (:mod:`.space`): the sidebar
-driver feeds it each open branch as ``tree.*`` changes and its rows as
-``set_nodes``. Every write to a plane (create, rename, icon, delete, move)
+driver feeds it each open branch as ``tree.*`` changes of plane ids, and
+the browser watches each row it shows. Every write to a plane (create, rename, icon, delete, move)
 is a core op and goes through SpaceRef, the same event a slot or the phone
 sends. What stays the sidebar's own is which branches the tab has open, and
 the specs rescan.

@@ -17,8 +17,8 @@ import { Slot } from "../slot/Slot";
 import { applySlotOp, explorerPath } from "../slot/state";
 import { type ViewerKind, viewerOf } from "../slot/viewer";
 import { setSlotViewer } from "../slot/viewers";
-import { holdShown, SPACE } from "../space/store";
-import { mountSpace, spaceOp } from "../space/testing";
+import { SPACE, watches } from "../space/store";
+import { mountSpace, seedNodes } from "../space/testing";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class {
@@ -63,25 +63,26 @@ function slotOp(op: string, payload: unknown) {
 
 /** The plane's node as the slot driver feeds it: `web` or not. */
 function plane(classes: string[]) {
-	act(() =>
-		spaceOp("set_nodes", {
-			nodes: [{ id: PLANE, kind: "plane", name: "workers", title: "Workers", classes }],
-		}),
-	);
+	act(() => seedNodes([{ id: PLANE, kind: "plane", name: "Workers", classes }]));
 }
 
 const CELLS = [
-	{ id: "c1", kind: "cell", name: "poll-feed", source: "nu.print(1)", classes: ["job"] },
-	{ id: "c2", kind: "cell", name: "tidy-up", source: "", classes: [] },
+	{
+		id: "c1",
+		kind: "cell",
+		name: "poll-feed",
+		parent: PLANE,
+		source: "nu.print(1)",
+		classes: ["job"],
+	},
+	{ id: "c2", kind: "cell", name: "tidy-up", parent: PLANE, source: "", classes: [] },
 ];
 
-/** The explorer's cards by change, and each card's row as its frame's driver ships it. */
+/** The explorer's cards by change, and each card's rows as the server feeds them once held. */
 function cards(...ids: string[]) {
 	act(() => {
 		applyListAt(explorerPath(PATH), "insert", { ids, after: "" });
-		// Each card's row comes after its frame showed it.
-		for (const id of ids) holdShown(PLANE, id);
-		spaceOp("set_nodes", { nodes: CELLS.filter((c) => ids.includes(c.id)) });
+		seedNodes(CELLS.filter((c) => ids.includes(c.id)));
 	});
 }
 
@@ -130,6 +131,7 @@ afterEach(() => {
 	tree.setWatchAll(false);
 	tree.remove(SHELL);
 	tree.remove(SPACE);
+	watches.reset();
 	setSlotViewer(PLANE, "");
 	vi.restoreAllMocks();
 });
@@ -186,7 +188,9 @@ describe("the explorer", () => {
 		draw();
 		flushOutbox();
 		expect(VIEWER_ROWS[header.viewer as ViewerKind]).not.toContain("run");
-		expect(sent.filter((f) => f.op === "notify")).toEqual([]);
+		// Only the rows it draws are asked for: no action.
+		const notifies = sent.filter((f) => f.op === "notify");
+		expect(notifies.filter((f) => (f.payload as { event?: string }).event !== "watch")).toEqual([]);
 	});
 
 	it("waits for its facts, then keeps them while new ones are on their way", () => {

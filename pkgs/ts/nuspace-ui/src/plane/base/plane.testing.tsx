@@ -27,10 +27,11 @@ import {
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, vi } from "vitest";
+import { ensureNode } from "../../core/lists";
 import { applyToastWrite } from "../../refs/toast";
 import { slotPath, uiPath } from "../../slot/address";
-import { holdShown } from "../../space/store";
-import { mountSpace, spaceOp } from "../../space/testing";
+import { watches } from "../../space/store";
+import { mountSpace, seedNodes, seedRun } from "../../space/testing";
 import { plainLayout, readingOrder } from "../arrangement/layout/model";
 import type { Sugar } from "../cells/sugar";
 import type { PlaneHandle } from "./api";
@@ -59,8 +60,8 @@ export const SHELL = ["shell"];
 export const SLOT_ID = "p1";
 /** The Slot node: the plane's editor state lives here. */
 export const SLOT = slotPath(SHELL, SLOT_ID);
-/** The run the slot draws: none named, so "". */
-export const RUN = "";
+/** The run the slot draws: its cells' status is their exec in it. */
+export const RUN = "r1";
 /** The PlaneRef node the plane's events go out on. */
 export const PLANE = uiPath(SHELL, SLOT_ID, RUN, "p1");
 
@@ -81,13 +82,13 @@ export const notify = vi.fn();
 export const onTitle = vi.fn();
 export const handle: { current: PlaneHandle | null } = { current: null };
 
-/** Feed `cells` to the space store as the device would: each node, and its status in the slot's run. */
+/** Feed `cells` to the space store as the device would once held: each node, and its exec in the slot's run. */
 export function feed(cells: Cell[]) {
 	act(() => {
-		// A row and a status land for a shown id only: the frame shows it as it mounts.
-		for (const c of cells) holdShown(SLOT_ID, c.id);
-		spaceOp("set_nodes", {
-			nodes: cells.map((c) => ({
+		ensureNode(SLOT);
+		tree.setProps(SLOT, { drawn: RUN });
+		seedNodes(
+			cells.map((c) => ({
 				id: c.id,
 				kind: "cell",
 				name: c.name,
@@ -96,8 +97,8 @@ export function feed(cells: Cell[]) {
 				source: c.source,
 				draws: c.draws,
 			})),
-		});
-		for (const c of cells) spaceOp("set_status", { slot: SLOT_ID, id: c.id, ...c.status });
+		);
+		for (const c of cells) seedRun(RUN, c.id, c.status.state, c.status.error ?? "");
 	});
 }
 
@@ -389,6 +390,7 @@ afterEach(() => {
 	host.remove();
 	tree.remove(SHELL);
 	tree.remove(["space"]);
+	watches.reset();
 	tree.setSender(null);
 	tree.setWatchAll(false);
 });

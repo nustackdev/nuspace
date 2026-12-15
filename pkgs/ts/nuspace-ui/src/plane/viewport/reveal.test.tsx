@@ -15,7 +15,7 @@ import { openAddCell } from "../../mobile/addCell";
 import { slotPath, uiPath } from "../../slot/address";
 import { type SlotHost, SlotHostContext } from "../../slot/host";
 import { created } from "../../space/create";
-import { mountSpace, spaceOp } from "../../space/testing";
+import { mountSpace, seedNodes } from "../../space/testing";
 import { PlaneRef } from "../base/PlaneRef";
 import { PLANE_REF, planeEntry } from "../base/ref";
 import { type FocusReq, readEditor } from "../base/state";
@@ -109,9 +109,7 @@ async function paint(ids: string[], virtualize = true) {
 	box.height = ids.length * ITEM;
 	await act(async () => {
 		tree.write([[SHELL[0]], ["slots"], ["p1", "SlotRef"]], {});
-		spaceOp("set_nodes", {
-			nodes: ids.map((id) => ({ id, kind: "cell", name: id, parent: "p1", source: "" })),
-		});
+		seedNodes(ids.map((id) => ({ id, kind: "cell", name: id, parent: "p1", source: "" })));
 		tree.write(
 			PATH.map((s, i) => [s, i === PATH.length - 1 ? PLANE_REF : null]),
 			{

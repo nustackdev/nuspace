@@ -1,43 +1,67 @@
 // The space store: the browser's one picture of the space, under the
 // SpaceRef node. Mirrors `nuspace/web/refs/space.py`.
 //
-// Shaped like the space and nothing else, one tree node per fact, so a write
-// about one id wakes the readers of that id and nobody else:
+// The browser is a fabric here: it says which rows it wants and keeps what
+// is written down. Shaped like the space and nothing else, one tree node per
+// row, so a write about one key wakes the readers of that key and nobody
+// else:
 //
-//   <space>/nodes/<id>            props.node: the node's row
-//   <space>/status/<slot>/<id>    props.status: a shown id's state in one slot's run
-//   <space>/gone/<slot>/<id>      there: the id left what slot `slot` shows
-//   <space>/planes/<parent>       a parent's child planes, a keyed order (../core/lists.ts),
-//                                 props.more: whether the branch holds more
+//   <space>/<table>/<key>      props.row: one row of nodes, sources, entries
+//                              or runs (./types.ts); props.gone once dropped
+//   <space>/planes/<parent>    a parent's child planes, a keyed order
+//                              (../core/lists.ts), props.more: whether the
+//                              branch holds more
 //
-// Many writers feed it (the slot driver its plane and trail, a CellFrame's
-// driver the cell it shows, the sidebar driver its open branches) and every
-// write is keyed, so none collides with another.
+// A row is fed only while something here wants it. Each reader holds its
+// key while mounted (`useNode`, `useSource`, `useEntry`, `useRun`), counted
+// across the tab: a key going from no users to one, or from one to none,
+// goes up as SpaceRef `watch {table, key, on}`, debounced and in order, and
+// the server follows it and writes its row. Two users of one key are one
+// watch. A key let go takes its row with it, as the watch goes. A new
+// session (the server starting to watch `watch` again) heard nothing: every
+// held key goes again.
 //
-//   set_nodes                      upsert: a node whose fields did not move writes nothing
-//   drop_nodes                     gone: removed, or no longer sent to anyone here
+//   set_rows {table, rows}         upsert, whole rows: one equal to the held one writes nothing
+//   drop_rows {table, keys}        the key's thing is gone: marked gone while held
 //   tree.insert / .remove / .clear a branch's child planes, by change
 //   tree.more                      whether a branch holds child planes past its window
-//   set_status                     a shown id's state in one slot's run
 //   answer                         the answer to an `info` or `targets` ask, by its token
 //
-// Each lands as its own op, or as a `write` whose payload names the op.
-//
-// What a frame needs lives as long as some frame shows it (../cellframe/
-// shown.ts): its status and its gone mark go with the slot's hide, a cell's
-// row with the last hide anywhere, unless something keeps it (`keepRow`). A
-// status for an id no frame in that slot shows is not kept, nor a cell's row
-// no frame shows and nothing keeps. A branch goes with
-// its clear. Plane rows stay: the sidebar, a trail and the desks read
-// them from writers that do not send them again, bounded by the planes this
-// tab has listed. The tree is erased on a reconnect, and the store with it.
+// Each lands as its own op, or as a `write` whose payload names the op. The
+// tree is erased on a reconnect, and the store with it; the held keys stay
+// held, so the new session is told them all.
 
 import { type NodeHandler, OP_ERROR, type Path, type Props } from "@nustackdev/ui-core";
-import { type NodeEntry, nodeAt, shallowEqual, tree, useNodeSelect } from "@nustackdev/ui-kit";
-import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
+import {
+	type CountedKeys,
+	countedKeys,
+	emitEach,
+	isWatched,
+	type KeyMove,
+	type NodeEntry,
+	nodeAt,
+	shallowEqual,
+	tree,
+	useHeldKey,
+	useNodeSelect,
+} from "@nustackdev/ui-kit";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { applyListAt, ensureNode, useListIds } from "../core/lists";
-import type { CellStatus } from "../plane/base/types";
-import { coerceNode, coerceState, type SpaceNode, sameNode } from "./types";
+import { onWatches } from "../core/watched";
+import {
+	coerceRow,
+	type EntryRow,
+	type NodeKind,
+	type NodeRow,
+	type Row,
+	type RowOf,
+	type RunRow,
+	type SourceRow,
+	type SpaceNode,
+	sameRow,
+	TABLES,
+	type Table,
+} from "./types";
 
 /** Where the SpaceRef node sits when nothing has said otherwise. */
 export const SPACE: Path = ["space"];
@@ -49,23 +73,11 @@ export function spacePath(): Path {
 	return at;
 }
 
-const NODES = "nodes";
-const STATUS = "status";
-const GONE = "gone";
 const PLANES = "planes";
 
-/** Where node `id`'s row is kept. */
-export function nodePath(id: string): Path {
-	return [...at, NODES, id];
-}
-
-/** Where `id`'s status in slot `slot`'s run is kept. */
-export function statusPath(slot: string, id: string): Path {
-	return [...at, STATUS, slot, id];
-}
-
-function gonePath(slot: string, id: string): Path {
-	return [...at, GONE, slot, id];
+/** Where row `key` of `table` is kept. */
+export function rowPath(table: Table, key: string): Path {
+	return [...at, table, key];
 }
 
 /** Where `parent`'s child planes are kept: a keyed order. */
@@ -73,95 +85,103 @@ export function branchPath(parent: string): Path {
 	return [...at, PLANES, parent];
 }
 
-// -- What frames show ---------------------------------------------------------
-//
-// Which slots hold each id shown, kept by ../cellframe/shown.ts: counted now
-// or shown to the server and not hidden yet. A drop marks the id gone in each
-// of them, and a status lands only for a slot that holds the id.
+// -- Keys ---------------------------------------------------------------------
 
-const showing = new Map<string, Set<string>>();
-
-/** Whether slot `slot` holds `id` shown. */
-export function holdsShown(slot: string, id: string): boolean {
-	return showing.get(id)?.has(slot) ?? false;
+/** Plane `id`'s permalink: planes form a tree, one place each. */
+export function planeKey(id: string): string {
+	return `/@${id}`;
 }
 
-/** Slot `slot` starts holding `id` shown. */
-export function holdShown(slot: string, id: string): void {
-	let slots = showing.get(id);
-	if (!slots) {
-		slots = new Set();
-		showing.set(id, slots);
-	}
-	slots.add(slot);
+/** Cell `id`'s permalink in plane `plane`: a leaf cell may sit in several. */
+export function cellKey(plane: string, id: string): string {
+	return `/@${plane}/@${id}`;
+}
+
+/** The permalink of `node`, a `kind` under `parent`. */
+export function entryKey(parent: string, node: string, kind: NodeKind): string {
+	return kind === "cell" ? cellKey(parent, node) : planeKey(node);
 }
 
 /**
- * Slot `slot` let `id` go: its status and gone mark there go too, and a
- * cell's row once no slot holds it and nothing keeps it (the next show
- * ships it again).
+ * The runs key of what a slot's run `run` runs: the run itself, or `cell`'s
+ * exec inside it (`<run>/<cell>`, the host's exec key). "" for no run.
  */
-export function releaseShown(slot: string, id: string): void {
-	const slots = showing.get(id);
-	slots?.delete(slot);
-	tree.batch(() => {
-		if (nodeAt(statusPath(slot, id))) tree.remove(statusPath(slot, id));
-		if (nodeAt(gonePath(slot, id))) tree.remove(gonePath(slot, id));
-		if (slots?.size) return;
-		showing.delete(id);
-		if (!keeping.has(id)) dropCellRow(id);
-	});
+export function runKey(run: string, cell?: string): string {
+	if (!run) return "";
+	return cell ? `${run}/${cell}` : run;
 }
 
-// -- What is kept past its hide -----------------------------------------------
+// -- Watches ------------------------------------------------------------------
 //
-// A windowed list unmounts the frames it scrolls past, which hides them from
-// the server, which stops feeding them. The list keeps their last rows here
-// instead, so a cell scrolled back draws at once while its show goes out
-// again. The row is the last one sent: nothing feeds it while it is hidden.
-// Keeping a row asks the server for nothing.
+// One counted set for the tab, keyed `<table>\0<key>`. What a flush owes goes
+// as one frame of `watch` events while the server listens; a key turning
+// off lets its row go at once, told or not.
 
-/** How many keepers hold each id's row. */
-const keeping = new Map<string, number>();
+/** How long watches gather before they go, in ms. */
+export const WATCH_DEBOUNCE_MS = 30;
 
-/**
- * Keep cell `id`'s last row while no frame shows it. Counted: the row goes
- * with the last keeper's release once no slot holds it either. Returns the
- * release, which acts once.
- */
-export function keepRow(id: string): () => void {
-	keeping.set(id, (keeping.get(id) ?? 0) + 1);
-	let released = false;
-	return () => {
-		if (released) return;
-		released = true;
-		const n = (keeping.get(id) ?? 0) - 1;
-		if (n > 0) {
-			keeping.set(id, n);
-			return;
-		}
-		keeping.delete(id);
-		if (!showing.has(id)) dropCellRow(id);
-	};
+const EVENT = "watch";
+const SEP = "\0";
+
+function split(held: string): [Table, string] {
+	const i = held.indexOf(SEP);
+	return [held.slice(0, i) as Table, held.slice(i + 1)];
 }
 
-/** `id`'s row goes when it is a cell's: plane rows stay. */
-function dropCellRow(id: string): void {
-	if (spaceNode(id)?.kind === "cell") tree.remove(nodePath(id));
-}
-
-/** Slot `slot` closed: everything kept for it goes. */
-export function releaseSlot(slot: string): void {
-	for (const [id, slots] of showing) if (slots.has(slot)) releaseShown(slot, id);
+function sendWatches(moves: KeyMove[]): boolean {
 	tree.batch(() => {
-		for (const kind of [STATUS, GONE]) {
-			const path = [...at, kind, slot];
-			if (nodeAt(path)) tree.remove(path);
+		for (const { key, on } of moves) {
+			if (on) continue;
+			const [table, k] = split(key);
+			if (nodeAt(rowPath(table, k))) tree.remove(rowPath(table, k));
 		}
 	});
+	if (!isWatched(at, EVENT)) return false;
+	emitEach(
+		at,
+		EVENT,
+		moves.map(({ key, on }) => {
+			const [table, k] = split(key);
+			return { table, key: k, on };
+		}),
+	);
+	return true;
 }
+
+/** The tab's watches, counted per key. */
+export const watches: CountedKeys = countedKeys(sendWatches, WATCH_DEBOUNCE_MS);
+
+function heldKey(table: Table, key: string): string {
+	return `${table}${SEP}${key}`;
+}
+
+/** Hold row `key` of `table` fed until the release. For a reader outside render. */
+export function watchRow(table: Table, key: string): () => void {
+	return watches.hold(heldKey(table, key));
+}
+
+/** Whether anything here holds row `key` of `table`. */
+export function watchesRow(table: Table, key: string): boolean {
+	return watches.users(heldKey(table, key)) > 0;
+}
+
+// The server starting to watch `watch` (a first session, or a reconnect's
+// new one) has heard nothing yet: every held key goes again. Any other
+// watch change retries what a flush could not send.
+let listening = false;
+function heard(): void {
+	const now = isWatched(at, EVENT);
+	if (now && !listening) watches.resend();
+	else if (now) watches.flush();
+	listening = now;
+}
+onWatches(heard);
 
 // -- The handlers -------------------------------------------------------------
+
+function samePath(a: Path, b: Path): boolean {
+	return a.length === b.length && a.every((seg, i) => seg === b[i]);
+}
 
 function record(raw: unknown): Record<string, unknown> {
 	return raw && typeof raw === "object" && !Array.isArray(raw)
@@ -169,81 +189,65 @@ function record(raw: unknown): Record<string, unknown> {
 		: {};
 }
 
-function strs(raw: unknown): string[] {
-	return Array.isArray(raw) ? raw.map(String).filter(Boolean) : [];
+function tableOf(raw: unknown): Table | null {
+	return TABLES.includes(raw as Table) ? (raw as Table) : null;
 }
 
-function setNodes(payload: Record<string, unknown>): void {
-	for (const raw of Array.isArray(payload.nodes) ? payload.nodes : []) {
-		const node = coerceNode(raw);
-		if (!node) continue;
-		// A cell's row lives while a frame shows it or something keeps it:
-		// one landing after its hide (a late frame driver's output) is not
-		// kept otherwise.
-		if (node.kind === "cell" && !showing.has(node.id) && !keeping.has(node.id)) continue;
-		const was = spaceNode(node.id);
-		// A node sent without its source keeps the one held: a sidebar row
-		// never wipes what a frame was sent.
-		if (was && node.source === undefined && was.source !== undefined) {
-			node.source = was.source;
-			node.draws = was.draws;
-		}
-		// Only a frame's own row (it carries the source) brings a gone id
-		// back: a plane row from the sidebar or a trail never revives a
-		// frame its slot's driver dropped.
-		if (node.source !== undefined) {
-			for (const slot of showing.get(node.id) ?? []) {
-				if (nodeAt(gonePath(slot, node.id))) tree.remove(gonePath(slot, node.id));
-			}
-		}
-		if (was && sameNode(was, node)) continue;
-		ensureNode(nodePath(node.id));
-		tree.setProps(nodePath(node.id), { node });
-	}
-}
-
-/** Who hears every id `drop_nodes` names (`onDropped`). */
-const dropListeners = new Set<(ids: readonly string[]) => void>();
+/** Who hears every key `drop_rows` names, and every entry set removed (`onDropped`). */
+const dropListeners = new Set<(table: Table, keys: readonly string[]) => void>();
 
 /**
- * Hear the ids each `drop_nodes` names, as it lands: also one no slot holds
- * shown any more (a List cell its window let go before its drop came), which
- * gets no gone mark. Returns the unsubscribe.
+ * Hear the keys of each `drop_rows` as it lands, and of each entry that lands
+ * removed: whatever they named left. Returns the unsubscribe.
  */
-export function onDropped(cb: (ids: readonly string[]) => void): () => void {
+export function onDropped(cb: (table: Table, keys: readonly string[]) => void): () => void {
 	dropListeners.add(cb);
 	return () => dropListeners.delete(cb);
 }
 
-function dropNodes(payload: Record<string, unknown>): void {
-	const ids = strs(payload.ids);
-	for (const id of ids) {
-		if (nodeAt(nodePath(id))) tree.remove(nodePath(id));
-		for (const slot of showing.get(id) ?? []) ensureNode(gonePath(slot, id));
+function setRows(table: Table, payload: Record<string, unknown>): void {
+	const removed: string[] = [];
+	for (const [key, raw] of Object.entries(record(payload.rows))) {
+		const row = coerceRow(table, key, raw);
+		if (!row) continue;
+		if (table === "entries" && (row as EntryRow).removed) removed.push(key);
+		const path = rowPath(table, key);
+		const was = nodeAt(path)?.props;
+		if (was?.row && !was.gone && sameRow(was.row as Row, row)) continue;
+		ensureNode(path);
+		tree.setProps(path, { row, gone: false });
 	}
-	if (ids.length) for (const cb of dropListeners) cb(ids);
+	if (removed.length) for (const cb of dropListeners) cb(table, removed);
 }
 
-function setStatus(payload: Record<string, unknown>): void {
-	const slot = typeof payload.slot === "string" ? payload.slot : "";
-	const id = typeof payload.id === "string" ? payload.id : "";
-	if (!slot || !id || !holdsShown(slot, id)) return;
-	const status = coerceState(id, payload);
-	const path = statusPath(slot, id);
-	const was = nodeAt(path)?.props.status as CellStatus | undefined;
-	if (was && was.state === status.state && was.error === status.error) return;
-	ensureNode(path);
-	tree.setProps(path, { status });
+function dropRows(table: Table, payload: Record<string, unknown>): void {
+	const keys = Array.isArray(payload.keys) ? payload.keys.map(String).filter(Boolean) : [];
+	for (const key of keys) {
+		const path = rowPath(table, key);
+		// Held, it says gone until let go; not held, nothing is kept.
+		if (watchesRow(table, key)) {
+			ensureNode(path);
+			tree.setProps(path, { row: undefined, gone: true });
+		} else if (nodeAt(path)) tree.remove(path);
+	}
+	if (keys.length) for (const cb of dropListeners) cb(table, keys);
 }
 
 /** Apply one op to the space store at `path`. Returns why it cannot apply, or null. */
 export function applySpaceOp(path: Path, op: string, payload: unknown): string | null {
-	at = path;
+	// The node turned up somewhere new: whether the server listens there is
+	// read again, so a watch heard before its first write is not lost.
+	if (!samePath(path, at)) {
+		at = path;
+		heard();
+	}
 	const p = record(payload);
-	if (op === "set_nodes") setNodes(p);
-	else if (op === "drop_nodes") dropNodes(p);
-	else if (op === "set_status") setStatus(p);
-	else if (op === "answer") answered(typeof p.token === "string" ? p.token : "", p.value);
+	if (op === "set_rows" || op === "drop_rows") {
+		const table = tableOf(p.table);
+		if (!table) return `no table ${String(p.table)}`;
+		if (op === "set_rows") setRows(table, p);
+		else dropRows(table, p);
+	} else if (op === "answer") answered(typeof p.token === "string" ? p.token : "", p.value);
 	else if (op.startsWith("tree.")) {
 		const parent = typeof p.parent === "string" ? p.parent : "";
 		if (!parent) return null;
@@ -266,13 +270,12 @@ export function applySpaceOp(path: Path, op: string, payload: unknown): string |
 
 /** The ops the node takes, each bound to `applySpaceOp`. */
 const OPS = [
-	"set_nodes",
-	"drop_nodes",
+	"set_rows",
+	"drop_rows",
 	"tree.insert",
 	"tree.remove",
 	"tree.clear",
 	"tree.more",
-	"set_status",
 	"answer",
 ] as const;
 
@@ -327,68 +330,127 @@ function answered(token: string, value: unknown): void {
 }
 
 // -- Reads --------------------------------------------------------------------
-
-const nodeOf = (n: { props: Props } | null) => (n?.props.node as SpaceNode | undefined) ?? null;
-
-/** The node `id`, outside render. Null while none landed. */
-export function spaceNode(id: string): SpaceNode | null {
-	return nodeOf(nodeAt(nodePath(id)));
-}
+//
+// `read*` and `useRow` read what is held and ask for nothing: a reader that
+// draws a row holds it through the `use*` hooks below.
 
 const NOWHERE: Path = ["\0"];
 
-/** The node `id`. Null while none landed, or once it went. Re-renders only when it changes. */
-export function useSpaceNode(id: string | null | undefined): SpaceNode | null {
-	return useNodeSelect(id ? nodePath(id) : NOWHERE, nodeOf);
+const rowOfNode = (n: { props: Props } | null) => (n?.props.row as Row | undefined) ?? null;
+
+/** Row `key` of `table`, outside render. Null while none landed. */
+export function readRow<T extends Table>(table: T, key: string): RowOf[T] | null {
+	return key ? (rowOfNode(nodeAt(rowPath(table, key))) as RowOf[T] | null) : null;
 }
 
-/** Whether node `id` left what slot `slot` shows: dropped by its frame's driver since it landed. */
-export function useSpaceGone(slot: string, id: string): boolean {
-	return useNodeSelect(gonePath(slot, id), (n) => n !== null);
+/** Row `key` of `table`, asking for nothing. Re-renders only when it changes. */
+export function useRow<T extends Table>(table: T, key: string | null | undefined): RowOf[T] | null {
+	return useNodeSelect(key ? rowPath(table, key) : NOWHERE, rowOfNode) as RowOf[T] | null;
 }
 
-/** The status of `id` in slot `slot`'s run. Null until one lands. */
-export function useSpaceStatus(slot: string, id: string): CellStatus | null {
-	return useNodeSelect(
-		statusPath(slot, id),
-		(n) => (n?.props.status as CellStatus | undefined) ?? null,
-	);
+/** Whether row `key` of `table` was dropped since it was held: its thing is gone. */
+export function useRowGone(table: Table, key: string | null | undefined): boolean {
+	return useNodeSelect(key ? rowPath(table, key) : NOWHERE, (n) => n?.props.gone === true);
 }
 
-/** The status of `id` in slot `slot`'s run, outside render. */
-export function spaceStatus(slot: string, id: string): CellStatus | null {
-	return (nodeAt(statusPath(slot, id))?.props.status as CellStatus | undefined) ?? null;
+/** Hold row `key` of `table` fed while the caller is mounted and the key is not null. */
+export function useHoldRow(table: Table, key: string | null | undefined): void {
+	useHeldKey(watches, key ? heldKey(table, key) : null);
 }
 
-/** The ids slot `slot` holds as gone, outside render. */
-export function goneIn(slot: string): string[] {
-	return [...(nodeAt([...at, GONE, slot])?.children.keys() ?? [])];
+function useWatched<T extends Table>(table: T, key: string | null | undefined): RowOf[T] | null {
+	useHoldRow(table, key);
+	return useRow(table, key);
 }
 
-/** The ids slot `slot` holds as gone, re-read when one comes or goes. */
-export function useGoneIn(slot: string): string[] {
-	return useNodeSelect(
-		[...at, GONE, slot],
-		(n) => (n ? [...n.children.keys()] : NO_IDS),
-		"children",
-		shallowEqual,
-	);
+/** Node `id`, fed while the caller is mounted. */
+export function useNode(id: string | null | undefined): NodeRow | null {
+	return useWatched("nodes", id);
 }
 
-const NO_IDS: string[] = [];
+/** Node `id`'s source, fed while the caller is mounted: an editor's. */
+export function useSource(id: string | null | undefined): SourceRow | null {
+	return useWatched("sources", id);
+}
+
+/** Entry `key` (a permalink, `planeKey` / `cellKey`), fed while the caller is mounted. */
+export function useEntry(key: string | null | undefined): EntryRow | null {
+	return useWatched("entries", key);
+}
+
+/** Run `key` (`runKey`), fed while the caller is mounted. */
+export function useRun(key: string | null | undefined): RunRow | null {
+	return useWatched("runs", key);
+}
+
+// -- A node in its place ------------------------------------------------------
+//
+// One node row and one entry row joined, the same object while neither
+// moves, so a reader keyed on it re-renders only when either does. Null until
+// the entry lands: the name is what every reader of a place draws first.
+
+const joined = new WeakMap<EntryRow, { node: NodeRow | null; out: SpaceNode }>();
+
+function join(id: string, kind: NodeKind, node: NodeRow | null, entry: EntryRow | null) {
+	if (!entry) return null;
+	const was = joined.get(entry);
+	if (was && was.node === node && was.out.id === id) return was.out;
+	const out: SpaceNode = {
+		id,
+		kind: node?.kind ?? kind,
+		name: entry.name,
+		title: entry.name,
+		icon: node?.icon ?? "",
+		classes: node?.classes ?? NO_CLASSES,
+		system: node?.system ?? false,
+		parent: entry.parent,
+		spec: node?.spec ?? "",
+		draws: node?.draws ?? null,
+		path: entry.path,
+		removed: entry.removed,
+	};
+	joined.set(entry, { node, out });
+	return out;
+}
+
+const NO_CLASSES: string[] = [];
+
+/** Plane `id` in its place, outside render, asking for nothing. Null while its entry has not landed. */
+export function planeNode(id: string): SpaceNode | null {
+	return join(id, "plane", readRow("nodes", id), readRow("entries", planeKey(id)));
+}
+
+/** Plane `id` in its place, its node and entry fed while the caller is mounted. */
+export function usePlaneNode(id: string | null | undefined): SpaceNode | null {
+	const node = useNode(id);
+	const entry = useEntry(id ? planeKey(id) : null);
+	return id ? join(id, "plane", node, entry) : null;
+}
+
+const NO_NODES: (SpaceNode | null)[] = [];
 
 /**
- * The node of each of `ids`, in order, null for one not landed: a bounded
- * list (a trail, a desk's planes). Each id's node is read apart, so a write
- * wakes this reader only when it is about one of `ids`.
+ * Each of planes `ids` in its place, in order, null for one not landed: a
+ * bounded list (a trail, a desk's planes). Each id's rows are held and read
+ * apart, so a write wakes this reader only when it is about one of `ids`.
  */
-export function useSpaceNodesOf(ids: readonly string[]): (SpaceNode | null)[] {
-	const key = ids.join("\0");
+export function usePlaneNodes(ids: readonly string[]): (SpaceNode | null)[] {
+	const key = ids.join(SEP);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the ids are compared by value.
+	useEffect(() => {
+		const offs = ids.flatMap((id) => [watchRow("nodes", id), watchRow("entries", planeKey(id))]);
+		return () => {
+			for (const off of offs) off();
+		};
+	}, [key]);
 	const last = useRef<(SpaceNode | null)[]>(NO_NODES);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the ids are compared by value.
 	const subscribe = useCallback(
 		(wake: () => void) => {
-			const offs = ids.map((id) => tree.subscribe(nodePath(id), wake));
+			const offs = ids.flatMap((id) => [
+				tree.subscribe(rowPath("nodes", id), wake),
+				tree.subscribe(rowPath("entries", planeKey(id)), wake),
+			]);
 			return () => {
 				for (const off of offs) off();
 			};
@@ -396,7 +458,7 @@ export function useSpaceNodesOf(ids: readonly string[]): (SpaceNode | null)[] {
 		[key],
 	);
 	const read = () => {
-		const next = ids.map(spaceNode);
+		const next = ids.map(planeNode);
 		if (shallowEqual(next, last.current)) return last.current;
 		last.current = next;
 		return next;
@@ -404,13 +466,11 @@ export function useSpaceNodesOf(ids: readonly string[]): (SpaceNode | null)[] {
 	return useSyncExternalStore(subscribe, read, read);
 }
 
-const NO_NODES: (SpaceNode | null)[] = [];
-
-/** The title and icon of each of `ids`, in order: a header's trail. An id not landed reads empty. */
+/** The title and icon of each of planes `ids`, in order: a header's trail. One not landed reads empty. */
 export function useSpaceLooks(
 	ids: readonly string[],
 ): { id: string; title: string; icon: string }[] {
-	const nodes = useSpaceNodesOf(ids);
+	const nodes = usePlaneNodes(ids);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the nodes are read off the ids, in order.
 	return useMemo(
 		() =>
@@ -431,9 +491,9 @@ export function useBranchMore(parent: string): boolean {
 
 // -- Optimistic patches -------------------------------------------------------
 
-/** Merge `fields` into node `id`, locally: a rename or an icon moves at once, the next `set_nodes` confirms. */
-export function patchSpaceNode(id: string, fields: Partial<SpaceNode>): void {
-	const node = spaceNode(id);
-	if (!node) return;
-	tree.setProps(nodePath(id), { node: { ...node, ...fields } });
+/** Merge `fields` into row `key` of `table`, locally: the change shows at once, the next `set_rows` confirms. */
+export function patchRow<T extends Table>(table: T, key: string, fields: Partial<RowOf[T]>): void {
+	const row = readRow(table, key);
+	if (!row) return;
+	tree.setProps(rowPath(table, key), { row: { ...row, ...fields } });
 }

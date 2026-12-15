@@ -27,7 +27,7 @@ import { CellMenu, openSource, SourceScreen } from "../../mobile/plane/CellMenu"
 import { useEditing } from "../../mobile/plane/editing";
 import { MobileCell } from "../../mobile/plane/MobileCell";
 import { deletedCells } from "../../refs/toast";
-import { useUiPath } from "../../slot/address";
+import { useDrawnRun, useUiPath } from "../../slot/address";
 import { Fallback } from "../../slot/Fallback";
 import { useCellSpecs } from "../../slot/stage";
 import { createToken, onCreated } from "../../space/create";
@@ -56,6 +56,7 @@ export function PhonePlane({ path }: { path: Path }) {
 	const { props, can, at, host, writes, ids: order, rows, list } = usePlaneRef(path, content);
 	const cellSpecs = useCellSpecs(at.shell);
 	const { shell, slot, plane } = at;
+	const run = useDrawnRun(shell, slot);
 
 	// Deleted here and not yet painted gone by the prog: out of sight meanwhile.
 	const [leaving, setLeaving] = useState<string[]>([]);
@@ -135,6 +136,7 @@ export function PhonePlane({ path }: { path: Path }) {
 			<CellMenu
 				plane={plane}
 				slot={slot}
+				run={run}
 				id={pressed && ids.includes(pressed) ? pressed : null}
 				removable={can.remove}
 				onClose={() => setPressed(null)}
@@ -145,7 +147,9 @@ export function PhonePlane({ path }: { path: Path }) {
 				}}
 				onDelete={onDelete}
 			/>
-			{host.active ? <SourceScreen id={source && ids.includes(source) ? source : null} /> : null}
+			{host.active ? (
+				<SourceScreen plane={plane} id={source && ids.includes(source) ? source : null} />
+			) : null}
 			{can.append && host.active ? <AddCellMenu cellSpecs={cellSpecs} onPick={onAdd} /> : null}
 		</div>
 	);

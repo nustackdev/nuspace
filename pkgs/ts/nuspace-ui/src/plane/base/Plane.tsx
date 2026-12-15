@@ -42,7 +42,8 @@
 // and a drag reads it, by its first cell. The core reads the cells in the
 // layout's reading order, so the caret and the selection walk what is
 // drawn. The plane walks ids: each cell's record (name, source, status) is
-// read off the space store when it is read (./cells.ts), never rendered for.
+// read off the space store when it is read (./cells.ts), never rendered for
+// and never asked for: what draws a fact holds its row.
 //
 // A List holds the cells its prog keeps (the server's) and draws them through
 // `list` (../arrangement/list/List.tsx, handed in by the PlaneRef), which may
@@ -52,9 +53,9 @@
 // cell is a `PlaneCell`, memoized
 // on what it shows and reading its own facts, so a change to one cell's row
 // or status re-renders that cell alone, and the plane not at all. A cell that slides out of a window has not left the plane: the
-// editor's state for it (selection, caret, requests) stays. Only a cell its
-// slot's driver drops (gone, ../../space/store.ts), or a Layout's rows let go,
-// leaves. A cell's markdown editor is
+// editor's state for it (selection, caret, requests) stays. Only a cell whose
+// entry here is dropped or removed (../../space/store.ts `onDropped`), or a
+// Layout's rows let go, leaves. A cell's markdown editor is
 // found through the kit by the cell's address and talks back only in
 // intents, so nothing here reads an editor's DOM or moves its caret from
 // outside.
@@ -79,7 +80,7 @@ import {
 } from "../../design";
 import { deletedCells } from "../../refs/toast";
 import { uiPath as cellUiPath, drawnRun, slotPath, useDrawnRun } from "../../slot/address";
-import { onDropped, useGoneIn } from "../../space/store";
+import { cellKey, onDropped } from "../../space/store";
 import { DropMarks } from "../arrangement/layout/DropMarks";
 import {
 	LAYOUT_PLANE,
@@ -177,42 +178,49 @@ export function Plane({
 	reveal?: (id: string) => void;
 }) {
 	// In reading order already: what the caret, the selection and the keys walk.
-	const cells = usePlaneCells(slot, ids);
+	const shellKey = pathKey(shell);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
+	const runNow = useCallback(() => drawnRun(shell, slot), [shellKey, slot]);
+	const cells = usePlaneCells(slot, planeId, runNow, ids);
 	// The end line's hint at rest, once the plane has stayed empty past the
 	// kit's skeleton delay: cells landing just after the plane opens never
 	// flash it.
 	const hinted = useAfter(cells.length === 0, SKELETON_DELAY_MS);
-	const shellKey = pathKey(shell);
 	const run = useDrawnRun(shell, slot);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	const editorPath = useMemo(() => slotPath(shell, slot), [shellKey, slot]);
 	// Per slot: two planes side by side never share a selection or a ghost.
 	const editor = useEditorState(editorPath);
-	// What names a cell that left the plane is let go: one its slot's driver
-	// dropped, or for a Layout one its rows let go. A cell that slid out of
-	// the window is still the plane's, and keeps what names it.
-	const gone = useGoneIn(slot);
+	// What names a cell that left the plane is let go: for a Layout one its
+	// rows let go, for any one whose entry here is dropped or lands removed.
+	// A cell that slid out of the window is still the plane's, and keeps
+	// what names it.
 	const heldIds = useRef<readonly string[]>(ids);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
 	useEffect(() => {
-		const left = new Set(gone);
+		const left = new Set<string>();
 		if (kind === "layout") {
 			const now = new Set(ids);
 			for (const id of heldIds.current) if (!now.has(id)) left.add(id);
 		}
 		heldIds.current = ids;
 		if (left.size) patchEditor(editorPath, (e) => pruneEditor(e, left, ids.length > 0));
-	}, [gone, ids, kind, shellKey, slot]);
-	// A cell dropped after its frame let it go (a List's remove landing
-	// first) gets no gone mark: its drop prunes what names it all the same.
+	}, [ids, kind, shellKey, slot]);
 	useEffect(
 		() =>
-			onDropped((dropped) => {
+			onDropped((table, keys) => {
+				if (table !== "entries") return;
+				// Also one the plane no longer shows (a List's remove landing first).
+				const here = cellKey(planeId, "");
+				const left = new Set(
+					keys.filter((k) => k.startsWith(here)).map((k) => k.slice(here.length)),
+				);
+				if (!left.size) return;
 				const was = readEditor(editorPath);
-				const next = pruneEditor(was, new Set(dropped), heldIds.current.length > 0);
+				const next = pruneEditor(was, left, heldIds.current.length > 0);
 				if (next !== was) patchEditor(editorPath, next);
 			}),
-		[editorPath],
+		[editorPath, planeId],
 	);
 
 	const rootRef = useRef<HTMLDivElement | null>(null);
@@ -707,8 +715,8 @@ const PlaneCell = memo(function PlaneCell({
 	hands,
 	...frame
 }: PlaneCellProps) {
-	const { id, slot } = frame;
-	const facts = useCellFacts(slot, id);
+	const { id, slot, shell } = frame;
+	const facts = useCellFacts(useDrawnRun(shell, slot), id);
 	useEffect(() => {
 		if (facts.over) hands.current.over(id);
 	}, [facts.over, id, hands]);

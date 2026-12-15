@@ -24,7 +24,7 @@ import { usePlaneOffers } from "../../plane/phone/PhonePlane";
 import { slotIdOf } from "../../slot/id";
 import { deleteFromSlot, useSlotMenu } from "../../slot/menu";
 import { TITLE_FALLBACK } from "../../slot/titles";
-import { spaceNode } from "../../space/store";
+import { planeNode } from "../../space/store";
 import { confirmPlaneDelete } from "../remove";
 import { editCells } from "./editing";
 
@@ -70,7 +70,7 @@ function usePhoneMenu(shell: Path, planeId: string, place: Place): PlaneMenuProp
 	const offers = usePlaneOffers(shell, slot, planeId);
 	const remove = menu.remove
 		? () => {
-				const node = spaceNode(planeId);
+				const node = planeNode(planeId);
 				const title = node?.title || planeId;
 				void confirmPlaneDelete(title).then((yes) => {
 					if (yes) deleteFromSlot(planeId, node?.parent ?? "", title);

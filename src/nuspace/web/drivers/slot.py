@@ -1,16 +1,16 @@
-"""One open slot, live: its node, the space store's rows for its plane and trail, its frames. Host only.
+"""One open slot, live: its node, its plane and trail, its run, its fallback. Host only.
 
 A slot is a record (``Conn.connections[sid].slots[slot]``), and this arm
 is everything the device says about it, on its node at ``shell/slots/<slot>``
-(:mod:`nuspace.web.refs.slot`) and in the tab's space store
-(:mod:`nuspace.web.refs.space`). It never draws the plane: the plane's prog
-does, through its PlaneRef. It holds no plane logic.
+(:mod:`nuspace.web.refs.slot`). It never draws the plane: the plane's prog
+does, through its PlaneRef. It holds no plane logic, and writes no row of
+the tab's store: the header watches the entries and nodes it names
+(:mod:`.rows`).
 
-- **head**: ``set_slot {plane, trail}`` and the rows of the plane and the
-  planes above it (``set_nodes``), shipped again when the chain to root
-  moves (a rename, a removal, a move above) or one of their icons, or the
-  plane's classes (which viewer draws it) or kind (a plane landing after its
-  slot opened). Each ships only when it differs from the last.
+- **head**: ``set_slot {plane, trail}``, the ids of the planes above it,
+  shipped again when the chain to root moves (a removal, a move above) or
+  the plane lands after its slot opened. Ships only when it differs from
+  the last.
 - **run**: ``set_run``, the run whose drawing the slot shows, as nav
   moves it (``Slot.run``), once a kernel started it: the browser shows
   that run's subtree of ``shell/ui/<slot>`` and drops the others.
@@ -21,7 +21,6 @@ does, through its PlaneRef. It holds no plane logic.
   ``protocol`` are the browser's to say: whether a PlaneRef landed, and
   what it speaks, is its tree's, and worker frames pass the device untouched.
 - **explorer**: :mod:`.explorer`, while the explorer draws the slot.
-- **frames**: :mod:`.cellframe`, one arm per id the browser shows of the plane.
 
 Its first write mounts the node, and the arm erases it on its way out,
 however it goes, so a closed slot leaves nothing behind.
@@ -36,14 +35,12 @@ import nuspace
 from nuspace.cell import Cell
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import EXIT_FAILED, EXIT_LOST, Space
-from nuspace.utils.tree import parent_of
 from nuspace.utils.watch import follow_chain
 
 from ..ops import viewer_of
-from ..ops.info import chain_or_none, node_row, trail
+from ..ops.info import chain_or_none, trail
 from ..refs.slot import FALLBACK_ABSENT, FALLBACK_FAILED, slot_ref
 from ..shapes import VIEWER_PLANE, Conn
-from .cellframe import cellframes
 from .explorer import explorer_feed
 
 
@@ -51,7 +48,6 @@ if TYPE_CHECKING:
     from nustd.ui.core import Ref
 
     from ..refs.slot import SlotRef
-    from ..refs.space import SpaceRef
     from ._arms import Arms
 
 
@@ -91,54 +87,25 @@ def fallback_of(sid: nu.StrArg, slot: nu.StrArg, plane: nu.StrArg) -> nu.Dict:
     return nu.Dict.of(reason=reason, error=error)
 
 
-def _chain_watch(plane: nu.Str) -> nu.Nu:
-    """What moves a slot's head beside its chain: the plane's own slots, and the icons above it."""
-    row = Space.nodes[plane]
-    return nu.OnAny(
-        row.icon.on_change(),
-        row.classes.on_change(),
-        row.kind.on_change(),
-        row.system.on_change(),
-        nu.OnAnyEach(chain_or_none(plane), lambda n: Space.nodes[nu.Str(n)].icon.on_change()),
-    )
+def _head(arms: Arms, node: SlotRef, plane: nu.Str) -> nu.Nu:
+    """The slot's plane and trail, ``set_slot`` when the trail's ids differ from the last shipped.
 
-
-def _head(arms: Arms, node: SlotRef, space: SpaceRef, plane: nu.Str) -> nu.Nu:
-    """The slot's plane and trail, and their rows in the space store, shipped as they move.
-
-    ``set_slot`` when the trail's ids differ from the last shipped,
-    ``set_nodes`` with only the rows that differ: a rename above reships
-    that one row, never the slot.
+    Woken along the chain to root, and by the plane's kind (a plane landing
+    after its slot opened). A rename moves no id: the names are the
+    entries' rows.
     """
 
-    def passes(head: nu.ObjectRef, rows: nu.ObjectRef) -> nu.Nu:
-        def read(now_head: nu.ObjectRef, now_rows: nu.ObjectRef) -> nu.Nu:
-            above = trail(plane)
-            shown = nu.If(_there(plane), above + nu.List.of(plane), above)
-            listed = nu.List(shown).iter().map(lambda p: node_row(nu.Str(p), parent_of(p)))
-            got = atomic(now_head.set(above) >> now_rows.set(listed.to_list()))
-            was = nu.Dict(rows)
-            fresh = nu.List(
-                nu.List(now_rows)
-                .iter()
-                .filter(lambda r: nu.Dict(r) != was.get_item(nu.Dict(r)["id"], None))
-                .to_list()
-            )
-            by_id = nu.List(now_rows).iter().map(lambda r: nu.List.of(nu.Dict(r)["id"], r))
-            heads = nu.IfDo(
-                nu.Object(now_head) != nu.Object(head),
-                node.set_slot(plane, nu.List(now_head)) >> head.set(nu.Object(now_head)),
-            )
-            stored = nu.IfDo(
-                fresh.len() > 0,
-                space.set_nodes(fresh) >> rows.set(nu.dict(by_id.to_list())),
-            )
-            return got >> stored >> heads
+    def keep(last: nu.ObjectRef) -> nu.Nu:
+        def ship(held: nu.ObjectRef) -> nu.Nu:
+            now = nu.List(held)
+            moved = nu.Object(now) != nu.Object(last)
+            return nu.IfDo(moved, node.set_slot(plane, now) >> last.set(nu.Object(now)))
 
-        body = arms.guard(nu.let(read, now_head=None, now_rows=None), "head")
-        return follow_chain(chain_or_none(plane), body, also=_chain_watch(plane))
+        body = arms.guard(nu.let(ship, held=atomic(trail(plane))), "head")
+        also = Space.nodes[plane].kind.on_change()
+        return follow_chain(chain_or_none(plane), body, also=also)
 
-    return arms.kept(nu.let(passes, head=None, rows=nu.Dict.create()), "head")
+    return arms.kept(nu.let(keep, last=None), "head")
 
 
 def _fallback(arms: Arms, node: SlotRef, sid: nu.StrArg, slot: nu.Str, plane: nu.Str) -> nu.Nu:
@@ -194,10 +161,8 @@ def _fallback(arms: Arms, node: SlotRef, sid: nu.StrArg, slot: nu.Str, plane: nu
     return arms.kept(followed, "fallback")
 
 
-def slot_arm(
-    arms: Arms, shell: Ref, space: SpaceRef, sid: nu.StrArg, slot: nu.Str, plane: nu.Str
-) -> nu.Nu:
-    """One open slot, live: its head, fallback, explorer and frames. Never ends.
+def slot_arm(arms: Arms, shell: Ref, sid: nu.StrArg, slot: nu.Str, plane: nu.Str) -> nu.Nu:
+    """One open slot, live: its head, fallback and explorer. Never ends.
 
     Cancelled when the slot closes, and on its way out it erases its node.
     An erase that cannot reach the tab (it closed, which is what cancelled
@@ -205,10 +170,9 @@ def slot_arm(
     """
     node = slot_ref(shell, slot)
     live = nu.ParallelAsync(
-        _head(arms, node, space, plane),
+        _head(arms, node, plane),
         _fallback(arms, node, sid, slot, plane),
         explorer_feed(arms, node, sid, slot, plane),
-        cellframes(arms, space, sid, slot, plane),
     )
     erased = nu.TryCatch(node.erase(), catch=lambda _: nu.Noop())
     return nu.TryCatch(live, finally_=erased)

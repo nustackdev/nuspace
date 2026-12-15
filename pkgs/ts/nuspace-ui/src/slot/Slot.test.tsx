@@ -11,7 +11,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { currentRoute, currentRoutes, setDesks, setRoles } from "../core/router";
 import type { SlotAt } from "../desk/drag";
 import { SPACE } from "../space/store";
-import { mountSpace, spaceOp } from "../space/testing";
+import { mountSpace, type Seed, seedNodes } from "../space/testing";
 import { drawnRun, slotPath, uiPath } from "./address";
 import { FALLBACK_TEXT, OPEN_IN_EXPLORER } from "./Fallback";
 import { SILENT_AFTER } from "./PlaneBody";
@@ -57,15 +57,14 @@ function slotOp(slot: string, op: string, payload: unknown) {
 	});
 }
 
-function nodes(...raw: Record<string, unknown>[]) {
-	act(() => spaceOp("set_nodes", { nodes: raw }));
+function nodes(...raw: Seed[]) {
+	act(() => seedNodes(raw));
 }
 
 const plane = (id: string, extra: Record<string, unknown> = {}) => ({
 	id,
 	kind: "plane",
-	name: id,
-	title: id.toUpperCase(),
+	name: id.toUpperCase(),
 	classes: ["web"],
 	parent: "space",
 	...extra,
@@ -113,7 +112,7 @@ describe("a slot's head", () => {
 		expect(header?.textContent).toContain("TOP");
 		expect(header?.textContent).toContain("MID");
 		expect(header?.textContent).toContain("P");
-		nodes(plane("mid", { parent: "top", title: "Middle" }));
+		nodes(plane("mid", { parent: "top", name: "Middle" }));
 		expect(header?.textContent).toContain("Middle");
 	});
 

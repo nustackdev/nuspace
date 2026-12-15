@@ -6,8 +6,8 @@
 
 import { act } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { spaceOp } from "../../space/testing";
-import { cell, render, SLOT, SLOT_ID } from "./plane.testing";
+import { seedNodes, seedRun } from "../../space/testing";
+import { cell, RUN, render, SLOT } from "./plane.testing";
 import { patchEditor } from "./state";
 
 const renders = vi.hoisted(() => new Map<string, number>());
@@ -45,27 +45,23 @@ const clear = () => {
 };
 
 describe("a change on a plane of many cells", () => {
-	it("renders the one cell a status is about", () => {
+	it("renders the one cell a run row is about", () => {
 		render(many);
 		clear();
-		act(() => spaceOp("set_status", { slot: SLOT_ID, id: "c7", state: "failed", error: "boom" }));
+		act(() => seedRun(RUN, "c7", "failed", "boom"));
 		expect(rendered()).toEqual(["c7"]);
 		expect(planeRenders.count).toBe(0);
 	});
 
-	it("renders the one cell a row is about, and none for an id it does not show", () => {
+	it("renders the one cell a node row is about, and none for an id it does not show", () => {
 		render(many);
 		clear();
-		act(() =>
-			spaceOp("set_nodes", {
-				nodes: [{ id: "elsewhere", kind: "cell", name: "x", parent: "p9", source: "" }],
-			}),
-		);
+		act(() => seedNodes([{ id: "elsewhere", kind: "cell", name: "x", parent: "p9", source: "" }]));
 		expect(rendered()).toEqual([]);
 		act(() =>
-			spaceOp("set_nodes", {
-				nodes: [{ id: "c3", kind: "cell", name: "renamed", parent: "p1", source: "x = 1" }],
-			}),
+			seedNodes([
+				{ id: "c3", kind: "cell", name: "c3", parent: "p1", classes: ["prose"], draws: false },
+			]),
 		);
 		expect(rendered()).toEqual(["c3"]);
 		expect(planeRenders.count).toBe(0);

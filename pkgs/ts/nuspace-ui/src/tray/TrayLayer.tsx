@@ -91,7 +91,7 @@ import { PlaneMenuItems, type PlaneMenuProps } from "../menu/PlaneMenuItems";
 import { contextParts, dropdownParts } from "../menu/parts";
 import { Slot } from "../slot/Slot";
 import { TITLE_FALLBACK } from "../slot/titles";
-import { useSpaceNode } from "../space/store";
+import { usePlaneNode } from "../space/store";
 import { TRAY_LABEL } from "./model";
 import { setTrayState, trayLink, useStageTrays } from "./store";
 
@@ -194,7 +194,7 @@ function TraySlot({
 	plane: string;
 	open: boolean;
 }) {
-	const node = useSpaceNode(plane);
+	const node = usePlaneNode(plane);
 	const title = node?.title || TITLE_FALLBACK;
 	const glyph = node?.icon;
 	const icon = useMemo(() => <NodeIcon icon={glyph} id={plane} />, [glyph, plane]);

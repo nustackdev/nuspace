@@ -15,7 +15,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { slotPath, uiPath } from "../../slot/address";
-import { mountSpace, spaceOp } from "../../space/testing";
+import { mountSpace, seedNodes } from "../../space/testing";
 import { PlaneRef } from "./PlaneRef";
 import { PLANE_REF, planeEntry } from "./ref";
 import { readEditor } from "./state";
@@ -67,8 +67,8 @@ const events = () =>
 /** Feed cells `ids` to the space store, as the device does for shown ids. */
 function feed(...ids: string[]) {
 	act(() =>
-		spaceOp("set_nodes", {
-			nodes: ids.map((id) => ({
+		seedNodes(
+			ids.map((id) => ({
 				id,
 				kind: "cell",
 				name: id,
@@ -76,7 +76,7 @@ function feed(...ids: string[]) {
 				source: "",
 				draws: false,
 			})),
-		}),
+		),
 	);
 }
 

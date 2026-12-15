@@ -17,7 +17,7 @@ import { shipDesks } from "../core/desks.testing";
 import { focusedRoute, knownDesks, onReveal, resetRouter } from "../core/router";
 import { endDrag, ITEM_MIME, PANE_MIME, PLANE_MIME, writePlane } from "../desk/dnd";
 import type { Desk, Link } from "../desk/model";
-import { feedTree, spaceOp } from "../space/testing";
+import { feedTree, seedNodes } from "../space/testing";
 import { DeskFolders, folderKeys, useFolders } from "./DeskFolders";
 import { SETTLE_MS } from "./drag";
 import {
@@ -123,7 +123,7 @@ function feed(desks: Record<string, Desk>, order = Object.keys(desks)) {
 	act(() => {
 		applyDesksWrite(null, { op: "set_roles", roles: { home: "h", settings: "", search: "" } });
 		shipDesks(null, desks, order);
-		spaceOp("set_nodes", { nodes: DESK_NODES });
+		seedNodes(DESK_NODES);
 	});
 }
 

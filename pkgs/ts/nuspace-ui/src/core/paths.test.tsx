@@ -10,7 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { slotPath } from "../slot/address";
 import { slotIdOf } from "../slot/id";
-import { mountSpace, spaceOp } from "../space/testing";
+import { mountSpace, seedNodes } from "../space/testing";
 import { usePathUrls } from "./paths";
 import { ensureLanding, resetRouter } from "./router";
 import { heardWatches } from "./watched";
@@ -68,7 +68,7 @@ it("asks for the url landed on once the server listens, and once only", () => {
 
 it("puts the bar on the shown plane's path, and again after a link to it by id", async () => {
 	mountSpace();
-	spaceOp("set_nodes", { nodes: [{ id: "p7", kind: "plane", name: "Notes", parent: "root" }] });
+	seedNodes([{ id: "p7", kind: "plane", name: "Notes", parent: "root" }]);
 	const slot = slotPath(SHELL, slotIdOf("p7"));
 	store.write(slot.map((seg) => [seg, null]));
 	store.setProps(slot, { trail: [] });
