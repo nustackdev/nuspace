@@ -15,7 +15,9 @@
 // skeleton. One that has not landed `SILENT_AFTER` in says `silent`
 // (./Fallback.tsx): the prog runs and draws nothing, an older prog. That is
 // the browser's own to say, since only its tree knows whether a PlaneRef
-// came; a PlaneRef landing later takes its place.
+// came; a PlaneRef landing later takes its place. The clock runs only for a
+// named run: the device names one once a kernel started it, so no run named
+// ("") is a run on its way, and the slot holds its skeleton however long.
 
 import type { Path } from "@nustackdev/ui-core";
 import { NodeView, nodeAt, pathKey, useNodeSelect } from "@nustackdev/ui-kit";
@@ -66,10 +68,10 @@ export function PlaneBody({ shell, slot, plane }: { shell: Path; slot: SlotId; p
 		return () => clearTimeout(timer);
 	}, [run, drawnRun, ready, key, slot, next]);
 	useEffect(() => {
-		if (drawn) return;
+		if (drawn || !drawnRun) return;
 		const timer = setTimeout(() => setSilentAt(atKey), SILENT_AFTER);
 		return () => clearTimeout(timer);
-	}, [drawn, atKey]);
+	}, [drawn, drawnRun, atKey]);
 	if (drawn) return <NodeView path={at} />;
 	return silentAt === atKey ? <Fallback slot={slot} fallback={SILENT} /> : <SlotSkeleton />;
 }

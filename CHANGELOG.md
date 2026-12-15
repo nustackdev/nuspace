@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A slow plane restart keeps its drawing instead of saying the plane draws nothing
 - Cell, plane and sidebar skeletons wait the same short moment, so fast loads never blink
 - The sidebar's plane branch filter joins its checks logically, so tab programs validate again
 - List tests run over the real kit; windowed cells scroll into view on focus or add

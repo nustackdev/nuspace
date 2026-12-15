@@ -12,8 +12,8 @@ does, through its PlaneRef. It holds no plane logic.
   plane's classes (which viewer draws it) or kind (a plane landing after its
   slot opened). Each ships only when it differs from the last.
 - **run**: ``set_run``, the run whose drawing the slot shows, as nav
-  moves it (``Slot.run``): the browser shows that run's subtree of
-  ``shell/ui/<slot>`` and drops the others.
+  moves it (``Slot.run``), once a kernel started it: the browser shows
+  that run's subtree of ``shell/ui/<slot>`` and drops the others.
 - **fallback**: why the slot shows no plane body (``set_fallback``), or
   none: ``absent`` for no plane or a removed one; for a slot the plane draws,
   ``failed`` when its run ended failed, with the error. Followed as the
@@ -144,10 +144,24 @@ def _head(arms: Arms, node: SlotRef, space: SpaceRef, plane: nu.Str) -> nu.Nu:
 def _fallback(arms: Arms, node: SlotRef, sid: nu.StrArg, slot: nu.Str, plane: nu.Str) -> nu.Nu:
     """The slot's run and fallback, shipped as they move: followed through the slot's run and the plane's chain.
 
-    Each run the slot follows is named first (``set_run``), then its fallback follows.
+    Each run the slot follows is named first (``set_run``), then its fallback
+    follows. A run is named once a kernel started it, or it ended: a run
+    still waiting for its carrier draws nothing yet, and the browser times
+    a named run's first paint (``silent``). ``""`` and a run with no row
+    are named at once.
     """
     held = Conn.connections[sid].slots[slot]
     row = Space.nodes[plane]
+
+    def named(run: nu.Str) -> nu.Nu:
+        ex = Space.runs[run]
+        known = nu.Bool(nu.If(run == "", False, Space.runs.contains(run)))
+        up = nu.Bool(nu.If(known, ex.started_at.exists().or_(ex.ended_at.exists()), True))
+        moved = nu.OnAny(ex.started_at.on_change(), ex.ended_at.on_change())
+        waited = nu.WaitUntil(
+            atomic(moved), atomic(up), after=nu.RECHECK_AFTER, every=nu.RECHECK_EVERY
+        )
+        return waited >> node.set_run(run)
 
     def watch(at: nu.Nu) -> nu.Nu:
         run = nu.Str(at)
@@ -173,7 +187,7 @@ def _fallback(arms: Arms, node: SlotRef, sid: nu.StrArg, slot: nu.Str, plane: nu
             )
             return follow_chain(chain_or_none(plane), body, also=also)
 
-        return node.set_run(run) >> nu.let(keep, last=None)
+        return named(run) >> nu.let(keep, last=None)
 
     run_of = held.run
     followed = nu.ReconcileLatest(atomic(run_of.fallback("")), atomic(run_of.on_change()), watch)
