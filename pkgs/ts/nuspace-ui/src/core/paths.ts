@@ -25,6 +25,7 @@ import { sendShell } from "../slot/shown";
 import { useSpaceNodesOf } from "../space/store";
 import type { SpaceNode } from "../space/types";
 import { onResolveAsk, setResolved, showPath, useRoute } from "./router";
+import { useWatched } from "./watched";
 
 /** Apply one inbound payload to the ShellRef node: a `set_resolved` to the router, the rest as props. */
 export function applyShellWrite(props: Props, payload: unknown): void {
@@ -67,11 +68,19 @@ export function useSlotNames(slot: Path | null | undefined, plane: string): stri
 const NOWHERE: Path = ["\0"];
 const NO_IDS: string[] = [];
 
-/** Ask the server for path urls on the shell at `shell`, and keep the bar on the solo plane's path. */
+/**
+ * Ask the server for path urls on the shell at `shell`, and keep the bar on
+ * the solo plane's path. Asks only once the server listens for `url.resolve`:
+ * an ask sent before would be dropped, and the url never asked again.
+ */
 export function usePathUrls(shell: Path): void {
 	const key = pathKey(shell);
+	const listening = useWatched(shell, "url.resolve");
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
-	useEffect(() => onResolveAsk((url) => sendShell(shell, "url.resolve", { url })), [key]);
+	useEffect(() => {
+		if (!listening) return;
+		return onResolveAsk((url) => sendShell(shell, "url.resolve", { url }));
+	}, [key, listening]);
 
 	const route = useRoute();
 	const plane = route.kind === "solo" ? route.plane : "";
