@@ -41,9 +41,9 @@ const FORBIDDEN = [
 	"slot/Slot.tsx",
 	"slot/SlotHeader.tsx",
 	"slot/SlotMenu.tsx",
-	"plane/Plane.tsx",
-	"plane/selection/",
-	"plane/structure/",
+	"plane/base/Plane.tsx",
+	"plane/cells/selection/",
+	"plane/cells/structure/",
 ];
 
 function forbidden(rel: string): string | null {
@@ -141,6 +141,17 @@ describe("the mobile boundary", () => {
 		expect(forbidden("sidebar/state.ts")).toBeNull();
 		expect(forbidden("App.tsx")).toBe("App.tsx");
 		expect(forbidden("mobile/App.tsx")).toBeNull();
+	});
+
+	it("names only paths that exist, so a move cannot leave a rule guarding nothing", () => {
+		const stale = FORBIDDEN.filter((rule) => {
+			const at = path.join(SRC, rule.replace(/\*$/, ""));
+			if (!rule.endsWith("*")) return !existsSync(at);
+			const dir = path.dirname(at);
+			const prefix = path.basename(at);
+			return !existsSync(dir) || !readdirSync(dir).some((n) => n.startsWith(prefix));
+		});
+		expect(stale).toEqual([]);
 	});
 
 	it("skips type-only imports", () => {
