@@ -157,6 +157,34 @@ async def test_each_prop_is_a_write_by_whole_key():
     ]
 
 
+async def test_lazy_and_virtualize_go_out_with_their_category_when_on():
+    ref = here()
+    tab = await drawn(
+        ref.arrangement.enable("list", True, lazy=True)
+        >> ref.viewport.enable(False, True, virtualize=True)
+    )
+    assert frames(tab) == [
+        (
+            "write",
+            AT,
+            {
+                "arrangement.kind": "list",
+                "arrangement.enabled": True,
+                "arrangement.lazy.enabled": True,
+            },
+        ),
+        (
+            "write",
+            AT,
+            {
+                "viewport.scroll.enabled": False,
+                "viewport.screen.enabled": True,
+                "viewport.virtualize.enabled": True,
+            },
+        ),
+    ]
+
+
 @pytest.mark.parametrize(
     ("bad", "said"),
     [
