@@ -1507,7 +1507,12 @@ async def test_a_branch_opens_with_a_page_and_pages_on_ask(store, monkeypatch):
 
 
 async def test_a_slot_names_the_run_it_shows(store):
-    """``set_run``: the slot's node says which run's drawing to show, as nav moves it."""
+    """``set_run``: the slot's node says which run's drawing to show, as nav moves it, once it started.
+
+    A restart's run waiting for its carrier draws nothing yet: named then,
+    the browser would time its first paint from before it could start, and
+    say a slow restart draws nothing. The old run stays named meanwhile.
+    """
     await plane(store, "p1", "One", classes=["web"])
     session, task = await _tab(store)
     slot = web.Conn.connections["s1"].slots["xp1"]
@@ -1516,6 +1521,22 @@ async def test_a_slot_names_the_run_it_shows(store):
         await _until(lambda: session.held("xp1").get("run") == "")
         run = await run_of(store, "p1", by="nav")
         await do(store, slot.run.set(run))
+        await asyncio.sleep(0.3)
+        assert session.held("xp1").get("run") == ""
+        await do(store, nuspace.run.start(run))
         await _until(lambda: session.held("xp1").get("run") == run)
+        # A restart: the next run is named once it started, the one before held till then.
+        again = await run_of(store, "p1", by="nav")
+        await do(store, nuspace.run.stop(run))
+        await do(store, slot.run.set(again))
+        await asyncio.sleep(0.3)
+        assert session.held("xp1").get("run") == run
+        await do(store, nuspace.run.start(again))
+        await _until(lambda: session.held("xp1").get("run") == again)
+        # One that ends before it starts (revoked) is named, for its fallback to follow.
+        revoked = await run_of(store, "p1", by="nav")
+        await do(store, slot.run.set(revoked))
+        await do(store, nuspace.run.stop(revoked))
+        await _until(lambda: session.held("xp1").get("run") == revoked)
     finally:
         await _closed(task)

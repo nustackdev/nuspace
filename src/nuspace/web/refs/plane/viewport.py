@@ -1,4 +1,9 @@
-"""Viewport: the plane's scroll and its size on screen. Pixels stay in the browser; only decisions cross."""
+"""Viewport: the plane's scroll and its size on screen. Pixels stay in the browser; only decisions cross.
+
+``viewport.virtualize.enabled`` has the browser mount only the cells near
+the view, the rest stood in for by their kept heights. It is opt-in: a cell
+that leaves the DOM loses what it held there (an editor, an iframe, a form).
+"""
 
 from __future__ import annotations
 
@@ -31,6 +36,7 @@ __all__ = [
     "TO_BOTTOM",
     "TO_CELL",
     "TO_TOP",
+    "VIRTUALIZE_ENABLED",
     "Follow",
     "ScrollTo",
     "Viewport",
@@ -43,7 +49,10 @@ SCROLL_ENABLED = "viewport.scroll.enabled"
 #: Prop: the size on screen is the prog's to hear.
 SCREEN_ENABLED = "viewport.screen.enabled"
 
-#: Report: ``{top, height, max}``, throttled by the browser; a List adds ``first``, the first id it held.
+#: Prop: the browser mounts only the cells near the view.
+VIRTUALIZE_ENABLED = "viewport.virtualize.enabled"
+
+#: Report: ``{top, height, max}``, throttled by the browser.
 SCROLLED = "viewport.scrolled"
 
 #: Report: ``{w, h}``.
@@ -62,7 +71,17 @@ SCROLL = "viewport.scroll"
 SIZE = "viewport.size"
 
 #: Every Viewport wire name.
-NAMES = (SCROLL_ENABLED, SCREEN_ENABLED, SCROLLED, RESIZED, SCROLL_TO, FOLLOW, SCROLL, SIZE)
+NAMES = (
+    SCROLL_ENABLED,
+    SCREEN_ENABLED,
+    VIRTUALIZE_ENABLED,
+    SCROLLED,
+    RESIZED,
+    SCROLL_TO,
+    FOLLOW,
+    SCROLL,
+    SIZE,
+)
 
 #: Where :data:`SCROLL_TO` goes.
 TO_TOP = "top"
@@ -99,9 +118,11 @@ class Viewport(Facet):
 
     __slots__ = ()
 
-    def enable(self, scroll: BoolArg, screen: BoolArg) -> Nu:
-        """The first paint: whether the prog hears and drives the scroll, and hears the size."""
-        return self._write({SCROLL_ENABLED: scroll, SCREEN_ENABLED: screen})
+    def enable(self, scroll: BoolArg, screen: BoolArg, virtualize: BoolArg = False) -> Nu:
+        """The first paint: whether the prog hears and drives the scroll, hears the size, and virtualizes."""
+        return self._write(
+            {SCROLL_ENABLED: scroll, SCREEN_ENABLED: screen, VIRTUALIZE_ENABLED: virtualize}
+        )
 
     def on_scrolled(self) -> Changed:
         """Where the body is scrolled to, ``{top, height, max}``, throttled."""

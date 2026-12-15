@@ -13,6 +13,7 @@ import {
 	branchPath,
 	goneIn,
 	holdShown,
+	keepRow,
 	nodePath,
 	releaseShown,
 	SPACE,
@@ -142,6 +143,107 @@ describe("the space store's ops", () => {
 		releaseShown("s1", "c");
 		expect(spaceNode("c")).toBeNull();
 		expect(spaceNode("p")).not.toBeNull();
+	});
+
+	describe("keepRow", () => {
+		const cell = (id: string, extra: Record<string, unknown> = {}) =>
+			node(id, { kind: "cell", source: "", ...extra });
+
+		it("keeps a cell's last row past its hide, and lets it go with the release", () => {
+			holdShown("s1", "c");
+			spaceOp("set_nodes", { nodes: [cell("c", { source: "x = 1" })] });
+			const release = keepRow("c");
+			releaseShown("s1", "c");
+			expect(spaceNode("c")).toMatchObject({ id: "c", source: "x = 1" });
+			release();
+			expect(spaceNode("c")).toBeNull();
+		});
+
+		it("keeps the row while a slot still shows it, whatever the release", () => {
+			holdShown("s1", "c");
+			spaceOp("set_nodes", { nodes: [cell("c")] });
+			const release = keepRow("c");
+			release();
+			expect(spaceNode("c")).not.toBeNull();
+			releaseShown("s1", "c");
+			expect(spaceNode("c")).toBeNull();
+		});
+
+		it("counts its keepers: the row goes with the last release", () => {
+			holdShown("s1", "c");
+			spaceOp("set_nodes", { nodes: [cell("c")] });
+			const one = keepRow("c");
+			const two = keepRow("c");
+			releaseShown("s1", "c");
+			one();
+			expect(spaceNode("c")).not.toBeNull();
+			two();
+			expect(spaceNode("c")).toBeNull();
+		});
+
+		it("releases once: a second call does not undo another keeper", () => {
+			holdShown("s1", "c");
+			spaceOp("set_nodes", { nodes: [cell("c")] });
+			const one = keepRow("c");
+			const two = keepRow("c");
+			releaseShown("s1", "c");
+			one();
+			one();
+			expect(spaceNode("c")).not.toBeNull();
+			two();
+			expect(spaceNode("c")).toBeNull();
+		});
+
+		it("takes a row that lands for a kept cell no slot shows, and updates it", () => {
+			const release = keepRow("c");
+			spaceOp("set_nodes", { nodes: [cell("c", { name: "one" })] });
+			spaceOp("set_nodes", { nodes: [cell("c", { name: "two" })] });
+			expect(spaceNode("c")?.name).toBe("two");
+			release();
+			expect(spaceNode("c")).toBeNull();
+		});
+
+		it("shows a kept row again at once: a new show finds it in place", () => {
+			holdShown("s1", "c");
+			spaceOp("set_nodes", { nodes: [cell("c", { source: "x = 1" })] });
+			const release = keepRow("c");
+			releaseShown("s1", "c");
+			holdShown("s2", "c");
+			expect(spaceNode("c")?.source).toBe("x = 1");
+			release();
+			expect(spaceNode("c")).not.toBeNull();
+			releaseShown("s2", "c");
+			expect(spaceNode("c")).toBeNull();
+		});
+
+		it("never outlives a drop: a deleted cell's row goes though kept", () => {
+			const release = keepRow("c");
+			spaceOp("set_nodes", { nodes: [cell("c")] });
+			spaceOp("drop_nodes", { ids: ["c"] });
+			expect(spaceNode("c")).toBeNull();
+			release();
+			expect(spaceNode("c")).toBeNull();
+		});
+
+		it("never drops a plane's row on release", () => {
+			spaceOp("set_nodes", { nodes: [node("p")] });
+			keepRow("p")();
+			expect(spaceNode("p")).not.toBeNull();
+		});
+
+		it("sends nothing to the server", () => {
+			const sent: TreeFrame[] = [];
+			tree.setSender((f) => sent.push(f));
+			tree.setWatchAll(true);
+			holdShown("s1", "c");
+			spaceOp("set_nodes", { nodes: [cell("c")] });
+			const release = keepRow("c");
+			releaseShown("s1", "c");
+			release();
+			tree.setSender(null);
+			tree.setWatchAll(false);
+			expect(sent).toEqual([]);
+		});
 	});
 
 	it("takes the same op as its own frame or as a write naming it", () => {

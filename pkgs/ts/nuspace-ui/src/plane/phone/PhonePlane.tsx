@@ -1,5 +1,5 @@
 // The PlaneRef, the phone's face: the same node, the same props, the same
-// writes as desktop's (../PlaneRef.tsx), flattened for a phone. Registered
+// writes as desktop's (../base/PlaneRef.tsx), flattened for a phone. Registered
 // for the wire type `Plane` by the mobile shell (../../mobile/refs.ts).
 //
 // Its cells one under another at the full width, in the reading order
@@ -11,13 +11,14 @@
 // Membership is reached through sheets (every menu is a kit menu, drawn as
 // a bottom sheet on the phone). The slot's header + (../../mobile/MobileSlot.tsx,
 // shown while `usePlaneOffers` says the plane takes an add) opens the add
-// menu (./AddCellMenu.tsx), which always appends, through the arrangement's
-// add (../writes.ts): the phone never inserts between cells. Editing cells
+// menu (../membership/AddCellMenu.tsx), which always appends, through the arrangement's
+// add (../base/writes.ts): the phone never inserts between cells. Editing cells
 // (../../mobile/plane/editing.ts), a tap on a cell opens its options
 // (../../mobile/plane/CellMenu.tsx) with its facts, View source and, with
 // the remove switch on, Delete. Only the plane on screen (the slot host's
 // `active`) is edited or added to. Viewport drives the screen's own
-// scroller as it drives desktop's slot, and a List keeps its anchor.
+// scroller as it drives desktop's slot, and a List draws through its List
+// (../arrangement/list/List.tsx) as desktop's does.
 
 import type { Path } from "@nustackdev/ui-core";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -31,10 +32,11 @@ import { Fallback } from "../../slot/Fallback";
 import { useCellSpecs } from "../../slot/stage";
 import { createToken, onCreated } from "../../space/create";
 import { restartNode } from "../../space/ref";
-import { PROTOCOL_FALLBACK, usePlaneRef } from "../face";
-import { canOf, readable, usePlaneOrder, usePlaneProps } from "../ref";
-import type { CellSpec } from "../types";
-import { AddCellMenu } from "./AddCellMenu";
+import { List } from "../arrangement/list/List";
+import { PROTOCOL_FALLBACK, usePlaneRef } from "../base/face";
+import { canOf, readable, usePlaneOrder, usePlaneProps } from "../base/ref";
+import type { CellSpec } from "../base/types";
+import { AddCellMenu } from "../membership/AddCellMenu";
 
 /** What the slot around the PlaneRef of `plane` in `slot` offers: its header's +, the menu's Edit cells. */
 export function usePlaneOffers(
@@ -51,7 +53,7 @@ export function usePlaneOffers(
 
 export function PhonePlane({ path }: { path: Path }) {
 	const content = useRef<HTMLDivElement | null>(null);
-	const { props, can, at, host, writes, ids: order, rows } = usePlaneRef(path, content);
+	const { props, can, at, host, writes, ids: order, rows, list } = usePlaneRef(path, content);
 	const cellSpecs = useCellSpecs(at.shell);
 	const { shell, slot, plane } = at;
 
@@ -59,15 +61,22 @@ export function PhonePlane({ path }: { path: Path }) {
 	const [leaving, setLeaving] = useState<string[]>([]);
 	const ids = useMemo(() => order.filter((id) => !leaving.includes(id)), [order, leaving]);
 
-	// The cell just added comes into view once both its id and the cell are here.
+	// The cell just added comes into view once both its id and the cell are
+	// here; a windowed List's through its list, as it may not be mounted yet.
 	const added = useRef<string | null>(null);
+	const handle = list?.virtualize ? list.handle : null;
 	const reveal = useCallback(() => {
 		const id = added.current;
-		const el = id ? content.current?.querySelector(`[data-cell="${CSS.escape(id)}"]`) : null;
+		if (!id) return;
+		if (handle) {
+			if (handle.current?.scrollToKey(id, { align: "nearest", smooth: true })) added.current = null;
+			return;
+		}
+		const el = content.current?.querySelector(`[data-cell="${CSS.escape(id)}"]`);
 		if (!el) return;
 		added.current = null;
 		el.scrollIntoView({ block: "nearest", behavior: "smooth" });
-	}, []);
+	}, [handle]);
 
 	// What the prog painted: deletes done with, an added cell in view.
 	useEffect(() => {
@@ -91,6 +100,18 @@ export function PhonePlane({ path }: { path: Path }) {
 		});
 		writes.create(token, spec.name, order.at(-1) ?? null, rows);
 	};
+	const drawCell = (id: string) => (
+		<MobileCell
+			key={id}
+			shell={shell}
+			slot={slot}
+			plane={plane}
+			id={id}
+			pressed={pressed === id}
+			editing={editing}
+			onOptions={() => setPressed(id)}
+		/>
+	);
 	const onDelete = (id: string) => {
 		writes.remove([id]);
 		setLeaving((ids) => [...ids, id]);
@@ -99,18 +120,13 @@ export function PhonePlane({ path }: { path: Path }) {
 
 	return (
 		<div ref={content} data-plane-ref={plane}>
-			{ids.map((id) => (
-				<MobileCell
-					key={id}
-					shell={shell}
-					slot={slot}
-					plane={plane}
-					id={id}
-					pressed={pressed === id}
-					editing={editing}
-					onOptions={() => setPressed(id)}
-				/>
-			))}
+			{list ? (
+				<List {...list} ids={ids} content={content} spaced={false}>
+					{drawCell}
+				</List>
+			) : (
+				ids.map(drawCell)
+			)}
 			{ids.length === 0 ? (
 				<p className={mobilePlaneEmpty}>
 					{can.append ? "No cells yet. Tap + to add one." : "No cells on this plane."}

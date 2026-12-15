@@ -278,7 +278,7 @@ export const docDropBelow = cn(docDropIndicator, "top-full");
 
 /**
  * The drop line down one side of a cell's box: a drop there puts the cell
- * beside it, making a strip or a new column (../plane/layout/drag.ts).
+ * beside it, making a strip or a new column (../plane/arrangement/layout/drag.ts).
  * The same 2px accent line as between cells, stood upright.
  */
 export function docDropSide(side: "left" | "right"): string {
@@ -296,7 +296,7 @@ export function docDropSideHint(side: "left" | "right"): string {
 
 /* ============================== Layout ==================================== */
 //
-// A web plane draws its cells from its layout (../plane/layout/model.ts):
+// A web plane draws its cells from its layout (../plane/arrangement/layout/model.ts):
 // a cell alone is an ordinary row; a strip is one item of the column whose
 // columns sit side by side at their shares, each a stack of ordinary rows.
 // Every cell keeps its own three tracks, so a strip's cells keep their

@@ -14,7 +14,7 @@ import { useNuspaceConnection } from "../core/connection";
 // its sidebar footer; the phone has no footer.
 import "../core/theme";
 import { PlaneDialog } from "../menu/PlaneDialog";
-import { heardFrame } from "../plane/ref";
+import { heardFrame } from "../plane/base/ref";
 import { ConfirmDialog } from "../shell/ConfirmDialog";
 import { admits } from "../slot/stage";
 import { clearTrays } from "../tray/store";

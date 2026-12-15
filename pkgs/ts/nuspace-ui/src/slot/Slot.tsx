@@ -42,7 +42,7 @@ import { focusPane } from "../core/router";
 import { paneBody, paneBodyInset, paneBodyScroll, paneBodyViewport, shellPane } from "../design";
 import type { SlotAt } from "../desk/drag";
 import { DESKTOP_MOVES } from "../desk/open";
-import type { PlaneHandle } from "../plane/api";
+import type { PlaneHandle } from "../plane/base/api";
 import { useSlotPath } from "./address";
 import { type SlotHost, SlotHostContext } from "./host";
 import type { SlotId } from "./id";

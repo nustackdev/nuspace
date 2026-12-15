@@ -11,6 +11,21 @@ separately here.
 
 ## Unreleased
 
+- Opening the plane already shown by its link keeps its name in the address
+- Opening or reloading a plane by its name url loads it instead of spinning
+- A slow plane restart keeps its drawing instead of saying the plane draws nothing
+- Cell, plane and sidebar skeletons wait the same short moment, so fast loads never blink
+- The sidebar's plane branch filter joins its checks logically, so tab programs validate again
+- List tests run over the real kit; windowed cells scroll into view on focus or add
+- Test that a plane paints lazy lists and virtualized views onto the wire
+- The phone and desktop import guard checks real paths and fails on stale ones
+- Plane lists window, hold their place and load more at either edge through the kit
+- Adding and removing cells get their own plane category, apart from other writes
+- Cell frames that have drawn nothing hold a placeholder height until they draw
+- The space store can keep a hidden cell's last row while something still needs it
+- The web end to end test follows the plane's new category layout
+- Plane UI code sits by category, mirroring the plane abilities, with no behaviour change
+- The plane wire carries lazy lists, near edge requests and virtualized views
 - Tab cells get web's address from their run, with no redis lookup per cell
 - Tab cells reuse their plane's web address, not one redis connection each
 - Specs group folds stay in the browser, so the sidebar stops opening phantom plane branches

@@ -86,11 +86,6 @@ export function listIds(path: Path): string[] {
 	return order ? [...order] : NO_IDS;
 }
 
-/** The first id the list at `path` holds now, "" for none, outside render. O(log n). */
-export function firstListId(path: Path): string {
-	return tree.getIn(path)?.order?.at(0) ?? "";
-}
-
 /** The ids the list at `path` holds, in order. Re-renders only when that list moves. */
 export function useListIds(path: Path): string[] {
 	return useNodeSelect(

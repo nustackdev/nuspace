@@ -6,15 +6,14 @@
 // right, the menu icon alone where the plane hands no drag.
 
 import { OPS } from "@nustackdev/ui-core";
-import { TooltipProvider, tree } from "@nustackdev/ui-kit";
+import { SKELETON_DELAY_MS, TooltipProvider, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CellState } from "../plane/types";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CellState } from "../plane/base/types";
 import { holdShown } from "../space/store";
 import { mountSpace, spaceOp } from "../space/testing";
 import { CellFrame } from "./CellFrame";
-import { VIEW_LOADER_DELAY_MS } from "./Program";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -73,7 +72,6 @@ afterEach(() => {
 	host.remove();
 	tree.remove(["space"]);
 	tree.remove(["shell"]);
-	vi.useRealTimers();
 });
 
 describe("a cell with no view", () => {
@@ -132,8 +130,16 @@ describe("the controls", () => {
 });
 
 describe("a cell whose view is on the way", () => {
-	beforeEach(() => {
+	// One fake clock for these, so it only goes forward: each test starts
+	// well clear of the skeleton the one before left, so none hands over.
+	beforeAll(() => {
 		vi.useFakeTimers();
+	});
+	beforeEach(() => {
+		vi.advanceTimersByTime(10_000);
+	});
+	afterAll(() => {
+		vi.useRealTimers();
 	});
 
 	const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
@@ -147,7 +153,7 @@ describe("a cell whose view is on the way", () => {
 		render(handed, "running", "", hasUi);
 		expect(body()).toBe("");
 		expect(loading()).toBe(false);
-		wait(VIEW_LOADER_DELAY_MS - 1);
+		wait(SKELETON_DELAY_MS - 1);
 		expect(loading()).toBe(false);
 		wait(1);
 		expect(loading()).toBe(true);
@@ -162,7 +168,7 @@ describe("a cell whose view is on the way", () => {
 
 	it.each([true, false])("gives way to an error, handed=%s", (handed) => {
 		render(handed, "running", "", true);
-		wait(VIEW_LOADER_DELAY_MS);
+		wait(SKELETON_DELAY_MS);
 		render(handed, "failed", "boom", true);
 		expect(loading()).toBe(false);
 		expect(body()).toContain("boom");
@@ -176,14 +182,14 @@ describe("a cell whose view is on the way", () => {
 		expect(body()).not.toContain("No view");
 		act(() => tree.dispatch({ op: OPS.remove, ref: out, payload: null }));
 		expect(body()).toBe("No view");
-		wait(VIEW_LOADER_DELAY_MS);
+		wait(SKELETON_DELAY_MS);
 		expect(loading()).toBe(false);
 		expect(body()).toBe("No view");
 	});
 
 	it.each(["idle", "stopped"] as const)("keeps waiting on a %s run", (state) => {
 		render(false, state, "", true);
-		wait(VIEW_LOADER_DELAY_MS);
+		wait(SKELETON_DELAY_MS);
 		expect(loading()).toBe(true);
 		expect(body()).not.toContain("No view");
 	});

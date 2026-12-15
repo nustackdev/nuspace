@@ -12,8 +12,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openAddCell } from "../../mobile/addCell";
 import { uiPath } from "../../slot/address";
 import { mountSpace, spaceOp } from "../../space/testing";
-import { PLANE_REF, planeEntry } from "../ref";
-import { ARRANGEMENT, MEMBERSHIP } from "../wire";
+import { PLANE_REF, planeEntry } from "../base/ref";
+import { ARRANGEMENT, MEMBERSHIP } from "../base/wire";
 import { PhonePlane } from "./PhonePlane";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

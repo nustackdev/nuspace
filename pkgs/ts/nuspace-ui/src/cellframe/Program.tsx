@@ -14,10 +14,11 @@
 // A cell whose view has not arrived yet is not the same as one that draws
 // nothing. The server says per cell whether its program holds ui refs at all
 // (`draws`). One that does not gets the chip at once. One that does (or an
-// older cell that never said) waits: nothing for `VIEW_LOADER_DELAY_MS`, so a
+// older cell that never said) waits: nothing for the kit's skeleton delay, so a
 // quick view never flashes a placeholder, then a skeleton until the view
-// lands. The wait happens once: a cell that drew and then cleared its view
-// gets the chip, never the skeleton again. An error stands in for either.
+// lands; at once when it takes over from the frame's (./CellSkeleton). The
+// wait happens once: a cell that drew and then cleared its view gets the
+// chip, never the skeleton again. An error stands in for either.
 //
 // The chrome still consumes the fixed status contract:
 //
@@ -37,11 +38,9 @@ import {
 	AlertTitle,
 	Badge,
 	NodeView,
-	Skeleton,
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
-	useAfter,
 } from "@nustackdev/ui-kit";
 import { useCallback, useEffect, useRef } from "react";
 import {
@@ -50,18 +49,13 @@ import {
 	docProgramFields,
 	docProgramHeadless,
 	docProgramHeadlessChip,
-	docProgramLoading,
-	docProgramLoadingLine,
-	docProgramLoadingLineShort,
 	docStatusTrace,
 } from "../design";
-import type { FocusReq } from "../plane/state";
-import type { CellState, CellStatus, ExitDir } from "../plane/types";
+import type { FocusReq } from "../plane/base/state";
+import type { CellState, CellStatus, ExitDir } from "../plane/base/types";
 import { useDrew as useCellHasUi } from "../slot/address";
+import { CellSkeleton } from "./CellSkeleton";
 import { SourceEditor } from "./Code";
-
-/** How long a cell that draws may wait for its view before a skeleton shows. */
-export const VIEW_LOADER_DELAY_MS = 1000;
 
 export type ProgramProps = {
 	source: string;
@@ -111,7 +105,6 @@ export function ProgramCell(props: ProgramProps) {
 	if (hasUi) drewOnce.current = true;
 	// No view mounted, nothing else in its place, and one may still come.
 	const waiting = !hasUi && !drewOnce.current && !editing && !status?.error && draws !== false;
-	const loader = useAfter(waiting, VIEW_LOADER_DELAY_MS);
 
 	// Once, when the view arrives: the callback changes every render.
 	const drawn = useRef(onDrawn);
@@ -130,7 +123,7 @@ export function ProgramCell(props: ProgramProps) {
 	);
 
 	return (
-		<div className={docProgram}>
+		<div className={docProgram} data-cell-program="">
 			{/* A diagnostic and a traceback are both inline messages with a tone,
 			    an icon and a title, which is the kit's `Alert` exactly. The only
 			    document-specific part is that the body is preformatted text. */}
@@ -162,12 +155,7 @@ export function ProgramCell(props: ProgramProps) {
 					<NodeView path={uiPath} />
 				</div>
 			) : waiting ? (
-				loader ? (
-					<div className={docProgramLoading} aria-busy="true" data-view-loading="">
-						<Skeleton shape="text" className={docProgramLoadingLine} />
-						<Skeleton shape="text" className={docProgramLoadingLineShort} />
-					</div>
-				) : null
+				<CellSkeleton part="view" />
 			) : !editing && !status?.error ? (
 				<div className={docProgramHeadless}>
 					<Tooltip>

@@ -18,7 +18,7 @@ import {
 } from "@nustackdev/ui-kit";
 import type { ReactNode } from "react";
 import { CELL_STATUS } from "../design";
-import type { CellState } from "../plane/types";
+import type { CellState } from "../plane/base/types";
 import type { RunInfo } from "../space/info";
 
 /** The menu's head: an icon, a name (a skeleton while null), and the state as a dot and a word. */

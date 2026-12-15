@@ -155,7 +155,7 @@ def _tree(arms: Arms, space: SpaceRef, sid: nu.StrArg) -> nu.Nu:
     # gone since stays folded open): only a live plane has a branch. One point
     # read a fold.
     def plane(p: nu.ObjectRef) -> nu.Bool:
-        return (nu.Str(p) != ROOT) & (Space.nodes[nu.Str(p)].kind.fallback("") == PLANE)
+        return (nu.Str(p) != ROOT).and_(Space.nodes[nu.Str(p)].kind.fallback("") == PLANE)
 
     others = keys_of(expanded).iter().filter(plane).to_list()
     opened = nu.List.of(ROOT) + nu.List(others)

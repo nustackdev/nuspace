@@ -25,8 +25,9 @@
 //
 // What a frame needs lives as long as some frame shows it (../cellframe/
 // shown.ts): its status and its gone mark go with the slot's hide, a cell's
-// row with the last hide anywhere. A status for an id no frame in that slot
-// shows is not kept, nor a cell's row no frame shows. A branch goes with
+// row with the last hide anywhere, unless something keeps it (`keepRow`). A
+// status for an id no frame in that slot shows is not kept, nor a cell's row
+// no frame shows and nothing keeps. A branch goes with
 // its clear. Plane rows stay: the sidebar, a trail and the desks read
 // them from writers that do not send them again, bounded by the planes this
 // tab has listed. The tree is erased on a reconnect, and the store with it.
@@ -35,7 +36,7 @@ import { type NodeHandler, OP_ERROR, type Path, type Props } from "@nustackdev/u
 import { type NodeEntry, nodeAt, shallowEqual, tree, useNodeSelect } from "@nustackdev/ui-kit";
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { applyListAt, ensureNode, useListIds } from "../core/lists";
-import type { CellStatus } from "../plane/types";
+import type { CellStatus } from "../plane/base/types";
 import { coerceNode, coerceState, type SpaceNode, sameNode } from "./types";
 
 /** Where the SpaceRef node sits when nothing has said otherwise. */
@@ -97,7 +98,8 @@ export function holdShown(slot: string, id: string): void {
 
 /**
  * Slot `slot` let `id` go: its status and gone mark there go too, and a
- * cell's row once no slot holds it (the next show ships it again).
+ * cell's row once no slot holds it and nothing keeps it (the next show
+ * ships it again).
  */
 export function releaseShown(slot: string, id: string): void {
 	const slots = showing.get(id);
@@ -107,8 +109,45 @@ export function releaseShown(slot: string, id: string): void {
 		if (nodeAt(gonePath(slot, id))) tree.remove(gonePath(slot, id));
 		if (slots?.size) return;
 		showing.delete(id);
-		if (spaceNode(id)?.kind === "cell") tree.remove(nodePath(id));
+		if (!keeping.has(id)) dropCellRow(id);
 	});
+}
+
+// -- What is kept past its hide -----------------------------------------------
+//
+// A windowed list unmounts the frames it scrolls past, which hides them from
+// the server, which stops feeding them. The list keeps their last rows here
+// instead, so a cell scrolled back draws at once while its show goes out
+// again. The row is the last one sent: nothing feeds it while it is hidden.
+// Keeping a row asks the server for nothing.
+
+/** How many keepers hold each id's row. */
+const keeping = new Map<string, number>();
+
+/**
+ * Keep cell `id`'s last row while no frame shows it. Counted: the row goes
+ * with the last keeper's release once no slot holds it either. Returns the
+ * release, which acts once.
+ */
+export function keepRow(id: string): () => void {
+	keeping.set(id, (keeping.get(id) ?? 0) + 1);
+	let released = false;
+	return () => {
+		if (released) return;
+		released = true;
+		const n = (keeping.get(id) ?? 0) - 1;
+		if (n > 0) {
+			keeping.set(id, n);
+			return;
+		}
+		keeping.delete(id);
+		if (!showing.has(id)) dropCellRow(id);
+	};
+}
+
+/** `id`'s row goes when it is a cell's: plane rows stay. */
+function dropCellRow(id: string): void {
+	if (spaceNode(id)?.kind === "cell") tree.remove(nodePath(id));
 }
 
 /** Slot `slot` closed: everything kept for it goes. */
@@ -138,9 +177,10 @@ function setNodes(payload: Record<string, unknown>): void {
 	for (const raw of Array.isArray(payload.nodes) ? payload.nodes : []) {
 		const node = coerceNode(raw);
 		if (!node) continue;
-		// A cell's row lives while a frame shows it: one landing after its
-		// hide (a late frame driver's output) is not kept.
-		if (node.kind === "cell" && !showing.has(node.id)) continue;
+		// A cell's row lives while a frame shows it or something keeps it:
+		// one landing after its hide (a late frame driver's output) is not
+		// kept otherwise.
+		if (node.kind === "cell" && !showing.has(node.id) && !keeping.has(node.id)) continue;
 		const was = spaceNode(node.id);
 		// A node sent without its source keeps the one held: a sidebar row
 		// never wipes what a frame was sent.

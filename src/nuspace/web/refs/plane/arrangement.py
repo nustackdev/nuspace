@@ -7,6 +7,12 @@ already moving there; ``arrangement.remove {ids}`` lets them go;
 redraws only the ids a command names (the grammar is
 :mod:`nuspace.web.refs.lists`).
 
+A lazy List (``arrangement.lazy.enabled``) holds a window of the cells,
+not all of them: the browser asks for more on ``arrangement.near_edge
+{edge}``, once per batch, when the view comes near the top (``start``) or
+the bottom (``end``) of what it holds. Which edge loads, and how much, is
+the prog's.
+
 List reorder is no PlaneRef event: it writes the space only, so the
 browser sends SpaceRef ``move``. Layout's rows come back whole on
 ``arrangement.reorder`` (drag, resize end, keyboard move) and their shape
@@ -28,16 +34,21 @@ if TYPE_CHECKING:
 
 __all__ = [
     "CLEAR",
+    "EDGES",
     "ENABLED",
+    "END",
     "INSERT",
     "KIND",
     "KINDS",
     "LAYOUT",
+    "LAZY_ENABLED",
     "LIST",
     "NAMES",
+    "NEAR_EDGE",
     "REMOVE",
     "REORDER",
     "ROWS",
+    "START",
     "Arrangement",
     "Clear",
     "Insert",
@@ -66,13 +77,24 @@ ROWS = "arrangement.rows"
 #: Request, Layout: ``{rows}``, the whole rows the browser computed.
 REORDER = "arrangement.reorder"
 
+#: Prop, List: the browser holds a window of the cells and asks for more at an edge.
+LAZY_ENABLED = "arrangement.lazy.enabled"
+
+#: Request, List with lazy: ``{edge}``, one of :data:`EDGES`: the view came near that edge of the cells held.
+NEAR_EDGE = "arrangement.near_edge"
+
 #: Every Arrangement wire name.
-NAMES = (KIND, ENABLED, INSERT, REMOVE, CLEAR, ROWS, REORDER)
+NAMES = (KIND, ENABLED, INSERT, REMOVE, CLEAR, ROWS, REORDER, LAZY_ENABLED, NEAR_EDGE)
 
 #: The arrangement kinds.
 LIST = "list"
 LAYOUT = "layout"
 KINDS = (LIST, LAYOUT)
+
+#: The edges :data:`NEAR_EDGE` names: the top of the cells held, and their bottom.
+START = "start"
+END = "end"
+EDGES = (START, END)
 
 
 class Insert(Command):
@@ -101,13 +123,14 @@ class Arrangement(Facet):
 
     __slots__ = ()
 
-    def enable(self, kind: StrArg, enabled: BoolArg) -> Nu:
-        """The first paint: which arrangement, and whether it moves.
+    def enable(self, kind: StrArg, enabled: BoolArg, lazy: BoolArg = False) -> Nu:
+        """The first paint: which arrangement, whether it moves, and for a List whether it is lazy.
 
         Raises:
             ValueError: When it runs, on a kind not in :data:`KINDS`.
         """
-        return one_of(kind, KINDS, "kind") >> self._write({KIND: kind, ENABLED: enabled})
+        painted = self._write({KIND: kind, ENABLED: enabled, LAZY_ENABLED: lazy})
+        return one_of(kind, KINDS, "kind") >> painted
 
     def set_enabled(self, enabled: BoolArg) -> Nu:
         """Turn drag, keyboard move and resize on or off."""
@@ -132,3 +155,7 @@ class Arrangement(Facet):
     def on_reorder(self) -> Changed:
         """Layout: each rearrangement, whole, ``{rows}``. Its shape is the prog's to check."""
         return Changed(self._ref, REORDER)  # type: ignore[arg-type]
+
+    def on_near_edge(self) -> Changed:
+        """List with lazy: the view came near an edge of the cells held, ``{edge}``, once per batch there."""
+        return Changed(self._ref, NEAR_EDGE)  # type: ignore[arg-type]

@@ -51,7 +51,7 @@ import type * as React from "react";
 import { useRef, useState } from "react";
 import { useCopyRow } from "../core/clipboard";
 import { docDragHandle, docGutterControls, docGutterLane } from "../design";
-import type { CellState } from "../plane/types";
+import type { CellState } from "../plane/base/types";
 import type { InfoAsk } from "../space/info";
 import { CellInfoBlock } from "./InfoBlock";
 

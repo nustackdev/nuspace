@@ -132,10 +132,25 @@ describe("a slot's head", () => {
 });
 
 describe("a plane that cannot draw itself", () => {
+	it("holds its skeleton while no run is named, however long", () => {
+		vi.useFakeTimers();
+		try {
+			nodes(plane("p"));
+			slotOp("p", "set_run", { run: "" });
+			draw("p");
+			act(() => vi.advanceTimersByTime(SILENT_AFTER * 4));
+			expect(host.querySelector("[data-fallback]")).toBeNull();
+			expect(host.querySelector("[data-viewer-skeleton]")).not.toBeNull();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
 	it("says it draws nothing when no PlaneRef lands in time, until one does", () => {
 		vi.useFakeTimers();
 		try {
 			nodes(plane("p"));
+			slotOp("p", "set_run", { run: "r1" });
 			draw("p");
 			expect(host.querySelector("[data-viewer-skeleton]")).not.toBeNull();
 			act(() => vi.advanceTimersByTime(SILENT_AFTER - 1));
@@ -146,7 +161,7 @@ describe("a plane that cannot draw itself", () => {
 			expect(button(OPEN_IN_EXPLORER)).toBeDefined();
 			act(() => {
 				tree.write(
-					uiPath(SHELL, "p", "", "p").map((s, i, all) => [
+					uiPath(SHELL, "p", "r1", "p").map((s, i, all) => [
 						s,
 						i === all.length - 1 ? "Plane" : null,
 					]),

@@ -13,7 +13,7 @@
 
 import { TooltipProvider } from "@nustackdev/ui-kit";
 import { useNuspaceConnection } from "./core/connection";
-import { heardFrame } from "./plane/ref";
+import { heardFrame } from "./plane/base/ref";
 import { admits } from "./slot/stage";
 // The node types this shell draws, before the socket opens (./refs/desktop.ts).
 import "./refs/desktop";

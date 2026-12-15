@@ -13,7 +13,7 @@
 import { DropdownMenuDetail, DropdownMenuDetails, DropdownMenuLabel } from "@nustackdev/ui-kit";
 import { NodeIcon } from "../icon/NodeIcon";
 import { At, InfoHead, InfoLoading, RunDetails } from "../menu/InfoParts";
-import type { CellState } from "../plane/types";
+import type { CellState } from "../plane/base/types";
 import { coerceCellInfo, type InfoAsk, useInfo } from "../space/info";
 
 /** What a cell made from no spec is called. */

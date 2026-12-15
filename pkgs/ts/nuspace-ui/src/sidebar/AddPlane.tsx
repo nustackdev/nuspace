@@ -69,7 +69,7 @@ export function AddPlane({
 	const [lit, setLit] = useState("");
 	const list = useRef<HTMLDivElement | null>(null);
 	// A pick sends the caret on to the new Plane (an empty one takes it, see
-	// ../plane/Plane.tsx), so the popup does not hand it back as it closes.
+	// ../plane/base/Plane.tsx), so the popup does not hand it back as it closes.
 	const picked = useRef(false);
 	const packages = addPackages(query, registered, lit === EMPTY_SPEC ? "" : lit);
 

@@ -10,8 +10,8 @@
 
 import { type NodeEntry, register } from "@nustackdev/ui-kit";
 import { applyShellWrite } from "../core/paths";
+import { PLANE_REF, planeEntry } from "../plane/base/ref";
 import { PhonePlane } from "../plane/phone/PhonePlane";
-import { PLANE_REF, planeEntry } from "../plane/ref";
 import { applySidebarWrite } from "../sidebar/state";
 import { MobileStage } from "./Stage";
 

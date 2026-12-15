@@ -10,7 +10,7 @@ import { leavePlanes } from "../core/router";
 import type { SlotAt } from "../desk/drag";
 import { Explorer } from "../explorer/Explorer";
 import type { PlaneMenuProps } from "../menu/PlaneMenuItems";
-import type { Crumb } from "../plane/types";
+import type { Crumb } from "../plane/base/types";
 import { useSpaceLooks, useSpaceNode } from "../space/store";
 import { closeTrayPane } from "../tray/store";
 import { useSlotPath } from "./address";
