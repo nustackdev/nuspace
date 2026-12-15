@@ -22,7 +22,8 @@ import pytest_asyncio
 from _support.kernel import RAISES, Kernel, _Hold, kernel_open, prog
 from _support.made import MADE, MADE_STORE
 from _support.session import FakeSession, applied
-from nuverse.plane import DocPlane, LayoutState, ListPlane
+from nuverse.plane import DocPlane, ListPlane
+from nuverse.plane.arrangement import LayoutState
 
 import nu
 import nuspace
