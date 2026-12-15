@@ -4,7 +4,13 @@
 // jsdom computes the hold for each state of a real frame, bare and full.
 
 import { OPS } from "@nustackdev/ui-core";
-import { type NodeEntry, register, TooltipProvider, tree } from "@nustackdev/ui-kit";
+import {
+	type NodeEntry,
+	register,
+	SKELETON_DELAY_MS,
+	TooltipProvider,
+	tree,
+} from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +19,6 @@ import type { CellState } from "../plane/base/types";
 import { holdShown } from "../space/store";
 import { mountSpace, spaceOp } from "../space/testing";
 import { CellFrame } from "./CellFrame";
-import { VIEW_LOADER_DELAY_MS } from "./Program";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -139,7 +144,7 @@ describe.each(["bare", "full"] as const)("a %s frame", (frame) => {
 	it("holds 50px while its view is on the way, before and after the skeleton", () => {
 		render(frame);
 		expect(holds(frame)).toBe(true);
-		wait(VIEW_LOADER_DELAY_MS);
+		wait(SKELETON_DELAY_MS);
 		expect(host.querySelector("[data-view-loading]")).not.toBeNull();
 		expect(holds(frame)).toBe(true);
 	});

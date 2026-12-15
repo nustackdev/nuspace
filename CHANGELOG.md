@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Cell, plane and sidebar skeletons wait the same short moment, so fast loads never blink
 - The sidebar's plane branch filter joins its checks logically, so tab programs validate again
 - List tests run over the real kit; windowed cells scroll into view on focus or add
 - Test that a plane paints lazy lists and virtualized views onto the wire

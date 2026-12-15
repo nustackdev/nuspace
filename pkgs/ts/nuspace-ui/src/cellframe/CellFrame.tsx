@@ -12,7 +12,9 @@
 //   its status       the error in place
 //   its wait         its own skeleton until its node lands, holding the name
 //                    it last had a moment, so a cell never blanks: there is
-//                    no all-or-nothing gate over the plane
+//                    no all-or-nothing gate over the plane. Shown only once
+//                    the wait runs past the kit's skeleton delay
+//                    (./CellSkeleton.tsx), so a quick node never flashes it
 //   its hold         50px while it has drawn nothing, gone once anything
 //                    draws (../design/cellframe.ts `cellFrameUndrawn`)
 //   No view          a cell that draws nothing keeps one quiet line
@@ -37,19 +39,10 @@
 // (`onCaret`): in what the cell draws, elsewhere in its row, or gone from it.
 
 import type { Path } from "@nustackdev/ui-core";
-import { cn, Skeleton } from "@nustackdev/ui-kit";
+import { cn } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
-import {
-	cellFrameBare,
-	cellFrameName,
-	cellFrameUndrawn,
-	docCell,
-	docCellRow,
-	docProgramLoading,
-	docProgramLoadingLine,
-	docProgramLoadingLineShort,
-} from "../design";
+import { cellFrameBare, cellFrameUndrawn, docCell, docCellRow } from "../design";
 import { LAYOUT_ROW } from "../plane/arrangement/layout/attrs";
 import type { FocusReq } from "../plane/base/state";
 import type { CellStatus, ExitDir } from "../plane/base/types";
@@ -57,6 +50,7 @@ import { useUiPath } from "../slot/address";
 import type { SlotId } from "../slot/id";
 import { restartNode, setProg } from "../space/ref";
 import { useSpaceGone, useSpaceNode, useSpaceStatus } from "../space/store";
+import { CellSkeleton } from "./CellSkeleton";
 import { LeftGutter, RightGutter } from "./Gutter";
 import { ProgramCell } from "./Program";
 import { useShown } from "./shown";
@@ -150,7 +144,7 @@ export function CellFrame(props: CellFrameProps) {
 				onSetEditing={setEditing}
 			/>
 		) : gone ? null : (
-			<FrameWait name={held.current} />
+			<CellSkeleton part="frame" name={held.current} />
 		);
 
 	if (frame === "bare") {
@@ -209,17 +203,6 @@ export function CellFrame(props: CellFrameProps) {
 				{body}
 			</div>
 			{props.onPlus ? <RightGutter onPlus={props.onPlus} /> : null}
-		</div>
-	);
-}
-
-/** A frame whose node is on its way: its skeleton, under the name it last had. */
-function FrameWait({ name }: { name: string }) {
-	return (
-		<div className={docProgramLoading} aria-busy="true" data-frame-loading="">
-			{name ? <span className={cellFrameName}>{name}</span> : null}
-			<Skeleton shape="text" className={docProgramLoadingLine} />
-			<Skeleton shape="text" className={docProgramLoadingLineShort} />
 		</div>
 	);
 }
