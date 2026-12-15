@@ -130,7 +130,7 @@ export function ProgramCell(props: ProgramProps) {
 	);
 
 	return (
-		<div className={docProgram}>
+		<div className={docProgram} data-cell-program="">
 			{/* A diagnostic and a traceback are both inline messages with a tone,
 			    an icon and a title, which is the kit's `Alert` exactly. The only
 			    document-specific part is that the body is preformatted text. */}

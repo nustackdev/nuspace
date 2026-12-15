@@ -13,6 +13,8 @@
 //   its wait         its own skeleton until its node lands, holding the name
 //                    it last had a moment, so a cell never blanks: there is
 //                    no all-or-nothing gate over the plane
+//   its hold         50px while it has drawn nothing, gone once anything
+//                    draws (../design/cellframe.ts `cellFrameUndrawn`)
 //   No view          a cell that draws nothing keeps one quiet line
 //   its source       the editor, saved as SpaceRef `set_prog`
 //   its gutter       the chip and the menu: info, copy id, source, restart
@@ -35,12 +37,13 @@
 // (`onCaret`): in what the cell draws, elsewhere in its row, or gone from it.
 
 import type { Path } from "@nustackdev/ui-core";
-import { Skeleton } from "@nustackdev/ui-kit";
+import { cn, Skeleton } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { type ReactNode, useCallback, useRef, useState } from "react";
 import {
 	cellFrameBare,
 	cellFrameName,
+	cellFrameUndrawn,
 	docCell,
 	docCellRow,
 	docProgramLoading,
@@ -152,7 +155,7 @@ export function CellFrame(props: CellFrameProps) {
 
 	if (frame === "bare") {
 		return (
-			<div className={cellFrameBare} data-cell={id} data-frame="bare">
+			<div className={cn(cellFrameBare, cellFrameUndrawn)} data-cell={id} data-frame="bare">
 				{body}
 			</div>
 		);
@@ -198,7 +201,10 @@ export function CellFrame(props: CellFrameProps) {
 				onTransfer={props.onTransfer}
 				onSelect={props.onSelect}
 			/>
-			<div className={docCell({ selected: props.selected })} data-cell-body="">
+			<div
+				className={cn(docCell({ selected: props.selected }), cellFrameUndrawn)}
+				data-cell-body=""
+			>
 				{props.marks}
 				{body}
 			</div>
