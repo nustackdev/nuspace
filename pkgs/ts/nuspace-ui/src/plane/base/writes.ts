@@ -13,15 +13,18 @@
 //
 // So the arrangement decides two things: what a reorder sends (Layout the
 // whole new rows, List one SpaceRef `move` per cell that changes place)
-// and where an add goes (List an anchor, Layout the rows). The editor (./Plane.tsx) and the phone's face
-// (../phone/PhonePlane.tsx) only call these.
+// and where an add goes (List an anchor, Layout the rows: ../membership/
+// add.ts). A remove is ../membership/remove.ts. The editor (./Plane.tsx)
+// and the phone's face (../phone/PhonePlane.tsx) only call these.
 
 import type { Path } from "@nustackdev/ui-core";
-import { type Anchor, removeNodes, send } from "../../space/ref";
-import { readingOrder, withNewCell } from "../arrangement/layout/model";
+import { type Anchor, send } from "../../space/ref";
+import { readingOrder } from "../arrangement/layout/model";
+import { addCell } from "../membership/add";
+import { removeCells } from "../membership/remove";
 import { type ArrangementKind, emitPlane } from "./ref";
 import type { LayoutRow } from "./types";
-import { ARRANGEMENT, MEMBERSHIP } from "./wire";
+import { ARRANGEMENT } from "./wire";
 
 /** How the cells are arranged: List or Layout, none for a plane that only runs. */
 export type Arrangement = ArrangementKind | null;
@@ -62,17 +65,9 @@ export type PlaneWrites = {
 export function planeWrites(path: Path, plane: string, arrangement: Arrangement): PlaneWrites {
 	return {
 		arrangement,
-		create: (token, spec, after, layout) => {
-			const named = spec ? { spec } : {};
-			if (arrangement === "layout") {
-				emitPlane(path, MEMBERSHIP.add, { token, at: withNewCell(layout, token, after), ...named });
-				return;
-			}
-			const first = readingOrder(layout)[0];
-			const anchor: Anchor = after !== null ? { after } : first ? { before: first } : {};
-			send("create", { token, parent: plane, kind: "cell", ...named, ...anchor });
-		},
-		remove: (ids) => removeNodes(ids, plane),
+		create: (token, spec, after, layout) =>
+			addCell(path, plane, arrangement, layout, { token, spec, after }),
+		remove: (ids) => removeCells(plane, ids),
 		arrange: (from, to) => {
 			if (arrangement === "layout") emitPlane(path, ARRANGEMENT.reorder, { rows: [...to] });
 			else if (arrangement === "list")

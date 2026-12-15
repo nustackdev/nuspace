@@ -24,14 +24,15 @@
 
 import type { FocusAt, MarkdownHandle } from "@nustackdev/ui-kit";
 import type * as React from "react";
+import type { Place } from "../membership/add";
+import type { Withdrawal } from "../membership/remove";
 import type { TitleIntent } from "./intents";
 import type { Can } from "./ref";
 import type { EditorPatch, EditorState } from "./state";
 import type { Cell, LayoutRow } from "./types";
 import type { PlaneWrites } from "./writes";
 
-/** Where a new cell goes: after that cell, at the top when null. */
-export type Place = { after: string | null };
+export type { Place, Withdrawal };
 
 /**
  * Where the caret goes. A cell's markdown editor (or its open source) at an edge,
@@ -63,9 +64,6 @@ export type FocusRequest = {
 	/** Hears the request consumed, with the handle that took it. */
 	landed?: (doc: MarkdownHandle) => void;
 };
-
-/** Cells out of sight, waiting on their delete (`PlaneApi.withdraw`). */
-export type Withdrawal = { remove(): void; restore(): void };
 
 export interface PlaneApi {
 	// -- read
