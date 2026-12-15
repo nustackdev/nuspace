@@ -509,6 +509,15 @@ export function useRoutes(): string[] {
 	return useSyncExternalStore(subscribe, currentRoutes, currentRoutes);
 }
 
+/** The path in the bar, re-rendering when it moves. */
+export function useBarPath(): string {
+	return useSyncExternalStore(subscribe, barPath, barPath);
+}
+
+function barPath(): string {
+	return History.current().path;
+}
+
 /** The focused plane, or "" when nothing is shown. */
 export function useFocusedRoute(): string {
 	return useSyncExternalStore(subscribe, focusedRoute, focusedRoute);

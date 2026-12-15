@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Opening the plane already shown by its link keeps its name in the address
 - Opening or reloading a plane by its name url loads it instead of spinning
 - A slow plane restart keeps its drawing instead of saying the plane draws nothing
 - Cell, plane and sidebar skeletons wait the same short moment, so fast loads never blink

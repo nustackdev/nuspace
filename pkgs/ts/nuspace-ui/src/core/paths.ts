@@ -14,7 +14,8 @@
 // planes above it, top first, root left out) and its own name, names being
 // required and unique per parent, all read off the space store. Once all
 // have landed the router is told (`showPath`), and again on every change, so
-// a rename or a move while it shows moves the bar too.
+// a rename or a move while it shows moves the bar too, and on every move of
+// the bar, so a permalink to the plane already shown lands on its path.
 
 import type { Path, Props } from "@nustackdev/ui-core";
 import { pathKey, useNodeSelect } from "@nustackdev/ui-kit";
@@ -24,7 +25,7 @@ import { slotIdOf } from "../slot/id";
 import { sendShell } from "../slot/shown";
 import { useSpaceNodesOf } from "../space/store";
 import type { SpaceNode } from "../space/types";
-import { onResolveAsk, setResolved, showPath, useRoute } from "./router";
+import { onResolveAsk, setResolved, showPath, useBarPath, useRoute } from "./router";
 import { useWatched } from "./watched";
 
 /** Apply one inbound payload to the ShellRef node: a `set_resolved` to the router, the rest as props. */
@@ -85,7 +86,11 @@ export function usePathUrls(shell: Path): void {
 	const route = useRoute();
 	const plane = route.kind === "solo" ? route.plane : "";
 	const names = useSlotNames(plane ? slotPath(shell, slotIdOf(plane)) : null, plane);
+	// Again on every move of the bar: a link to the plane already shown
+	// (a permalink) lands on its path too.
+	const bar = useBarPath();
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `bar` is the trigger, read by showPath itself.
 	useEffect(() => {
 		if (plane && names) showPath(plane, names);
-	}, [plane, names]);
+	}, [plane, names, bar]);
 }
