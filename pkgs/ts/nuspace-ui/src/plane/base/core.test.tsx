@@ -11,7 +11,13 @@
 //
 // The markdown editors are the shared harness's fakes (./plane.testing.tsx).
 
-import { type MarkdownHandle, type MarkdownIntent, pathKey, register } from "@nustackdev/ui-kit";
+import {
+	type MarkdownHandle,
+	type MarkdownIntent,
+	pathKey,
+	register,
+	SKELETON_DELAY_MS,
+} from "@nustackdev/ui-kit";
 import { act, useEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { flushShown } from "../../cellframe/shown";
@@ -62,6 +68,9 @@ register("TestDoc", {
 		return <div />;
 	},
 });
+
+/** The end line shows its hint without the caret in it. */
+const hintAtRest = () => !endLine().className.includes("placeholder:text-transparent");
 
 /** A sugar that only listens: it records what it is offered and claims nothing. */
 function spy(cls = "prose", claim = false) {
@@ -121,6 +130,26 @@ describe("the input line, with no sugar", () => {
 		press(endLine(), "/");
 		expect(menu()).not.toBeNull();
 		expect(endLine().value).toBe("");
+	});
+
+	it("shows its hint at rest once the plane stays empty past the skeleton delay", () => {
+		vi.useFakeTimers();
+		render([]);
+		expect(hintAtRest()).toBe(false);
+		act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+		expect(hintAtRest()).toBe(true);
+		vi.useRealTimers();
+	});
+
+	it("never flashes its hint when cells land just after the plane opens", () => {
+		vi.useFakeTimers();
+		render([]);
+		act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS - 1));
+		expect(hintAtRest()).toBe(false);
+		render([cell("a")]);
+		act(() => vi.advanceTimersByTime(SKELETON_DELAY_MS));
+		expect(hintAtRest()).toBe(false);
+		vi.useRealTimers();
 	});
 
 	it("says what it does (input_hint_by_default)", () => {

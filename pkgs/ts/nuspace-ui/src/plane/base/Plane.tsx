@@ -64,7 +64,7 @@
 // keeps it.
 
 import type { Path } from "@nustackdev/ui-core";
-import { markdownAt, pathKey } from "@nustackdev/ui-kit";
+import { markdownAt, pathKey, SKELETON_DELAY_MS, useAfter } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CellFrame, type CellFrameProps, type Frame } from "../../cellframe/CellFrame";
@@ -178,6 +178,10 @@ export function Plane({
 }) {
 	// In reading order already: what the caret, the selection and the keys walk.
 	const cells = usePlaneCells(slot, ids);
+	// The end line's hint at rest, once the plane has stayed empty past the
+	// kit's skeleton delay: cells landing just after the plane opens never
+	// flash it.
+	const hinted = useAfter(cells.length === 0, SKELETON_DELAY_MS);
 	const shellKey = pathKey(shell);
 	const run = useDrawnRun(shell, slot);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: path is compared by value.
@@ -586,7 +590,7 @@ export function Plane({
 			{/* Not while a stand-in holds the last cell's place: one line there, not two. */}
 			{can.append && !(lastId && editor.ghost?.replace === lastId) ? (
 				<div className={docRow}>
-					<Ghost {...ghostProps(lastId, false)} hinted={cells.length === 0} />
+					<Ghost {...ghostProps(lastId, false)} hinted={hinted} />
 				</div>
 			) : null}
 			{/* The bottom gutter, the run-off under the last cell, while View

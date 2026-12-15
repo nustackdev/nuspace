@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- An empty plane's input hint waits a moment, so loading planes never flash it
 - Opening the plane already shown by its link keeps its name in the address
 - Opening or reloading a plane by its name url loads it instead of spinning
 - A slow plane restart keeps its drawing instead of saying the plane draws nothing
