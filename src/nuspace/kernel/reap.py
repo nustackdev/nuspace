@@ -3,9 +3,9 @@
 The first step of the kernel's driver, before the dispatcher follows
 the live indexes: it trusts them, so they must say the truth first. A
 kernel that closes cleanly ends what it started itself (:mod:`.close`), so
-a started run still listed live belongs to a kernel that crashed. Each is
-ended ``lost`` with a warning on stderr, its live execs with it, and its
-carrier, if its process is still that one, killed by handle.
+a top-level Run still ``running`` belongs to a kernel that crashed. Each
+is ended ``lost`` with a warning on stderr, every live Run below it with
+it, and its carrier, if its process is still that one, killed by handle.
 
 Reaping goes through pool handles with the kernel's own kind-to-pool map
 (:data:`REAPERS`): the pool protocol never knows its pools. A carrier of a
@@ -13,8 +13,8 @@ crashed kernel usually went with it (an mp carrier watches its parent and
 ends itself), so the kill by handle is the safety net.
 
 Only what a kernel started is a leftover (:func:`.records.end_started`). A
-run asked for and never started (by nav, by an ``open``, by ``/.init``) is
-an ask: it stays live and pending, and this kernel starts it.
+Run ``pending`` (asked by nav, by an ``open``, by ``/.init``, never
+started, or mid restart) is an ask: it stays live, and this kernel starts it.
 
 Walks the live indexes only, never history: O(what was live). Never blocks
 a start: should the warnings or the kills fail, that is reported and the
@@ -38,10 +38,10 @@ from .records import end_started, error_text, live_runs, seed_live, started
 __all__ = ["LEFT_OVER", "REAPERS", "reap"]
 
 
-#: How many leftover runs reap names one by one; the rest are one line, counted.
+#: How many leftover Runs reap names one by one; the rest are one line, counted.
 SHOWN = 5
 
-#: The error a reaped run is ended with.
+#: The error a reaped Run is ended with.
 LEFT_OVER = "Left live by a kernel that is gone, reaped at its next start"
 
 #: The kernel's kind-to-pool map: a carrier handle's ``kind`` to the pool that kills it by handle.
@@ -56,7 +56,7 @@ def _warn(*parts: object) -> nu.Nu:
 
 
 def _warnings() -> nu.Nu:
-    """A line per started leftover run, :data:`SHOWN` at most, then one for the rest; read before anything ends.
+    """A line per started leftover Run, :data:`SHOWN` at most, then one for the rest; read before anything ends.
 
     A crash of a busy space leaves hundreds live: their names would bury
     what else the start says.
@@ -64,7 +64,7 @@ def _warnings() -> nu.Nu:
     runs = Space.runs
 
     def one(r: nu.Nu) -> nu.Nu:
-        cell = runs[nu.Str(r)].cell.fallback(["?"])[-1]
+        cell = runs[nu.Str(r)].node.fallback("?")
         return _warn("run ", r, " of cell ", cell, " was left live, ending it lost")
 
     def said(left: nu.Nu) -> nu.Nu:
@@ -87,14 +87,14 @@ def _kill(handle: nu.Nu) -> nu.Nu:
 
 
 def _handles() -> nu.Nu:
-    """The carrier handles of the started leftover runs, as a list. A read."""
+    """The carrier handles of the started leftover Runs, as a list. A read."""
     runs = Space.runs
     left = nu.Filter(live_runs(), lambda r: started(nu.Str(r)))
     return nu.Collect(nu.Map(left, lambda r: runs[nu.Str(r)].carrier.fallback({})))
 
 
 def _carriers() -> nu.Nu:
-    """The carriers of the started leftover runs, killed by handle where still that process."""
+    """The carriers of the started leftover Runs, killed by handle where still that process."""
     return nu.ForEachDo(atomic(_handles()), lambda h: _kill(h))
 
 

@@ -102,13 +102,18 @@ export function entryKey(parent: string, node: string, kind: NodeKind): string {
 	return kind === "cell" ? cellKey(parent, node) : planeKey(node);
 }
 
+/** Between the levels of a run address (`ADDRESS_SEP` in nuspace/web/ops/info.py). */
+export const ADDRESS_SEP = " › ";
+
 /**
- * The runs key of what a slot's run `run` runs: the run itself, or `cell`'s
- * exec inside it (`<run>/<cell>`, the host's exec key). "" for no run.
+ * The runs key of what a slot's run `run` runs, its address: the run itself,
+ * or the child Run of `cells` under it, one level each (`r7 › a`,
+ * `r7 › b › x`). The host resolves it; the row's `id` is the Run's own.
+ * "" for no run.
  */
-export function runKey(run: string, cell?: string): string {
+export function runKey(run: string, ...cells: (string | undefined)[]): string {
 	if (!run) return "";
-	return cell ? `${run}/${cell}` : run;
+	return [run, ...cells.filter((c): c is string => !!c)].join(ADDRESS_SEP);
 }
 
 // -- Watches ------------------------------------------------------------------

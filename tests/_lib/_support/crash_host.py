@@ -1,7 +1,7 @@
 """A host that opens a space, runs planes, says so, and waits to be killed.
 
 For the reap test: run as ``python -m _support.crash_host <data dir> <marker>``.
-Once every exec is live it writes ``<marker>`` (JSON: the run ids and the
+Once every child Run is live it writes ``<marker>`` (JSON: the run ids and the
 pids of the runs' carriers and of every cell) and parks until SIGKILL ends
 it, as a crash would.
 """

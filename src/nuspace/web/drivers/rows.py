@@ -28,8 +28,10 @@ What wakes each key's arm, and what it reads (:mod:`nuspace.web.ops.info`):
 - ``entries``: its entry and every entry along its chain to root, followed
   as the chain moves (a rename, a removal or a transfer above it), and the
   entry landing (:func:`~nuspace.web.ops.info.entry_row`).
-- ``runs``: the run's start and end, and for an exec its start, end and
-  place in the live set (:func:`~nuspace.web.ops.info.run_row`).
+- ``runs``: the address resolved one hop a level, followed through each
+  hop's index entry, so a Run made later re-points the row by itself; and
+  the resolved Run's state, attempt, start and end
+  (:func:`~nuspace.web.ops.info.run_row`).
 
 Each re-reads a few times in its first second (``nu.RECHECK_AFTER``), so a
 notice lost to a fresh subscription costs a moment, not a stale row.
@@ -42,13 +44,21 @@ from typing import TYPE_CHECKING
 import nu
 from nuspace.ops.brackets import atomic
 from nuspace.shapes import Space
-from nuspace.shapes.run import KEY_SEP
 from nuspace.utils import keys_of
 from nuspace.utils.tree import parents
 from nuspace.utils.watch import follow_chain
 
 from .. import ops as web
-from ..ops.info import entry_at, entry_chain, entry_row, node_row, run_row, source_row
+from ..ops.info import (
+    ADDRESS_SEP,
+    entry_at,
+    entry_chain,
+    entry_row,
+    node_row,
+    run_path,
+    run_row,
+    source_row,
+)
 from ..shapes import Conn
 from ._arms import Arms, field_bool, field_str
 
@@ -148,22 +158,48 @@ def _entry(arms: Arms, space: SpaceRef, key: nu.Str) -> nu.Nu:
     return served(arms, space, "entries", key, entry_row(key), follow)
 
 
-def _run(arms: Arms, space: SpaceRef, key: nu.Str) -> nu.Nu:
-    """One ``runs`` key: the run's start and end, and one exec in it when the key names one."""
-    split = key.partition(KEY_SEP)
-    run, cell = nu.Str(split[0]), nu.Str(split[2])
-    row = Space.runs[run]
-    sheet = Space.execs[run]
-    ex = sheet.cells[cell]
-    woken = _woken(
-        row.created_at.on_change(),
+def _hop(pair: nu.ObjectRef) -> nu.Nu:
+    """What moves one hop ``(parent run, cell)`` of an address: the parent's index entry for the cell."""
+    hop = nu.Tuple(pair)
+    return Space.runs[nu.Str(hop[0])].children.on_child_change(nu.Str(hop[1]))
+
+
+def _moved(run: nu.ObjectRef) -> nu.Nu:
+    """What moves a resolved Run's row: its state, attempt, start and end."""
+    row = Space.runs[nu.Str(run)]
+    return nu.OnAny(
+        row.state.on_change(),
+        row.attempt.on_change(),
         row.started_at.on_change(),
         row.ended_at.on_change(),
-        ex.started_at.on_change(),
-        ex.ended_at.on_change(),
-        sheet.live.on_child_change(cell),
     )
-    return served(arms, space, "runs", key, run_row(key), woken)
+
+
+def _run(arms: Arms, space: SpaceRef, key: nu.Str) -> nu.Nu:
+    """One ``runs`` key, a run address: resolved one hop a level, the Run it names followed.
+
+    The walk is read again on every wake and subscribed again whenever it
+    moves, so a cell's Run made after the browser asked for it re-points
+    the row. One subscription per hop and four on the Run, O(levels). A
+    hop with no Run above it, and no Run at the end, subscribes nothing:
+    the hop above it says when one is made.
+    """
+    walked = atomic(run_path(key))
+    cells = nu.List(key.split(ADDRESS_SEP))[1:]
+
+    def follow(body: nu.Nu) -> nu.Nu:
+        def held(at: nu.ObjectRef) -> nu.Nu:
+            runs = nu.List(at)
+            pairs = nu.List(nu.Collect(nu.Zip(runs[:-1], cells)))
+            hops = pairs.iter().filter(lambda h: nu.Str(nu.Tuple(h)[0]) != "").to_list()
+            ends = nu.List.of(runs[-1]).iter().filter(lambda r: nu.Str(r) != "").to_list()
+            change = atomic(nu.OnAny(nu.OnAnyEach(hops, _hop), nu.OnAnyEach(ends, _moved)))
+            same = nu.List(walked) == runs
+            return nu.ReconcileWhile(change, same, body, after=nu.RECHECK_AFTER)
+
+        return nu.ForeverDo(nu.let(held, at=walked))
+
+    return served(arms, space, "runs", key, run_row(key), follow)
 
 
 def _table(

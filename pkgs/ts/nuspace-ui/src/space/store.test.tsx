@@ -64,7 +64,8 @@ describe("the keys", () => {
 		expect(entryKey("p", "c", "cell")).toBe("/@p/@c");
 		expect(entryKey("space", "p", "plane")).toBe("/@p");
 		expect(runKey("r1")).toBe("r1");
-		expect(runKey("r1", "c")).toBe("r1/c");
+		expect(runKey("r1", "c")).toBe("r1 › c");
+		expect(runKey("r1", "b", "x")).toBe("r1 › b › x");
 		expect(runKey("", "c")).toBe("");
 	});
 });
@@ -253,14 +254,14 @@ describe("the watches", () => {
 	});
 
 	it("gathers a burst into one frame, in order, and sends nothing for a key held and let go inside it", () => {
-		const offs = [watchRow("nodes", "a"), watchRow("entries", "/@a"), watchRow("runs", "r1/c")];
+		const offs = [watchRow("nodes", "a"), watchRow("entries", "/@a"), watchRow("runs", "r1 › c")];
 		watchRow("sources", "a")();
 		settle();
 		expect(sent).toHaveLength(1);
 		expect(watched()).toEqual([
 			["nodes", "a", true],
 			["entries", "/@a", true],
-			["runs", "r1/c", true],
+			["runs", "r1 › c", true],
 		]);
 		for (const off of offs) off();
 	});

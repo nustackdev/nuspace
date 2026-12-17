@@ -81,8 +81,9 @@ def plane_ref(shell: Ref, slot: StrArg, run: StrArg, plane: StrArg) -> PlaneRef:
 def here() -> PlaneRef:
     """The running plane's own PlaneRef, in the slot and run it draws in.
 
-    The slot is the run's ``env["web"]["slot"]``, the run ``Here.run`` and
-    the plane the node running, all read where the prog runs, never baked
+    The slot is the run's ``env["web"]["slot"]``, the run the slot's
+    top-level Run (:func:`~nuspace.web.tab.rooting.drawing_run`) and the
+    plane the node running, all read where the prog runs, never baked
     into it: one built prog serves every slot. A run on no tab reads ``""`` for the slot, and
     its writes find no session (the ``.web`` selector binds one only for a
     run on a tab).
@@ -93,6 +94,7 @@ def here() -> PlaneRef:
     # Here, not at the top: the kernel's Here pulls in the core ops, which
     # the protocol modules never need to import.
     from nuspace.kernel.here import Here, here_id
+    from nuspace.web.tab.rooting import drawing_run
 
     web = nu.Dict(nu.Dict(Here.env).get_item("web", {}))
-    return plane_ref(Shell.shell, nu.Str(web.get_item("slot", "")), nu.Str(Here.run), here_id())
+    return plane_ref(Shell.shell, nu.Str(web.get_item("slot", "")), drawing_run(), here_id())

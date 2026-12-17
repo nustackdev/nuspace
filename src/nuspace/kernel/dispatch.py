@@ -1,42 +1,48 @@
-"""The dispatcher: one arm per live run, each hosted on a carrier of the kernel's pool.
+"""The dispatcher: one arm per live top-level Run, each hosted on a carrier of the kernel's pool.
 
-The ops write what is wanted (``run.add``, ``interrupt_at``, ``kill_at``);
-the dispatcher hosts top-level runs and makes the rest true. It knows
-nothing of depth, backends or run modes: a run is one ``cell_body`` of the
-node it names, the node's prog decides what runs inside it and where. It
-follows ``run_indexes.live`` per run. An arm, for run ``r``::
+The ops write what is wanted (``run.add``, ``restart``, ``stop``,
+``kill_at``); the dispatcher hosts top-level Runs and makes the rest
+true. It knows nothing of depth, backends or run modes: an attempt is one
+``cell_body`` of the node the Run names, the node's prog decides what runs
+inside it and where (its children are its own Runs, its prog their
+manager). It follows ``run_indexes.live`` per Run. An arm, for Run ``r``::
 
     unless r ended: a carrier launched from the kernel's mp pool (a warm spare when there is one)
-    one commit: r started on its carrier, unless r ended (revoked) meanwhile
+    one commit: r's carrier recorded, unless r ended (revoked) meanwhile; an
+                attempt an earlier arm left running ended (cancelled, so r
+                stays pending, or interrupted when it was asked to leave)
     race
-      host      cell_body(r's chain) teleported to the carrier, to its end;
-                the body writes the run's end. A carrier lost under it ends
-                the run failed; a body back without an end, failed too.
-                Born again under the new chain when Run.cell moves
-      due       once kill_at has passed: the run and its live execs ended
-                killed, then the carrier killed (its process group, and
-                every carrier below it with it)
-      chain     an entry or a node's parents along r's chain changed:
-                moved (a node transferred), Run.cell re-resolved (the
-                node's chain as it stands, everything below kept), so the
-                host restarts the body there; removed (an entry stamped),
-                r stopped once (interrupt now, kill after the stop grace)
+      host      cell_body(r) teleported to the carrier, keyed by r's restart
+                token: a restart cancels the attempt where it stood and
+                begins a new one on the same Run and carrier. Over once r
+                ended. A carrier lost under it ends r failed; an attempt
+                back without its end, failed too
+      due       once kill_at has passed: r and every live Run below it
+                ended killed, then the carrier killed (its process group,
+                and every carrier below it with it)
+      chain     an entry or a node's parents along r's chain changed: the
+                chain is derived from r's entry ``(parent, node)``, never
+                stored. Its own node transferred: ``Run.parent`` rewritten.
+                The chain moved (that, or a transfer above): the token
+                bumped, so the host restarts it in place. An entry along
+                it stamped: r stopped once
     finally: the carrier let go (stop, shielded)
 
-Whoever kills a run writes its end. Interrupt is cooperative and needs no
-arm: every body watches the store.
+Only the kernel kills, and whoever kills a Run writes its end. Interrupt
+and stop are cooperative and need no arm: every body watches the store.
 
-The loop follows each run by its id (:func:`loop`). A run whose add
+The loop follows each Run by its id (:func:`loop`). A Run whose add
 notification is lost (rare: a redis reconnect, a publisher overflow) is not
 hosted until the next kernel start; that is accepted. One dispatcher runs
-per space (the kernel lock) and a run's arms never overlap: a fresh arm
-waits for the one before it to unwind, so an arm cancelled while its run is
-live lets its carrier go and the next arm hosts the run again. Every flow inside an arm is
-level and opts in to the standard re-checks (``nu.RECHECK_AFTER``,
-``nu.RECHECK_EVERY``): a missed notification would leave a run unkilled or
-unstopped. An arm catches its own raise:
-it is reported on stdout and ends that run ``failed`` with the error text
-(unless it ended already), its carrier still let go, and nothing else dies.
+per space (the kernel lock) and a Run's arms never overlap: a fresh arm
+waits for the one before it to unwind, so an arm cancelled while its Run is
+live lets its carrier go and the next arm hosts the Run again. An ended Run
+restarted enters ``live`` again and gets a fresh arm. Every flow inside an
+arm is level and opts in to the standard re-checks (``nu.RECHECK_AFTER``,
+``nu.RECHECK_EVERY``): a missed notification would leave a Run unkilled or
+unstopped. An arm catches its own raise: it is reported on stdout and ends
+that Run ``failed`` with the error text (unless it ended already), its
+carrier still let go, and nothing else dies.
 """
 
 from __future__ import annotations
@@ -48,12 +54,19 @@ import nustd.time
 from nuspace import ops
 from nuspace.ops.brackets import atomic
 from nuspace.selector import bound as _selectors_bound
-from nuspace.shapes import EXIT_FAILED, EXIT_KILLED, Space
-from nuspace.utils import keys_of
+from nuspace.shapes import (
+    EXIT_CANCELLED,
+    EXIT_FAILED,
+    EXIT_INTERRUPTED,
+    EXIT_KILLED,
+    STATE_ENDED,
+    STATE_RUNNING,
+    Space,
+)
+from nuspace.utils import MintId, keys_of
 from nuspace.utils.policies import report
-from nuspace.utils.tree import chain_of, stamped
+from nuspace.utils.tree import chain_through, parent_of, stamped
 from nuspace.utils.watch import follow_chain
-from nustd.functools import reduce
 from nustd.pool import CarrierGone
 from nustd.pool.pools import mp
 
@@ -78,15 +91,15 @@ _live = Space.run_indexes.live
 #: The standard re-check schedule every fold here opts in to.
 _RECHECK = {"after": nu.RECHECK_AFTER, "every": nu.RECHECK_EVERY}
 
-#: A run whose body came back without writing its end.
+#: An attempt whose body came back without writing its end.
 UNENDED = "Run's body returned without writing its end"
 
 
 def lost_text(err: nu.Nu) -> nu.Str:
     """Why a carrier lost its body, as text: ``Worker exited: <code>`` for a process gone, else the error.
 
-    ``err`` is what a ``TryCatch`` catch reads. The dispatcher ends a run
-    with it, a prog's placement an exec.
+    ``err`` is what a ``TryCatch`` catch reads. The dispatcher ends a
+    top-level Run with it, a prog's placement a child Run.
     """
     exc = nu.GetAttr(err, "exception", None)
     gone = "Worker exited: " + nu.Str(nu.ToStr(nu.GetAttr(exc, "exitcode", None)))
@@ -115,73 +128,62 @@ def _contained(
 # --- the race ------------------------------------------------------------------------
 
 
-def _restart_moved(run: nu.Str, chain: nu.Nu) -> nu.Nu:
-    """Every exec of the run recorded under another chain, run again: its restart token bumped.
-
-    What a body born again under a new chain does first, once the old one
-    is drained: its cells start over there, and none counts as done from
-    an attempt under the old chain. A stopped cell stays stopped. Nothing
-    for a fresh run (no execs). Bare; O(the run's execs).
-    """
-    cells = Space.execs[run].cells
-
-    def one(key: nu.Nu) -> nu.Nu:
-        row = cells[nu.Str(key)]
-        under = row.cell[: chain.len()] == chain
-        moved = row.stopped_at.exists().not_().and_(under.not_())
-        return nu.IfDo(moved, ops.execs.restart(run, nu.Str(key)))
-
-    return nu.ForEachDo(keys_of(cells), one)
+def _chain_of(run: nu.Str) -> nu.List:
+    """The chain through the Run's entry: its ``parent``'s chain, then its node. O(depth) reads."""
+    row = Space.runs[run]
+    return chain_through(row.parent, row.node)
 
 
-def _restarted(run: nu.Str, env: nu.Nu) -> nu.Nu:
-    """The run's ``cell_body`` for the chain its record holds, born again when the chain moves.
+def _attempts(run: nu.Str, env: nu.Nu) -> nu.Nu:
+    """The Run's attempts on this carrier, one ``cell_body`` per restart token, until it ended.
 
-    A transfer above the run's cell re-resolves ``Run.cell`` (:func:`_chain`):
-    the body under the old chain is cancelled where it stood and drained
-    (its execs end interrupted: their chain is broken), then a new one
-    starts under the new chain, its cells restarted there
-    (:func:`_restart_moved`), so its relative paths and its children's
-    follow the cell. Over once the run has ended; a body back without an
-    end ends it failed.
+    Keyed by ``Run.token``: a restart (or a move, :func:`_chain`) cancels
+    the attempt where it stood (its body ends it interrupted, the Run
+    stays ``pending``) and begins a new one here, on the same Run. Each
+    attempt reads the chain and the prog version as they are when it
+    begins. An attempt back with its Run still running under its token
+    wrote no end: it ends failed.
     """
     row = Space.runs[run]
-    open_ = row.ended_at.exists().not_()
-    unended = nu.IfDo(atomic(open_), atomic(end_run(run, EXIT_FAILED, UNENDED)))
+    over = row.state.fallback("") == STATE_ENDED
 
-    def body(key: nu.Nu) -> nu.Nu:
-        chain = nu.Str(key).split("/")
-        restarted = atomic(_restart_moved(run, chain))
-        return nu.IfDo(atomic(open_), restarted >> cell_body(chain, run=run, env=env) >> unended)
+    def attempt(token: nu.Nu) -> nu.Nu:
+        ran = nu.Str(token)
+        version = atomic(Space.nodes[nu.Str(row.node)].prog_version.fallback(0))
+        body = cell_body(atomic(_chain_of(run)), run=run, env=env, version=version, ran=ran)
+        stuck = (row.state.fallback("") == STATE_RUNNING).and_(row.ran.fallback("") == ran)
+        unended = atomic(nu.IfDo(stuck, end_run(run, EXIT_FAILED, UNENDED)))
+        return nu.IfDo(atomic(over.not_()), body >> unended)
 
     held = nu.ReconcileLatest(
-        atomic(nu.Str("/").join(row.cell)), atomic(row.cell.on_change()), body, **_RECHECK
+        atomic(row.token.fallback("")), atomic(row.token.on_change()), attempt, **_RECHECK
     )
-    over = nu.WaitUntil(atomic(row.ended_at.on_change()), atomic(open_.not_()), **_RECHECK)
-    return nu.Race(held, over)
+    ended = nu.WaitUntil(atomic(row.state.on_change()), atomic(over), **_RECHECK)
+    return nu.Race(held, ended)
 
 
 def _run_body(run: nu.ObjectRef, env: nu.ObjectRef) -> nu.Nu:
-    """The run's own body on its carrier, over the values the teleport ships."""
-    return _restarted(nu.Str(run), env)
+    """The Run's attempts on its carrier, over the values the teleport ships."""
+    return _attempts(nu.Str(run), env)
 
 
 def _host(run: nu.Str, carrier: nu.Nu) -> nu.Nu:
-    """The run's body on its carrier, to its end. A carrier lost, or no end written, ends it failed."""
+    """The Run's attempts on its carrier, to its end. A carrier lost, or no end written, ends it failed."""
     row = Space.runs[run]
 
     def lost(err: nu.Nu) -> nu.Nu:
         return atomic(end_run(run, EXIT_FAILED, lost_text(err)))
 
     teleported = POOL.teleport(_run_body, carrier, run=run, env=atomic(row.env.fallback({})))
-    unended = nu.IfDo(
-        atomic(row.ended_at.exists().not_()), atomic(end_run(run, EXIT_FAILED, UNENDED))
-    )
+    # Still running: an attempt with no end. Pending is a restart of an ended
+    # Run landing as this arm unwinds: the next arm hosts it.
+    stuck = row.state.fallback("") == STATE_RUNNING
+    unended = nu.IfDo(atomic(stuck), atomic(end_run(run, EXIT_FAILED, UNENDED)))
     return nu.TryCatch(teleported, catch=lost) >> unended
 
 
 def _due(run: nu.Str, carrier: nu.Nu) -> nu.Nu:
-    """Once ``kill_at`` has passed: the run and its live execs ended killed, then its carrier killed.
+    """Once ``kill_at`` has passed: the Run and every live Run below it ended killed, then its carrier killed.
 
     A ``kill_at`` moved earlier restarts the wait. Never returns: the
     host, its carrier gone, ends the race.
@@ -195,75 +197,94 @@ def _due(run: nu.Str, carrier: nu.Nu) -> nu.Nu:
     return nu.ReconcileLatest(atomic(kill_at), atomic(kill_at.on_change()), wait, **_RECHECK)
 
 
-def _passes_stamp(run: nu.Str) -> nu.Bool:
-    """Whether the run's chain passes a stamped entry: a removal took it. A read: O(depth)."""
-    ids = nu.List(Space.runs[run].cell)
+def _passes_stamp(chain: nu.Nu) -> nu.Bool:
+    """Whether ``chain`` passes a stamped entry: a removal took it. A read: O(depth)."""
+    ids = nu.List(chain)
     pairs = nu.Zip(ids[:-1], ids[1:])
     return nu.Bool(nu.AnyOf(nu.Map(pairs, lambda p: stamped(nu.Tuple(p)[0], nu.Tuple(p)[1]))))
 
 
-def _rechained(chain: nu.Nu) -> nu.List:
-    """``chain`` re-resolved: from the top, each id under the last kept, else its canonical chain.
+class _Placed(nu.Shape):
+    """The chain the arm last placed its Run's attempts under: a move is a chain unlike it."""
 
-    An entry along it gone (transferred) is replaced by the node's chain as
-    it stands now (a plane's one path); everything below stays. A stamped
-    entry is still there: :func:`_chain` stops the run for it. O(depth) reads.
-    """
-    ids = nu.List(chain)
-
-    def step(acc: nu.Nu, n: nu.Nu) -> nu.Nu:
-        kept = nu.List(acc)
-        node = nu.Str(n)
-        under = Space.entries[nu.Str(kept[-1])].children.contains(node)
-        return nu.If(under, kept + nu.List.of(node), chain_of(node))
-
-    return nu.List(reduce(step, ids[1:], nu.List.of(ids[0])))
+    chain = nu.ListRef.slot(str)
 
 
 def _chain(run: nu.Str) -> nu.Nu:
-    """Keep the run on its chain: re-resolved after a transfer along it, stopped once it passes a stamp.
+    """Keep the Run on its entry: its parent fixed after its own transfer, restarted when its chain moves, stopped once it passes a stamp.
 
-    A transfer rewrites ``Run.cell`` (:func:`_rechained`), and the host
-    restarts the body under the new chain (:func:`_restarted`). A stamped
-    entry along it (a removal here or above) stops the run: interrupt now,
-    kill after the stop grace. Woken by the run's own chain only (each
-    hop's entry, each node's parents, :func:`~nuspace.utils.watch.follow_chain`),
-    never by a removal or a move elsewhere, and followed as ``Run.cell``
-    moves. Settles: a chain already right and a stop already asked write
-    nothing. Never returns. O(depth) subscriptions, O(depth) reads a wake.
+    Three passes a wake, each its own commit. Its own node transferred
+    (the entry ``(parent, node)`` gone): ``Run.parent`` rewritten to the
+    node's canonical parent. The chain moved since the arm placed it
+    (that, or a transfer above): the restart token bumped, so the host
+    begins a new attempt on the same Run under the new chain; a stopped
+    Run is left to its stop. A stamped entry along it (a removal here or
+    above): the Run stopped (interrupt now, kill after the stop grace).
+    Woken by the Run's own chain only (each hop's entry, each node's
+    parents, :func:`~nuspace.utils.watch.follow_chain`) and its stored
+    ``parent``, never by a removal or a move elsewhere. Settles: a chain
+    already right and a stop already asked write nothing. Never returns.
+    O(depth) subscriptions, O(depth) reads a wake.
     """
     row = Space.runs[run]
-    chain = nu.List(row.cell)
-    fresh = _rechained(chain)
-    fix = nu.IfDo(row.ended_at.exists().not_().and_(fresh != chain), row.cell.set(fresh))
-    asked = row.kill_at.exists()
-    stop = nu.IfDo(_passes_stamp(run).and_(asked.not_()), ops.run.stop(run))
-    return follow_chain(
-        row.cell, atomic(fix) >> atomic(stop), also=row.cell.on_change(), **_RECHECK
+    node = nu.Str(row.node)
+    open_ = row.state.fallback("") != STATE_ENDED
+    chain = _chain_of(run)
+    moved_out = Space.entries[nu.Str(row.parent)].children.contains(node).not_()
+    fixed = nu.IfDo(open_.and_(moved_out), row.parent.set(parent_of(node)))
+    bump = nu.IfDo(row.stopped_at.exists().not_(), row.token.set(MintId("t")))
+    restarted = nu.let(
+        lambda now: nu.IfDo(
+            open_.and_(nu.List(now) != _Placed.chain), bump >> _Placed.chain.set(now)
+        ),
+        now=chain,
     )
+    stop = nu.IfDo(
+        open_.and_(row.stopped_at.exists().not_()).and_(_passes_stamp(chain)), ops.run.stop(run)
+    )
+    passes = atomic(fixed) >> atomic(restarted) >> atomic(stop)
+    followed = follow_chain(chain, passes, also=row.parent.on_change(), **_RECHECK)
+    return nu.let(_Placed, followed, chain=atomic(chain))
 
 
 # --- the arm ------------------------------------------------------------------------
 
 
+def _recovered(run: nu.Str) -> nu.Nu:
+    """An attempt an earlier arm left ``running`` (its carrier let go under it) ended before hosting. Bare.
+
+    Asked to leave meanwhile (an interrupt or a stop): it ends
+    ``interrupted`` and the Run ``ended``, as its body would have had it.
+    Else it ends ``cancelled`` under a bumped token, so the Run stays
+    ``pending`` and the host begins a new attempt on it. Either way every
+    live Run below it ends with it. Nothing for a Run not ``running``.
+    """
+    row = Space.runs[run]
+    stale = row.state.fallback("") == STATE_RUNNING
+    asked = row.interrupt_at.exists().or_(row.stopped_at.exists())
+    again = row.token.set(MintId("t")) >> end_run(run, EXIT_CANCELLED)
+    return nu.IfDo(stale, nu.IfDo(asked, end_run(run, EXIT_INTERRUPTED), again))
+
+
 def _hosted(run: nu.Str, carrier: nu.ObjectRef) -> nu.Nu:
-    """A run's life once its carrier is up: started on it, then the race, the carrier let go after."""
+    """A Run's life once its carrier is up: the carrier recorded, then the race, the carrier let go after."""
     row = Space.runs[run]
     handle = nu.Dict(carrier)
-    started = atomic(nu.IfDo(row.ended_at.exists().not_(), ops.run.start(run, carrier=handle)))
+    open_ = row.state.fallback("") != STATE_ENDED
+    started = atomic(nu.IfDo(open_, ops.run.start(run, carrier=handle) >> _recovered(run)))
     race = nu.Race(_host(run, handle), _due(run, handle), _chain(run))
-    going = nu.IfDo(atomic(row.ended_at.exists().not_()), race)
+    going = nu.IfDo(atomic(open_), race)
     return nu.TryCatch(started >> going, finally_=POOL.stop(handle))
 
 
 def _arm(run: nu.Str) -> nu.Nu:
-    """One run's whole life in the dispatcher. Runs once per notice of the run.
+    """One Run's whole life in the dispatcher. Runs once per notice of the Run.
 
-    It finishes once the run has ended, or a notice of the run ending
-    restarts it, and the fresh arm finds it ended. Cancelled while the run
-    is live, it lets its carrier go, and the next arm for the run hosts it
+    It finishes once the Run has ended, or a notice of the Run ending
+    restarts it, and the fresh arm finds it ended. Cancelled while the Run
+    is live, it lets its carrier go, and the next arm for the Run hosts it
     again on a fresh carrier. A raise anywhere in it is reported and ends
-    the run ``failed`` with the error text, its live execs with it.
+    the Run ``failed`` with the error text, every live Run below it with it.
     """
     row = Space.runs[run]
 
@@ -271,21 +292,21 @@ def _arm(run: nu.Str) -> nu.Nu:
         return atomic(end_run(run, EXIT_FAILED, why))
 
     life = nu.let(lambda carrier: _hosted(run, carrier), carrier=POOL.launch())
-    going = nu.IfDo(atomic(row.ended_at.exists().not_()), life)
+    going = nu.IfDo(atomic(row.state.fallback("") != STATE_ENDED), life)
     return _contained(going, failed, "kernel run", run)
 
 
 def loop() -> nu.Nu:
-    """The dispatcher's loop: :func:`_arm` for every run in ``live``. Never returns.
+    """The dispatcher's loop: :func:`_arm` for every Run in ``live``. Never returns.
 
-    One arm per run, followed per id: a run added to ``live`` starts its
-    arm, a run ending out of it wakes its arm, which reads it ended and
-    leaves. Subscribed first, then the runs live already read, so a run
-    added meanwhile is not lost. A run's add or end costs the same however
-    many runs are live. The arm re-reads the run and acts on what holds:
-    a notice is never history.
+    One arm per Run, followed per id: a Run added to ``live`` (asked, or
+    restarted after it ended) starts its arm, a Run ending out of it wakes
+    its arm, which reads it ended and leaves. Subscribed first, then the
+    Runs live already read, so a Run added meanwhile is not lost. A Run's
+    add or end costs the same however many Runs are live. The arm re-reads
+    the Run and acts on what holds: a notice is never history.
 
-    No re-read of the live set after startup: a run whose add notification
+    No re-read of the live set after startup: a Run whose add notification
     is lost (rare: a redis reconnect, a publisher overflow) is not hosted
     until the next kernel start. That is accepted.
 

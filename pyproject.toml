@@ -181,6 +181,8 @@ ignore = [
     "D105",
     "D107",
 ]
+# The run address separator (nuspace.web.ops.info.ADDRESS_SEP), on purpose.
+allowed-confusables = ["›"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"

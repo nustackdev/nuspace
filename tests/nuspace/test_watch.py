@@ -17,7 +17,7 @@ from _support.made import MADE
 import nu
 import nuspace
 from nuspace.shapes import ROOT, Space
-from nuspace.utils.tree import chain_of
+from nuspace.utils.tree import chain_of, chain_through
 from nuspace.utils.watch import follow_chain
 
 
@@ -126,16 +126,17 @@ async def test_root_alone_passes_once(chain):
         await stop(task)
 
 
-async def test_also_follows_a_stored_chain_rewritten_by_hand(chain):
+async def test_also_follows_a_chain_derived_from_a_stored_part_rewritten_by_hand(chain):
     run = await chain.made(nuspace.atomic(nuspace.run.add(cell("c"), into=MADE)))
-    stored = Space.runs[run].cell
+    stored = Space.runs[run].parent
+    derived = chain_through(stored, Space.runs[run].node)
     await asyncio.sleep(SETTLE)  # the add's own notifications land before the watch binds
     passes = Passes()
-    term = follow_chain(stored, passes.body(), also=stored.on_change())
+    term = follow_chain(derived, passes.body(), also=stored.on_change())
     task = await follow(chain, term)
     try:
         assert passes.n == 1
-        assert await wakes(chain, passes, stored.set(["root", "z"])) == 1
+        assert await wakes(chain, passes, stored.set("z")) == 1
         assert await wakes(chain, passes, nuspace.cell.rename(cell("b"), "bb")) == 0
         assert await wakes(chain, passes, nuspace.cell.rename(cell("z"), "zz")) == 1
     finally:

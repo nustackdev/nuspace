@@ -120,8 +120,8 @@ def init_space(throwaway: nu.BoolArg = False) -> nu.Nu:
         >> indexes.planes.init(nu.Dict.create())
         >> indexes.cells.init(nu.Dict.create())
         >> Space.removed.init(nu.Dict.create())
+        >> Space.tickets.init(nu.Dict.create())
         >> Space.runs.init(nu.Dict.create())
-        >> Space.execs.init(nu.Dict.create())
         >> Space.run_indexes.history.init(nu.Dict.create())
         >> _root()
     )
@@ -218,7 +218,7 @@ def init_state() -> nu.Nu:
     return State.nodes.init(nu.Dict.create()) >> State.entities.init(nu.Dict.create())
 
 
-#: What the space is: info, nodes, entries, indexes, removals, execution.
+#: What the space is: info, nodes, entries, indexes, removals, tickets and runs.
 SPACE_STORE = Store(Space, init_space)
 
 #: What programs keep: State per node, and Entities.

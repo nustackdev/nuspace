@@ -14,10 +14,9 @@ from nu.meta.construct import MConstruct
 from nu.meta.validate import MValidate
 from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.kernel.body import load
-from nuspace.ops.run import chain_term
 from nuspace.shapes import ROOT, Space
 from nuspace.utils.fabrics import GetFabricsList
-from nuspace.utils.tree import chain_of, path_of
+from nuspace.utils.tree import chain_of, chain_term, path_of
 
 
 STORES = ("memory", "sqlite")

@@ -1,13 +1,14 @@
 """``/.init``: the plane the kernel seeds and runs at boot; it starts the planes on its boot list.
 
 Its prog is fixed (:data:`PROG`, :func:`run_main`): it takes its one
-cell, ``main``, and runs it through ``cell_body`` in its own process, and
-nothing more (no reconcile: an edit to ``main`` lands at the next run of
-``/.init``, a stop or an interrupt of ``main`` ends init's run). ``main``
-runs :func:`driver`. The kernel asks for ``/.init``'s
-run at boot (:func:`~.planes.start`) and runs nothing else; init asks
-for the rest. A plane on the boot list (:class:`~.shapes.Boot`) gets one
-run ``by`` init in every open, unless it already ran in this open:
+cell, ``main``, and runs it through ``cell_body`` in its own process as a
+child Run of init's Run, and nothing more (no reconcile: an edit to
+``main`` lands at the next attempt of ``/.init``, a stop or an interrupt
+of ``main`` ends init's attempt). ``main`` runs :func:`driver`. The
+kernel asks for ``/.init``'s run at boot (:func:`~.planes.start`) and
+runs nothing else; init asks for the rest. A plane on the boot list
+(:class:`~.shapes.Boot`) gets one run ``by`` init in every open, unless it
+already ran in this open:
 
     on the list, there, not held, not live, no run since the open         run.add(by="init")
     anything else                                                         left alone
@@ -16,8 +17,9 @@ A held plane is another system plane's (the supervisor holds what it
 supervises, :func:`~.ops.hold`): it runs one at every open itself, so init
 leaves it alone and a plane booted and supervised gets one run, not two.
 
-"Since the open" is a run created at or after ``Space.info.opened_at``,
-which the kernel stamps before it runs anything. So a pass is idempotent:
+"Since the open" is a Run whose latest attempt began at or after
+``Space.info.opened_at`` (its creation, for one never begun), which the
+kernel stamps before it runs anything. So a pass is idempotent:
 a booted plane whose run ended stays down until the next open (bringing
 it back is the supervisor's job), and booting a plane mid open runs it
 once, now.
@@ -43,6 +45,12 @@ from nuspace.utils.tree import alive
 
 from ..body import cell_body
 from .shapes import NAME, boot_list, held_list
+
+
+class _Main(nu.Shape):
+    """``main``'s own Run under init's, once ensured."""
+
+    run = nu.StrRef.slot()
 
 
 __all__ = ["BY", "CELL", "MAIN", "PROG", "driver", "run_main"]
@@ -71,25 +79,28 @@ out = plane.driver()
 
 
 def run_main() -> nu.Nu:
-    """``/.init``'s prog: its one cell through ``cell_body``, under init's run, to its end.
+    """``/.init``'s prog: its one cell through ``cell_body``, a child Run of init's Run, to its end.
 
-    The cell is the plane's first child (``main``), run as an exec of the
-    run (its key is its id: the run's cell is ``/.init`` itself), on the
-    prog version and restart token it has now. Nothing more: no reconcile,
-    no other cell. A window of one live child and two point reads, then
-    the cell's body.
+    The cell is the plane's first child (``main``). Its Run is ensured
+    under init's (``run.ensure_child``), then one attempt runs on the prog
+    version and restart token it has now. Nothing more: no reconcile, no
+    other cell. A window of one live child, one commit and two point reads,
+    then the cell's body.
     """
+    mine = nu.Str(_Main.run)
 
     def run(main: nu.ObjectRef, version: nu.ObjectRef, ran: nu.ObjectRef) -> nu.Nu:
         chain = Here.cell + nu.List.of(main)
-        return cell_body(chain, run=Here.run, env=Here.env, key=main, version=version, ran=ran)
+        return cell_body(chain, run=mine, env=Here.env, version=version, ran=ran)
 
     def found(main: nu.ObjectRef) -> nu.Nu:
+        ensured = atomic(ops.run.ensure_child(Here.run, main, into=_Main.run))
         version = atomic(Space.nodes[main].prog_version.fallback(0))
-        ran = atomic(Space.execs[Here.run].cells[main].token.fallback(""))
-        return nu.let(run, main=main, version=version, ran=ran)
+        ran = atomic(Space.runs[mine].token.fallback(""))
+        return ensured >> nu.let(run, main=main, version=version, ran=ran)
 
-    return nu.let(found, main=atomic(ops.node.children(here_id(), limit=1)[0]))
+    held = nu.let(found, main=atomic(ops.node.children(here_id(), limit=1)[0]))
+    return nu.let(_Main, held, run="")
 
 
 def _held(plane: nu.Str) -> nu.Bool:
@@ -101,13 +112,15 @@ def _held(plane: nu.Str) -> nu.Bool:
 def _due(plane: nu.Str) -> nu.Bool:
     """Whether a listed plane is to be run now. A read: a few point reads, O(depth) for liveness.
 
-    It is there, not removed, not held, has no live run, and its
-    newest run (if any) is older than this open.
+    It is there, not removed, not held, has no live Run, and its newest
+    Run (if any) did not begin an attempt in this open (nor was made in it,
+    for one never begun).
     """
     runs = Space.run_indexes.history[plane].ids
     opened = Space.info.opened_at.fallback(0.0)
-    newest = Space.runs[runs.last()].created_at
-    ran = nu.Bool(nu.If(runs.exists(), newest >= opened, False))
+    newest = Space.runs[runs.last()]
+    began = newest.started_at.fallback(newest.created_at)
+    ran = nu.Bool(nu.If(runs.exists(), began >= opened, False))
     there = nu.Bool(nu.If(Space.nodes.contains(plane), alive(plane), False))
     return there.and_(_held(plane).not_()).and_(ops.run.any_live(plane).not_()).and_(ran.not_())
 

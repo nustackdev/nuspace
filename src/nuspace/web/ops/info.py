@@ -15,8 +15,10 @@ from __future__ import annotations
 
 import nu
 import nuspace
+import nustd.functools
 from nuspace.cell import Cell
 from nuspace.errors import Missing
+from nuspace.ops.run import child_of
 from nuspace.shapes import (
     EXIT_CANCELLED,
     EXIT_FAILED,
@@ -27,27 +29,23 @@ from nuspace.shapes import (
     Space,
 )
 from nuspace.shapes.node import ROOT
-from nuspace.shapes.run import KEY_SEP
+from nuspace.shapes.run import STATE_ENDED, STATE_PENDING, STATE_RUNNING
 from nuspace.utils.tree import chain_of, entry, parent_of, parents, path_of, stamped, stamped_above
 
-from ..refs.space import (
-    ROOT_ID,
-    STATE_FAILED,
-    STATE_IDLE,
-    STATE_RUNNING,
-    STATE_STARTING,
-    STATE_STOPPED,
-)
+from ..refs.space import ROOT_ID, STATE_FAILED, STATE_IDLE, STATE_STARTING, STATE_STOPPED
+from ..refs.space import STATE_RUNNING as SHOWN_RUNNING
 from ..shapes import CLASS, Conn
 from .specs import held
 
 
 __all__ = [
+    "ADDRESS_SEP",
     "TARGETS_PAGE",
     "cell_info",
     "chain_or_none",
     "entry_at",
     "entry_chain",
+    "entry_key",
     "entry_row",
     "info",
     "node_row",
@@ -55,10 +53,10 @@ __all__ = [
     "plane_facts",
     "plane_info",
     "run_at",
+    "run_path",
     "run_row",
     "slot_run",
     "source_row",
-    "status_of",
     "store_id",
     "targets",
     "trail",
@@ -68,6 +66,9 @@ __all__ = [
 
 #: How many planes one ``targets`` ask reads.
 TARGETS_PAGE = 50
+
+#: Between the levels of a run address: ``"r7 › a"`` is the child Run of cell ``a`` under Run ``r7``.
+ADDRESS_SEP = " › "
 
 
 def wire_id(node: nu.StrArg) -> nu.Str:
@@ -107,18 +108,34 @@ def source_row(node: nu.StrArg) -> nu.Dict:
     return nu.Dict(nu.If(Space.nodes.contains(node), source, None))
 
 
-def permalink(chain: nu.ListArg) -> nu.Str:
-    """The entry a chain of ids ends on, as the store keys it: ``/@<plane>``, or ``/@<parent>/@<cell>`` for a leaf.
+def entry_key(parent: nu.StrArg, node: nu.StrArg) -> nu.Str:
+    """The entry ``node`` in plane ``parent`` as the store keys it: ``/@<plane>``, or ``/@<parent>/@<cell>`` for a leaf.
 
     Planes form a tree, so a plane's key is its id alone. A leaf cell may
     sit in several planes, so its key names the one it sits in, by the id
-    the browser calls it (:func:`wire_id`). Cost: O(1), one read.
+    the browser calls it (:func:`wire_id`). A ``parent`` of ``""`` is the
+    node alone. Cost: O(1), one read.
     """
-    ids = nu.List(chain)
-    node = nu.Str(ids[-1])
-    plane = Space.nodes[node].kind.fallback("") == "plane"
-    alone = plane.or_(ids.len() < 2)
-    return nu.Str(nu.If(alone, nu.Str("/@") + node, nu.Str("/@") + wire_id(ids[-2]) + "/@" + node))
+
+    def key(up: nu.ObjectRef, at: nu.ObjectRef) -> nu.Str:
+        parent, node = nu.Str(up), nu.Str(at)
+        plane = Space.nodes[node].kind.fallback("") == "plane"
+        alone = plane.or_(parent == "")
+        return nu.Str(
+            nu.If(alone, nu.Str("/@") + node, nu.Str("/@") + wire_id(parent) + "/@" + node)
+        )
+
+    return nu.Str(nu.let(key, up=parent, at=node))
+
+
+def permalink(chain: nu.ListArg) -> nu.Str:
+    """The entry a chain of ids ends on, as the store keys it (:func:`entry_key`). Cost: O(1), one read."""
+
+    def key(held: nu.ObjectRef) -> nu.Str:
+        ids = nu.List(held)
+        return entry_key(nu.Str(nu.If(ids.len() < 2, "", ids[-2])), nu.Str(ids[-1]))
+
+    return nu.Str(nu.let(key, held=chain))
 
 
 def entry_at(key: nu.StrArg) -> nu.List:
@@ -179,74 +196,108 @@ def entry_row(key: nu.StrArg) -> nu.Dict:
     return nu.Dict(nu.If(at.len() == 2, read(nu.Str(at[0]), nu.Str(at[1])), None))
 
 
-def run_at(key: nu.StrArg) -> nu.List:
-    """What a run key names, ``[run, exec]``: ``exec`` ``""`` for the run itself, ``[]`` for a malformed key. A read.
+def run_path(address: nu.StrArg) -> nu.List:
+    """The Runs a run address walks, one a level, top first. A read: one point read a level.
 
-    ``<run>`` is a run, ``<run>/<exec key>`` one exec inside it, keyed as
-    the run keys its execs (``Space.execs[run].cells``: a cell's id, or the
-    chain below the run's cell joined by ``/``).
+    ``"r7"`` is ``[r7]``; ``"r7 › a"`` is ``[r7, <a's Run under r7>]``, one
+    hop a level by the parent's ``children`` (``"r7 › b › x"`` two hops). A
+    level with no Run yet reads ``""``, and so does every level below it.
     """
-    split = nu.Str(key).partition(KEY_SEP)
-    run = nu.Str(split[0])
-    return nu.List(nu.If(run != "", nu.List.of(run, split[2]), nu.Literal([])))
+    parts = nu.List(nu.Str(address).split(ADDRESS_SEP))
+
+    def hop(walked: nu.Nu, cell: nu.Nu) -> nu.List:
+        runs = nu.List(walked)
+        return runs + nu.List.of(child_of(nu.Str(runs[-1]), nu.Str(cell)))
+
+    return nu.List(nustd.functools.reduce(hop, parts[1:], nu.List.of(parts[0])))
+
+
+def run_at(address: nu.StrArg) -> nu.Str:
+    """The Run a run address names (:func:`run_path`), ``""`` while it has none. A read."""
+    return nu.Str(run_path(address)[-1])
+
+
+def _wanted(run: nu.StrArg) -> nu.Bool:
+    """Whether a Run waiting for its first attempt will get one: top level, or its parent is live. A read."""
+    up = nu.Str(Space.runs[run].parent_run.fallback(""))
+    state = nu.Str(Space.runs[up].state.fallback(""))
+    live = (state == STATE_PENDING).or_(state == STATE_RUNNING)
+    return nu.Bool(nu.If(up == "", True, live))
 
 
 def _run_state(run: nu.StrArg) -> nu.Str:
-    """What a run is doing, one of :data:`~nuspace.web.refs.space.STATES`. Bare read.
+    """What a Run is doing, one of :data:`~nuspace.web.refs.space.STATES`. Bare read.
 
-    Ended, by its exit as an exec's reads (failed, stopped, else idle).
-    Started and not ended, running; not started yet, starting.
+    ``running`` is running. ``pending`` is starting (a restart in flight
+    included), or idle once its parent is over: nobody will begin it.
+    ``ended`` reads by its exit (failed, stopped, else idle), and an ``ok``
+    end with a child whose latest attempt failed reads failed.
     """
     row = Space.runs[run]
-    ended = nu.Str(nu.Switch(row.exit.fallback(""), _ENDED, default=STATE_IDLE))
-    going = nu.If(row.started_at.exists(), STATE_RUNNING, STATE_STARTING)
-    return nu.Str(nu.If(row.ended_at.exists(), ended, going))
+    kids = row.failed_children
+    failing = nu.Bool(nu.If(kids.exists(), nu.Bool(nu.Not(kids)).not_(), False))
+    own = nu.Str(nu.Switch(row.exit.fallback(""), _ENDED, default=STATE_IDLE))
+    ended = nu.If((own == STATE_IDLE).and_(failing), STATE_FAILED, own)
+    waiting = nu.If(_wanted(run), STATE_STARTING, STATE_IDLE)
+    return nu.Str(
+        nu.Switch(
+            row.state.fallback(""),
+            {STATE_RUNNING: SHOWN_RUNNING, STATE_ENDED: ended},
+            default=waiting,
+        )
+    )
 
 
-def run_row(key: nu.StrArg) -> nu.Dict:
-    """One run's row of the ``runs`` table, by its run key (:func:`run_at`). Bare read.
+def run_row(address: nu.StrArg) -> nu.Dict:
+    """One Run's row of the ``runs`` table, by its run address (:func:`run_path`). Bare read.
 
-    ``{id, node, entry, state, error, started, ended}``: ``id`` is the key,
-    ``node`` what runs, ``entry`` the permalink it was reached through
-    (:func:`permalink`), ``state`` one of
+    ``{id, node, entry, state, error, started, ended}``: ``id`` is the
+    Run's own id, the one actions name; ``node`` what runs, ``entry`` the
+    permalink of the entry it runs (:func:`entry_key`), ``state`` one of
     :data:`~nuspace.web.refs.space.STATES`, ``error`` its error when
-    failed, else ``""``. ``started`` and ``ended`` are epoch seconds or
-    ``None``. A run's own key reads the run; ``<run>/<exec key>`` reads
-    that exec in it (:func:`status_of`), so one cell shown in two runs is
-    two keys. ``None`` when the run is not there or the key is malformed.
-    Cost: O(1), a few reads.
-    """
-    at = run_at(key)
+    failed, else ``""``. ``started`` and ``ended`` are its current
+    attempt's, epoch seconds or ``None``. One cell shown in two slots is
+    two addresses, two Runs.
 
-    def read(run: nu.Str, cell: nu.Str) -> nu.Dict:
+    A cell whose Run is not made yet (its parent has not reached it) reads
+    ``id`` ``""``, ``starting`` while the level above it is live, else
+    ``idle``. ``None`` when the top-level Run is not there. Cost: O(levels),
+    a few reads each.
+    """
+
+    def read(walked: nu.ObjectRef) -> nu.Dict:
+        path = nu.List(walked)
+        run = nu.Str(path[-1])
+        top = nu.Str(path[0])
         row = Space.runs[run]
-        chain = nu.List(row.cell.fallback([]))
         state = _run_state(run)
         own = nu.Dict.of(
-            id=key,
-            node=chain[-1],
-            entry=permalink(chain),
+            id=run,
+            node=row.node.fallback(""),
+            entry=entry_key(row.parent.fallback(""), row.node.fallback("")),
             state=state,
             error=nu.If(state == STATE_FAILED, row.error.fallback(""), ""),
             started=row.started_at.fallback(None),
             ended=row.ended_at.fallback(None),
         )
-        ex = Space.execs[run].cells[cell]
-        status = nu.Dict(status_of(run, cell))
-        node = nu.Str(ex.node.fallback(nu.Str(cell).rpartition(KEY_SEP)[2]))
-        cells = nu.Dict.of(
-            id=key,
-            node=node,
-            entry=permalink(nu.List(ex.cell.fallback(chain + nu.List.of(node)))),
-            state=status["state"],
-            error=status["error"],
-            started=ex.started_at.fallback(None),
-            ended=ex.ended_at.fallback(None),
+        up = nu.Str(nu.If(path.len() > 1, path[-2], ""))
+        cell = nu.Str(nu.List(nu.Str(address).split(ADDRESS_SEP))[-1])
+        above = Space.runs[up].state.fallback("")
+        live = (above == STATE_PENDING).or_(above == STATE_RUNNING)
+        none = nu.Dict.of(
+            id="",
+            node=cell,
+            entry=entry_key(Space.runs[up].node.fallback(""), cell),
+            state=nu.If(live, STATE_STARTING, STATE_IDLE),
+            error="",
+            started=None,
+            ended=None,
         )
-        there = Space.runs.contains(run).and_(chain.len() > 0)
-        return nu.Dict(nu.If(there, nu.If(cell == "", own, cells), None))
+        found = nu.Bool(nu.If(run == "", False, Space.runs.contains(run)))
+        there = nu.Bool(nu.If(top == "", False, Space.runs.contains(top)))
+        return nu.Dict(nu.If(there, nu.If(found, own, none), None))
 
-    return nu.Dict(nu.If(at.len() == 2, read(nu.Str(at[0]), nu.Str(at[1])), None))
+    return nu.Dict(nu.let(read, walked=run_path(address)))
 
 
 def slot_run(sid: nu.StrArg, slot: nu.StrArg) -> nu.Str:
@@ -273,6 +324,35 @@ def _no_run() -> nu.Dict:
     )
 
 
+def _run_info(run: nu.StrArg) -> nu.Dict:
+    """How a Run last ran, ``{id, version, by, created_at, started_at, ended_at, exit, error}``. Bare read.
+
+    ``version`` is the prog version its current attempt loaded, the times
+    its current attempt's, ``by`` its top-level Run's (a child reads it on
+    ``root``, one hop). :func:`_no_run` for a ``run`` of ``""`` or no row.
+    Cost: O(1), a few reads.
+    """
+
+    def read(held: nu.ObjectRef) -> nu.Dict:
+        rid = nu.Str(held)
+        row = Space.runs[rid]
+        known = nu.Bool(nu.If(rid == "", False, Space.runs.contains(rid)))
+        root = nu.Str(row.root.fallback(""))
+        last = nu.Dict.of(
+            id=rid,
+            version=row.version.fallback(0),
+            by=Space.runs[root].by.fallback(""),
+            created_at=row.created_at.fallback(0.0),
+            started_at=row.started_at.fallback(0.0),
+            ended_at=row.ended_at.fallback(0.0),
+            exit=row.exit.fallback(""),
+            error=row.error.fallback(""),
+        )
+        return nu.Dict(nu.If(known, last, _no_run()))
+
+    return nu.Dict(nu.let(read, held=run))
+
+
 def cell_info(sid: nu.StrArg, slot: nu.StrArg, plane: nu.StrArg, cell: nu.StrArg) -> nu.Dict:
     """What one cell is and how it last ran, as an ``info`` ask on a cell is answered. Bare read.
 
@@ -283,30 +363,15 @@ def cell_info(sid: nu.StrArg, slot: nu.StrArg, plane: nu.StrArg, cell: nu.StrArg
     not installed. ``version`` counts its prog writes. Times are epoch
     seconds, ``0`` for never.
 
-    ``run`` is its exec in the run the tab's slot follows, the one its
-    status is read off: ``{id, version, by, created_at, started_at,
-    ended_at, exit, error}``, ``id`` (the exec's latest attempt) of ``""``
-    when it has none there or no slot was given; ``by`` is the run's.
-    Cost: O(1), a few reads.
+    ``run`` is its own Run under the run the tab's slot follows
+    (:func:`_run_info`, found through that run's ``children``), ``id`` of
+    ``""`` when it has none there or no slot was given. Cost: O(1), a few
+    reads.
     """
     row = Space.nodes[cell]
     made = nu.Str(row.spec.fallback(""))
-    run = slot_run(sid, slot)
-    ex = Space.execs[run].cells[cell]
-    known = nu.Bool(nu.If(run == "", False, ex.started_at.exists()))
-    last = nu.If(
-        known,
-        nu.Dict.of(
-            id=ex.attempt.fallback(""),
-            version=ex.version.fallback(0),
-            by=Space.runs[run].by.fallback(""),
-            created_at=ex.started_at.fallback(0.0),
-            started_at=ex.started_at.fallback(0.0),
-            ended_at=ex.ended_at.fallback(0.0),
-            exit=ex.exit.fallback(""),
-            error=ex.error.fallback(""),
-        ),
-        _no_run(),
+    own = nu.let(
+        lambda run: nu.If(nu.Str(run) == "", "", child_of(run, cell)), run=slot_run(sid, slot)
     )
     return nu.Dict.of(
         cell_id=cell,
@@ -317,7 +382,7 @@ def cell_info(sid: nu.StrArg, slot: nu.StrArg, plane: nu.StrArg, cell: nu.StrArg
         version=row.prog_version.fallback(0),
         created_at=row.created_at.fallback(0.0),
         modified_at=row.modified_at.fallback(0.0),
-        run=last,
+        run=_run_info(own),
     )
 
 
@@ -355,26 +420,11 @@ def plane_info(sid: nu.StrArg, slot: nu.StrArg, plane: nu.StrArg) -> nu.Dict:
     slot runs nothing). Cost: as :func:`plane_facts`'s.
     """
     row = Space.nodes[plane]
-    run = slot_run(sid, slot)
-    pr = Space.runs[run]
     return plane_facts(plane).merge(
         nu.Dict.of(
             prog=nu.str(row.prog.fallback("")),
             classes=row.classes.fallback([]),
-            run=nu.If(
-                nu.If(run == "", False, Space.runs.contains(run)),
-                nu.Dict.of(
-                    id=run,
-                    version=pr.version.fallback(0),
-                    by=pr.by.fallback(""),
-                    created_at=pr.created_at.fallback(0.0),
-                    started_at=pr.started_at.fallback(0.0),
-                    ended_at=pr.ended_at.fallback(0.0),
-                    exit=pr.exit.fallback(""),
-                    error=pr.error.fallback(""),
-                ),
-                _no_run(),
-            ),
+            run=_run_info(slot_run(sid, slot)),
         )
     )
 
@@ -457,7 +507,7 @@ def trail(plane: nu.StrArg) -> nu.List:
     return nu.List(nu.If(chain.len() > 2, chain[1:-1], nu.Literal([])))
 
 
-#: How an ended exec reads in the browser. ``lost`` (left by a crashed
+#: How an ended Run reads in the browser. ``lost`` (left by a crashed
 #: kernel) shows as failed; asked ends (``interrupted``, ``killed``,
 #: ``cancelled``, ``revoked``) as stopped; ``ok`` as idle.
 _ENDED = {
@@ -468,45 +518,3 @@ _ENDED = {
     EXIT_CANCELLED: STATE_STOPPED,
     EXIT_REVOKED: STATE_STOPPED,
 }
-
-
-def status_of(run: nu.StrArg, cell: nu.StrArg) -> nu.Dict:
-    """One cell's status in one run, ``{id, state, error, at}``. Bare read.
-
-    Its exec in the run (``Space.execs[run].cells[cell]``, the newest
-    attempt), one point read: never a walk of the run's execs. Live is
-    running. Ended, it reads by its exit (:data:`_ENDED`, else idle), failed
-    with its error. No exec yet: starting while the run is live (the prog
-    has not reached it), idle once the run is over. A ``run`` of ``""`` is
-    idle. ``at`` is the newest stamp the read rests on (the exec's start or
-    end, the run's end), so a read never replaces a newer one. Cost: O(1), a
-    few reads.
-
-    Run knowledge, not plane knowledge: a cell's exec is keyed by its id
-    when its plane's prog runs it directly. A prog that runs it under
-    another key shows it idle.
-    """
-    sheet = Space.execs[run]
-    ex = sheet.cells[cell]
-    row = Space.runs[run]
-    there = nu.Bool(nu.If(nu.Str(run) == "", False, Space.runs.contains(run)))
-    going = nu.Bool(nu.If(there, row.ended_at.exists().not_(), False))
-    live = nu.Bool(nu.If(sheet.live.exists(), sheet.live.contains(cell), False))
-    ended = nu.Str(nu.Switch(ex.exit.fallback(""), _ENDED, default=STATE_IDLE))
-    none = nu.If(going, STATE_STARTING, STATE_IDLE)
-    said = nu.Str(nu.If(live, STATE_RUNNING, nu.If(ex.started_at.exists(), ended, none)))
-    stamps = nu.List.of(
-        ex.started_at.fallback(0.0), ex.ended_at.fallback(0.0), row.ended_at.fallback(0.0)
-    )
-    return nu.Dict(
-        nu.If(
-            there,
-            nu.Dict.of(
-                id=cell,
-                state=said,
-                error=nu.If(said == STATE_FAILED, ex.error.fallback(""), ""),
-                at=nu.Max(nu.Iter(stamps)),
-            ),
-            nu.Dict.of(id=cell, state=STATE_IDLE, error="", at=0.0),
-        )
-    )

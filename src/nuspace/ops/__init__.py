@@ -3,9 +3,8 @@
 ``ops/plane.py`` is ``nuspace.plane`` (container ops), ``ops/cell.py`` is
 ``nuspace.cell`` (generic node ops, planes included), both facades over the
 one node implementation in ``ops/node.py``; ``ops/run.py`` is
-``nuspace.run`` (kernel-dispatched runs), ``ops/execs.py`` is
-``nuspace.execs`` (the cells executing inside one). Programs write the
-module in front, ``nuspace.plane.add(...)``, never ``from ... import add``.
+``nuspace.run`` (tickets and runs, one set for every level). Programs write
+the module in front, ``nuspace.plane.add(...)``, never ``from ... import add``.
 
 - **Bare terms.** An op carries no bracket. The caller brackets it:
   ``nuspace.atomic(...)`` in code without flows (one commit on the store it
@@ -23,15 +22,15 @@ module in front, ``nuspace.plane.add(...)``, never ``from ... import add``.
   told again when a commit is retried.
 - **Raise, never fail silently.** An op that cannot do what it says raises
   one of :mod:`nuspace.errors` and the commit aborts. A no-op only where it
-  harms nothing and races are normal, eg stopping a run that already ended.
+  harms nothing and races are normal, eg stopping a Run that already ended.
 - **Constant keys.** Each op touches a constant number of keys, except the
   inherent cases its doc names (removing a subtree). Nothing iterates
-  planes, cells or runs: ops read indexes.
+  planes, cells or Runs: ops read indexes.
 - **Ids.** The id acted on comes first. Minting ops mint when they evaluate
   and set ``into=`` in the same commit.
 """
 
-from . import cell, execs, node, plane, run, state
+from . import cell, node, plane, run, state
 
 
-__all__ = ["cell", "execs", "node", "plane", "run", "state"]
+__all__ = ["cell", "node", "plane", "run", "state"]

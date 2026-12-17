@@ -76,7 +76,7 @@ from nustd.ui.core.session import Session
 
 from ..refs.shell import Shell
 from ..shapes import CLASS
-from .rooting import CellRoot, cell_ui
+from .rooting import CellRoot, cell_ui, drawing_run
 from .session import piped_session
 
 
@@ -137,9 +137,9 @@ class OnTab:
         uploads = self.uploads
 
         def on_tab(term: nu.Nu) -> nu.Nu:
-            from nuspace.kernel.here import Here, here_id
+            from nuspace.kernel.here import here_id
 
-            node, slot, run = here_id(), _env("slot"), nu.Str(Here.run)
+            node, slot, run = here_id(), _env("slot"), drawing_run()
             ui = cell_ui(Shell.shell, slot, run, node)
             rooted = CellRoot(Shell.shell, slot, run, node)(term)
             body = nu.IfDo(node == _env("plane"), term, ui.erase() >> _held(rooted, ui))

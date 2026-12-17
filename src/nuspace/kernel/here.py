@@ -1,6 +1,6 @@
 """Where a body runs: :class:`Here`, its reads, and :func:`inside`.
 
-``cell_body`` binds :class:`Here` with ``let`` around every run and exec.
+``cell_body`` binds :class:`Here` with ``let`` around every attempt of a Run.
 Outside one (a service, the CLI, a plain script) nothing is bound, and a
 read of it raises ``LookupError``. :func:`inside` binds one, for tests.
 
@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.kv
 from nu.lang import UNSET, Unset
-from nuspace.ops.run import chain_term
+from nuspace.utils.tree import chain_term
 
 
 if TYPE_CHECKING:
@@ -27,19 +27,20 @@ __all__ = ["Here", "here_container", "here_id", "inside"]
 
 
 class Here(nu.Shape):
-    """Where a body runs: the position ``cell_body`` binds with ``let`` around every run and exec.
+    """Where a body runs: the position ``cell_body`` binds with ``let`` around every attempt.
 
-    ``cell`` is the chain of node ids from root to the cell running (the
-    last is its node), so relative paths and ``..`` follow the way it was
-    reached. ``run`` is the kernel run it executes under: with the chain
-    and the exec's restart token, the agent engine's ownership nonce.
-    ``env`` is the env it runs with, what its children inherit (a parent
-    may override part). No parent slot: the chain gives the place. Read
-    outside a run, it raises ``LookupError``: no frame is bound.
+    ``run`` is this body's own Run (a child's own, not its parent's) and
+    ``attempt`` the attempt ``begin`` minted: together, the agent engine's
+    ownership nonce. ``cell`` is the chain of node ids from root to the
+    cell running (the last is its node), so relative paths and ``..``
+    follow the way it was reached; never identity. ``env`` is the env it
+    runs with, what its children inherit (a parent may override part).
+    Read outside a body, it raises ``LookupError``: no frame is bound.
     """
 
-    cell = nu.ListRef.slot(str)
     run = nu.StrRef.slot()
+    attempt = nu.StrRef.slot()
+    cell = nu.ListRef.slot(str)
     env = nu.DictRef.slot(object)
 
 
@@ -59,11 +60,12 @@ def inside(
     *,
     cell: Cell,
     run: nu.StrArg = "",
+    attempt: nu.StrArg = "",
     env: nu.DictArg[str, object] | Unset = UNSET,
 ) -> nu.Nu:
-    """``term`` run as if inside a run of ``cell``: :class:`Here` bound around it.
+    """``term`` run as if inside an attempt of a Run of ``cell``: :class:`Here` bound around it.
 
-    What ``cell_body`` does around every run and exec, and what a test does
+    What ``cell_body`` does around every attempt, and what a test does
     to run a cell's program, so relative paths resolve::
 
         inside(nuspace.atomic(step), cell=Cell.from_entry(["root", p, c]))
@@ -78,4 +80,4 @@ def inside(
     """
     chain = nustd.kv.atomic(chain_term(cell))
     held = nu.Dict.create() if env is UNSET else env
-    return nu.let(Here, term, cell=chain, run=run, env=held)
+    return nu.let(Here, term, run=run, attempt=attempt, cell=chain, env=held)

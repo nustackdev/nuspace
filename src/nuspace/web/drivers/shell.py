@@ -16,8 +16,8 @@ on the open, the reopen is a new element, so the old arm is cancelled and
 drained (its erase goes first) and a new one ships the slot whole.
 
 **Events.** ``url.resolve`` is answered once on the shell
-(:func:`nuspace.web.resolve`); ``slot.restart`` asks nav for a new run of
-that slot (:func:`nuspace.web.restart_slot`); ``explorer.page`` grows an
+(:func:`nuspace.web.resolve`); ``slot.restart`` asks nav to restart the run
+of that slot in place (:func:`nuspace.web.restart_slot`); ``explorer.page`` grows an
 explorer's window a page. ``slots.open`` is the device's own arm.
 
 **Menus.** :func:`listing_feed` ships the ``/`` menu on the shell and the

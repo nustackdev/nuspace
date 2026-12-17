@@ -14,7 +14,7 @@ assembly runs.
 Planes take one of two test progs over the kernel contract
 (:mod:`_support.once`: every child once, no reconcile): :data:`ASYNC`,
 every cell a task in the run's one process; :data:`MP`, every cell in a
-process of its own. The real composition (``parallel.serve.*``,
+process of its own. Every cell is a child Run of the plane's Run. The real composition (``parallel.serve.*``,
 ``parallel.once.*``: reconcile, restarts, isolation) is nuverse's, tested there.
 
 The stores are opened here, not through an assembly: the kernel needs only
@@ -40,7 +40,7 @@ from _support.made import MADE, MADE_STORE
 from nu.lang import ScalarQuery
 from nuspace import kernel
 from nuspace.kernel.dispatch import loop
-from nuspace.shapes import ROOT, Space
+from nuspace.shapes import ROOT, STATE_ENDED, STATE_RUNNING, Space
 from nuspace.shapes.stores import CORE as STORES_CORE
 from nuspace.space.blocks.workers import worker_context, worker_pool
 from nuspace.space.local import binding
@@ -252,13 +252,16 @@ class Kernel:
             await asyncio.sleep(0.05)
 
     async def row(self, run: str) -> dict:
-        """A run as a dict: its record and its execs, by key, as ``cells`` (key order).
+        """A Run as a dict: its record and its child Runs, by cell, as ``cells`` (cell order).
 
-        Each exec carries its ``key``. Test only.
+        Each child carries its ``key`` (its cell) and its ``id``. Test only.
         """
         rec = await self.read(Space.runs[run].extract())
-        held = await self.read(Space.execs[run].cells.extract()) or {}
-        cells = [{"key": k, **held[k]} for k in sorted(held)]
+        kids = rec.get("children") or {}
+        cells = []
+        for cell in sorted(kids):
+            held = await self.read(Space.runs[kids[cell]].extract())
+            cells.append({"key": cell, "id": kids[cell], **held})
         return {"id": run, **rec, "cells": cells}
 
     async def run_row(self, run: str, pred: Callable[[dict], bool], timeout: float = 4.0) -> dict:
@@ -290,29 +293,29 @@ class Kernel:
 
 
 def ended(row: dict) -> bool:
-    """A run or exec row that has ended."""
-    return row.get("ended_at") is not None
+    """A Run row that has ended."""
+    return row.get("state") == STATE_ENDED
 
 
 def live(row: dict) -> bool:
-    """A run or exec row that started and has not ended."""
-    return row.get("started_at") is not None and not ended(row)
+    """A Run row with a live attempt."""
+    return row.get("state") == STATE_RUNNING
 
 
 def cell_of(row: dict, cell: str) -> dict:
-    """The exec of ``cell`` in a run row (by key or node), ``{}`` when none."""
-    mine = [c for c in row.get("cells", []) if c["key"] == cell or c.get("node") == cell]
+    """The child Run of ``cell`` in a Run row, ``{}`` when none."""
+    mine = [c for c in row.get("cells", []) if c["key"] == cell]
     return mine[-1] if mine else {}
 
 
 def only_cell(row: dict) -> dict:
-    """The one exec of a run row."""
+    """The one child Run of a Run row."""
     (cr,) = row["cells"]
     return cr
 
 
 def texts(row: dict, stream: str | None = None) -> list[str]:
-    """The text of each output entry of a run or exec row, of ``stream`` only when given."""
+    """The text of each output entry of a Run row, of ``stream`` only when given."""
     return [text for _, s, text in row.get("out") or [] if stream is None or s == stream]
 
 

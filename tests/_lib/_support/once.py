@@ -3,8 +3,9 @@
 nuspace ships no composition (how a plane runs its children is nuverse's
 policy, its progs). The kernel tests still need a plane prog, so
 this is the least one over the kernel contract: the plane's live children
-read once at start, each run once through ``cell_body`` as an exec of the
-run, all at once, in this process or each on a carrier of its own. No
+read once at start, each run once through ``cell_body`` as an attempt of
+its own child Run (``run.ensure_child``), all at once, in this process or
+each on a carrier of its own (its carrier recorded with ``run.start``). No
 reconcile: a child added, edited, restarted or removed mid run is not
 followed (nuverse's prog tests cover that).
 """
@@ -22,25 +23,30 @@ from nustd.pool.pools import mp
 __all__ = ["once"]
 
 
+class _Child(nu.Shape):
+    """One child's own Run, once ensured."""
+
+    run = nu.StrRef.slot()
+
+
 def _body(
     cell: nu.ObjectRef,
     run: nu.ObjectRef,
     env: nu.ObjectRef,
-    key: nu.ObjectRef,
     version: nu.ObjectRef,
     ran: nu.ObjectRef,
 ) -> nu.Nu:
-    return nuspace.cell_body(
-        cell, run=nu.Str(run), env=env, key=nu.Str(key), version=version, ran=ran
-    )
+    return nuspace.cell_body(cell, run=nu.Str(run), env=env, version=version, ran=ran)
 
 
 def _own_process(**args: nu.Nu) -> nu.Nu:
-    """``_body`` on a carrier of its own from this process's mp pool, let go once it ends."""
+    """``_body`` on a carrier of its own from this process's mp pool, recorded, let go once it ends."""
     pool = mp.Pool()
 
     def held(carrier: nu.ObjectRef) -> nu.Nu:
-        return nu.TryCatch(pool.teleport(_body, carrier, **args), finally_=pool.stop(carrier))
+        placed = atomic(nuspace.run.start(args["run"], carrier=nu.Dict(carrier)))
+        hosted = placed >> pool.teleport(_body, carrier, **args)
+        return nu.TryCatch(hosted, finally_=pool.stop(carrier))
 
     return nu.let(held, carrier=pool.launch())
 
@@ -53,27 +59,24 @@ def once(*, own: bool = False) -> nu.Nu:
             else every child a task here (``parallel.once.async``'s).
     """
 
-    def child(c: nu.ObjectRef, depth: nu.ObjectRef) -> nu.Nu:
+    def child(c: nu.ObjectRef) -> nu.Nu:
         node = nu.Str(c)
-        key = nuspace.execs.key_below(Here.cell, depth, node)
+        mine = nu.Str(_Child.run)
 
         def run(version: nu.ObjectRef, ran: nu.ObjectRef) -> nu.Nu:
             args = {
                 "cell": nu.List(Here.cell) + nu.List.of(node),
-                "run": Here.run,
+                "run": mine,
                 "env": Here.env,
-                "key": key,
                 "version": version,
                 "ran": ran,
             }
             return _own_process(**args) if own else nu.let(_body, **args)
 
+        ensured = atomic(nuspace.run.ensure_child(Here.run, node, into=_Child.run))
         version = atomic(Space.nodes[node].prog_version.fallback(0))
-        ran = atomic(Space.execs[Here.run].cells[key].token.fallback(""))
-        return nu.let(run, version=version, ran=ran)
+        ran = atomic(Space.runs[mine].token.fallback(""))
+        return nu.let(_Child, ensured >> nu.let(run, version=version, ran=ran), run="")
 
-    def held(children: nu.ObjectRef, depth: nu.ObjectRef) -> nu.Nu:
-        return nu.ForEachParAsync(children, lambda c: child(c, depth))
-
-    depth = atomic(Space.runs[Here.run].cell.len())
-    return nu.let(held, children=atomic(nuspace.plane.children(here_id())), depth=depth)
+    children = atomic(nuspace.plane.children(here_id()))
+    return nu.let(lambda kids: nu.ForEachParAsync(kids, child), kids=children)
