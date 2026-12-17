@@ -24,7 +24,7 @@ one way; nothing reads it off the browser.
   override, ``""`` for the rule.
 - ``url.resolve {url}``: a ``/c/`` URL to be told the plane it names,
   answered once with ``set_resolved``.
-- ``slot.restart {slot}``: run the slot's plane again, a new run.
+- ``slot.restart {slot}``: run the slot's plane again, a new attempt of its run.
 - ``explorer.page {slot}``: the explorer in the slot shows a page more
   cards.
 

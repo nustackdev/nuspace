@@ -605,11 +605,13 @@ def _up(read) -> bool:
     """
     (first, boot, held), live, rows, opened = read
     want = {first, *boot, *held}
-    planes = [rows[r]["cell"][-1] for r in live]
+    planes = [rows[r]["node"] for r in live]
     done = {
-        row["cell"][-1]
+        row["node"]
         for row in rows.values()
-        if row.get("exit") == EXIT_OK and row.get("created_at", 0.0) >= opened
+        if row.get("parent_run") == ""
+        and row.get("exit") == EXIT_OK
+        and row.get("started_at", 0.0) >= opened
     }
     once = len(planes) == len(set(planes)) and set(planes) <= want
     started = all(rows[r].get("started_at") for r in live)
@@ -828,11 +830,20 @@ async def _until(ctx, term, pred, timeout: float = 20.0):
         await asyncio.sleep(0.1)
 
 
-async def _ended(ctx, runs: list[str]) -> tuple[dict, dict]:
-    """The rows of ``runs`` and their exec sheets (``cells``, ``live``, ...), read in ``ctx``."""
+async def _ended(ctx, runs: list[str]) -> tuple[dict, list[dict]]:
+    """The rows of ``runs`` and of every Run below them, read in ``ctx``."""
     rows, _ = await nu.arun(nuspace.atomic(Space.runs.extract()), ctx)
-    sheets, _ = await nu.arun(nuspace.atomic(Space.execs.extract()), ctx)
-    return {r: rows[r] for r in runs}, {r: sheets[r] for r in runs}
+    return {r: rows[r] for r in runs}, _below(rows, runs)
+
+
+def _below(rows: dict, runs: list[str]) -> list[dict]:
+    """The rows of every Run below ``runs``, by their ``children``, in ``rows`` (every Run's row)."""
+    found, frontier = [], list(runs)
+    while frontier:
+        kids = [k for r in frontier for k in (rows[r].get("children") or {}).values()]
+        found += [rows[k] for k in kids]
+        frontier = kids
+    return found
 
 
 async def test_a_clean_close_ends_what_is_live_so_the_reopen_reaps_nothing(tmp_path, capfd):
@@ -846,7 +857,7 @@ async def test_a_clean_close_ends_what_is_live_so_the_reopen_reaps_nothing(tmp_p
         # One run per plane the open runs, each started: close ends only what was started,
         # an ask still pending is the next kernel's to start.
         (first, boot, held), runs, rows, _ = await _until(ctx, _runs_up(), _all_up())
-        planes = {rows[r]["cell"][-1] for r in runs}
+        planes = {rows[r]["node"] for r in runs}
         assert planes <= {first, *boot, *held}
         assert first in planes
         assert len(planes) >= 2
@@ -859,17 +870,16 @@ async def test_a_clean_close_ends_what_is_live_so_the_reopen_reaps_nothing(tmp_p
         done.set()
         await asyncio.wait_for(task, 15)
     capfd.readouterr()
-    # The close ended every started run and its execs interrupted; reap finds none.
+    # The close ended every started Run and every live Run below it interrupted; reap finds none.
     ctx, done, task = await _opened(root)
     try:
         assert "nuspace reap" not in capfd.readouterr().err
-        ended, sheets = await _ended(ctx, runs)
+        ended, below = await _ended(ctx, runs)
         assert {(r["exit"], r["error"]) for r in ended.values()} == {(EXIT_INTERRUPTED, CLOSED)}
-        execs = [c for sheet in sheets.values() for c in sheet["cells"].values()]
-        assert execs
-        assert {(c["exit"], c["error"]) for c in execs} == {(EXIT_INTERRUPTED, CLOSED)}
-        # Every run's every exec ended by the close: none left live in any run.
-        assert all(sheet["live"] == {} for sheet in sheets.values()), sheets
+        assert below
+        assert {(c["exit"], c["error"]) for c in below} == {(EXIT_INTERRUPTED, CLOSED)}
+        # Every Run below ended by the close: none left live under any.
+        assert all(r["live_children"] == {} for r in [*ended.values(), *below])
         _, fresh, _, _ = await _until(ctx, _runs_up(), _all_up())
         assert set(fresh).isdisjoint(runs)
     finally:
@@ -947,7 +957,7 @@ async def test_web_clears_conn_by_a_commit_while_a_worker_holds_its_file(tmp_pat
                 ctx,
                 Space.runs.extract(),
                 lambda rs: all(
-                    r.get("interrupt_at") or r.get("exit") == EXIT_REVOKED
+                    r.get("stopped_at") or r.get("exit") == EXIT_REVOKED
                     for r in rs.values()
                     if r.get("by") == "nav"
                 ),
@@ -1133,7 +1143,7 @@ async def test_a_run_asked_through_open_with_nothing_up_is_started_by_the_next_k
     try:
         await _until(ctx, Space.runs[run].started_at.exists(), bool)
         row, _ = await nu.arun(nuspace.atomic(Space.runs[run].extract()), ctx)
-        assert row["cell"] == [ROOT_ID, "p_mine"]
+        assert (row["parent"], row["node"]) == (ROOT_ID, "p_mine")
         # Started, not reaped: the kernel's start left the ask alone (K2).
         assert row.get("error") != LEFT_OVER
     finally:
@@ -1870,9 +1880,8 @@ def test_nuspace_run_stops_on_ctrl_c_or_sigterm_ends_what_is_live_and_leaves_no_
     # Only asks stay live, never started, for the next kernel: web's wakes may land just before the stop.
     left = {r: rows[r] for r in live}
     assert all(row.get("started_at") is None for row in left.values()), left
-    # Nothing left running in any run: no exec live.
-    sheets = _read(root, Space.execs.extract(), stores=stores.CORE)
-    assert all(sheet["live"] == {} for sheet in sheets.values()), sheets
+    # Nothing left running in any Run: no child live.
+    assert all(row["live_children"] == {} for row in rows.values()), rows
     assert not _answers(data_dir(root) / REDIS_DIR)
 
 
@@ -1933,8 +1942,7 @@ def test_closing_the_terminal_of_nuspace_run_stops_it_as_ctrl_c_does(tmp_path):
     assert _gone(up) == [], {p: up[p] for p in _alive(up)}
     rows = _read(root, Space.runs.extract(), stores=stores.CORE)
     assert {(rows[r]["exit"], rows[r]["error"]) for r in runs} == {(EXIT_INTERRUPTED, CLOSED)}
-    sheets = _read(root, Space.execs.extract(), stores=stores.CORE)
-    assert all(sheet["live"] == {} for sheet in sheets.values()), sheets
+    assert all(row["live_children"] == {} for row in rows.values()), rows
     assert not _answers(data_dir(root) / REDIS_DIR)
 
 
@@ -1957,11 +1965,11 @@ async def test_a_kernel_killed_mid_run_is_reaped_lost_at_the_next_start(tmp_path
             assert f"nuspace reap: run {r} of cell " in err
         # The reap runs beside this body: its warnings come first, its one commit after the kills.
         ended = Space.runs.extract()
-        await _until(ctx, ended, lambda rows: all(rows[r].get("ended_at") for r in runs))
-        ended, sheets = await _ended(ctx, runs)
+        await _until(ctx, ended, lambda rows: all(rows[r].get("state") == "ended" for r in runs))
+        ended, below = await _ended(ctx, runs)
         assert {(r["exit"], r["error"]) for r in ended.values()} == {(EXIT_LOST, LEFT_OVER)}
-        assert {c["exit"] for s in sheets.values() for c in s["cells"].values()} <= {EXIT_LOST}
-        assert all(sheet["live"] == {} for sheet in sheets.values()), sheets
+        assert {c["exit"] for c in below} <= {EXIT_LOST}
+        assert all(r["live_children"] == {} for r in [*ended.values(), *below])
     finally:
         done.set()
         await asyncio.wait_for(task, 15)

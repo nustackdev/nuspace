@@ -1,4 +1,4 @@
-"""The dispatcher with real carriers, headless: runs start, end, get interrupted, killed, reaped.
+"""The dispatcher with real carriers, headless: Runs start, end, restart in place, get interrupted, killed, reaped.
 
 One kernel for the module, on a throwaway space, with two spares: every
 test makes its own plane, with a test copy of a core prog (``async``: every
@@ -7,8 +7,8 @@ own), writes what it wants through ops, and polls the store until the
 dispatcher and the prog have made it true. Reap and close are tested on a
 bare store, and reap after a real crash of a host process.
 
-Ported from the plane run kernel tests: a plane run is a run, a cell run
-an exec. Planes run a test prog over the kernel contract (every child once,
+Every cell a plane's prog runs is a child Run of the plane's Run. Planes
+run a test prog over the kernel contract (every child once,
 ``_support.once``): what needs the real composition (a prog edit reloading
 one cell, restart and stop of one cell, a cell added, removed or moved mid
 run, a parent's env override, a crash isolated to one cell, interrupt and
@@ -63,6 +63,7 @@ import nuspace
 import nustd.kv
 from nu.lang import is_null
 from nuspace.kernel import CLOSED, LEFT_OVER, close, init, reap
+from nuspace.kernel.records import end_run
 from nuspace.selector import ordered
 from nuspace.shapes import (
     EXIT_FAILED,
@@ -70,7 +71,9 @@ from nuspace.shapes import (
     EXIT_KILLED,
     EXIT_LOST,
     EXIT_OK,
+    EXIT_REVOKED,
     ROOT,
+    STATE_PENDING,
     Space,
     State,
 )
@@ -107,7 +110,7 @@ async def space():
 
 
 async def live_cell(space, r: str, cell: str) -> dict:
-    """The run row once the cell's exec is live."""
+    """The run row once the cell's child Run is live."""
     return await space.run_row(r, lambda x: live(cell_of(x, cell)), SLOW)
 
 
@@ -119,7 +122,7 @@ async def gone_from_live(space, r: str) -> None:
     held = await space.live()
     assert r not in held["live"]
     assert all(r not in v.get("ids", {}) for v in held["live_by_node"].values())
-    assert await space.read(nu.Not(Space.execs[r].live)) is True
+    assert await space.read(nu.Not(Space.runs[r].live_children)) is True
 
 
 def _alive(pid: int) -> bool:
@@ -158,13 +161,18 @@ async def test_a_plane_runs_and_ends_when_its_cells_are_done(space, kind):
     assert [c["key"] for c in row["cells"]] == sorted([a, b])
     assert all(c["exit"] == EXIT_OK for c in row["cells"])
     assert all(c["started_at"] <= c["ended_at"] for c in row["cells"])
+    assert all((c["parent_run"], c["root"], c["parent"]) == (r, r, p) for c in row["cells"])
     assert row["started_at"] <= row["ended_at"]
-    assert row["cell"] == [ROOT, p]
+    assert (row["parent"], row["node"]) == (ROOT, p)
+    assert row["attempts"] == [[row["attempt"], row["started_at"], row["ended_at"], EXIT_OK]]
     for cell in (a, b):
         assert await space.read(tick(cell).n) == 42
     await gone_from_live(space, r)
     # The carrier the dispatcher hosted it on is on the record, a pool handle.
     assert (row["carrier"]["kind"], row["carrier"]["pid"] > 0) == ("mp", True)
+    # A child placed in its own process records its carrier; one in process has none.
+    held = [c.get("carrier", {}).get("pid", 0) > 0 for c in row["cells"]]
+    assert held == [kind == "mp"] * 2
 
 
 @module_loop
@@ -186,17 +194,19 @@ async def test_a_plane_with_no_cells_ends_at_once(space):
 
 
 @module_loop
-async def test_a_failing_cell_records_why_and_fails_the_run(space):
-    p, _ = await space.plane(RAISES)
+async def test_a_failing_cell_records_why_in_its_parents_failed_set(space):
+    """A Run's exit is its own prog's: the plane's ended ok, the cell failed is in its failed set."""
+    p, (c,) = await space.plane(RAISES)
     r = await space.start(p)
     row = await space.run_row(r, ended, SLOW)
     x = only_cell(row)
-    assert (row["exit"], x["exit"]) == (EXIT_FAILED, EXIT_FAILED)
+    assert (row["exit"], x["exit"]) == (EXIT_OK, EXIT_FAILED)
+    assert row["failed_children"] == {c: True}
     assert "boom" in x["error"]
     assert any("boom" in t for t in texts(x, "stderr"))
 
 
-#: Cell sources that do not build, as people write them: each fails its exec, never the run's siblings.
+#: Cell sources that do not build, as people write them: each fails its own Run, never its siblings.
 _BROKEN = {
     "syntax": "def out(:\n    pass\n",
     "import": "import no_such_module_anywhere\n\ndef out():\n    return None\n",
@@ -220,7 +230,7 @@ async def test_a_cell_that_does_not_build_fails_alone_and_the_run_ends(space, ki
     p, (bad, good) = await space.plane(_BROKEN[broken], SET_42, core=kind)
     r = await space.start(p)
     row = await space.run_row(r, ended, SLOW)
-    assert row["exit"] == EXIT_FAILED
+    assert (row["exit"], row["failed_children"]) == (EXIT_OK, {bad: True})
     assert cell_of(row, bad)["exit"] == EXIT_FAILED
     assert cell_of(row, bad)["error"]
     assert cell_of(row, good)["exit"] == EXIT_OK
@@ -232,11 +242,10 @@ async def test_a_cell_that_does_not_build_fails_alone_and_the_run_ends(space, ki
 @pytest.mark.parametrize("quits", sorted(_QUITS))
 @module_loop
 async def test_a_cell_quitting_while_it_runs_ends_and_the_run_ends(space, kind, quits):
-    """sys.exit or a KeyboardInterrupt raised in a cell: its exec ends, the run ends, nothing is left live."""
+    """sys.exit or a KeyboardInterrupt raised in a cell: its Run ends, the plane's ends, nothing is left live."""
     p, (bad, _good) = await space.plane(_QUITS[quits], SET_42, core=kind)
     r = await space.start(p)
     row = await space.run_row(r, ended, SLOW)
-    assert row["exit"] != EXIT_OK
     assert cell_of(row, bad)["exit"] != EXIT_OK
     await gone_from_live(space, r)
 
@@ -253,7 +262,7 @@ async def test_a_failing_plane_prog_fails_the_run(space):
 
 @pytest.mark.parametrize("kind", ["async", "mp"])
 @module_loop
-async def test_output_lands_on_the_exec(space, kind):
+async def test_output_lands_on_the_cells_own_run(space, kind):
     p, (c,) = await space.plane(FOREVER, core=kind)
     r = await space.start(p)
     row = await space.run_row(r, lambda x: "tick" in texts(cell_of(x, c)), SLOW)
@@ -277,18 +286,18 @@ async def test_one_failing_cell_does_not_stop_its_siblings(space, kind):
     await space.do(nuspace.run.interrupt(r))
     row = await space.run_row(r, ended, SLOW)
     assert cell_of(row, steady)["exit"] == EXIT_INTERRUPTED
-    assert row["exit"] == EXIT_FAILED
+    assert (row["exit"], row["failed_children"]) == (EXIT_INTERRUPTED, {bad: True})
 
 
-# --- Execs: interrupt -------------------------------------------------------------------------
+# --- Child Runs: interrupt --------------------------------------------------------------------
 
 
 @module_loop
-async def test_exec_interrupt_ends_the_exec_and_then_the_run(space):
+async def test_a_child_interrupt_ends_the_child_and_then_the_run(space):
     p, (c,) = await space.plane(FOREVER)
     r = await space.start(p)
-    await live_cell(space, r, c)
-    await space.do(nuspace.execs.interrupt(r, c))
+    row = await live_cell(space, r, c)
+    await space.do(nuspace.run.interrupt(cell_of(row, c)["id"]))
     row = await space.run_row(r, ended, SLOW)
     assert (only_cell(row)["exit"], only_cell(row)["error"]) == (EXIT_INTERRUPTED, "")
     # Nobody interrupted the run: it ran out of live cells.
@@ -297,8 +306,8 @@ async def test_exec_interrupt_ends_the_exec_and_then_the_run(space):
 
 @pytest.mark.parametrize("how", ["interrupt", "stop", "remove"])
 @module_loop
-async def test_a_failed_cell_fails_the_run_even_when_it_is_interrupted(space, how):
-    """Failed wins over interrupted: a policy restarting failed runs must see the failure."""
+async def test_a_failed_cell_stays_in_the_failed_set_when_the_run_is_interrupted(space, how):
+    """No exit precedence: the Run ends interrupted, a policy reads its failed set for the failure."""
     p, (keep, c) = await space.plane(FOREVER, RAISES)
     r = await space.start(p)
     await space.run_row(r, lambda x: cell_of(x, c).get("exit") == EXIT_FAILED, SLOW)
@@ -311,7 +320,7 @@ async def test_a_failed_cell_fails_the_run_even_when_it_is_interrupted(space, ho
     await space.do(asked)
     row = await space.run_row(r, ended, SLOW)
     assert (cell_of(row, keep)["exit"], cell_of(row, c)["exit"]) == (EXIT_INTERRUPTED, EXIT_FAILED)
-    assert row["exit"] == EXIT_FAILED
+    assert (row["exit"], row["failed_children"]) == (EXIT_INTERRUPTED, {c: True})
     await gone_from_live(space, r)
 
 
@@ -341,10 +350,8 @@ async def test_a_run_whose_arm_restarts_is_hosted_again(space):
     # Two notices for a run still live: out of the set, then back in.
     await space.do(_live.del_item(r))
     await space.do(_live.set_item(r, True))
-    again = await space.run_row(
-        r, lambda x: "ended_at" in x or x.get("carrier") not in (None, held), SLOW
-    )
-    assert "ended_at" not in again
+    again = await space.run_row(r, lambda x: ended(x) or x.get("carrier") not in (None, held), SLOW)
+    assert not ended(again)
     await live_cell(space, r, c)
     await space.do(nuspace.run.interrupt(r))
     row = await space.run_row(r, ended, SLOW)
@@ -352,7 +359,7 @@ async def test_a_run_whose_arm_restarts_is_hosted_again(space):
 
 
 @module_loop
-async def test_run_interrupt_ends_every_exec(space):
+async def test_run_interrupt_ends_every_child(space):
     p, (a, b) = await space.plane(FOREVER, FOREVER)
     r = await space.start(p)
     await all_live(space, r, a, b)
@@ -360,6 +367,84 @@ async def test_run_interrupt_ends_every_exec(space):
     row = await space.run_row(r, ended, SLOW)
     assert [c["exit"] for c in row["cells"]] == [EXIT_INTERRUPTED, EXIT_INTERRUPTED]
     assert row["exit"] == EXIT_INTERRUPTED
+
+
+# --- Restart in place ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("kind", ["async", "mp"])
+@module_loop
+async def test_a_restart_begins_a_new_attempt_on_the_same_run(space, kind):
+    """No record is made: the same Run and child Runs, each on a new attempt, the old ones in the rings."""
+    p, (c,) = await space.plane(FOREVER, core=kind)
+    r = await space.start(p)
+    row = await live_cell(space, r, c)
+    first, kid = row["attempt"], cell_of(row, c)
+    await space.do(nuspace.run.restart(r))
+    row = await space.run_row(
+        r, lambda x: x["attempt"] != first and live(x) and live(cell_of(x, c)), SLOW
+    )
+    assert row["ran"] == row["token"]
+    assert [(a[0], a[3]) for a in row["attempts"]] == [(first, EXIT_INTERRUPTED)]
+    assert cell_of(row, c)["id"] == kid["id"]
+    assert cell_of(row, c)["attempt"] != kid["attempt"]
+    # Never out of live, nothing new in history.
+    assert await space.read(_live.contains(r)) is True
+    assert await space.read(nu.list(Space.run_indexes.history[p].ids.keys())) == [r]
+    await space.do(nuspace.run.kill(r))
+    await space.run_row(r, ended, SLOW)
+
+
+@module_loop
+async def test_an_ended_run_restarted_is_hosted_again(space):
+    p, (c,) = await space.plane(SET_42)
+    r = await space.start(p)
+    first = await space.run_row(r, ended, SLOW)
+    await space.do(tick(c).n.set(0))
+    await space.do(nuspace.run.restart(r))
+    row = await space.run_row(r, lambda x: ended(x) and len(x["attempts"]) == 2, SLOW)
+    assert row["exit"] == EXIT_OK
+    assert row["attempts"][0][0] == first["attempt"]
+    assert row["carrier"]["pid"] != first["carrier"]["pid"]
+    assert await space.read(tick(c).n) == 42
+    await gone_from_live(space, r)
+
+
+@module_loop
+async def test_a_child_restarted_before_it_started_runs_on_that_run(space):
+    """The op makes the child Run before the plane starts: the plane's prog finds it and begins it."""
+    p, (c,) = await space.plane(SET_42)
+    asked = (
+        nuspace.run.add(nuspace.Cell.from_id(p), into=MADE)
+        >> nuspace.run.ensure_child(nu.Str(MADE), c, into=MADE)
+        >> nuspace.run.restart(nu.Str(MADE))
+    )
+    kid = await space.made(asked)
+    r = await space.read(Space.runs[kid].parent_run)
+    row = await space.run_row(r, ended, SLOW)
+    x = only_cell(row)
+    assert (x["id"], x["exit"], x["ran"]) == (kid, EXIT_OK, x["token"])
+    assert x["token"].startswith("t_")
+    assert await space.read(tick(c).n) == 42
+
+
+@module_loop
+async def test_a_child_stopped_before_it_started_never_begins(space):
+    p, (stopped, runs) = await space.plane(SET_42, SET_42)
+    asked = (
+        nuspace.run.add(nuspace.Cell.from_id(p), into=MADE)
+        >> nuspace.run.ensure_child(nu.Str(MADE), stopped, into=MADE)
+        >> nuspace.run.stop(nu.Str(MADE))
+    )
+    kid = await space.made(asked)
+    r = await space.read(Space.runs[kid].parent_run)
+    row = await space.run_row(r, ended, SLOW)
+    assert (row["exit"], cell_of(row, runs)["exit"]) == (EXIT_OK, EXIT_OK)
+    assert (cell_of(row, stopped)["exit"], cell_of(row, stopped)["attempts"]) == (
+        EXIT_REVOKED,
+        [],
+    )
+    assert await space.read(tick(stopped).n.fallback(0)) == 0
 
 
 @module_loop
@@ -408,7 +493,7 @@ async def test_a_run_moved_under_a_plane_then_removed_with_it_gets_stopped(space
     r = await space.start(p)
     await live_cell(space, r, a)
     await space.do(nuspace.cell.transfer(nuspace.Cell.from_id(p), target))
-    await space.run_row(r, lambda x: x["cell"] == [ROOT, target, p], SLOW)
+    await space.run_row(r, lambda x: x["parent"] == target, SLOW)
     await space.do(nuspace.cell.remove(nuspace.Cell.from_id(target)))
     row = await space.run_row(r, ended, SLOW)
     assert (row["exit"], "kill_at" in row) == (EXIT_INTERRUPTED, True)
@@ -482,7 +567,8 @@ async def test_a_transform_that_raises_fails_the_cell_only(space):
     c = await classed(space, p, SET_42, "boom")
     r = await space.start(p)
     row = await space.run_row(r, ended, SLOW)
-    assert (row["exit"], cell_of(row, keep)["exit"]) == (EXIT_FAILED, EXIT_OK)
+    assert (row["exit"], cell_of(row, keep)["exit"]) == (EXIT_OK, EXIT_OK)
+    assert row["failed_children"] == {c: True}
     assert (cell_of(row, c)["exit"], "selector boom" in cell_of(row, c)["error"]) == (
         EXIT_FAILED,
         True,
@@ -506,25 +592,26 @@ async def test_a_web_cell_runs_headless_with_no_tab_in_its_env(space):
 
 
 @module_loop
-async def test_a_run_restarts_under_its_new_chain_when_a_plane_above_moves(space):
-    """A transfer above the run's cell: Run.cell re-resolved, the body born again there, paths follow."""
+async def test_a_run_restarts_in_place_when_a_plane_above_moves(space):
+    """A transfer above the Run's entry: a new attempt on the same Run under the new chain, paths follow."""
     outer, _ = await space.plane()
     p, (c,) = await space.plane(PATH, parent=outer)
     target, _ = await space.plane()
     r = await space.start(p)
-    first = cell_of(await live_cell(space, r, c), c)
+    row = await live_cell(space, r, c)
+    first, kid = row["attempt"], cell_of(row, c)
     before = await space.until(lambda: space.read(tick(c).s.fallback("")), bool, SLOW)
     await space.do(nuspace.cell.transfer(nuspace.Cell.from_id(outer), target))
-    moved = [ROOT, target, outer, p]
-    row = await space.run_row(r, lambda x: x["cell"] == moved, SLOW)
-    assert not ended(row)
     path = await space.read(path_of(chain_of(c)))
     after = await space.until(lambda: space.read(tick(c).s), lambda s: s == path, SLOW)
     assert after != before
     row = await space.run_row(
-        r, lambda x: live(cell_of(x, c)) and cell_of(x, c)["attempt"] != first["attempt"], SLOW
+        r, lambda x: live(cell_of(x, c)) and cell_of(x, c)["attempt"] != kid["attempt"], SLOW
     )
-    assert cell_of(row, c)["cell"] == [*moved, c]
+    # The same Run and the same child Run, each on a new attempt; the old ones in their rings.
+    assert (row["attempt"] != first, cell_of(row, c)["id"]) == (True, kid["id"])
+    assert [a[0] for a in row["attempts"]] == [first]
+    assert await space.read(nu.list(Space.run_indexes.history[p].ids.keys())) == [r]
     await space.do(nuspace.run.kill(r))
     await space.run_row(r, ended, SLOW)
 
@@ -536,7 +623,7 @@ async def test_a_run_of_a_moved_plane_itself_follows_it(space):
     r = await space.start(p)
     await live_cell(space, r, c)
     await space.do(nuspace.cell.transfer(nuspace.Cell.from_id(p), target))
-    await space.run_row(r, lambda x: x["cell"] == [ROOT, target, p], SLOW)
+    await space.run_row(r, lambda x: x["parent"] == target, SLOW)
     path = await space.read(path_of(chain_of(c)))
     await space.until(lambda: space.read(tick(c).s), lambda s: s == path, SLOW)
     await space.do(nuspace.run.kill(r))
@@ -616,7 +703,7 @@ async def test_run_kill_tears_the_run_down(space, kind):
 
 
 @module_loop
-async def test_async_a_crash_ends_every_exec(space):
+async def test_async_a_crash_ends_every_child(space):
     p, (steady, crash) = await space.plane(FOREVER, CRASHES)
     r = await space.start(p)
     row = await space.run_row(r, ended, SLOW)
@@ -701,26 +788,32 @@ async def _plane(store) -> None:
     )
 
 
+async def _started(store, r: str, **carrier: object) -> str:
+    """A top-level Run started as a kernel starts it: its carrier, then an attempt begun."""
+    placed = nuspace.run.start(r, carrier=carrier) if carrier else nuspace.run.start(r)
+    began = nuspace.run.begin(r, version=1, ran="", into=MADE)
+    return await store.made(nuspace.atomic(placed >> began))
+
+
 async def _begun(store, r: str, cell: str) -> str:
-    return await store.made(
-        nuspace.atomic(
-            nuspace.execs.begin(r, cell, [ROOT, "p", cell], version=1, ran="", into=MADE)
-        )
-    )
+    """The child Run of ``cell`` under ``r``, an attempt begun: its id."""
+    kid = await store.made(nuspace.atomic(nuspace.run.ensure_child(r, cell, into=MADE)))
+    await store.made(nuspace.atomic(nuspace.run.begin(kid, version=1, ran="", into=MADE)))
+    return kid
 
 
 async def test_reap_ends_what_was_started_lost_and_keeps_the_asks(store, capfd):
     """A crash simulated in the store: records left live, as a kernel that died leaves them."""
     await _plane(store)
     r_live = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
-    await store.run(nuspace.atomic(nuspace.run.start(r_live, carrier={"kind": "mp", "pid": 1})))
+    await _started(store, r_live, kind="mp", pid=1)
     r_done = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
-    await store.run(nuspace.atomic(nuspace.run.end(r_done, EXIT_OK)))
+    done = await _started(store, r_done)
+    await store.run(nuspace.atomic(nuspace.run.end(r_done, done, EXIT_OK)))
     asked = await store.made(
         nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), by="nav", into=MADE))
     )
-    await _begun(store, r_live, "c1")
-    await _begun(store, r_live, "c2")
+    kids = [await _begun(store, r_live, c) for c in ("c1", "c2")]
 
     await store.run(reap())
 
@@ -729,13 +822,13 @@ async def test_reap_ends_what_was_started_lost_and_keeps_the_asks(store, capfd):
     assert asked not in err
     rec = await store.read(Space.runs[r_live].extract())
     assert (rec["exit"], rec["error"]) == (EXIT_LOST, LEFT_OVER)
-    for c in ("c1", "c2"):
-        x = await store.read(Space.execs[r_live].cells[c].extract())
+    for kid in kids:
+        x = await store.read(Space.runs[kid].extract())
         assert (x["exit"], x["error"]) == (EXIT_LOST, LEFT_OVER)
     assert (await store.read(Space.runs[r_done].exit)) == EXIT_OK
     # The ask was never started: it stays live and pending, nothing else does.
     rec = await store.read(Space.runs[asked].extract())
-    assert "ended_at" not in rec and "started_at" not in rec
+    assert rec["state"] == STATE_PENDING and "started_at" not in rec
     assert await store.read(_live.extract()) == {asked: True}
     assert await store.read(Space.run_indexes.live_by_node["p"].ids.extract()) == {asked: True}
     # Live is usable again: a new run lands in it.
@@ -750,7 +843,7 @@ async def test_reap_names_a_few_leftovers_and_counts_the_rest(store, capfd):
     runs = []
     for _ in range(many):
         r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
-        await store.run(nuspace.atomic(nuspace.run.start(r, carrier={"kind": "mp", "pid": 1})))
+        await _started(store, r, kind="mp", pid=1)
         runs.append(r)
 
     await store.run(reap())
@@ -760,6 +853,26 @@ async def test_reap_names_a_few_leftovers_and_counts_the_rest(store, capfd):
     assert "nuspace reap: and 3 more left live, ending them lost too" in err
     for r in runs:
         assert (await store.read(Space.runs[r].exit)) == EXIT_LOST
+
+
+async def test_end_run_ends_every_live_run_below_it_and_only_those(store):
+    """Grandchildren too, by the live sets; a child ended already keeps its end."""
+    await _plane(store)
+    await store.run(nuspace.atomic(fixed.plane("p", ASYNC, id="q", name="q")))
+    r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
+    await _started(store, r)
+    c1, q = await _begun(store, r, "c1"), await _begun(store, r, "q")
+    g = await _begun(store, q, "c2")
+    done = await _begun(store, r, "c2")
+    await _end_child(store, done, EXIT_OK)
+    await store.run(nuspace.atomic(end_run(r, EXIT_KILLED)))
+    for run in (r, c1, q, g):
+        rec = await store.read(Space.runs[run].extract())
+        assert (rec["exit"], rec["state"], rec["live_children"]) == (EXIT_KILLED, "ended", {})
+    assert await store.read(Space.runs[done].exit) == EXIT_OK
+    # Guarded: again is nothing.
+    await store.run(nuspace.atomic(end_run(r, EXIT_FAILED)))
+    assert await store.read(Space.runs[r].exit) == EXIT_KILLED
 
 
 async def test_reap_on_a_clean_store_writes_nothing_and_says_nothing(store, capfd):
@@ -772,9 +885,9 @@ async def test_reap_clears_live_even_when_the_ends_fail(store, capfd):
     """An index naming a run whose row a half written op left inconsistent: live is cleared anyway."""
     await _plane(store)
     r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
-    await store.run(nuspace.atomic(nuspace.run.start(r)))
-    # The row lost its chain: run.end's index delete raises.
-    await store.run(nuspace.atomic(Space.runs[r].cell.erase()))
+    await _started(store, r)
+    # The row lost its node: run.end's index delete raises.
+    await store.run(nuspace.atomic(Space.runs[r].node.erase()))
     await store.run(reap())
     assert "could not end the leftovers" in capfd.readouterr().err
     assert await store.read(nu.Not(_live)) is True
@@ -783,7 +896,7 @@ async def test_reap_clears_live_even_when_the_ends_fail(store, capfd):
 async def test_reap_ends_the_leftovers_even_when_the_warnings_fail(store, capfd, monkeypatch):
     await _plane(store)
     r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
-    await store.run(nuspace.atomic(nuspace.run.start(r)))
+    await _started(store, r)
     monkeypatch.setattr(reap_module, "_warnings", lambda: nu.Raise("list boom"))
     await store.run(reap())
     assert "nuspace reap: could not list the leftovers: " in capfd.readouterr().err
@@ -795,25 +908,30 @@ async def test_reap_ends_the_leftovers_even_when_the_warnings_fail(store, capfd,
 
 
 async def _live_run(store) -> tuple[str, list[str]]:
-    """A started run left live in the store, as a closing kernel finds it: two execs begun."""
+    """A started Run left live in the store, as a closing kernel finds it: two child Runs begun."""
     await _plane(store)
     r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
-    await store.run(nuspace.atomic(nuspace.run.start(r)))
+    await _started(store, r)
     return r, [await _begun(store, r, c) for c in ("c1", "c2")]
 
 
+async def _end_child(store, kid: str, exit: str, error: str = "") -> None:
+    attempt = await store.read(Space.runs[kid].attempt)
+    await store.run(nuspace.atomic(nuspace.run.end(kid, attempt, exit, error)))
+
+
 async def test_close_ends_what_is_live_interrupted_and_skips_what_ended(store, capfd):
-    r, xs = await _live_run(store)
-    await store.run(nuspace.atomic(nuspace.execs.end(r, "c2", xs[1], EXIT_OK)))
+    r, kids = await _live_run(store)
+    await _end_child(store, kids[1], EXIT_OK)
 
     await store.run(close())
 
     assert capfd.readouterr().err == ""
     rec = await store.read(Space.runs[r].extract())
     assert (rec["exit"], rec["error"]) == (EXIT_INTERRUPTED, CLOSED)
-    x = await store.read(Space.execs[r].cells["c1"].extract())
+    x = await store.read(Space.runs[kids[0]].extract())
     assert (x["exit"], x["error"]) == (EXIT_INTERRUPTED, CLOSED)
-    assert await store.read(Space.execs[r].cells["c2"].exit) == EXIT_OK
+    assert await store.read(Space.runs[kids[1]].exit) == EXIT_OK
     assert await store.read(nu.Not(_live)) is True
 
 
@@ -825,26 +943,38 @@ async def test_close_leaves_an_ask_pending(store):
     await store.run(close())
     assert await store.read(Space.runs[r].exit) == EXIT_INTERRUPTED
     rec = await store.read(Space.runs[asked].extract())
-    assert "ended_at" not in rec and "started_at" not in rec
+    assert rec["state"] == STATE_PENDING and "started_at" not in rec
     assert await store.read(nu.list(_live.keys())) == [asked]
 
 
-async def test_close_ends_a_run_whose_exec_failed_failed(store):
-    r, xs = await _live_run(store)
-    await store.run(nuspace.atomic(nuspace.execs.end(r, "c1", xs[0], EXIT_FAILED, "boom")))
+async def test_close_leaves_a_run_mid_restart_pending(store):
+    """An attempt ended under a token a restart moved: the Run waits for the next kernel."""
+    r, _ = await _live_run(store)
+    attempt = await store.read(Space.runs[r].attempt)
+    restarted = nuspace.run.restart(r) >> nuspace.run.end(r, attempt, EXIT_INTERRUPTED)
+    await store.run(nuspace.atomic(restarted))
     await store.run(close())
-    assert (await store.read(Space.runs[r].exit)) == EXIT_FAILED
-    assert (await store.read(Space.execs[r].cells["c2"].exit)) == EXIT_INTERRUPTED
+    assert await store.read(Space.runs[r].state) == STATE_PENDING
+    assert await store.read(nu.list(_live.keys())) == [r]
+
+
+async def test_close_keeps_a_failed_child_in_the_failed_set(store):
+    r, kids = await _live_run(store)
+    await _end_child(store, kids[0], EXIT_FAILED, "boom")
+    await store.run(close())
+    assert (await store.read(Space.runs[r].exit)) == EXIT_INTERRUPTED
+    assert (await store.read(Space.runs[r].failed_children.extract())) == {"c1": True}
+    assert (await store.read(Space.runs[kids[1]].exit)) == EXIT_INTERRUPTED
 
 
 async def test_close_reports_a_failed_commit_and_leaves_live_for_the_reap(store, capfd):
-    r, _ = await _live_run(store)
-    await store.run(nuspace.atomic(Space.runs[r].cell.erase()))
+    r, kids = await _live_run(store)
+    await store.run(nuspace.atomic(Space.runs[r].node.erase()))
     await store.run(close())
     assert "nuspace close: could not end what was live" in capfd.readouterr().err
     # One commit: nothing of it landed.
     assert not (await store.read(Space.runs[r].ended_at.exists()))
-    assert not (await store.read(Space.execs[r].cells["c1"].ended_at.exists()))
+    assert not (await store.read(Space.runs[kids[0]].ended_at.exists()))
     assert await store.read(nu.list(_live.keys())) == [r]
 
 

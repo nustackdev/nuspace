@@ -25,13 +25,15 @@ every change (:mod:`nuspace.web.drivers.rows`):
     nodes     node id     ``{id, kind, classes, icon, spec, system, draws}``
     sources   node id     ``{id, source}``
     entries   permalink   ``{key, node, parent, name, path, removed}``
-    runs      run key     ``{id, node, entry, state, error, started, ended}``
+    runs      address     ``{id, node, entry, state, error, started, ended}``
 
 A permalink is ``/@<plane>`` for a plane (planes form a tree) and
 ``/@<parent plane>/@<cell>`` for a leaf cell (it may sit in several
-planes), the parent :data:`ROOT_ID` at the top level. A run key is a run's
-id, or ``<run>/<exec key>`` for one exec inside that run (a cell its plane's
-prog runs directly is keyed by its id).
+planes), the parent :data:`ROOT_ID` at the top level. A run address is a
+top-level Run's id, or ``<run> › <cell>`` for the child Run of a cell under
+it, one ``›`` a level (``r7 › b › x``): what the browser knows. The host
+resolves it through each parent's children, and the row's ``id`` is the
+Run's own, ``""`` before the cell's Run is made.
 
 **Writes**, host to browser, on the node's own path, tagged with an ``op``
 key:

@@ -53,8 +53,8 @@ def follow_chain(
 ) -> nu.Nu:
     """Run ``body`` now, and again whenever an entry or the parents of a node along ``chain`` change.
 
-    ``chain`` yields the ids from root to a node (``chain_of(n)``, a run's
-    ``cell``), read again and subscribed again whenever it moves: a
+    ``chain`` yields the ids from root to a node (``chain_of(n)``, the
+    chain through a Run's entry), read again and subscribed again whenever it moves: a
     transfer along it, a linked cell's canonical entry removed. A level
     flow: ``body`` gets no key, it reads what it shows and makes it right.
     Never returns.
@@ -67,8 +67,8 @@ def follow_chain(
         chain: a read, bracketed here.
         body: the pass, bracketing its own reads and writes.
         also: one more subscription saying the chain may have moved, for a
-            stored chain another driver rewrites
-            (``Space.runs[r].cell.on_change()``). Bracketed here.
+            chain derived from a stored part another driver rewrites
+            (``Space.runs[r].parent.on_change()``). Bracketed here.
         after: re-check offsets, as the level flows take them.
         every: seconds between standing re-checks, as the level flows take them.
 

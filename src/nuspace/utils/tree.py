@@ -12,6 +12,7 @@ included.
   oldest live entry (its oldest entry when every one is stamped).
 - :func:`chain_of`: the canonical chain of ids from root to a node.
 - :func:`chain_through`: the chain to a node reached through a plane.
+- :func:`chain_term`: the chain through the entry a :class:`~nuspace.cell.Cell` reaches.
 - :func:`stamped_above`: the nearest node above a plane (itself included)
   whose entry is stamped, ``""`` when its chain is live.
 - :func:`alive`: whether a node is in the space: root, or reachable through
@@ -37,12 +38,14 @@ from .reads import keys_of
 
 if TYPE_CHECKING:
     import nustd.kv
+    from nuspace.cell import Cell
     from nuspace.shapes.node import Entry
 
 
 __all__ = [
     "alive",
     "chain_of",
+    "chain_term",
     "chain_through",
     "entry",
     "no_cycle",
@@ -122,6 +125,11 @@ def chain_through(container: nu.StrArg, node: nu.StrArg) -> nu.List:
     """
     above = chain_of(container) + nu.List.of(node)
     return nu.List(nu.If(nu.Str(container) == "", nu.List.of(node), above))
+
+
+def chain_term(cell: Cell) -> nu.List:
+    """The chain through the entry ``cell`` reaches (``@id``: the canonical one). Cost: as :func:`chain_through`."""
+    return nu.List(nu.let(lambda at: chain_through(nu.List(at)[0], nu.List(at)[1]), at=cell.where))
 
 
 def stamped_above(plane: nu.StrArg) -> nu.Str:

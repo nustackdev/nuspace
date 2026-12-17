@@ -16,10 +16,9 @@ from typing import TYPE_CHECKING
 
 import nu
 from nuspace.errors import Refused
-from nuspace.ops.run import chain_term
 from nuspace.shapes.space import Space
 from nuspace.utils.checks import a_plane, node_known, not_root
-from nuspace.utils.tree import entry
+from nuspace.utils.tree import chain_term, entry
 
 from ..shapes import (
     CLASS,

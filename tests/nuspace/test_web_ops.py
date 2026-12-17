@@ -319,7 +319,20 @@ async def test_restart_slot_writes_a_new_token_each_time(store):
     assert first != "" and await store.read(token) != first
 
 
-# --- restart_cell: without a kernel, the run and exec records written by hand ------------
+# --- restart_cell: without a kernel, the Run records written by hand --------------------
+
+
+async def began(store, run: str) -> str:
+    """A new attempt of ``run`` under its token, as its body begins it: the attempt id."""
+    ran = Space.runs[run].token.fallback("")
+    return await store.made(
+        nuspace.atomic(nuspace.run.begin(run, version=1, ran=ran, into=_made()))
+    )
+
+
+async def child(store, run: str, cell: str) -> str:
+    """The child Run of ``cell`` under ``run``, made when there is none."""
+    return await store.made(nuspace.atomic(nuspace.run.ensure_child(run, cell, into=_made())))
 
 
 async def slot_on(
@@ -327,7 +340,7 @@ async def slot_on(
 ):
     """Tab ``t`` with slot ``pa`` on plane ``a`` (cells ``c1``, ``c2``), its run as asked: its id, or ``""``.
 
-    A started run has a live exec of each cell in ``running``.
+    A started run is running, with a running child Run of each cell in ``running``.
     """
     await plane(store, "a")
     for c in ("c1", "c2"):
@@ -341,59 +354,59 @@ async def slot_on(
         )
         await do(store, tabs["t"].slots["pa"].run.set(made))
         if started:
-            await do(store, nuspace.run.start(made))
+            attempt = await began(store, made)
             for c in running:
-                chain = [ROOT, "a", c]
-                await do(
-                    store, nuspace.execs.begin(made, c, chain, version=1, ran="", into=_made())
-                )
-        if ended:
-            await do(store, nuspace.run.end(made, "ok"))
+                await began(store, await child(store, made, c))
+            if ended:
+                await do(store, nuspace.run.end(made, attempt, "ok"))
         return made
     return ""
 
 
-def exec_of(run: str, cell: str):
-    """The exec of ``cell`` in ``run``, ``{}`` for none."""
-    row = Space.execs[run].cells[cell]
-    return nu.If(row.exists(), row.extract(), nu.Literal({}))
+def run_of(run: str, cell: str):
+    """The child Run of ``cell`` under ``run``, ``{}`` for none."""
+    kid = nuspace.run.child_of(run, cell)
+    row = Space.runs[kid]
+    return nu.If(nu.Str(kid) != "", row.extract(), nu.Literal({}))
 
 
-async def test_restart_cell_in_a_started_run_bumps_its_exec_token(store):
+async def test_restart_cell_in_a_started_run_restarts_its_own_run(store):
     run = await slot_on(store, run=True, started=True)
-    old = await store.read(exec_of(run, "c1"))
-    other = await store.read(exec_of(run, "c2"))
+    old = await store.read(run_of(run, "c1"))
+    other = await store.read(run_of(run, "c2"))
     await store.run(web.restart_cell("t", "pa", "c1"))
-    row = await store.read(exec_of(run, "c1"))
-    # A new token: the plane's prog cancels the attempt and starts a new one.
-    assert row["token"].startswith("t_") and row.get("token") != old.get("token")
+    row = await store.read(run_of(run, "c1"))
+    # A new token on the same Run: the plane's prog cancels the attempt and begins a new one.
+    assert row["token"].startswith("t_") and row["token"] != old["token"]
     assert row["attempt"] == old["attempt"]
-    assert await store.read(Space.execs[run].asked_at.exists()) is True
-    # The other cell runs on; the run is the same; no restart asked.
-    assert await store.read(exec_of(run, "c2")) == other
+    assert await store.read(nuspace.run.child_of(run, "c1")) != ""
+    # The other cell runs on; the slot's run is the same; no slot restart asked.
+    assert await store.read(run_of(run, "c2")) == other
     assert await store.read(tabs["t"].slots["pa"].run) == run
     assert await store.read(tabs["t"].slots["pa"].restart) == ""
 
 
-async def test_restart_cell_with_no_exec_yet_gives_it_a_token(store):
+async def test_restart_cell_with_no_run_yet_makes_it_and_gives_it_a_token(store):
     run = await slot_on(store, run=True, started=True, running=("c2",))
-    other = await store.read(exec_of(run, "c2"))
+    other = await store.read(run_of(run, "c2"))
     await store.run(web.restart_cell("t", "pa", "c1"))
-    assert (await store.read(exec_of(run, "c1")))["token"].startswith("t_")
-    # Nothing was interrupted, no restart asked.
-    assert await store.read(exec_of(run, "c2")) == other
+    row = await store.read(run_of(run, "c1"))
+    # Made pending, under the slot's run: the prog begins it on that Run.
+    assert row["token"].startswith("t_")
+    assert row["state"] == "pending" and row["parent_run"] == run
+    assert await store.read(run_of(run, "c2")) == other
     assert await store.read(tabs["t"].slots["pa"].restart) == ""
 
 
 async def test_restart_cell_in_a_run_not_started_stays_in_the_run(store):
-    """A pending run is live: the token is bumped there, and the run starts every cell anyway."""
+    """A pending run is live: the cell's Run is made there, and the run begins every cell anyway."""
     run = await slot_on(store, run=True)
     await store.run(web.restart_cell("t", "pa", "c1"))
-    assert (await store.read(exec_of(run, "c1")))["token"].startswith("t_")
+    assert (await store.read(run_of(run, "c1")))["token"].startswith("t_")
     assert await store.read(tabs["t"].slots["pa"].restart) == ""
 
 
-async def test_restart_cell_with_no_live_run_restarts_the_slot(store):
+async def test_restart_cell_with_no_run_restarts_the_slot(store):
     await slot_on(store)
     await store.run(web.restart_cell("t", "pa", "c1"))
     token = await store.read(tabs["t"].slots["pa"].restart)
@@ -402,16 +415,18 @@ async def test_restart_cell_with_no_live_run_restarts_the_slot(store):
     assert await store.read(tabs["t"].slots["pa"].restart) not in ("", token)
 
 
-async def test_restart_cell_on_an_ended_run_restarts_the_slot(store):
+async def test_restart_cell_on_an_ended_run_restarts_the_cell_and_the_slot(store):
     run = await slot_on(store, run=True, started=True, ended=True)
-    before = await store.read(exec_of(run, "c1"))
+    before = await store.read(run_of(run, "c1"))
     await store.run(web.restart_cell("t", "pa", "c1"))
     assert await store.read(tabs["t"].slots["pa"].restart) != ""
-    assert await store.read(exec_of(run, "c1")) == before
+    row = await store.read(run_of(run, "c1"))
+    assert row["token"] != before["token"]
+    assert row["attempt"] == before["attempt"]
 
 
 async def test_restart_cell_restarts_in_its_own_slot_only(store):
-    """Two slots on one plane: two runs; a cell restarted in one leaves the other's exec."""
+    """Two slots on one plane: two runs; a cell restarted in one leaves the other's Run."""
     run = await slot_on(store, run=True, started=True)
     await do(store, web.set_slots("t", *shown(pa="a", pb="a")))
     env = {"web": {"sid": "t", "slot": "pb"}}
@@ -419,14 +434,12 @@ async def test_restart_cell_restarts_in_its_own_slot_only(store):
         nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("a"), env=env, into=_made()))
     )
     await do(store, tabs["t"].slots["pb"].run.set(other))
-    await do(store, nuspace.run.start(other))
-    await do(
-        store, nuspace.execs.begin(other, "c1", [ROOT, "a", "c1"], version=1, ran="", into=_made())
-    )
-    held = await store.read(exec_of(other, "c1"))
+    await began(store, other)
+    await began(store, await child(store, other, "c1"))
+    held = await store.read(run_of(other, "c1"))
     await store.run(web.restart_cell("t", "pa", "c1"))
-    assert (await store.read(exec_of(run, "c1")))["token"].startswith("t_")
-    assert await store.read(exec_of(other, "c1")) == held
+    assert (await store.read(run_of(run, "c1")))["token"].startswith("t_")
+    assert await store.read(run_of(other, "c1")) == held
 
 
 async def test_restart_cell_raises(store):

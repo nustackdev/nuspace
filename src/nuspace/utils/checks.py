@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 import nu
 from nu.lang import UNSET, Unset
-from nuspace.errors import Ended, Exists, Missing, Refused, Removed
+from nuspace.errors import Exists, Missing, Refused, Removed
 from nuspace.shapes.node import CELL, PLANE, ROOT
 from nuspace.shapes.run import EXITS
 from nuspace.shapes.space import Space
@@ -45,7 +45,6 @@ __all__ = [
     "name_spelled",
     "node_known",
     "node_live",
-    "not_ended",
     "not_root",
     "row_known",
     "when",
@@ -74,18 +73,6 @@ def live(rows: nustd.kv.DictRef, id: nu.StrArg, what: nu.StrArg) -> nu.Nu:
     """
     return row_known(rows, id, what) >> nu.Reject(
         rows[id].removed_at.exists(), what, " ", id, " is removed", exc_cls=Removed
-    )
-
-
-def not_ended(rows: nustd.kv.DictRef, id: nu.StrArg, what: nu.StrArg) -> nu.Nu:
-    """``id`` has a row in ``rows`` and it has not ended.
-
-    Raises:
-        Missing: No row with that id.
-        Ended: It already ended.
-    """
-    return row_known(rows, id, what) >> nu.Reject(
-        rows[id].ended_at.exists(), what, " ", id, " already ended", exc_cls=Ended
     )
 
 

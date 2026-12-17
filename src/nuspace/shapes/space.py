@@ -1,4 +1,4 @@
-"""Space: the root of ``space.db``, what the space is. Info, nodes, entries, indexes, removals, runs."""
+"""Space: the root of ``space.db``, what the space is. Info, nodes, entries, indexes, removals, tickets, runs."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import nu
 import nustd.kv
 
 from .node import Children, Node
-from .run import Run, RunExecs, RunIndexes
+from .run import Run, RunIndexes, Ticket
 
 
 __all__ = ["FORMAT", "Ids", "Indexes", "Info", "LogIds", "OrderedIds", "Removal", "Space"]
@@ -14,8 +14,9 @@ __all__ = ["FORMAT", "Ids", "Indexes", "Info", "LogIds", "OrderedIds", "Removal"
 
 #: The store layout this nuspace reads and writes. Written at create; a
 #: space of another format is refused at open. No converter: format 1 kept
-#: planes and cells as two row kinds, format 2 keeps nodes and entries.
-FORMAT = 2
+#: planes and cells as two row kinds, format 2 kept runs and the execs
+#: inside each, format 3 keeps tickets and one Run shape at every level.
+FORMAT = 3
 
 
 class Info(nu.Shape):
@@ -105,9 +106,10 @@ class Space(nu.Shape):
     a cell's links). :data:`~nuspace.shapes.node.ROOT` is the root plane
     ``/``. Nothing is deleted: a removal stamps the entry it went through
     and logs it in ``removed``, keyed ``<container>/<node>``, oldest first,
-    in the same commit (a restore takes the log entry back). ``runs`` holds
-    every kernel-dispatched run, ``execs[run]`` the cells executing inside
-    one, ``run_indexes`` what relates them to nodes (:mod:`.run`).
+    in the same commit (a restore takes the log entry back). ``tickets``
+    holds every ask of the kernel, ``runs`` every execution, top level and
+    children alike, ``run_indexes`` what relates top-level Runs to nodes
+    (:mod:`.run`).
 
     kv refs find their navigator by root shape class, so this class is the
     tag ``space.db`` is bound under. What programs keep is in the other
@@ -119,6 +121,6 @@ class Space(nu.Shape):
     entries = nustd.kv.DictRef.slot(Children)
     indexes = nustd.kv.ShapeRef.slot(Indexes)
     removed = nustd.kv.LogDictRef.slot(Removal)
+    tickets = nustd.kv.DictRef.slot(Ticket)
     runs = nustd.kv.DictRef.slot(Run)
-    execs = nustd.kv.DictRef.slot(RunExecs)
     run_indexes = nustd.kv.ShapeRef.slot(RunIndexes)

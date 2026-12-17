@@ -34,6 +34,7 @@ from nuspace.shapes import ROOT, Space
 from nuspace.web.device.connection import connection
 from nuspace.web.device.nav import nav
 from nuspace.web.device.sessions import SessionPipe
+from nuspace.web.ops.info import ADDRESS_SEP
 from nuspace.web.ops.space import PROGRAM
 from nuspace.web.ops.specs import scan
 from nuspace.web.stores import CONN_STORE, WEB_STORE
@@ -234,12 +235,13 @@ async def test_a_tab_drives_doc_and_list_planes_end_to_end(space):
 
         # Watched keys: the device feeds those rows, c1's exec in the slot's run among them, and no others.
         run = await until(lambda: tab.held("a").get("run"))
-        tab.watch("runs", f"{run}/{c1}")
+        key = f"{run}{ADDRESS_SEP}{c1}"
+        tab.watch("runs", key)
         tab.watch("entries", f"/@{p}/@{c1}")
-        await until(lambda: tab.runs().get(f"{run}/{c1}", {}).get("state") == "running")
+        await until(lambda: tab.runs().get(key, {}).get("state") == "running")
         await until(lambda: f"/@{p}/@{c1}" in tab.entries())
         assert tab.entries()[f"/@{p}/@{c1}"]["name"] == "one"
-        assert set(tab.runs()) == {f"{run}/{c1}"}
+        assert set(tab.runs()) == {key}
         assert set(tab.entries()) == {f"/@{p}/@{c1}"}
 
         # A ListPlane in a second slot: a SpaceRef create after its last cell, made there in
@@ -276,31 +278,49 @@ async def test_a_tab_drives_doc_and_list_planes_end_to_end(space):
 
 
 @module_loop
-async def test_a_restarted_slot_names_its_new_run_and_each_run_draws_in_its_own_subtree(space):
+async def test_a_restarted_slot_keeps_its_run_and_its_new_attempt_redraws_under_it(space):
     k = space
     p = await k.made(nuspace.plane.add(ROOT, DRAWS_ITSELF, classes=["web"], id_into=MADE))
     c = await k.made(nuspace.cell.add(p, PROGRAM, fabrics=["ui"], classes=["web"], id_into=MADE))
     tab, task = await opened_tab(k, "rs")
     try:
         tab.shell_event("slots.open", slots=listed(a=p))
-        old = await until(lambda: tab.held("a").get("run"))
+        run = await until(lambda: tab.held("a").get("run"))
         await until(lambda: tab.props("a", p).get("protocol") == 3)
+        await until(lambda: any(tuple(ref[3:5]) == (run, c) for ref in drawn_now(tab)))
+        first = await k.read(Space.runs[run].attempt.fallback(""))
+        painted = len(protocols(tab, run, p))
+        cell_frames = len([ref for ref in drawn_now(tab) if tuple(ref[3:5]) == (run, c)])
         tab.shell_event("slot.restart", slot="a")
-        new = await until(lambda: (r := tab.held("a").get("run")) not in ("", old) and r)
-        # The new run draws itself whole under its own run id.
-        await until(lambda: tab.props("a", p).get("protocol") == 3)
-        assert tab.ui("a", p) == ("shell", "ui", "a", new, p)
-        # Every frame either run drew sits under that run's own id: none mixed, none unrooted.
-        drawn = [f.ref for f in tab.frames if tuple(f.ref[:3]) == ("shell", "ui", "a")]
-        assert all(len(ref) > 3 and ref[3] in (old, new) for ref in drawn)
-        assert any(ref[3] == old for ref in drawn)
-        # The cell drew under each run: its old drawing never moved into the new run's subtree.
-        await until(lambda: any(tuple(ref[3:5]) == (new, c) for ref in drawn_now(tab)))
+        # A restart is a new attempt on the same Run: the slot keeps naming it.
+        deadline = time.monotonic() + SLOW
+        while (await k.read(Space.runs[run].attempt.fallback(""))) in ("", first):
+            assert time.monotonic() < deadline, "timed out"
+            await asyncio.sleep(0.05)
+        # The new attempt draws itself whole again, under the same run id.
+        await until(lambda: len(protocols(tab, run, p)) > painted)
+        await until(
+            lambda: len([r for r in drawn_now(tab) if tuple(r[3:5]) == (run, c)]) > cell_frames
+        )
+        assert tab.held("a")["run"] == run
+        assert tab.ui("a", p) == ("shell", "ui", "a", run, p)
+        # Every frame the slot drew sits under its one run id: none unrooted.
+        assert all(len(ref) > 3 and ref[3] == run for ref in drawn_now(tab))
         assert tab.toasts() == []
     finally:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         del _BOOK.tabs["rs"]
+
+
+def protocols(tab: Tab, run: str, plane: str) -> list[dict]:
+    """The PlaneRef's protocol paints under ``run``: one per attempt that drew itself."""
+    at = ("shell", "ui", "a", run, plane)
+    return [
+        f.payload
+        for f in tab.frames
+        if f.op == "write" and tuple(f.ref) == at and "protocol" in f.payload
+    ]
 
 
 def drawn_now(tab: Tab) -> list[tuple[str, ...]]:

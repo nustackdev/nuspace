@@ -53,6 +53,7 @@ from nuspace.web.drivers.shell import slash_entries
 from nuspace.web.drivers.sidebar import registered_entries
 from nuspace.web.drivers.slot import fallback_of
 from nuspace.web.ops.info import (
+    ADDRESS_SEP,
     cell_info,
     entry_row,
     info,
@@ -60,9 +61,9 @@ from nuspace.web.ops.info import (
     permalink,
     plane_facts,
     plane_info,
+    run_at,
     run_row,
     source_row,
-    status_of,
     targets,
     trail,
 )
@@ -463,11 +464,20 @@ async def test_a_slot_falls_back_absent_or_failed_and_never_silent(store):
     # A live run, its prog drawing or not: whether a PlaneRef came is the browser's to say.
     run = await run_of(store, "p1", by="nav")
     await do(store, slots["a"].run.set(run))
-    await do(store, nuspace.run.start(run))
+    attempt = await began(store, run)
     assert await said("a") == ("", "")
     # The run ended failed: the error in place.
-    await do(store, nuspace.run.end(run, EXIT_FAILED, "boom"))
+    await do(store, nuspace.run.end(run, attempt, EXIT_FAILED, "boom"))
     assert await said("a") == ("failed", "boom")
+    # Restarted in place: pending, nothing to say; ended ok with a child failed: failed.
+    await do(store, nuspace.run.restart(run))
+    assert await said("a") == ("", "")
+    attempt = await began(store, run)
+    child = await begin(store, run, "c1")
+    await end(store, run, "c1", child, EXIT_FAILED, "cell down")
+    assert await said("a") == ("", "")
+    await do(store, nuspace.run.end(run, attempt, EXIT_OK))
+    assert await said("a") == ("failed", "")
     # Forced to the explorer: it runs nothing and draws whatever the plane holds.
     await do(store, web.set_slots("s1", ["a"], {"a": "p1"}, {"a": "explorer"}))
     await do(store, slots["a"].run.set(run))
@@ -534,41 +544,61 @@ async def run_of(store, cell, *, env=UNSET, by=""):
     )
 
 
-async def begin(store, run, plane, cell):
-    """An attempt of ``cell``'s exec in ``run`` begun, as ``cell_body`` begins one: its id."""
-    chain = [ROOT, plane, cell]
-    return await store.made(
-        nuspace.atomic(nuspace.execs.begin(run, cell, chain, version=1, ran="", into=MADE))
-    )
+async def began(store, run):
+    """A new attempt of Run ``run`` under its token, as its body begins one: its id, ``""`` when refused."""
+    ran = Space.runs[run].token.fallback("")
+    return await store.made(nuspace.atomic(nuspace.run.begin(run, version=1, ran=ran, into=MADE)))
+
+
+async def kid(store, run, cell):
+    """The child Run of ``cell`` under ``run``, made when there is none: its id."""
+    return await store.made(nuspace.atomic(nuspace.run.ensure_child(run, cell, into=MADE)))
+
+
+async def begin(store, run, cell):
+    """An attempt of ``cell``'s child Run under ``run`` begun, as ``cell_body`` begins one: its id."""
+    return await began(store, await kid(store, run, cell))
 
 
 async def end(store, run, cell, attempt, exit, error=""):
-    await do(store, nuspace.execs.end(run, cell, attempt, exit, error))
+    await do(store, nuspace.run.end(await kid(store, run, cell), attempt, exit, error))
 
 
-async def test_statuses(store):
+def at(run, *cells):
+    """A run address, as the browser spells it."""
+    return ADDRESS_SEP.join((run, *cells))
+
+
+async def test_a_cells_row_reads_its_own_run_under_the_slots(store):
     cells = ("c1", "c2", "c3", "c4", "c5")
     await plane(store, "p1")
     for c in cells:
         await do(store, fixed.cell("p1", "x = 1", id=c, fabrics=[]))
 
     async def states():
-        return {c: await store.read(status_of(run, c)) for c in cells}
+        return {c: await store.read(run_row(at(run, c))) for c in cells}
 
-    # No run: every cell idle.
-    assert {(await store.read(status_of("", c)))["state"] for c in cells} == {"idle"}
-    # A run asked, not started: no exec yet reads starting.
+    # A run asked, not started: no child Run yet reads starting, with no id.
     run = await run_of(store, "p1")
-    assert {s["state"] for s in (await states()).values()} == {"starting"}
-    await do(store, nuspace.run.start(run))
-    made = {c: await begin(store, run, "p1", c) for c in ("c1", "c2", "c3")}
+    got = await states()
+    assert {s["state"] for s in got.values()} == {"starting"}
+    assert got["c1"] == {
+        "id": "",
+        "node": "c1",
+        "entry": "/@p1/@c1",
+        "state": "starting",
+        "error": "",
+        "started": None,
+        "ended": None,
+    }
+    top = await began(store, run)
+    made = {c: await begin(store, run, c) for c in ("c1", "c2", "c3")}
     await end(store, run, "c3", made["c3"], EXIT_FAILED, "boom")
     got = await states()
-    assert got["c1"]["state"] == "running" and "started_at" not in got["c1"]
-    # ``at`` is the newest stamp the read rests on: a later read never ranks below it.
-    assert got["c1"]["at"] > 0 and got["c4"]["at"] == 0
+    assert got["c1"]["state"] == "running" and got["c1"]["started"] > 0
+    assert got["c1"]["id"] == await store.read(nuspace.run.child_of(run, "c1"))
     assert got["c3"]["state"] == "failed" and got["c3"]["error"] == "boom"
-    assert got["c4"]["state"] == "starting"
+    assert got["c4"]["state"] == "starting" and got["c4"]["id"] == ""
     assert got["c1"]["error"] == ""
     await end(store, run, "c1", made["c1"], EXIT_OK)
     await end(store, run, "c2", made["c2"], EXIT_INTERRUPTED)
@@ -581,18 +611,26 @@ async def test_statuses(store):
         (EXIT_REVOKED, "stopped"),
         (EXIT_LOST, "failed"),
     ):
-        attempt = await begin(store, run, "p1", "c5")
+        attempt = await begin(store, run, "c5")
         await end(store, run, "c5", attempt, exit)
         assert (await states())["c5"]["state"] == state, exit
-    # The run over: a cell with no exec in it reads idle.
-    await do(store, nuspace.run.end(run, EXIT_OK))
-    assert (await states())["c4"]["state"] == "idle"
+    # A Run made before the cell started (a restart asked early) reads starting.
+    await kid(store, run, "c4")
+    assert (await states())["c4"]["state"] == "starting"
+    # The run over: a cell its prog never began reads idle; the run, ok with a
+    # child failed, reads failed.
+    await do(store, nuspace.run.end(run, top, EXIT_OK))
+    got = await states()
+    assert got["c4"]["state"] == "idle"
+    assert (await store.read(run_row(run)))["state"] == "failed"
 
 
-async def test_a_run_row_is_the_run_or_one_cells_exec_in_it(store):
-    """A run key is the run, ``<run>/<cell>`` one cell's exec: two runs of one entry are two keys."""
+async def test_a_run_row_is_the_run_its_address_names(store):
+    """An address is a Run, ``<run> › <cell>`` its child: two runs of one entry are two addresses."""
     await plane(store, "p1")
+    await plane(store, "p2", parent="p1")
     await do(store, fixed.cell("p1", "x = 1", id="c1", fabrics=[]))
+    await do(store, fixed.cell("p2", "x = 1", id="x", fabrics=[]))
     one = await run_of(store, "p1")
     two = await run_of(store, "p1")
     assert one != two
@@ -606,22 +644,37 @@ async def test_a_run_row_is_the_run_or_one_cells_exec_in_it(store):
         "started": None,
         "ended": None,
     }
-    await do(store, nuspace.run.start(one))
-    attempt = await begin(store, one, "p1", "c1")
-    cell = await store.read(run_row(f"{one}/c1"))
-    assert (cell["id"], cell["node"], cell["entry"]) == (f"{one}/c1", "c1", "/@p1/@c1")
+    top = await began(store, one)
+    attempt = await begin(store, one, "c1")
+    cell = await store.read(run_row(at(one, "c1")))
+    mine = await store.read(nuspace.run.child_of(one, "c1"))
+    assert (cell["id"], cell["node"], cell["entry"]) == (mine, "c1", "/@p1/@c1")
     assert cell["state"] == "running" and cell["started"] > 0 and cell["ended"] is None
     assert (await store.read(run_row(one)))["state"] == "running"
-    # The same cell in the other run is its own key, its own state.
-    assert (await store.read(run_row(f"{two}/c1")))["state"] == "starting"
+    assert await store.read(run_at(at(one, "c1"))) == mine
+    # The same cell in the other run is its own address, its own state.
+    assert (await store.read(run_row(at(two, "c1"))))["state"] == "starting"
+    # Nested: one hop a level, by each parent's children.
+    assert (await store.read(run_row(at(one, "p2", "x"))))["state"] == "idle"
+    mid = await kid(store, one, "p2")
+    await began(store, mid)
+    assert (await store.read(run_row(at(one, "p2", "x"))))["state"] == "starting"
+    await begin(store, mid, "x")
+    deep = await store.read(run_row(at(one, "p2", "x")))
+    assert deep["id"] == await store.read(nuspace.run.child_of(mid, "x"))
+    assert (deep["state"], deep["entry"]) == ("running", "/@p2/@x")
     await end(store, one, "c1", attempt, EXIT_FAILED, "boom")
-    cell = await store.read(run_row(f"{one}/c1"))
+    cell = await store.read(run_row(at(one, "c1")))
     assert (cell["state"], cell["error"]) == ("failed", "boom") and cell["ended"] > 0
-    await do(store, nuspace.run.end(one, EXIT_FAILED, "plane down"))
+    await do(store, nuspace.run.end(one, top, EXIT_FAILED, "plane down"))
     got = await store.read(run_row(one))
     assert (got["state"], got["error"]) == ("failed", "plane down") and got["ended"] > 0
-    # No such run, a malformed key: no row.
-    for key in ("nope", "nope/c1", ""):
+    # A restart in flight reads starting, the same Run.
+    await do(store, nuspace.run.restart(one))
+    got = await store.read(run_row(one))
+    assert (got["id"], got["state"]) == (one, "starting")
+    # No such run, an empty address: no row.
+    for key in ("nope", at("nope", "c1"), ""):
         assert await store.read(run_row(key)) is None, key
 
 
@@ -700,7 +753,7 @@ async def test_plane_facts_are_plane_info_with_no_slot_and_no_run(store):
     assert info["run"]["id"] == run
 
 
-async def test_cell_info_reads_the_row_and_its_exec_in_the_slot(store):
+async def test_cell_info_reads_the_row_and_its_run_in_the_slot(store):
     await plane(store, "p1")
     await do(store, fixed.cell("p1", TEXT_SRC, spec=TEXT, id="c1", fabrics=["ui"]))
     await do(store, nuspace.cell.rename(nuspace.Cell.from_id("c1"), "intro"))
@@ -719,11 +772,12 @@ async def test_cell_info_reads_the_row_and_its_exec_in_the_slot(store):
 
     run = await run_of(store, "p1", by="nav")
     await do(store, slot.run.set(run))
-    await do(store, nuspace.run.start(run))
-    attempt = await begin(store, run, "p1", "c1")
+    await began(store, run)
+    attempt = await begin(store, run, "c1")
     await end(store, run, "c1", attempt, EXIT_FAILED, "boom")
     last = (await store.read(cell_info("s1", "x1", "p1", "c1")))["run"]
-    assert last["id"] == attempt and last["by"] == "nav" and last["version"] == 1
+    mine = await store.read(nuspace.run.child_of(run, "c1"))
+    assert last["id"] == mine and last["by"] == "nav" and last["version"] == 1
     assert last["exit"] == EXIT_FAILED and last["error"] == "boom"
     assert last["started_at"] > 0 and last["ended_at"] >= last["started_at"]
     # Another slot on the same plane: its own run, none here.
@@ -1394,8 +1448,8 @@ async def test_a_plane_opened_before_it_lands_is_waited_for(store, monkeypatch):
         await _closed(task)
 
 
-async def test_a_watched_run_follows_its_execs_and_a_removed_entry_drops(store):
-    """A run's row and one cell's exec in it move as the run does; an entry gone from its plane drops."""
+async def test_a_watched_run_follows_its_children_and_a_removed_entry_drops(store):
+    """A run's row and one cell's Run under it move as they do; an entry gone from its plane drops."""
     await plane(store, "p1", "One", classes=["web"])
     await do(store, fixed.cell("p1", "x = 1", id="c1", fabrics=[]))
     await do(store, fixed.cell("p1", "x = 1", id="c2", fabrics=[]))
@@ -1408,23 +1462,25 @@ async def test_a_watched_run_follows_its_execs_and_a_removed_entry_drops(store):
     try:
         session.open_slots("p1")
         await _until(lambda: session.slot("xp1", "set_slot"))
-        # The slot's run, recorded as nav records it: the browser watches it and c1's exec in it.
+        # The slot's run, recorded as nav records it: the browser watches it and c1's Run under it.
         run = await run_of(store, "p1", by="nav")
+        cell = at(run, "c1")
         await do(store, slot.run.set(run))
-        session.watch("runs", run, f"{run}/c1")
+        session.watch("runs", run, cell)
         session.watch("entries", "/@p1/@c2", "/@p1/@nope")
-        await _until(lambda: state(run) == "starting" and state(f"{run}/c1") == "starting")
-        assert session.runs()[f"{run}/c1"]["entry"] == "/@p1/@c1"
+        await _until(lambda: state(run) == "starting" and state(cell) == "starting")
+        assert session.runs()[cell]["entry"] == "/@p1/@c1"
         # A key naming nothing is dropped at once.
         await _until(lambda: "/@p1/@nope" in session.dropped("entries"))
-        await do(store, nuspace.run.start(run))
-        attempt = await begin(store, run, "p1", "c1")
-        await _until(lambda: state(f"{run}/c1") == "running" and state(run) == "running")
+        top = await began(store, run)
+        # The cell's Run made after the watch: the row re-points by itself.
+        attempt = await begin(store, run, "c1")
+        await _until(lambda: state(cell) == "running" and state(run) == "running")
         await end(store, run, "c1", attempt, EXIT_FAILED, "boom")
-        await _until(lambda: state(f"{run}/c1") == "failed")
-        assert session.runs()[f"{run}/c1"]["error"] == "boom"
+        await _until(lambda: state(cell) == "failed")
+        assert session.runs()[cell]["error"] == "boom"
         # The run over: its row and the slot's fallback say why.
-        await do(store, nuspace.run.end(run, EXIT_FAILED, "plane down"))
+        await do(store, nuspace.run.end(run, top, EXIT_FAILED, "plane down"))
         await _until(lambda: state(run) == "failed")
         assert session.runs()[run]["error"] == "plane down"
         await _until(lambda: (session.held("xp1")["fallback"] or {}).get("reason") == "failed")
@@ -1614,11 +1670,12 @@ async def test_a_branch_opens_with_a_page_and_pages_on_ask(store, monkeypatch):
 
 
 async def test_a_slot_names_the_run_it_shows(store):
-    """``set_run``: the slot's node says which run's drawing to show, as nav moves it, once it started.
+    """``set_run``: the slot's node says which run's drawing to show, once an attempt began, and again per attempt.
 
-    A restart's run waiting for its carrier draws nothing yet: named then,
-    the browser would time its first paint from before it could start, and
-    say a slow restart draws nothing. The old run stays named meanwhile.
+    A run waiting for its first attempt draws nothing yet: named then, the
+    browser would time its first paint from before it could start, and
+    say a slow start draws nothing. A restart is a new attempt on the same
+    Run: named again once it began.
     """
     await plane(store, "p1", "One", classes=["web"])
     session, task = await _tab(store)
@@ -1630,16 +1687,17 @@ async def test_a_slot_names_the_run_it_shows(store):
         await do(store, slot.run.set(run))
         await asyncio.sleep(0.3)
         assert session.held("xp1").get("run") == ""
-        await do(store, nuspace.run.start(run))
+        first = await began(store, run)
         await _until(lambda: session.held("xp1").get("run") == run)
-        # A restart: the next run is named once it started, the one before held till then.
-        again = await run_of(store, "p1", by="nav")
-        await do(store, nuspace.run.stop(run))
-        await do(store, slot.run.set(again))
+        named = len(session.slot("xp1", "set_run"))
+        # A restart: the same run, named again once its next attempt began.
+        await do(store, nuspace.run.restart(run))
+        await do(store, nuspace.run.end(run, first, EXIT_INTERRUPTED))
         await asyncio.sleep(0.3)
+        assert len(session.slot("xp1", "set_run")) == named
+        await began(store, run)
+        await _until(lambda: len(session.slot("xp1", "set_run")) > named)
         assert session.held("xp1").get("run") == run
-        await do(store, nuspace.run.start(again))
-        await _until(lambda: session.held("xp1").get("run") == again)
         # One that ends before it starts (revoked) is named, for its fallback to follow.
         revoked = await run_of(store, "p1", by="nav")
         await do(store, slot.run.set(revoked))

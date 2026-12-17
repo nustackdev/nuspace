@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A run keeps one record across restarts, its cells each one of their own
 - Cells draw on first sight; menus, sidebar and status read rows the tab watches
 - An empty plane's input hint waits a moment, so loading planes never flash it
 - Opening the plane already shown by its link keeps its name in the address

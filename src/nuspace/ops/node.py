@@ -36,7 +36,6 @@ import nu
 import nustd.time
 from nu.lang import UNSET, Unset
 from nuspace.errors import Exists, Missing, Refused, Removed
-from nuspace.ops.run import chain_term
 from nuspace.shapes.node import PLANE, ROOT, UNTITLED
 from nuspace.shapes.space import Space
 from nuspace.utils import anchor_of, keys_of, place
@@ -53,7 +52,15 @@ from nuspace.utils.checks import (
 )
 from nuspace.utils.fabrics import written
 from nuspace.utils.names import NAME_TRIES, generated_name
-from nuspace.utils.tree import entry, no_cycle, parent_of, parents, stamped, stamped_above
+from nuspace.utils.tree import (
+    chain_term,
+    entry,
+    no_cycle,
+    parent_of,
+    parents,
+    stamped,
+    stamped_above,
+)
 from nustd.functools import reduce
 
 

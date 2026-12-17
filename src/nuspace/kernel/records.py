@@ -1,22 +1,21 @@
-"""The record writes the dispatcher, reap and close share: guarded ends, the live sets, error text.
+"""The record writes bodies, the dispatcher, reap and close share: guarded ends, the live sets, error text.
 
 The live indexes' sets (:func:`seed_live`) are the kernel's to make:
-``Space.run_indexes.live`` lists the runs asked for and not ended, the
-ops write it and the dispatcher trusts it. The kernel's seed
+``Space.run_indexes.live`` lists the top-level Runs asked for and not
+ended, the ops write it and the dispatcher trusts it. The kernel's seed
 (:func:`~.driver.seed`) runs :func:`seed_live` in its own commit, after
 core's; reap runs it again when it has to clear ``live``.
 
-Reap and close end only what a kernel started (:func:`end_started`): a run
-asked for and never started is an ask, not a leftover, and stays live and
-pending for the next kernel to start.
+Reap and close end only what a kernel started (:func:`end_started`): a
+top-level Run ``running``. One ``pending`` (never started, or mid
+restart) is an ask, not a leftover, and stays for the next kernel.
 
-``nuspace.run.end`` raises on a run that ended already: ending twice is a
-driver bug. A driver often races another writer to an end that is normal
-(a kill and a body finishing at once, a cancelled arm as the space
-closes), so it ends through these: the op when the row is there and not
-ended yet, nothing otherwise. Ending a run here ends its live execs with
-it, with the same exit: a killed run's cells died with its processes.
-Bare terms, the caller brackets them.
+A Run ends through :func:`end_run`, at every level: its body, the
+dispatcher (killed, failed, unended), reap (lost), close (interrupted).
+It is guarded (a no-op on no row or an ``ended`` Run, so a race to an end
+that is normal harms nothing) and ends every live Run below it with the
+same exit first: a killed Run's children died with its processes. Bare
+terms, the caller brackets them.
 """
 
 from __future__ import annotations
@@ -24,8 +23,9 @@ from __future__ import annotations
 import traceback
 
 import nu
+from nu.lang import UNSET, Unset
 from nuspace import ops
-from nuspace.shapes import Space
+from nuspace.shapes import STATE_ENDED, STATE_RUNNING, Space
 from nuspace.utils import keys_of
 
 
@@ -34,7 +34,8 @@ __all__ = [
     "end_run",
     "end_started",
     "error_text",
-    "live_execs",
+    "live_below",
+    "live_children",
     "live_runs",
     "seed_live",
     "started",
@@ -45,8 +46,8 @@ def seed_live() -> nu.Nu:
     """The run indexes' live sets, made where missing. Bare: the caller brackets it. Safe on every open.
 
     ``live_by`` missing (a space made before it) is filled from ``live``,
-    each run under its ``by`` (none for a run with no ``by``): O(live
-    runs), once.
+    each Run under its ``by`` (none for a Run with no ``by``): O(live
+    Runs), once.
     """
     idx = Space.run_indexes
 
@@ -81,57 +82,97 @@ def Traceback(error: object) -> str:  # noqa: N802
 
 
 def live_runs() -> nu.Nu:
-    """Every run asked for and not ended, as a list. A read."""
+    """Every top-level Run asked for and not ended, as a list. A read."""
     return keys_of(Space.run_indexes.live)
 
 
-def live_execs(run: nu.StrArg) -> nu.Nu:
-    """A run's live execs' keys, as a list. A read."""
-    return keys_of(Space.execs[run].live)
+def live_children(run: nu.StrArg) -> nu.List:
+    """The child Runs of ``run`` whose attempt is live, as a list of Run ids. A read: O(those)."""
+    row = Space.runs[run]
+    return nu.List(nu.Collect(nu.Map(keys_of(row.live_children), lambda c: row.children[c])))
+
+
+def live_below(run: nu.StrArg) -> nu.List:
+    """Every live Run below ``run``, by ``live_children`` then ``children``, deepest first. A read.
+
+    Level by level from ``run``'s live children down, then reversed, so a
+    Run comes before its parent. O(live descendants) reads.
+    """
+
+    def level(frontier: nu.Nu) -> nu.List:
+        kids = nu.Map(frontier, lambda r: live_children(nu.Str(r)))
+        return nu.List(nu.Collect(nu.Flatten(kids)))
+
+    walk = nu.StepUntil(
+        nu.List.of(nu.List.of(), live_children(run)),
+        lambda at: nu.List.of(nu.List(at)[0] + nu.List(at)[1], level(nu.List(at)[1])),
+        lambda at: nu.List(nu.List(at)[1]).len() == 0,
+    )
+    return nu.List(nu.Collect(nu.Reversed(nu.List(walk)[0])))
 
 
 def _open(run: nu.StrArg) -> nu.Bool:
-    """Whether the run has a row and it has not ended."""
+    """Whether the Run has a row and it has not ended."""
     rows = Space.runs
-    return nu.Bool(nu.If(rows.contains(run), rows[run].ended_at.exists().not_(), False))
+    return nu.Bool(nu.If(rows.contains(run), rows[run].state.fallback("") != STATE_ENDED, False))
 
 
-def _end_exec(run: nu.StrArg, key: nu.StrArg, exit: nu.StrArg, error: nu.StrArg) -> nu.Nu:
-    """One live exec ended with the run's exit, whatever attempt it is on. Bare."""
-    row = Space.execs[run].cells[key]
-    return ops.execs.settle(
-        run,
-        key,
-        row.cell,
-        version=row.version.fallback(0),
-        ran=row.ran.fallback(""),
-        exit=exit,
-        error=error,
+def _settled(run: nu.StrArg, exit: nu.StrArg, error: nu.StrArg) -> nu.Nu:
+    """One Run's live attempt ended with ``exit``, whatever attempt it is on. Bare."""
+    row = Space.runs[run]
+    return ops.run.settle(
+        run, version=row.version.fallback(0), ran=row.ran.fallback(""), exit=exit, error=error
     )
 
 
-def end_run(run: nu.StrArg, exit: nu.StrArg, error: nu.StrArg = "") -> nu.Nu:
-    """``nuspace.run.end`` and its live execs ended with it, unless the run ended already or has no row.
+def end_run(
+    run: nu.StrArg,
+    exit: nu.StrArg,
+    error: nu.StrArg = "",
+    *,
+    attempt: nu.StrArg | Unset = UNSET,
+) -> nu.Nu:
+    """The Run ended with ``exit``, every live Run below it first. A no-op on no row or an ``ended`` Run.
 
-    The execs first, read off the run's live set: O(its live execs).
+    The live descendants are settled deepest first (:func:`live_below`),
+    each with the same ``exit``. Then the Run itself: its live attempt
+    ended (``nuspace.run.end``); with none (``pending``: never begun, or
+    mid restart), one recorded ended (``nuspace.run.settle`` under its
+    token), so it does not stay pending with nobody to begin it.
+
+    ``attempt`` given (what a body passes): only while that attempt is the
+    Run's live one, so a body never ends an attempt that replaced its own.
+    Cost: O(live descendants).
     """
-    execs = nu.ForEachDo(live_execs(run), lambda k: _end_exec(run, nu.Str(k), exit, error))
-    return nu.IfDo(_open(run), execs >> ops.run.end(run, exit, error))
+    row = Space.runs[run]
+    below = nu.ForEachDo(live_below(run), lambda r: _settled(nu.Str(r), exit, error))
+    running = row.state.fallback("") == STATE_RUNNING
+    current = nu.Str(row.attempt.fallback(""))
+    own = nu.IfDo(
+        running,
+        ops.run.end(run, current, exit, error),
+        ops.run.settle(
+            run, version=row.version.fallback(0), ran=row.token.fallback(""), exit=exit, error=error
+        ),
+    )
+    ended = below >> own
+    if attempt is UNSET:
+        return nu.IfDo(_open(run), ended)
+    mine = running.and_(current == attempt)
+    return nu.IfDo(_open(run), nu.IfDo(mine, ended))
 
 
 def started(run: nu.StrArg) -> nu.Bool:
-    """Whether a kernel started the run (``started_at`` set). A read: one point read."""
-    return Space.runs[run].started_at.exists()
+    """Whether a kernel started the top-level Run: it is ``running``. A read: one point read."""
+    return nu.Bool(Space.runs[run].state.fallback("") == STATE_RUNNING)
 
 
 def end_started(exit: nu.StrArg, error: nu.StrArg) -> nu.Nu:
-    """Every live run a kernel started ended ``exit`` with ``error``, its live execs with it. Bare.
+    """Every live top-level Run a kernel started ended ``exit`` with ``error``, every live Run below it too. Bare.
 
-    A run asked for and never started is left live and pending. Each run
-    through its guarded end, so one ended meanwhile is skipped. An ``ok``
-    or ``interrupted`` exit is written ``failed`` when an exec's latest
-    attempt failed, as ``run.end`` has it. Walks the live indexes only,
-    never history: O(what is live).
+    A ``pending`` Run (never started, or mid restart) is left for the next
+    kernel. Each through its guarded end, so one ended meanwhile is
+    skipped. Walks the live indexes only, never history: O(what is live).
     """
     return nu.ForEachDo(
         live_runs(),

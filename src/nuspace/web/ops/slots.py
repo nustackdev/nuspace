@@ -9,7 +9,7 @@ runs what the slots show. The ops over Web are :mod:`.web`.
 Every op is a bare term the caller brackets, as the core ops are:
 ``nuspace.atomic(...)`` in code without flows. Each writes Conn and may read
 Space to check a plane. One wrapper brackets itself: :func:`restart_cell`,
-which writes Space or Conn as the slot's run says. Writes raise when they
+which writes Space, and Conn when the slot's run is over. Writes raise when they
 cannot do what they say (:mod:`nuspace.errors`); reads that may find nothing
 give NULL or a default. What a cell in a slot reads, and the links it
 draws, are :mod:`.links`.
@@ -22,9 +22,10 @@ from __future__ import annotations
 import nu
 from nu.lang import UNSET, Unset
 from nuspace.errors import Exists, Missing, Refused
-from nuspace.ops import execs
+from nuspace.ops import run as runs
 from nuspace.ops.brackets import atomic
 from nuspace.shapes.node import ROOT
+from nuspace.shapes.run import STATE_ENDED
 from nuspace.shapes.space import Space
 from nuspace.utils import MintId
 from nuspace.utils.checks import node_live
@@ -51,9 +52,6 @@ __all__ = [
 
 
 _tabs = Conn.connections
-
-#: What cell runs :func:`restart_cell` adds are recorded as ``by``.
-_BY = "web"
 
 
 def _tab_known(sid: nu.StrArg) -> nu.Nu:
@@ -249,7 +247,8 @@ def page_explorer(sid: nu.StrArg, slot: nu.StrArg) -> nu.Nu:
 def restart_slot(sid: nu.StrArg, slot: nu.StrArg) -> nu.Nu:
     """Ask nav to restart a slot's run: a new restart token. Cost: O(1), 1 key.
 
-    nav stops the slot's run, if it is live, and adds a fresh one.
+    nav restarts the slot's run in place, a new attempt on the same Run,
+    or adds one when the slot has none yet.
 
     Raises:
         Missing: No such tab, or no slot by that id in it.
@@ -259,26 +258,25 @@ def restart_slot(sid: nu.StrArg, slot: nu.StrArg) -> nu.Nu:
 
 
 def restart_cell(sid: nu.StrArg, slot: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
-    """Run one cell again in a tab's slot: its exec restarted in the slot's live run.
+    """Run one cell again in a tab's slot: a new attempt of its own Run under the slot's run.
 
-    The slot's run (the one nav keeps for it), when it is live: the cell's
-    restart token is bumped (``nuspace.execs.restart``), so the plane's
-    prog cancels the cell's current attempt and starts a new one, ``by``
-    nobody but the prog; the other cells run on, the run stays. A run not
-    started yet starts every cell anyway. Another slot on the same plane
-    has its own run, untouched.
+    The cell's Run under the slot's run (the one nav keeps for it), made
+    with its index entry when the plane's prog has not reached the cell
+    yet, gets a new restart token (``nuspace.run.restart``), in one
+    commit. The plane's prog cancels the cell's current attempt, if any,
+    and begins a new one on that same Run; a Run made here is begun when
+    the prog reaches it. The other cells run on, the slot's run stays.
+    Another slot on the same plane has its own run, untouched.
 
-    When the slot has no live run (none recorded yet, or it ended), it falls
-    back to :func:`restart_slot`: nav runs the whole plane again. With none
-    recorded yet that means nav stops the run it is starting and adds a
-    fresh one: one extra start, harmless. The user asked for a run here,
-    so a run is asked for whatever nav is doing.
+    When the slot's run is over (ended), or the slot has none yet, it
+    restarts the slot too (:func:`restart_slot`): nav runs the plane
+    again, in place, and the plane's prog begins the cell with the rest.
 
     A wrapper, not a bare op: it brackets itself, run it on its own. The
-    restart is a Space commit, the fallback a Conn one, so the check and
-    the restart land in one Space commit, and only when that one finds no
-    live run does the Conn commit follow. Cost: O(1), a few reads and 3
-    keys in one commit.
+    restart is a Space commit, the slot's a Conn one, so the check and the
+    restart land in one Space commit, and only when that one finds the
+    slot's run over does the Conn commit follow. Cost: O(1), a few reads
+    and up to about 17 keys in one commit.
 
     Raises:
         Missing: No cell with that id, no slot by that id in the tab, or
@@ -286,9 +284,8 @@ def restart_cell(sid: nu.StrArg, slot: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
         Removed: The cell is removed.
     """
     run = nu.Str(_tabs[sid].slots[slot].run.fallback(""))
-    row = Space.runs[run]
-    going = nu.Bool(nu.If(run == "", False, row.ended_at.exists().not_()))
-    again = execs.restart(run, cell)
+    known = nu.Bool(nu.If(run == "", False, Space.runs.contains(run)))
+    going = known.and_(Space.runs[run].state.fallback("") != STATE_ENDED)
     plane = nu.Str(_tabs[sid].slots[slot].plane.fallback(""))
     kids = Space.entries[plane].children
     on_plane = nu.Bool(nu.If(Space.entries.contains(plane), kids.contains(cell), False))
@@ -296,17 +293,19 @@ def restart_cell(sid: nu.StrArg, slot: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
         on_plane, "cell ", cell, " is not on the slot's plane ", plane, exc_cls=Missing
     )
 
-    def decided(done: nu.ObjectRef) -> nu.Nu:
+    def decided(child: nu.ObjectRef, done: nu.ObjectRef) -> nu.Nu:
+        again = runs.ensure_child(run, cell, into=child) >> runs.restart(nu.Str(child))
         in_run = (
             node_live(cell)
             >> _slot_known(sid, slot)
             >> mine
-            >> nu.IfDo(going, again >> done.set(True))
+            >> done.set(going)
+            >> nu.IfDo(known, again)
         )
-        fallback = nu.IfDo(nu.Bool(done).not_(), atomic(restart_slot(sid, slot)))
-        return atomic(in_run) >> fallback
+        slot_too = nu.IfDo(nu.Bool(done).not_(), atomic(restart_slot(sid, slot)))
+        return atomic(in_run) >> slot_too
 
-    return nu.let(decided, done=False)
+    return nu.let(decided, child="", done=False)
 
 
 def _opened(sid: nu.StrArg, plane: nu.StrArg) -> nu.Nu:

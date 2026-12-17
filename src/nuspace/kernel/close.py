@@ -3,16 +3,15 @@
 The last step of the kernel's driver, in its ``finally``, while
 the stores and the pool are still bound. By then the dispatcher's folds
 are cancelled and drained: every arm has let its carrier go, leaving its
-run's record to this. Every started run and its live execs still live are
-ended ``interrupted`` with :data:`CLOSED`, in one commit; the guarded ends
-skip one ended meanwhile. A run whose exec's latest attempt failed ends
-``failed``, as ``run.end`` has it.
+Run's record to this. Every top-level Run still ``running``, and every
+live Run below it, is ended ``interrupted`` with :data:`CLOSED`, in one
+commit; the guarded ends skip one ended meanwhile.
 
-Asks stay: a run asked for and never started (an arm cancelled before its
-first commit, or an ask landing as the kernel stops) is left live and
-pending for the next kernel to start (:func:`.records.end_started`).
+Asks stay: a Run ``pending`` (never started: an arm cancelled before its
+first commit, an ask landing as the kernel stops; or mid restart) is left
+live for the next kernel to start (:func:`.records.end_started`).
 
-A body still finishing on a carrier meanwhile finds its run ended and
+A body still finishing on a carrier meanwhile finds its attempt ended and
 keeps that end.
 
 Walks the live indexes only, never history: O(what is live). Never blocks
@@ -33,7 +32,7 @@ from .records import end_started, error_text
 __all__ = ["CLOSED", "close"]
 
 
-#: The error a run live at a clean close is ended with.
+#: The error a Run live at a clean close is ended with.
 CLOSED = "Kernel closed"
 
 

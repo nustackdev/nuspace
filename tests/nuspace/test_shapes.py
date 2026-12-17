@@ -31,16 +31,15 @@ from nuspace.shapes import (
     ROOT,
     Children,
     Entry,
-    Exec,
     Indexes,
     Info,
     Node,
     Removal,
     Run,
-    RunExecs,
     RunIndexes,
     Space,
     State,
+    Ticket,
 )
 from nuspace.shapes.stores import SPACE_STORE, STATE_STORE
 from nuspace.space.local.layout import STORES as PLACES
@@ -101,8 +100,8 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
         "entries",
         "indexes",
         "removed",
+        "tickets",
         "runs",
-        "execs",
         "run_indexes",
     }
     assert slots(Info) == {"format", "path", "created_at", "throwaway", "opened_at"}
@@ -124,18 +123,17 @@ def test_the_roots_and_records_carry_the_slots_of_the_data_model():
     assert slots(Entry) == {"name", "removed_at"}
     assert slots(Indexes) == {"by_node", "by_name", "by_spec", "planes", "cells", "child_planes"}
     assert slots(Removal) == {"container", "node"}
-    ran = {"exit", "error", "out", "started_at", "interrupt_at", "ended_at"}
-    assert slots(Run) == ran | {
-        "cell",
-        "version",
-        "by",
-        "env",
-        "carrier",
-        "created_at",
-        "kill_at",
+    assert slots(Ticket) == {"parent", "node", "version", "requested_at"}
+    # One shape at every level: identity, top level only, placement, attempt, history, control, children.
+    assert slots(Run) == {
+        *("parent", "node", "parent_run", "root", "created_at"),
+        *("by", "env"),
+        *("manager", "carrier"),
+        *("attempt", "version", "ran", "state", "exit", "error", "out", "started_at", "ended_at"),
+        "attempts",
+        *("token", "stopped_at", "interrupt_at", "kill_at"),
+        *("children", "live_children", "failed_children"),
     }
-    assert slots(Exec) == ran | {"cell", "node", "version", "attempt", "ran", "token", "stopped_at"}
-    assert slots(RunExecs) == {"cells", "live", "failed", "asked_at"}
     assert slots(RunIndexes) == {"history", "live", "live_by_node", "live_by"}
     assert slots(State) == {"nodes", "entities"}
     assert slots(Web) == {"recents", "desks", "desks_seeded", "roles"}
@@ -151,8 +149,9 @@ def test_every_collection_gets_the_view_that_fits_how_it_is_read():
         "nodes": (Space.nodes, kv.DictRef),
         "entries": (Space.entries, kv.DictRef),
         "by_name": (Space.indexes.by_name["p"].ids, kv.DictRef),
+        "tickets": (Space.tickets, kv.DictRef),
         "runs": (Space.runs, kv.DictRef),
-        "execs": (Space.execs["r"].cells, kv.DictRef),
+        "a run's children": (Space.runs["r"].children, kv.DictRef),
         "roles": (Web.roles, kv.DictRef),
         "slots": (Conn.connections["s"].slots, kv.DictRef),
         # uncapped user-ordered lists
@@ -176,15 +175,15 @@ def test_every_collection_gets_the_view_that_fits_how_it_is_read():
         # live sets and folds: dicts of bool
         "live runs": (LIVE, kv.DictRef),
         "a node's live runs": (LIVE_BY_NODE["p"].ids, kv.DictRef),
-        "a run's live execs": (Space.execs["r"].live, kv.DictRef),
-        "a run's failed execs": (Space.execs["r"].failed, kv.DictRef),
+        "a run's live children": (Space.runs["r"].live_children, kv.DictRef),
+        "a run's failed children": (Space.runs["r"].failed_children, kv.DictRef),
         "expanded": (Conn.connections["s"].expanded, kv.DictRef),
         # small user lists
         "recents": (Web.recents, kv.PrimitiveListRef),  # cell chains, each a list
         "order": (Conn.connections["s"].order, kv.ListRef),
-        # a capped log
+        # capped logs
         "a run's out": (Space.runs["r"].out, kv.RingRef),
-        "an exec's out": (Space.execs["r"].cells["c"].out, kv.RingRef),
+        "a run's past attempts": (Space.runs["r"].attempts, kv.RingRef),
     }
     wrong = {
         name: type(ref).__name__ for name, (ref, view) in picked.items() if type(ref) is not view
@@ -215,8 +214,8 @@ async def test_a_fresh_space_gets_its_format_and_every_fixed_container(store):
         nu.Not(Space.indexes.by_spec),
         nu.Not(Space.indexes.by_name[ROOT].ids),
         nu.Not(Space.removed),
+        nu.Not(Space.tickets),
         nu.Not(Space.runs),
-        nu.Not(Space.execs),
         nu.Not(HISTORY),
         nu.Not(LIVE),
         nu.Not(LIVE_BY_NODE),
@@ -300,15 +299,14 @@ async def test_history_is_a_nodes_runs_in_add_order(store):
         nustd.kv.atomic(
             HISTORY["p1"].ids.set_item("r1", True)
             >> HISTORY["p1"].ids.set_item("r2", True)
-            >> Space.execs["r1"].cells["c1"].attempt.set("x1")
-            >> Space.execs["r1"].cells["p2/c1"].attempt.set("x2")
+            >> Space.runs["r1"].children.set_item("c1", "r3")
         )
     )
     assert await store.read(HISTORY["p1"].ids.keys(limit=10)) == ["r1", "r2"]
     assert await store.read(HISTORY["p1"].ids.reversed_keys(limit=1)) == ["r2"]
     assert await store.read(HISTORY["p1"].ids.last()) == "r2"
-    # Execs by the chain below the run's cell: a nested key reads back as written.
-    assert sorted(await store.read(nu.list(Space.execs["r1"].cells.keys()))) == ["c1", "p2/c1"]
+    # Children by cell: the child Run's id.
+    assert await store.read(Space.runs["r1"].children["c1"]) == "r3"
     # A node never run has no list: the newest run is the default asked for, else a raise.
     assert is_null(await store.read(HISTORY["p9"].ids.last(default=nu.NullForm())))
     with pytest.raises(ContainerNotFoundError):
@@ -316,7 +314,7 @@ async def test_history_is_a_nodes_runs_in_add_order(store):
 
 
 async def test_live_sets_add_drop_and_read_empty_in_one_seek(store):
-    runs = Space.execs["r1"].live
+    runs = Space.runs["r1"].live_children
     await store.run(nustd.kv.atomic(runs.set_item("c1", True) >> runs.set_item("c2", True)))
     await store.run(nustd.kv.atomic(runs.del_item("c1")))
     assert await store.read(nu.list(runs.keys())) == ["c2"]
@@ -377,8 +375,8 @@ async def test_a_name_read_from_space_places_a_state_chain(store):
         await store.run(nustd.kv.atomic(gone.set(1)))
 
 
-async def test_an_execs_output_keeps_the_last_entries(store):
-    out = Space.execs["r1"].cells["c1"].out
+async def test_a_runs_output_keeps_the_last_entries(store):
+    out = Space.runs["r1"].out
     lines = [[float(i), "stdout", f"line {i}"] for i in range(OUT_CAP + 5)]
     await store.run(nustd.kv.atomic(out.extend(lines)))
     kept = await store.read(out.iter().to_list())

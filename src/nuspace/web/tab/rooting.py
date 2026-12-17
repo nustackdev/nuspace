@@ -1,11 +1,11 @@
 """Where a cell's ui lands: under the cell's own node in its slot's run on the shell.
 
-Everything a run draws in a slot lives at ``shell/ui/<slot>/<run>``: the
-plane's PlaneRef at ``<plane>``, each cell's ui at ``<cell>``. Ids are
-unique across the space, so a plane id never collides with a cell id under
-one run. Under the slot, not the plane: each slot owns its run, so two
-slots on one plane draw apart. Under the run: a restarted slot draws its
-new run apart from the old one's late frames, and the browser shows the
+Everything a run draws in a slot lives at ``shell/ui/<slot>/<run>``,
+``run`` the slot's top-level Run (:func:`drawing_run`): the plane's
+PlaneRef at ``<plane>``, each cell's ui at ``<cell>``, whatever child Run
+draws it. Ids are unique across the space, so a plane id never collides
+with a cell id under one run. Under the slot, not the plane: each slot
+owns its run, so two slots on one plane draw apart. The browser shows the
 run the slot names (``set_run``).
 
 A program names its ui refs bare. The ``.web`` selector's transform,
@@ -33,7 +33,28 @@ if TYPE_CHECKING:
     from nu.domains.shape import StructuredRef
 
 
-__all__ = ["UI", "CellRoot", "cell_ui", "rooted", "run_ui", "slot_ui"]
+__all__ = ["UI", "CellRoot", "cell_ui", "drawing_run", "rooted", "run_ui", "slot_ui"]
+
+
+def drawing_run() -> nu.Str:
+    """The top-level Run the running body draws under: the slot's, ``env["web"]["run"]``. A read of the frame.
+
+    nav writes it into the env of the Run it adds for a slot, and every
+    Run below inherits the env, so a child Run draws under its slot's Run
+    like the plane does: one slot is one subtree, and no body reads the
+    store for it. With none in the env (a run nav did not add, a test's
+    ``inside``) it is the body's own Run, ``Here.run``.
+
+    Raises:
+        LookupError: Read outside a run, where no ``Here`` is bound.
+    """
+    # Here, not at the top: the kernel's Here pulls in the core ops, which
+    # a worker unpickling the refs never needs to import.
+    from nuspace.kernel.here import Here
+
+    web = nu.Dict(nu.Dict(Here.env).get_item("web", {}))
+    named = nu.Str(web.get_item("run", ""))
+    return nu.Str(nu.If(named == "", Here.run, named))
 
 
 def rooted(ref: StructuredRef) -> bool:
@@ -56,7 +77,7 @@ def cell_ui(shell: Ref, slot: nu.StrArg, run: nu.StrArg, cell: nu.StrArg) -> Sec
     Args:
         shell: The shell's ref, bound to its place on the tab.
         slot: The slot id the run draws in (``env["web"]["slot"]``).
-        run: The run drawing (``Here.run``).
+        run: The slot's top-level Run (:func:`drawing_run`).
         cell: The cell id, any ``StrArg`` (eg ``Here.cell``).
     """
     return SectionRef(
@@ -73,7 +94,7 @@ class CellRoot:
     Args:
         shell: The shell's ref.
         slot: The slot id the run draws in.
-        run: The run drawing.
+        run: The slot's top-level Run.
         cell: The cell id, as whatever the worker binds it to.
     """
 

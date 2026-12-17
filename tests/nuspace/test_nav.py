@@ -1,4 +1,4 @@
-"""nav with the real kernel: a run per open plane viewer slot, started on open or restart, stopped on close.
+"""nav with the real kernel: a run per open plane viewer slot, added on open, restarted in place, stopped on close.
 
 One space for the module: the kernel up with its carriers, the web
 device's stores beside the core ones, nav running in the host as the web
@@ -216,9 +216,19 @@ async def slot_run(k: Kernel, sid: str, slot: str, *, not_: str = "") -> str:
 async def ended(k: Kernel, run: str) -> dict:
     return await k.until(
         lambda: k.read(Space.runs[run].extract()),
-        lambda row: row.get("ended_at") is not None,
+        lambda row: row.get("state") == "ended",
         SLOW,
     )
+
+
+async def attempted(k: Kernel, run: str, *, not_: str = "") -> str:
+    """The Run's current attempt, once one other than ``not_`` is running."""
+    row = await k.until(
+        lambda: k.read(Space.runs[run].extract()),
+        lambda row: row.get("state") == "running" and row.get("attempt") not in ("", not_),
+        SLOW,
+    )
+    return row["attempt"]
 
 
 def _said(capsys, head: str) -> list[str]:
@@ -236,9 +246,15 @@ def runs_of(plane: str) -> nu.Nu:
     return nu.If(ids.exists(), nu.list(ids.keys()), nu.Literal([]))
 
 
+def child(run: str, cell: str) -> nu.Nu:
+    """The cell's own Run under ``run``, ``{}`` for none."""
+    row = Space.runs[nuspace.run.child_of(run, cell)]
+    return nu.If(row.exists(), row.extract(), nu.Literal({}))
+
+
 def attempt(run: str, cell: str) -> nu.Nu:
-    """The cell's current attempt in ``run``, ``""`` for none."""
-    return Space.execs[run].cells[cell].attempt.fallback("")
+    """The cell's current attempt under ``run``, ``""`` for none."""
+    return Space.runs[nuspace.run.child_of(run, cell)].attempt.fallback("")
 
 
 @module_loop
@@ -252,7 +268,7 @@ async def test_a_slot_opened_gets_its_own_run_in_its_tab(space):
     one, two = await slot_run(k, "n1", "a"), await slot_run(k, "n2", "a")
     assert one != two
     row = await k.read(Space.runs[one].extract())
-    on = {"sid": "n1", "slot": "a", "plane": p, "address": _BOOK.at}
+    on = {"sid": "n1", "slot": "a", "plane": p, "address": _BOOK.at, "run": one}
     assert row["by"] == BY and row["env"] == {"web": on}
     await k.do(web.close_tab("n1"))
     await k.do(web.close_tab("n2"))
@@ -286,26 +302,29 @@ async def test_one_plane_in_two_slots_is_two_runs_each_on_its_own_slot(space):
     assert left != right
     envs = [(await k.read(Space.runs[r].env)) for r in (left, right)]
     on = [
-        {"sid": "two", "slot": slot, "plane": p, "address": _BOOK.at} for slot in ("left", "right")
+        {"sid": "two", "slot": slot, "plane": p, "address": _BOOK.at, "run": run}
+        for slot, run in (("left", left), ("right", right))
     ]
     assert envs == [{"web": w} for w in on]
 
     # Each run's cell reads its own slot off its env.
     async def said(run: str) -> list[str]:
-        row = Space.execs[run].cells[c]
-        return texts(await k.read(nu.If(row.exists(), row.extract(), nu.Literal({}))), "stdout")
+        return texts(await k.read(child(run, c)), "stdout")
 
     for run, slot in ((left, "left"), (right, "right")):
         await k.until(lambda run=run: said(run), lambda out, slot=slot: slot in out, SLOW)
-    # A restart of one slot leaves the other's run.
+    # A restart of one slot is a new attempt of its run and leaves the other's.
+    first = await attempted(k, left)
+    kept = await attempted(k, right)
     await k.do(web.restart_slot("two", "left"))
-    again = await slot_run(k, "two", "left", not_=left)
-    await ended(k, left)
+    await attempted(k, left, not_=first)
+    assert await k.read(web.Conn.connections["two"].slots["left"].run) == left
     assert await k.read(web.Conn.connections["two"].slots["right"].run) == right
-    assert await k.read(is_live(right)) is True
-    assert await k.read(is_live(again)) is True
+    assert await k.read(Space.runs[right].attempt) == kept
+    assert await k.read(is_live(left)) is True
+    assert await k.read(runs_of(p)) == [left, right]
     await k.do(web.close_tab("two"))
-    await ended(k, again)
+    await ended(k, left)
     await ended(k, right)
 
 
@@ -327,18 +346,23 @@ async def test_a_slot_closed_stops_its_run_and_the_tab_keeps_the_rest(space):
 
 
 @module_loop
-async def test_a_restart_token_stops_the_run_and_adds_a_fresh_one(space):
+async def test_a_restart_token_restarts_the_run_in_place(space):
+    """A new attempt on the slot's one Run: no record made, the old attempt ended interrupted."""
     k = space
     p, _ = await web_plane(k, FOREVER)
     await k.do(web.open_tab("r1"))
     await open_slots(k, "r1", a=p)
-    first = await slot_run(k, "r1", "a")
+    run = await slot_run(k, "r1", "a")
+    first = await attempted(k, run)
     await k.do(web.restart_slot("r1", "a"))
-    second = await slot_run(k, "r1", "a", not_=first)
-    await ended(k, first)
-    assert await k.read(is_live(second)) is True
+    await attempted(k, run, not_=first)
+    assert await k.read(web.Conn.connections["r1"].slots["a"].run) == run
+    assert await k.read(runs_of(p)) == [run]
+    assert await k.read(is_live(run)) is True
+    rings = await k.read(nu.list(Space.runs[run].attempts))
+    assert [a[0] for a in rings] == [first] and rings[0][3] == "interrupted"
     await k.do(web.close_tab("r1"))
-    await ended(k, second)
+    await ended(k, run)
 
 
 @module_loop
@@ -351,9 +375,12 @@ async def test_a_finished_run_stays_finished(space):
     assert (await ended(k, run))["exit"] == "ok"
     await asyncio.sleep(1.0)
     assert await k.read(runs_of(p)) == [run]
-    # A restart asks again.
+    assert len(await k.read(nu.list(Space.runs[run].attempts))) == 1
+    # A restart asks again: the same Run, a second attempt.
     await k.do(web.restart_slot("f1", "a"))
-    await slot_run(k, "f1", "a", not_=run)
+    await k.until(lambda: k.read(nu.Len(nu.list(Space.runs[run].attempts))), lambda n: n == 2, SLOW)
+    assert (await ended(k, run))["exit"] == "ok"
+    assert await k.read(runs_of(p)) == [run]
     await k.do(web.close_tab("f1"))
 
 
@@ -367,7 +394,7 @@ async def test_a_slot_whose_start_fails_waits_for_its_next_restart(space):
     run = await slot_run(k, "x1", "a")
     await k.do(nuspace.cell.remove(nuspace.Cell.from_id(p)))
     await ended(k, run)
-    # Restarting a removed plane's slot: the add raises Removed, reported, nav goes on.
+    # Restarting a removed plane's slot: it waits for the plane, nav goes on.
     await k.do(web.restart_slot("x1", "a"))
     await open_slots(k, "x1", a=p, b=q)
     await slot_run(k, "x1", "b")
@@ -376,7 +403,7 @@ async def test_a_slot_whose_start_fails_waits_for_its_next_restart(space):
 
 @module_loop
 async def test_a_cell_restart_in_a_live_run_asks_the_runs_prog_for_it(space):
-    """The restart lands on the slot's run as the cell's new token; its prog runs it again.
+    """The restart lands on the cell's own Run under the slot's run as its new token; its prog runs it again.
 
     The test prog runs each cell once, so the rerun itself is nuverse's to
     test (``test_core``: a restart runs one cell again).
@@ -388,7 +415,7 @@ async def test_a_cell_restart_in_a_live_run_asks_the_runs_prog_for_it(space):
     run = await slot_run(k, "rc", "a")
     await k.until(lambda: k.read(attempt(run, c)), bool, SLOW)
     kept = await k.until(lambda: k.read(attempt(run, other)), bool, SLOW)
-    token = Space.execs[run].cells[c].token.fallback("")
+    token = Space.runs[nuspace.run.child_of(run, c)].token.fallback("")
     await k.run(web.restart_cell("rc", "a", c))
     assert await k.read(token) != ""
     # The run goes on, the other cell untouched, nav asked for nothing.
@@ -400,16 +427,17 @@ async def test_a_cell_restart_in_a_live_run_asks_the_runs_prog_for_it(space):
 
 
 @module_loop
-async def test_a_cell_restart_in_a_finished_slot_restarts_the_slot(space):
+async def test_a_cell_restart_in_a_finished_slot_restarts_the_slot_in_place(space):
     k = space
     p, (c,) = await web_plane(k, SET_42)
     await k.do(web.open_tab("rf"))
     await open_slots(k, "rf", a=p)
-    first = await slot_run(k, "rf", "a")
-    await ended(k, first)
+    run = await slot_run(k, "rf", "a")
+    await ended(k, run)
     await k.run(web.restart_cell("rf", "a", c))
-    second = await slot_run(k, "rf", "a", not_=first)
-    assert (await ended(k, second))["exit"] == "ok"
+    await k.until(lambda: k.read(nu.Len(nu.list(Space.runs[run].attempts))), lambda n: n == 2, SLOW)
+    assert (await ended(k, run))["exit"] == "ok"
+    assert await k.read(runs_of(p)) == [run]
     await k.do(web.close_tab("rf"))
 
 
@@ -488,11 +516,14 @@ async def test_a_failed_plane_waits_for_its_restart_and_never_loops(space):
     await k.do(web.open_tab("e1"))
     await open_slots(k, "e1", a=p)
     run = await slot_run(k, "e1", "a")
-    assert (await ended(k, run))["exit"] == EXIT_FAILED
+    # The plane's own prog returned; its cell failed: the slot reads both.
+    row = await ended(k, run)
+    assert row["exit"] == "ok" and row["failed_children"] != {}
     await asyncio.sleep(1.0)
-    assert await k.read(runs_of(p)) == [run]
+    assert len(await k.read(nu.list(Space.runs[run].attempts))) == 1
     await k.do(web.restart_slot("e1", "a"))
-    await slot_run(k, "e1", "a", not_=run)
+    await k.until(lambda: k.read(nu.Len(nu.list(Space.runs[run].attempts))), lambda n: n == 2, SLOW)
+    assert await k.read(runs_of(p)) == [run]
     await k.do(web.close_tab("e1"))
 
 
@@ -522,9 +553,10 @@ async def test_a_start_that_raises_is_said_once_by_its_slot_and_waits_for_a_rest
 async def test_a_restarted_slots_turn_is_ended_by_its_cancel_not_by_its_tab_closing(space):
     """A closed tab's row reads no token, which is not a new one: the turn stays until it is cancelled.
 
-    A turn that ended on the close too would be in its stop when the
-    cancel lands, and a stop cut there leaves the run live with no slot.
-    The turn runs on a Conn of its own, so nav's fold holds no arm for it.
+    A turn that ended on the close too would start the next one, which
+    asks nothing for a slot with no row and leaves the stop to the cancel.
+    The turn runs on a Conn of its own, so nav's fold holds no arm for it;
+    its open's stop is :func:`slot`'s, so the run is stopped here by hand.
     """
     k = space
     p, _ = await web_plane(k, FOREVER)
@@ -534,15 +566,20 @@ async def test_a_restarted_slots_turn_is_ended_by_its_cancel_not_by_its_tab_clos
         nustd.kv.atomic(row.run.on_change()), nustd.kv.atomic(row.run.fallback("") != "")
     )
     closed = recorded >> nustd.kv.atomic(web.close_tab("tc")) >> nu.Delay(0.5)
-    turn = _turn(nu.Str("tc"), nu.Str("a"), nu.Str("o1"), nu.Str("rs1"), nu.Str(_BOOK.at))
-    raced = nu.Race(turn >> MADE.set("ended"), closed >> MADE.set("held"))
+
+    def turn(made: nu.ObjectRef, held: nu.ObjectRef) -> nu.Nu:
+        args = (nu.Str("tc"), nu.Str("a"), nu.Str("o1"), nu.Str("rs1"), nu.Str(_BOOK.at))
+        return _turn(*args, made, held)
+
+    raced = nu.Race(nu.let(turn, made="", held="") >> MADE.set("ended"), closed >> MADE.set("held"))
     opened = nustd.kv.atomic(CONN_STORE.init()) >> nustd.kv.atomic(web.open_tab("tc") >> restarted)
     own = nustd.kv.memory_navigator(tags=(CONN_STORE.root,))
     await k.run(nu.With(own, body=opened >> raced))
     assert await k.run(MADE) == "held"
-    # The cancel that ended it stopped its run.
     (run,) = await k.read(runs_of(p))
-    assert (await ended(k, run))["by"] == BY
+    assert await k.read(Space.runs[run].by) == BY
+    await k.do(nuspace.run.stop(run))
+    await ended(k, run)
 
 
 @module_loop
@@ -585,8 +622,8 @@ async def test_a_tab_cell_run_with_no_web_fails_and_the_kernel_goes_on(space):
     c = await k.made(nuspace.cell.add(p, SET_42, fabrics=["ui"], classes=["web"], id_into=MADE))
     env = {"web": {"sid": "nw-cell", "slot": "a", "plane": p, "address": _DEAD}}
     run = await k.start(p, env=env, by="test")
-    assert (await ended(k, run))["exit"] == EXIT_FAILED
-    row = await k.read(Space.execs[run].cells[c].extract())
+    assert (await ended(k, run))["failed_children"] == {c: True}
+    row = await k.read(child(run, c))
     assert row["exit"] == EXIT_FAILED
     assert f"No web answers at {_DEAD}" in row["error"]
     # The kernel is untouched: the next run, on no tab, runs bare.
@@ -689,7 +726,7 @@ async def test_an_empty_serve_plane_runs_a_cell_someone_else_adds(space):
     assert await k.read(is_live(run)) is True
     # Not from this tab: an op anywhere adds the first cell.
     c = await k.made(nuspace.cell.add(p, SET_42, fabrics=["ui"], id_into=MADE))
-    exit_ = Space.execs[run].cells[c].exit.fallback("")
+    exit_ = Space.runs[nuspace.run.child_of(run, c)].exit.fallback("")
     assert await k.until(lambda: k.read(exit_), bool, SLOW) == "ok"
     assert await k.read(is_live(run)) is True
     assert await k.read(runs_of(p)) == [run]
@@ -716,7 +753,7 @@ async def test_a_plane_draws_its_planeref_and_its_plain_child_stays_headless(spa
         assert painted.payload == {"protocol": 3}
         assert painted.chain[-1][1] == "Plane"
         # The child drew nothing anywhere: its bare write had no session to reach.
-        row = await k.read(Space.execs[run].cells[c].extract())
+        row = await k.read(child(run, c))
         assert row["exit"] == EXIT_FAILED
         assert "Session" in row["error"]
         assert [f for f in tab.frames if "leak" in tuple(f.ref)] == []
@@ -802,7 +839,7 @@ async def _started(k: Kernel, run: str) -> None:
 
 
 async def _asks_again(tmp_path, first: nu.Nu, why: str) -> None:
-    """A slot's run ended by kernel ``first`` going away, as ``why``: nav asks again, the next kernel starts it."""
+    """A slot's run ended by kernel ``first`` going away, as ``why``: nav restarts it in place, the next kernel begins it."""
     data = str(tmp_path / "data")
     (tmp_path / "data" / "store").mkdir(parents=True)
     k = await _nav_alone(data)
@@ -813,25 +850,30 @@ async def _asks_again(tmp_path, first: nu.Nu, why: str) -> None:
         run = await slot_run(k, "k1", "a")
         one = _Up(data, first, f"{NAME}-one")
         await one.up()
-        await _started(k, run)
+        held = await attempted(k, run)
         await one.down()
         if why == LEFT_OVER:
-            # A crash ends nothing: the run is left started, for the next kernel's reap.
-            assert not await k.read(Space.runs[run].ended_at.exists())
+            # A crash ends nothing: the run is left running, for the next kernel's reap.
+            assert await k.read(Space.runs[run].state) == "running"
         else:
-            assert (await ended(k, run))["error"] == why
+            # Ended by the close, then restarted by nav: pending, its last end kept.
+            row = await k.until(
+                lambda: k.read(Space.runs[run].extract()),
+                lambda r: r.get("ended_at") is not None and r.get("state") == "pending",
+                SLOW,
+            )
+            assert row["error"] == why
         two = _Up(data, kernel.driver(), f"{NAME}-two")
         await two.up()
         try:
-            row = await ended(k, run)
-            assert row["error"] == why
-            if why == LEFT_OVER:
-                assert row["exit"] == EXIT_LOST
-            again = await slot_run(k, "k1", "a", not_=run)
-            await _started(k, again)
-            assert await k.read(Space.runs[again].by) == BY
+            await attempted(k, run, not_=held)
+            (last,) = await k.read(nu.list(Space.runs[run].attempts))
+            assert last[0] == held
+            assert last[3] == (EXIT_LOST if why == LEFT_OVER else "interrupted")
+            assert await k.read(web.Conn.connections["k1"].slots["a"].run) == run
+            assert await k.read(runs_of(p)) == [run]
             await k.do(web.close_tab("k1"))
-            await ended(k, again)
+            await ended(k, run)
         finally:
             await two.down()
     finally:

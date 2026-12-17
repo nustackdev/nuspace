@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from _support.made import MADE
+
 import nu
 import nuspace
 from nu.lang import UNSET, wire
@@ -24,7 +26,6 @@ def test_the_top_level_is_the_everyday_list():
             "cell",
             "cell_body",
             "errors",
-            "execs",
             "blobs",
             "load",
             "plane",
@@ -34,6 +35,8 @@ def test_the_top_level_is_the_everyday_list():
     )
     assert nuspace.plane is ops.plane
     assert nuspace.run is ops.run
+    assert not hasattr(nuspace, "execs")
+    assert not hasattr(ops, "execs")
     assert nuspace.cell_body is nuspace.kernel.cell_body
     assert not hasattr(nuspace.kernel, "supervise")
     assert not hasattr(nuspace, "at")
@@ -78,11 +81,15 @@ def test_run_op_terms_go_over_the_wire_to_a_worker():
     terms = [
         nuspace.run.add(Cell.from_id("p")),
         nuspace.run.wait("r"),
-        nuspace.run.end("r", "ok"),
-        nuspace.execs.restart("r", "c"),
+        nuspace.run.begin("r", version=1, ran="", into=MADE),
+        nuspace.run.ensure_child("r", "c", into=MADE),
+        nuspace.run.end("r", "a", "ok"),
+        nuspace.run.settle("r", version=1, ran="", exit="failed"),
+        nuspace.run.restart("r"),
+        nuspace.run.stop("r"),
+        nuspace.run.child_of("r", "c"),
         nuspace.cell_body(["root", "p"], run="r"),
-        nuspace.cell_body(["root", "p", "c"], run="r", key="c", version=1, ran=""),
-        nuspace.execs.key_below(["root", "p"], 2, "c"),
+        nuspace.cell_body(["root", "p", "c"], run="r2", version=1, ran=""),
     ]
     for term in terms:
         assert isinstance(wire.loads(wire.dumps(term)), nu.Nu)

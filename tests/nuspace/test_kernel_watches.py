@@ -1,4 +1,4 @@
-"""What wakes the kernel's watches: an exec body's ask watch and ``run.wait``, by slot, not by row.
+"""What wakes the kernel's watches: a body's one watch and ``run.wait``, by slot, not by row.
 
 On sqlite, as the production stores: a commit notifies each key once.
 """
@@ -14,7 +14,7 @@ from _support.made import MADE
 import nu
 import nuspace
 from nuspace.kernel.body import _asked_change
-from nuspace.shapes import EXIT_OK, ROOT, Space
+from nuspace.shapes import EXIT_OK, ROOT, STATE_ENDED, Space
 
 
 STORES = ("sqlite",)
@@ -27,14 +27,14 @@ async def do(store, term):
 
 
 @pytest.fixture
-async def run(store):
-    """A run of plane ``p`` (cell ``c``) with an exec row for ``c``, begun."""
+async def runs(store):
+    """A top-level Run of plane ``p`` and the child Run of its cell ``c``, both begun."""
     await do(store, fixed.plane(ROOT, PROG, id="p", name="p") >> fixed.cell("p", PROG, id="c"))
     r = await store.made(nuspace.atomic(nuspace.run.add(nuspace.Cell.from_id("p"), into=MADE)))
-    await do(store, nuspace.run.start(r))
-    begun = nuspace.execs.begin(r, "c", [ROOT, "p", "c"], version=1, ran="", into=MADE)
-    await store.made(nuspace.atomic(begun))
-    return r
+    await store.made(nuspace.atomic(nuspace.run.begin(r, version=1, ran="", into=MADE)))
+    c = await store.made(nuspace.atomic(nuspace.run.ensure_child(r, "c", into=MADE)))
+    await store.made(nuspace.atomic(nuspace.run.begin(c, version=1, ran="", into=MADE)))
+    return r, c
 
 
 async def _heard(store, change: nu.Nu, writes: list[nu.Nu]) -> int:
@@ -57,34 +57,50 @@ async def _heard(store, change: nu.Nu, writes: list[nu.Nu]) -> int:
     return heard[0]
 
 
-async def test_an_output_flush_wakes_no_exec_body(store, run):
-    row, rows = Space.execs[run].cells["c"], Space.runs[run]
-    flushes = [
-        rows.out.extend([[0.0, "stdout", "x"]]),
+def watch_of(r: str, c: str) -> nu.Nu:
+    """The child body's one watch."""
+    return _asked_change(Space.runs[c], Space.runs[r])
+
+
+async def test_an_output_flush_or_a_restart_wakes_no_child_body(store, runs):
+    r, c = runs
+    row, up = Space.runs[c], Space.runs[r]
+    quiet = [
+        up.out.extend([[0.0, "stdout", "x"]]),
         row.out.extend([[0.0, "stdout", "y"]]),
         row.version.set(2),
-        rows.carrier.set({"pid": 1}),
+        up.carrier.set({"pid": 1}),
+        # A restart needs no watch: the manager cancels the body.
+        nuspace.run.restart(c),
     ]
-    assert await _heard(store, _asked_change(nu.Str(run), nu.Str("c")), flushes) == 0
+    assert await _heard(store, watch_of(r, c), quiet) == 0
 
 
-@pytest.mark.parametrize("slot", ["exec interrupt", "exec stop", "run interrupt", "run end"])
-async def test_each_ask_wakes_an_exec_body_once(store, run, slot):
+@pytest.mark.parametrize("slot", ["own interrupt", "own stop", "parent interrupt", "parent end"])
+async def test_each_ask_wakes_a_child_body_once(store, runs, slot):
+    r, c = runs
     asks = {
-        "exec interrupt": nuspace.execs.interrupt(run, "c"),
-        "exec stop": Space.execs[run].cells["c"].stopped_at.set(1.0),
-        "run interrupt": nuspace.run.interrupt(run),
-        "run end": Space.runs[run].ended_at.set(1.0),
+        "own interrupt": nuspace.run.interrupt(c),
+        "own stop": nuspace.run.stop(c),
+        "parent interrupt": nuspace.run.interrupt(r),
+        "parent end": Space.runs[r].state.set(STATE_ENDED),
     }
-    assert await _heard(store, _asked_change(nu.Str(run), nu.Str("c")), [asks[slot]]) == 1
+    assert await _heard(store, watch_of(r, c), [asks[slot]]) == 1
 
 
-async def test_wait_sits_through_output_and_an_interrupt_and_returns_on_the_end(store, run):
-    waiting = asyncio.create_task(store.run(nuspace.bracketed(nuspace.run.wait(run))))
+async def test_wait_sits_through_output_an_interrupt_and_a_restart_and_returns_on_the_end(
+    store, runs
+):
+    r, _ = runs
+    waiting = asyncio.create_task(store.run(nuspace.bracketed(nuspace.run.wait(r))))
     await asyncio.sleep(0.2)
-    await do(store, Space.runs[run].out.extend([[0.0, "stdout", "x"]]))
-    await do(store, nuspace.run.interrupt(run))
+    await do(store, Space.runs[r].out.extend([[0.0, "stdout", "x"]]))
+    await do(store, nuspace.run.interrupt(r))
+    first = await store.read(Space.runs[r].attempt)
+    await do(store, nuspace.run.restart(r) >> nuspace.run.end(r, first, EXIT_OK))
     await asyncio.sleep(0.3)
     assert not waiting.done()
-    await do(store, nuspace.run.end(run, EXIT_OK))
+    token = await store.read(Space.runs[r].token)
+    again = await store.made(nuspace.atomic(nuspace.run.begin(r, version=1, ran=token, into=MADE)))
+    await do(store, nuspace.run.end(r, again, EXIT_OK))
     await asyncio.wait_for(waiting, 5)

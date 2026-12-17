@@ -8,11 +8,12 @@ It holds what the device knows of the slot and the plane never says:
 - ``set_fallback {reason, error}``, or ``null`` once there is none: why the
   slot shows no plane body (:data:`FALLBACKS`). A broken plane is never a
   blank slot.
-- ``set_run {run}``: the run whose drawing the slot shows. Everything a
-  run draws sits under ``shell/ui/<slot>/<run>``; the browser shows only
-  the subtree this names and drops the slot's other run subtrees, so a
-  restarted slot never mixes the old run's drawing into the new one.
-  ``""``: no run (an explorer slot, or none started yet).
+- ``set_run {run}``: the run whose drawing the slot shows, said again for
+  each new attempt of it. Everything a run draws sits under
+  ``shell/ui/<slot>/<run>``; the browser shows only the subtree this names
+  and drops the slot's other run subtrees. A restart is a new attempt on
+  the same run, so it draws in place. ``""``: no run (an explorer slot,
+  or none started yet).
 - ``explorer.*``: the explorer's facts and cards while the slot's viewer
   is the explorer (:mod:`.explorer`).
 
@@ -179,8 +180,9 @@ def slot_ui(shell: Ref, slot: StrArg) -> SectionRef:
 def run_ui(shell: Ref, slot: StrArg, run: StrArg) -> SectionRef:
     """Everything one run draws in one slot under ``shell``: ``shell/ui/<slot>/<run>``.
 
-    The plane's PlaneRef sits at ``<plane>`` in it, each cell's ui at
-    ``<cell>``. A restarted slot draws under its new run, so a late frame
-    of the old one never lands in the new drawing (``set_run``).
+    ``run`` is the slot's top-level Run: every Run below it draws here
+    too. The plane's PlaneRef sits at ``<plane>`` in it, each cell's ui at
+    ``<cell>``. A restart is a new attempt on the same Run, so it draws
+    in the same place.
     """
     return SectionRef(run, section_cls=nustd.ui.Column, parent_ref=slot_ui(shell, slot))

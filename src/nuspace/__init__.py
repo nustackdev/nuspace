@@ -4,8 +4,8 @@ The top level holds the everyday names only:
 
 - the roots: :class:`Space` (what the space is) and :class:`State` (what
   programs keep); the record shapes are under :mod:`nuspace.shapes`.
-- the core op modules: ``nuspace.plane``, ``.cell``, ``.run``,
-  ``.execs``. Write the module in front,
+- the core op modules: ``nuspace.plane``, ``.cell``, ``.run``.
+  Write the module in front,
   ``nuspace.plane.add(...)``. They are attributes, not submodules:
   ``import nuspace.plane`` does not work.
 - cells: :class:`Cell` (a cell by path, resolved when it runs: its
@@ -15,7 +15,7 @@ The top level holds the everyday names only:
   (where the web device serves it: ``nuspace.blobs.url(id)``).
 - brackets: ``nuspace.atomic``, ``nuspace.bracketed``.
 - the kernel contract a plane's prog builds on: ``nuspace.cell_body``
-  (binds ``Here``, writes the run's or exec's end) and ``nuspace.load``
+  (begins an attempt of a Run, binds ``Here``, writes its end) and ``nuspace.load``
   (a node's prog, its selectors applied). How a plane runs its children is
   nuverse's (its core progs).
 - Entities: :class:`Entity`, the base of a kind; the rest of the Entity
@@ -34,7 +34,7 @@ from nuspace.cell import Cell
 from nuspace.entity import Entity
 from nuspace.kernel.body import cell_body, load
 from nuspace.kernel.here import Here
-from nuspace.ops import cell, execs, plane, run
+from nuspace.ops import cell, plane, run
 from nuspace.ops.brackets import atomic, bracketed
 from nuspace.shapes import Blobs, Space, State, blobs
 
@@ -52,7 +52,6 @@ __all__ = [
     "cell",
     "cell_body",
     "errors",
-    "execs",
     "load",
     "plane",
     "run",
