@@ -11,6 +11,7 @@ separately here.
 
 ## 0.9.0 - 2026-12-20
 
+- Require the nuverse release whose planes follow runs restarted in place
 - Release nuspace 0.9.0, nuspace-ui 0.9.0
 - The scopes bench passes the lint naming rules again
 - The kernel's docs name no store backend, so the driver border check passes
