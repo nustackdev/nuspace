@@ -2,15 +2,16 @@
 
 ## Packages shipped from this repo
 
-- **nuspace** (the runtime, the `nuspace` command) — 0.8.4
-- **nuspace-ui** (the compiled web bundle) — 0.8.4
+- **nuspace** (the runtime, the `nuspace` command) — 0.9.0
+- **nuspace-ui** (the compiled web bundle) — 0.9.0
 
 Below is the changelog for **nuspace** - the full commit stream. Newest first.
 The `nuspace-ui` wheel is the same source tree's vite output and is not tracked
 separately here.
 
-## Unreleased
+## 0.9.0 - 2026-12-20
 
+- Release nuspace 0.9.0, nuspace-ui 0.9.0
 - The scopes bench passes the lint naming rules again
 - The kernel's docs name no store backend, so the driver border check passes
 - Cells draw on first sight; menus, sidebar and status read rows the tab watches
