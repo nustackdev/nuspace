@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- The kernel's docs name no store backend, so the driver border check passes
 - Cells draw on first sight; menus, sidebar and status read rows the tab watches
 - An empty plane's input hint waits a moment, so loading planes never flash it
 - Opening the plane already shown by its link keeps its name in the address

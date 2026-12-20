@@ -27,7 +27,7 @@ Whoever kills a run writes its end. Interrupt is cooperative and needs no
 arm: every body watches the store.
 
 The loop follows each run by its id (:func:`loop`). A run whose add
-notification is lost (rare: a redis reconnect, a publisher overflow) is not
+notification is lost (rare: a store reconnect, a publisher overflow) is not
 hosted until the next kernel start; that is accepted. One dispatcher runs
 per space (the kernel lock) and a run's arms never overlap: a fresh arm
 waits for the one before it to unwind, so an arm cancelled while its run is
@@ -286,7 +286,7 @@ def loop() -> nu.Nu:
     a notice is never history.
 
     No re-read of the live set after startup: a run whose add notification
-    is lost (rare: a redis reconnect, a publisher overflow) is not hosted
+    is lost (rare: a store reconnect, a publisher overflow) is not hosted
     until the next kernel start. That is accepted.
 
     Needs :func:`bound` around it, inside the stores and the kernel's mp
