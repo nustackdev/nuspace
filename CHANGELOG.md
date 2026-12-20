@@ -9,6 +9,10 @@ Below is the changelog for **nuspace** - the full commit stream. Newest first.
 The `nuspace-ui` wheel is the same source tree's vite output and is not tracked
 separately here.
 
+## Unreleased
+
+- Dev runs take invisibles from its sibling checkout, as virtuals already was
+
 ## 0.9.0 - 2026-12-20
 
 - Web tests keep one dialog context when run against the released kit

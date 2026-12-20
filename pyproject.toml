@@ -78,6 +78,7 @@ exclude = [
 
 [tool.uv.sources]
 virtuals-py = { path = "../virtuals", editable = true }
+invisibles-py = { path = "../invisibles", editable = true }
 nuspace-ui = { path = "./pkgs/ts/nuspace-ui", editable = true }
 nucore = { path = "../nu", editable = true }
 nustd = { path = "../nu/pkgs/nustd", editable = true }
