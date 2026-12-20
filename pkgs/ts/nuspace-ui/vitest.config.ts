@@ -61,7 +61,7 @@ export default defineConfig({
 				// that bites: the kit's store is a zustand store, zustand imports
 				// react, and the copy it resolves is the WRONG react. Inlining
 				// puts it back through vite, alias and all.
-				inline: [/zustand/, /prosemirror-/, /radix-ui/, ...(KIT ? [/cmdk/, /vaul/] : [])],
+				inline: [/zustand/, /prosemirror-/, /radix-ui/, /cmdk/, /vaul/],
 			},
 		},
 		// jsdom, because the cell-boundary keyboard is a DOM ordering claim
