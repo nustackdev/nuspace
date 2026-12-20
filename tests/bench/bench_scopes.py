@@ -94,7 +94,7 @@ class REDIS:
     on = False
 
 
-class Space_:
+class BenchSpace:
     """The four stores on sqlite under a temp dir, open while the bench runs."""
 
     def __init__(self) -> None:
@@ -176,7 +176,7 @@ async def _timed(space, term, runs=5) -> tuple[float, int]:
 async def bench_ops(n: int) -> list[tuple[str, float, int]]:
     from nuspace.web.ops.info import plane_facts
 
-    async with Space_() as space:
+    async with BenchSpace() as space:
         await space.do(_plane(ROOT, "p", "p"))
         for i in range(3):
             await space.do(_plane("p", f"k{i}", f"k{i}"))
@@ -300,7 +300,7 @@ async def bench_wakes(n: int) -> tuple[list, dict]:
     from nustd.ui.core.session import Session
 
     _splice_pass_counter()
-    async with Space_() as space:
+    async with BenchSpace() as space:
         await space.run(install_roles())
         await space.run(ensure_favorites())
         await space.do(_plane(ROOT, "top", "Top"))
