@@ -1,124 +1,99 @@
-"""Space: the root of ``space.db``, what the space is. Info, nodes, entries, indexes, removals, runs."""
+"""The shapes of the ``Space`` store: nodes, entries, content and indexes, flat by cell id."""
 
 from __future__ import annotations
 
+from virtuals.views import FlatDictView
+
 import nu
-import nustd.kv
-
-from .node import Children, Node
-from .run import Run, RunExecs, RunIndexes
+import nustd.kv as kv
 
 
-__all__ = ["FORMAT", "Ids", "Indexes", "Info", "LogIds", "OrderedIds", "Removal", "Space"]
+__all__ = [
+    "FORMAT",
+    "ROOT",
+    "ChildIds",
+    "ChildNames",
+    "Content",
+    "Indexes",
+    "Info",
+    "Node",
+    "Space",
+    "SpecCells",
+]
 
 
-#: The store layout this nuspace reads and writes. Written at create; a
-#: space of another format is refused at open. No converter: format 1 kept
-#: planes and cells as two row kinds, format 2 keeps nodes and entries.
-FORMAT = 2
+#: The store layout. A store of another format is refused.
+FORMAT = 3
+
+#: The id of the root cell.
+ROOT = "root"
 
 
 class Info(nu.Shape):
-    """``Space.info``: about the space as a whole.
+    """About the space as a whole."""
 
-    ``format`` is the store layout number (:data:`FORMAT`), ``created_at``
-    when the space was made and ``throwaway`` whether it was made to be
-    removed at close (``nuspace run --tmp``), all written once, at create.
-    A space made before ``throwaway`` existed has none: read it with
-    ``.fallback(False)``. ``path`` (the space dir) and ``opened_at`` are
-    rewritten at every open.
+    format = kv.IntRef.slot()
+    created_at = kv.FloatRef.slot()
+
+
+class Node(nu.Shape):
+    """A cell itself. Says nothing about where it is. ``name`` is absent while it has none.
+
+    An attribute is one row whatever its value, so a new value can be of another kind.
     """
 
-    format = nustd.kv.IntRef.slot()
-    path = nustd.kv.StrRef.slot()
-    created_at = nustd.kv.FloatRef.slot()
-    throwaway = nustd.kv.BoolRef.slot()
-    opened_at = nustd.kv.FloatRef.slot()
+    name = kv.StrRef.slot()
+    cls = kv.PrimitiveListRef.slot()
+    attributes = kv.DictRef.slot(object, view=FlatDictView)
 
 
-class Ids(nu.Shape):
-    """One keyed level of an index: ``...[x].ids``, what the index holds for ``x``."""
+class ChildIds(nu.Shape):
+    """The entries under one parent: child ids in order. The value is always ``True``."""
 
-    ids = nustd.kv.DictRef.slot(str)
-
-
-class LogIds(nu.Shape):
-    """One keyed level of an index kept in the order its ids were added: ``...[x].ids``."""
-
-    ids = nustd.kv.LogDictRef.slot(bool)
+    children = kv.OrderedDictRef.slot(bool)
 
 
-class OrderedIds(nu.Shape):
-    """One keyed level of an index kept in sibling order: ``...[x].ids``."""
+class Content(nu.Shape):
+    """What a cell holds of a Spec. ``args`` is Python source. Nothing writes it yet."""
 
-    ids = nustd.kv.OrderedDictRef.slot(bool)
+    spec = kv.StrRef.slot()
+    version = kv.StrRef.slot()
+    args = kv.StrRef.slot()
+    hash = kv.StrRef.slot()
+
+
+class ChildNames(nu.Shape):
+    """The names taken under one parent: name to child id."""
+
+    ids = kv.DictRef.slot(str)
+
+
+class SpecCells(nu.Shape):
+    """The cells that use one Spec. The value is always ``True``."""
+
+    ids = kv.DictRef.slot(bool)
 
 
 class Indexes(nu.Shape):
-    """``Space.indexes``: what finds a node or an entry without a scan.
+    """What is found without a scan. Written in the same commit as the fact.
 
-    Written in the same commit as the records they mirror. Nested keys, one
-    level per key part:
-
-    - ``by_node[node].ids[container]``: the containers a node has an entry
-      in, live and stamped, oldest first. A plane has one, a cell one per
-      plane it sits in: its parents, its link count, the way up to root.
-    - ``by_name[container].ids[name]``: the node a live entry names. The
-      path walk takes one get per segment; the name check on add, rename,
-      transfer, restore and link is one get.
-    - ``by_spec[spec].ids[node]``: the nodes made from a spec, oldest first.
-      ``.last()`` is the newest, one seek (what ``--with`` opens).
-    - ``planes[node]``, ``cells[node]``: every plane and every cell ever
-      added, in creation order, appended by the add (root is in neither).
-      Paged both ways: ``keys(after=)`` oldest first, ``reversed_keys(before=)``
-      newest first. Append only: nodes are stamped, never deleted.
-    - ``child_planes[plane].ids``: a plane's live child planes, in the
-      order their entries hold, so a tree reads a branch without walking
-      its cells. Written by a plane's add, move, transfer, remove and
-      restore (a cell's ops never change it). Kept together with the
-      entries' counts (``Children.cell_count``, ``.plane_count``): a space
-      made before either gets both from its first kernel start
-      (``nuspace.shapes.stores.backfill``), and until then every write to
-      them is skipped and readers walk the entries.
+    - ``parents[id]``: the parent. Absent for root and a cell with no entry.
+    - ``by_name[parent].ids[name]``: the child with this name.
+    - ``by_spec[spec].ids[id]``: the cells that use this Spec.
+    - ``detached[id]``: the cells with no entry, root aside.
     """
 
-    by_node = nustd.kv.DictRef.slot(LogIds)
-    by_name = nustd.kv.DictRef.slot(Ids)
-    by_spec = nustd.kv.DictRef.slot(LogIds)
-    planes = nustd.kv.LogDictRef.slot(bool)
-    cells = nustd.kv.LogDictRef.slot(bool)
-    child_planes = nustd.kv.DictRef.slot(OrderedIds)
-
-
-class Removal(nu.Shape):
-    """One removal in ``Space.removed``: the entry stamped, by its two ids."""
-
-    container = nustd.kv.StrRef.slot()
-    node = nustd.kv.StrRef.slot()
+    parents = kv.DictRef.slot(str)
+    by_name = kv.DictRef.slot(ChildNames)
+    by_spec = kv.DictRef.slot(SpecCells)
+    detached = kv.DictRef.slot(bool)
 
 
 class Space(nu.Shape):
-    """The root of ``space.db``, and its store's tag.
+    """The root shape, and the tag its store is bound under."""
 
-    ``nodes`` is flat by id, so any node is one read away. ``entries``
-    places nodes in planes, by container then node, in order (the tree, and
-    a cell's links). :data:`~nuspace.shapes.node.ROOT` is the root plane
-    ``/``. Nothing is deleted: a removal stamps the entry it went through
-    and logs it in ``removed``, keyed ``<container>/<node>``, oldest first,
-    in the same commit (a restore takes the log entry back). ``runs`` holds
-    every kernel-dispatched run, ``execs[run]`` the cells executing inside
-    one, ``run_indexes`` what relates them to nodes (:mod:`.run`).
-
-    kv refs find their navigator by root shape class, so this class is the
-    tag ``space.db`` is bound under. What programs keep is in the other
-    store, under :class:`~nuspace.shapes.state.State`. Only ids cross.
-    """
-
-    info = nustd.kv.ShapeRef.slot(Info)
-    nodes = nustd.kv.DictRef.slot(Node)
-    entries = nustd.kv.DictRef.slot(Children)
-    indexes = nustd.kv.ShapeRef.slot(Indexes)
-    removed = nustd.kv.LogDictRef.slot(Removal)
-    runs = nustd.kv.DictRef.slot(Run)
-    execs = nustd.kv.DictRef.slot(RunExecs)
-    run_indexes = nustd.kv.ShapeRef.slot(RunIndexes)
+    info = kv.ShapeRef.slot(Info)
+    nodes = kv.DictRef.slot(Node)
+    entries = kv.DictRef.slot(ChildIds)
+    content = kv.DictRef.slot(Content)
+    indexes = kv.ShapeRef.slot(Indexes)

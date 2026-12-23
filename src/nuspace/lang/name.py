@@ -1,9 +1,9 @@
-"""Generated slugs: ``adjective-noun-xxxxxx``, eg ``quiet-breeze-k3XaPq``. What a node's id is.
+"""Generated slugs: ``adjective-noun-xxxxxx``, eg ``quiet-breeze-k3XaPq``. What a cell's id is.
 
 Two word lists kept in code, about 1k each: short, common, lowercase ascii
 words. No color words among the adjectives: the tail is the color. The tail
 is 6 base57 chars (no look-alikes), random, and seeds the gricon the UI
-draws for the node. About 3.6e16 slugs: a clash is unlikely, and the add
+draws for the cell. About 3.6e16 slugs: a clash is unlikely, and ``make``
 checks for one anyway.
 
 - :func:`generated_name`: a fresh slug, as a nu term. Plain nu on ``nustd.random``.

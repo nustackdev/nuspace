@@ -1,20 +1,14 @@
-"""Generated slugs: their shape, the word lists, the ids adds mint from them, free names."""
+"""Generated slugs: their shape and the word lists."""
 
 from __future__ import annotations
 
 import re
 
 import pytest
-from _support import fixed
 
 import nu
-import nuspace
-import nuspace.ops.node
-from nuspace.errors import Exists
-from nuspace.ops.node import free_name
-from nuspace.shapes import ROOT
-from nuspace.utils.checks import name_spelled
-from nuspace.utils.names import ADJECTIVES, BASE57, NAME_TRIES, NOUNS, generated_name
+from nuspace.lang.name import ADJECTIVES, BASE57, NOUNS, generated_name
+from nuspace.lang.slug import is_slug
 
 
 #: ``adjective-noun-xxxxxx``, the tail base57: no 0, I, O, l, o.
@@ -44,7 +38,7 @@ def test_a_generated_name_is_adjective_noun_tail_and_spelled_right():
         adjective, noun, _tail = name.split("-")
         assert adjective in ADJECTIVES
         assert noun in NOUNS
-        name_spelled(name)  # raises Refused when spelled wrong
+        assert is_slug(name)
 
 
 def test_generated_names_vary():
@@ -65,17 +59,3 @@ def test_no_adjective_is_a_color():
 def test_the_tail_alphabet_has_no_look_alikes():
     assert len(set(BASE57)) == 57
     assert not set("0IOlo") & set(BASE57)
-
-
-async def test_free_name_is_the_wanted_name_when_free_else_none(store):
-    assert await store.read(nuspace.atomic(free_name(ROOT, "notes"))) == "notes"
-    await store.run(nuspace.atomic(nuspace.plane.add(ROOT, "s", name="notes")))
-    assert await store.read(nuspace.atomic(free_name(ROOT, "notes"))) == ""
-
-
-async def test_an_add_gives_up_after_the_cap_when_every_id_drawn_is_taken(store, monkeypatch):
-    taken = "quiet-breeze-k3XaPq"
-    await store.run(nuspace.atomic(fixed.plane(ROOT, "s", id=taken)))
-    monkeypatch.setattr(nuspace.ops.node, "generated_name", lambda: nu.Str(taken))
-    with pytest.raises(Exists, match=f"no free id after {NAME_TRIES} tries"):
-        await store.run(nuspace.atomic(nuspace.plane.add(ROOT, "s")))

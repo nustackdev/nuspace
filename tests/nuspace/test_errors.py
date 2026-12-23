@@ -1,4 +1,4 @@
-"""nuspace.errors: five reasons an op refuses, one LookupError base to catch them all."""
+"""nuspace.errors: three reasons an op refuses, one LookupError base to catch them all."""
 
 from __future__ import annotations
 
@@ -6,10 +6,10 @@ import pytest
 
 import nu
 import nuspace
-from nuspace.errors import Ended, Exists, Missing, NuspaceError, Refused, Removed
+from nuspace.errors import Exists, Missing, NuspaceError, Refused
 
 
-ERRORS = (Missing, Removed, Exists, Refused, Ended)
+ERRORS = (Missing, Exists, Refused)
 
 
 def test_every_error_is_a_nuspace_error_and_a_lookup_error():

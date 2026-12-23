@@ -1,142 +1,88 @@
-"""``follow_chain``: a pass whenever an entry or the parents of a node along a chain change.
-
-Planes ``a > b > c`` under root, followed on ``c``'s chain. Each hop's entry
-(name, removal, transfer out) and each node's parents wake one pass; a
-sibling's write, a reorder and a node's own slots wake none. A transfer
-moves the chain: the watch follows the new one and drops the old.
-"""
+"""The three watches: what wakes each one, and what does not."""
 
 from __future__ import annotations
 
-import asyncio
-
 import pytest
-from _support import fixed
-from _support.made import MADE
 
 import nu
-import nuspace
-from nuspace.shapes import ROOT, Space
-from nuspace.utils.tree import chain_of
-from nuspace.utils.watch import follow_chain
+import nustd.kv as kv
+from nuspace import ROOT, Cell, Missing, Space, add, attach, detach, edit, init_space, set_attribute
 
 
-STORES = ("memory", "sqlite")
+#: How long a subscription gets to open, and a notice to arrive.
+SETTLE = 0.05
 
-SRC = "s"
-
-#: How long a pass gets to land, or to (wrongly) land.
-SETTLE = 0.25
+TEAM, IDEAS, HELPER = (Cell.from_path(p) for p in ("/team", "/team/ideas", "/team/helper"))
 
 
-async def do(store, term):
-    return await store.run(nuspace.atomic(term))
+class Log(nu.Shape):
+    """What was told: a name per notice, and ``None`` before each change."""
+
+    told = nu.ListRef.slot(object)
 
 
-def cell(cid):
-    return nuspace.Cell.from_id(cid)
+async def heard(watch, *changes):
+    """The names of the cells ``watch`` tells of, per change, over ``/team`` with two cells and ``/other``."""
+    ctx = nu.Context().bind(dict, {}, Log)
+    made = add(ROOT, "team") >> add(ROOT, "other") >> add(TEAM, "ideas") >> add(TEAM, "helper")
+    driver = Log.told.set([]) >> nu.Delay(SETTLE)
+    for change in changes:
+        driver = driver >> Log.told.append(None) >> change >> nu.Delay(SETTLE)
+    flow = nu.ReactEvery(watch, lambda id: Log.told.append(Cell.from_id(id).name))
+    program = init_space() >> made >> nu.Delay(SETTLE) >> (flow & driver)
+    await nu.arun(nu.With(kv.memory_navigator(tags=(Space,)), body=program), ctx)
+    notices = []
+    for name in (await nu.arun(Log.told, ctx))[0]:
+        if name is None:
+            notices.append(set())
+        else:
+            notices[-1].add(name)
+    return notices
 
 
-class Passes:
-    """A count of passes, read by the test."""
-
-    def __init__(self) -> None:
-        self.n = 0
-
-    def body(self) -> nu.Nu:
-        @nu.host(base=nu.lang.ScalarAction, mutates=frozenset({0}))
-        def passed(_):
-            self.n += 1
-
-        return passed(0)
+async def test_on_change_tells_of_name_class_and_attributes():
+    assert await heard(
+        IDEAS.on_change(),
+        edit(IDEAS, cls=["web"]),
+        set_attribute(IDEAS, "icon", "bot"),
+        edit(IDEAS, name="plans"),
+        edit(TEAM, name="crew"),
+        edit(Cell.from_path("/crew/helper"), cls=["web"]),
+        attach(Cell.from_path("/crew/plans"), ROOT),
+    ) == [{"ideas"}, {"ideas"}, {"plans"}, set(), set(), set()]
 
 
-@pytest.fixture
-async def chain(store):
-    await do(store, fixed.plane(ROOT, SRC, id="a", name="a"))
-    await do(store, fixed.plane("a", SRC, id="b", name="b"))
-    await do(store, fixed.plane("b", SRC, id="c", name="c"))
-    await do(store, fixed.plane(ROOT, SRC, id="z", name="z"))
-    await do(store, fixed.cell("b", SRC, id="x", name="x"))
-    return store
+async def test_on_entry_change_tells_of_its_own_place_and_goes_along():
+    moved = Cell.from_path("/other/ideas")
+    assert await heard(
+        IDEAS.on_entry_change(),
+        attach(IDEAS, TEAM),
+        attach(HELPER, TEAM, first=True),
+        add(TEAM, "new", first=True),
+        edit(HELPER, name="aide"),
+        attach(TEAM, Cell.from_path("/other")),
+        attach(TEAM.at("/other/team/ideas"), Cell.from_path("/other")),
+        attach(moved, Cell.from_path("/other"), first=True),
+        edit(moved, cls=["x"]),
+        detach(moved),
+    ) == [{"ideas"}, set(), set(), set(), set(), {"ideas"}, {"ideas"}, set(), {"ideas"}]
 
 
-async def follow(store, term):
-    task = asyncio.create_task(store.run(term))
-    await asyncio.sleep(SETTLE)
-    return task
+async def test_on_children_change_tells_which_child():
+    assert await heard(
+        TEAM.on_children_change(),
+        add(TEAM, "new"),
+        attach(HELPER, TEAM, first=True),
+        edit(HELPER, name="aide", cls=["web"]),
+        edit(TEAM, cls=["board"]),
+        add(IDEAS, "deeper"),
+        attach(IDEAS, Cell.from_path("/other")),
+        attach(Cell.from_path("/other/ideas"), TEAM),
+        detach(IDEAS),
+        add(ROOT, "far"),
+    ) == [{"new"}, {"helper"}, set(), set(), set(), {"ideas"}, {"ideas"}, {"ideas"}, set()]
 
 
-async def stop(task):
-    task.cancel()
-    await asyncio.gather(task, return_exceptions=True)
-
-
-async def wakes(store, passes, term) -> int:
-    before = passes.n
-    await do(store, term)
-    await asyncio.sleep(SETTLE)
-    return passes.n - before
-
-
-async def test_a_pass_at_start_and_one_per_hop_change(chain):
-    passes = Passes()
-    task = await follow(chain, follow_chain(chain_of("c"), passes.body()))
-    try:
-        assert passes.n == 1
-        assert await wakes(chain, passes, nuspace.cell.rename(cell("b"), "bb")) == 1
-        assert await wakes(chain, passes, nuspace.cell.rename(cell("c"), "cc")) == 1
-        assert await wakes(chain, passes, nuspace.cell.remove(cell("a"))) == 1
-        assert await wakes(chain, passes, nuspace.cell.restore(cell("a"))) == 1
-    finally:
-        await stop(task)
-
-
-async def test_siblings_reorders_and_node_slots_wake_nothing(chain):
-    passes = Passes()
-    task = await follow(chain, follow_chain(chain_of("c"), passes.body()))
-    try:
-        assert await wakes(chain, passes, fixed.cell("b", SRC, id="y", name="y")) == 0
-        assert await wakes(chain, passes, nuspace.cell.rename(cell("x"), "xx")) == 0
-        assert await wakes(chain, passes, nuspace.cell.move(cell("c"), before="x")) == 0
-        assert await wakes(chain, passes, nuspace.cell.set_meta("c", {"k": 1})) == 0
-        assert await wakes(chain, passes, nuspace.cell.rename(cell("z"), "zz")) == 0
-    finally:
-        await stop(task)
-
-
-async def test_a_transfer_moves_the_watch_to_the_new_chain(chain):
-    passes = Passes()
-    task = await follow(chain, follow_chain(chain_of("c"), passes.body()))
-    try:
-        assert await wakes(chain, passes, nuspace.cell.transfer(cell("b"), "z")) >= 1
-        assert await wakes(chain, passes, nuspace.cell.rename(cell("a"), "aa")) == 0
-        assert await wakes(chain, passes, nuspace.cell.rename(cell("z"), "zz")) == 1
-    finally:
-        await stop(task)
-
-
-async def test_root_alone_passes_once(chain):
-    passes = Passes()
-    task = await follow(chain, follow_chain(nu.List.of(ROOT), passes.body()))
-    try:
-        assert passes.n == 1
-        assert await wakes(chain, passes, nuspace.cell.rename(cell("a"), "aa")) == 0
-    finally:
-        await stop(task)
-
-
-async def test_also_follows_a_stored_chain_rewritten_by_hand(chain):
-    run = await chain.made(nuspace.atomic(nuspace.run.add(cell("c"), into=MADE)))
-    stored = Space.runs[run].cell
-    await asyncio.sleep(SETTLE)  # the add's own notifications land before the watch binds
-    passes = Passes()
-    term = follow_chain(stored, passes.body(), also=stored.on_change())
-    task = await follow(chain, term)
-    try:
-        assert passes.n == 1
-        assert await wakes(chain, passes, stored.set(["root", "z"])) == 1
-        assert await wakes(chain, passes, nuspace.cell.rename(cell("b"), "bb")) == 0
-        assert await wakes(chain, passes, nuspace.cell.rename(cell("z"), "zz")) == 1
-    finally:
-        await stop(task)
+async def test_a_watch_on_no_cell_is_missing():
+    with pytest.raises(Missing, match="no cell at /nope"):
+        await heard(Cell.from_path("/nope").on_change())
