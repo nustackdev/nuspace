@@ -48,7 +48,7 @@ class Model:
     """Nodes, and the ids under each one in order. A change checks everything, then writes."""
 
     def __init__(self):
-        self.nodes, self.children = {}, {}
+        self.nodes, self.children, self.content = {}, {}, {}
         self._new(ROOT)
 
     def _new(self, id):
@@ -159,6 +159,12 @@ class Model:
             raise No(Refused)
         self.nodes[cell]["attributes"].pop(name, None)
 
+    def set_content(self, cell, spec, version, args):
+        self._need(cell)
+        if (spec, version, args) in NO_CONTENTS:
+            raise No(Refused)
+        self.content[cell] = {"spec": spec, "version": version, "args": args}
+
 
 def _sibling(place):
     return [place[side] for side in ("before", "after") if side in place]
@@ -193,6 +199,10 @@ def check_store(stored):
     assert indexes["by_name"] == {
         id: {"ids": dict(zip(names[id], children[id], strict=True))} for id in nodes
     }
+    contents = stored["content"]
+    assert set(contents) <= set(nodes), "a content is for a cell that is there"
+    listed = {(spec, id) for spec, row in indexes["by_spec"].items() for id in row["ids"]}
+    assert listed == {(content["spec"], id) for id, content in contents.items()}
     reached, tops = set(), [ROOT, *indexes["detached"]]
     while tops:
         reached.add(id := tops.pop())
@@ -258,6 +268,9 @@ VALUES = ("bot", "", "Notes v1.2", "3", 3, 3.0, -0.0, 10**30, True, False)
 NO_NAMES = ("", "a b", "a.b", "..", "a\n", "\u00e9", 5)
 NO_VALUES = (None, [1], {"w": 1}, (1,), b"x")
 NO_ATTRIBUTES = ("class", "id", "name", "a b", 3)
+#: A spec, a version and args.
+CONTENTS = (("x.a", "1", ""), ("x.a", "2", "{}"), ("x.b.c", "1", "not looked at"), ("y.a", "1", ""))
+NO_CONTENTS = (("x", "1", ""), ("x.", "1", ""), (None, "1", ""), ("x.a", "", ""), ("x.a", "1", 5))
 
 
 class _Dice:
@@ -300,8 +313,17 @@ class _Dice:
         cell, parent = self._one(cells, ["nowhere"]), self._one(cells, ["nowhere"])
         place = self._place(model.children.get(parent), cells)
         op = self.random.choices(
-            ["add", "attach", "edit", "set_attribute", "detach", "del_attribute", "make"],
-            [30, 30, 18, 8, 7, 5, 3],
+            [
+                "add",
+                "attach",
+                "edit",
+                "set_attribute",
+                "detach",
+                "del_attribute",
+                "make",
+                "set_content",
+            ],
+            [30, 30, 18, 8, 7, 5, 3, 8],
         )[0]
         if op == "add":
             name = self._one(NAMES, NO_NAMES)
@@ -316,6 +338,9 @@ class _Dice:
             args = {"cell": cell, "name": name, "value": value}
         elif op == "del_attribute":
             args = {"cell": cell, "name": self._one(ATTRIBUTES, NO_ATTRIBUTES)}
+        elif op == "set_content":
+            spec, version, args = self._one(CONTENTS, NO_CONTENTS)
+            args = {"cell": cell, "spec": spec, "version": version, "args": args}
         else:
             args = {"cell": cell} if op == "detach" else {"new": self._new()}
         return Change(op, args, self.random.choice(["id", "term", "cell", "path", "step"]))
@@ -402,7 +427,7 @@ def _compare(model, stored, ids, step):
     }
     assert not differ, f"after {step}: the nodes {differ} differ"
     assert {id: entry["children"] for id, entry in stored["entries"].items()} == children, step
-    assert stored["content"] == {} and stored["indexes"]["by_spec"] == {}, step
+    assert stored["content"] == {ids[label]: c for label, c in model.content.items()}, step
 
 
 def _text(id, nodes):

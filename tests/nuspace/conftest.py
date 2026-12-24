@@ -191,11 +191,14 @@ def traced(tmp_path):
 
 @pytest.fixture(scope="module")
 def small_and_large(tmp_path_factory):
-    """Two spaces with ``/n1`` among 20 and among 500 siblings, and as many cells below it."""
+    """Two spaces with ``/n1`` among 20 and among 500 siblings, and as many cells below it.
+
+    All of them hold the Spec ``x.spec``.
+    """
 
     def fill(parent, start, stop):
         def named(n):
-            return add(parent, nu.Str("n") + nu.str(n))
+            return add(parent, nu.Str("n") + nu.str(n), spec="x.spec", version="1")
 
         return kv.atomic(nu.ForRangeDo(start, stop, named))
 

@@ -6,7 +6,7 @@
     ├── info                        format, created_at
     ├── nodes[id]                   name, cls, attributes[name]
     ├── entries[id]                 children[child id], in order
-    ├── content[id]                 spec, version, args, hash
+    ├── content[id]                 spec, version, args
     └── indexes
         ├── parents[id]             the id of its parent
         ├── by_name[id]             ids[name of a child], the id of that child
@@ -70,12 +70,14 @@ class ChildIds(nu.Shape):
 
 
 class Content(nu.Shape):
-    """What a cell holds of a Spec. ``args`` is Python source. Nothing writes it yet."""
+    """What a cell holds of a Spec."""
 
+    #: The id of the Spec.
     spec = kv.StrRef.slot()
+    #: Of the Spec, as it was given.
     version = kv.StrRef.slot()
+    #: Python source.
     args = kv.StrRef.slot()
-    hash = kv.StrRef.slot()
 
 
 class ChildNames(nu.Shape):
@@ -99,7 +101,7 @@ class Indexes(nu.Shape):
     parents = kv.DictRef.slot(str)
     #: By the id of a parent.
     by_name = kv.DictRef.slot(ChildNames)
-    #: By spec.
+    #: By the id of a Spec. A row stays when its last cell is gone.
     by_spec = kv.DictRef.slot(SpecCells)
     #: By the id of a cell with no entry, root aside. Always ``True``.
     detached = kv.DictRef.slot(bool)
@@ -113,6 +115,6 @@ class Space(nu.Shape):
     nodes = kv.DictRef.slot(Node)
     #: By the id of the parent. Every cell has a row, also one with no children.
     entries = kv.DictRef.slot(ChildIds)
-    #: By cell id.
+    #: By cell id. Only cells that have one.
     content = kv.DictRef.slot(Content)
     indexes = kv.ShapeRef.slot(Indexes)

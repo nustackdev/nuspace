@@ -17,6 +17,7 @@ from nuspace import (
     init_space,
     make,
     set_attribute,
+    set_content,
 )
 
 
@@ -40,12 +41,17 @@ OPS = {
     "edit": edit(N1, name="new", cls=["web"], attributes={"size": 1}),
     "set_attribute": set_attribute(N1, "size", 1),
     "del_attribute": del_attribute(N1, "size"),
+    "set_content": set_content(N1, "x.other", "1"),
+    "add with a spec": add(ROOT, "new", spec="x.spec", version="1"),
 }
 
 
 @pytest.mark.parametrize("op", OPS)
 def test_an_op_costs_the_same_in_a_large_space(small_and_large, op):
-    """Among 20 and among 500 siblings, with 20 and with 500 cells below. Nothing is committed."""
+    """Among 20 and among 500 siblings, with 20 and with 500 cells below, all of one Spec.
+
+    Nothing is committed.
+    """
     calls = []
     for space in small_and_large:
         with pytest.raises(ZeroDivisionError):
@@ -116,6 +122,16 @@ RECORDS = {
     "set_attribute": (set_attribute(ideas, "size", 1), {"nodes ideas attributes"}),
     "del_attribute": (del_attribute(ideas, "size"), set()),
     "nothing": (edit(ideas), set()),
+    "first content": (
+        set_content(ideas, "x.spec", "1"),
+        {
+            "content ideas",
+            "content ideas spec",
+            "content ideas version",
+            "content ideas args",
+            "indexes by_spec x.spec",
+        },
+    ),
 }
 
 

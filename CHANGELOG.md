@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Cells hold a Spec from an installed package, with a version and args
 - The core gets its final structure, faster changes, freer selectors and a full test suite
 - A new core: cells in a tree, changed, found by path or selector, and watched
 - Dev runs take invisibles from its sibling checkout, as virtuals already was

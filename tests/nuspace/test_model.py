@@ -62,6 +62,7 @@ def test_the_runs_reach_every_change_and_every_refusal():
         "edit": (Missing, Exists, Refused),
         "set_attribute": (Missing, Refused),
         "del_attribute": (Missing, Refused),
+        "set_content": (Missing, Refused),
     }
     expected = {(op, reason) for op, refused in reasons.items() for reason in (None, *refused)}
     assert seen - {("init_space", None)} == expected

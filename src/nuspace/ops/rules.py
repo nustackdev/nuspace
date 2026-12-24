@@ -11,7 +11,7 @@ import nu
 import nustd.kv as kv
 from nu.lang import UNSET, is_null
 from nuspace.errors import Exists, Refused
-from nuspace.lang.slug import TAKEN, is_attribute_name, is_slug
+from nuspace.lang.slug import TAKEN, is_attribute_name, is_slug, is_spec_id
 from nuspace.store import Space
 
 
@@ -22,6 +22,9 @@ __all__ = [
     "Attributes",
     "Slug",
     "Slugs",
+    "SpecArgs",
+    "SpecId",
+    "SpecVersion",
     "free_name",
     "given",
     "take_name",
@@ -41,6 +44,9 @@ class Args(nu.Shape):
     classes = nu.ObjectRef.slot()
     attributes = nu.ObjectRef.slot()
     value = nu.ObjectRef.slot()
+    spec = nu.ObjectRef.slot()
+    version = nu.ObjectRef.slot()
+    args = nu.ObjectRef.slot()
 
 
 @nu.host
@@ -111,6 +117,33 @@ def Attributes(attributes: object) -> dict[str, str | int | float | bool]:  # no
         msg = f"the attributes {attributes!r} are not a dict"
         raise Refused(msg)
     return {_attribute_name(name): _attribute_value(v, name) for name, v in attributes.items()}
+
+
+@nu.host
+def SpecId(spec: object) -> str:  # noqa: N802
+    """The id of a Spec. Whether there is one is not asked."""
+    if not is_spec_id(spec):
+        msg = f"{spec!r} is not the id of a Spec, <package>.<name>"
+        raise Refused(msg)
+    return spec
+
+
+@nu.host
+def SpecVersion(version: object) -> str:  # noqa: N802
+    """The version of a Spec."""
+    if not (isinstance(version, str) and version):
+        msg = f"the version {version!r} is not a text, or is empty"
+        raise Refused(msg)
+    return version
+
+
+@nu.host
+def SpecArgs(args: object) -> str:  # noqa: N802
+    """The args for a Spec, as source. They are not run."""
+    if not isinstance(args, str):
+        msg = f"the args are of type {type(args).__name__}, not a text"
+        raise Refused(msg)
+    return args
 
 
 # --- names among siblings ---

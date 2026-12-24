@@ -21,6 +21,7 @@ LAYERS = {
     "lang": {"lang", "errors"},
     "store": {"store", "lang", "errors"},
     "cell": {"cell", "store", "lang", "errors"},
+    "specs": {"specs", "lang", "errors"},
     "ops": {"ops", "cell", "store", "lang", "errors"},
 }
 
@@ -34,18 +35,21 @@ def test_nuspace_exports_these_names():
         "NuspaceError",
         "Refused",
         "Space",
+        "Spec",
         "add",
         "attach",
         "del_attribute",
         "detach",
         "edit",
+        "find_spec",
         "init_space",
         "make",
         "set_attribute",
+        "set_content",
     }
 
 
-@pytest.mark.parametrize("layer", ["", ".cell", ".errors", ".lang", ".ops", ".store"])
+@pytest.mark.parametrize("layer", ["", ".cell", ".errors", ".lang", ".ops", ".specs", ".store"])
 def test_every_exported_name_is_there(layer):
     module = sys.modules["nuspace" + layer]
     assert len(set(module.__all__)) == len(module.__all__)
@@ -53,7 +57,7 @@ def test_every_exported_name_is_there(layer):
         assert hasattr(module, name)
 
 
-def test_importing_nuspace_pulls_in_no_server_and_no_specs():
+def test_importing_nuspace_pulls_in_no_server_and_no_package():
     code = "import sys, json, nuspace; print(json.dumps(sorted(sys.modules)))"
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, check=True)  # noqa: S603
     loaded = json.loads(out.stdout)
@@ -82,7 +86,7 @@ def imported(path):
 
 @pytest.mark.parametrize("layer", LAYERS)
 def test_a_layer_imports_only_the_ones_below_it(layer):
-    """In one direction: ``lang``, ``store``, ``cell``, ``ops``."""
+    """In one direction: ``lang``, ``store``, ``cell``, ``ops``. ``specs`` is beside them."""
     paths = [SOURCE / f"{layer}.py"] if layer == "errors" else [*(SOURCE / layer).rglob("*.py")]
     assert paths
     for path in paths:

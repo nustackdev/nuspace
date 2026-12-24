@@ -47,7 +47,9 @@ def ids(cells):
         "root": ROOT,
         "team": team,
         "ideas": cells.made(add, team, "ideas"),
-        "helper": cells.made(add, team, "helper", cls=["web", "svc"], attributes={"n": 3}),
+        "helper": cells.made(
+            add, team, "helper", cls=["web", "svc"], attributes={"n": 3}, spec="x.spec", version="1"
+        ),
         "status": cells.made(add, ROOT, "status"),
         "old": old,
         "draft": cells.made(add, old, "draft"),
@@ -60,8 +62,9 @@ def ids(cells):
 def looks(name, **what):
     """All that can be read of a cell. What is left out is empty."""
     empty = {"name": name, "cls": [], "attributes": {}, "path": None, "parent": None}
+    content = {"spec": None, "version": None, "args": None}
     steps = {"children": [], "siblings": [], "ancestors": [], "descendants": []}
-    return {"exists": True, **empty, **steps, **what}
+    return {"exists": True, **empty, **content, **steps, **what}
 
 
 WORLD = {
@@ -92,6 +95,9 @@ WORLD = {
         "helper",
         cls=["web", "svc"],
         attributes={"n": 3},
+        spec="x.spec",
+        version="1",
+        args="",
         path="/team/helper",
         parent="team",
         siblings=["ideas"],
@@ -108,8 +114,8 @@ NOTHING = looks(None, exists=False, cls=None, attributes=None)
 async def look(cells, cell, ids):
     """All that ``cell`` reads, with names for ids. See ``looks``."""
     names = {id: name for name, id in ids.items()}
-    seen = {what: none(await cells.run(getattr(cell, what))) for what in ("name", "cls")}
-    seen["attributes"] = none(await cells.run(cell.attributes))
+    has = ("name", "cls", "attributes", "spec", "version", "args")
+    seen = {what: none(await cells.run(getattr(cell, what))) for what in has}
     seen["exists"] = await cells.run(cell.exists())
     seen["path"] = none(await cells.run(cell.path()))
     seen["parent"] = names.get(none(await cells.run(cell.parent())))

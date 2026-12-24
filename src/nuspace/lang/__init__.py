@@ -8,7 +8,16 @@
 
 from .path import UP, Path, parse_path
 from .selector import parse_selector
-from .slug import is_attribute_name, is_slug
+from .slug import is_attribute_name, is_slug, is_spec_id, is_spec_name
 
 
-__all__ = ["UP", "Path", "is_attribute_name", "is_slug", "parse_path", "parse_selector"]
+__all__ = [
+    "UP",
+    "Path",
+    "is_attribute_name",
+    "is_slug",
+    "is_spec_id",
+    "is_spec_name",
+    "parse_path",
+    "parse_selector",
+]

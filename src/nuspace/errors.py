@@ -1,4 +1,4 @@
-"""What a change raises when it is refused. One type per reason, all a :class:`NuspaceError`."""
+"""What is raised when something is refused. One type per reason, all a :class:`NuspaceError`."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ class NuspaceError(Exception):
 
 
 class Missing(NuspaceError):  # noqa: N818 -- named by the reason
-    """No such cell."""
+    """No such cell or Spec."""
 
 
 class Exists(NuspaceError):  # noqa: N818 -- named by the reason

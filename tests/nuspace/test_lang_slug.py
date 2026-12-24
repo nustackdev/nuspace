@@ -6,7 +6,7 @@ import string
 
 import pytest
 
-from nuspace.lang import is_attribute_name, is_slug
+from nuspace.lang import is_attribute_name, is_slug, is_spec_id, is_spec_name
 
 
 SLUGS = ["a", "A", "0", "-", "_", "my-notes_2", "__order__", "--", "None", "x" * 5000]
@@ -64,3 +64,25 @@ def test_an_attribute_is_never_called_what_every_cell_has(name):
 @pytest.mark.parametrize("name", ["cls", "Id", "NAME", "class-", "names", "path", "-"])
 def test_any_other_slug_names_an_attribute(name):
     assert is_attribute_name(name) is True
+
+
+@pytest.mark.parametrize(
+    ("text", "name", "id"),
+    [
+        ("simple", True, False),
+        ("agentic.simple", True, True),
+        ("A_1-x.b.c", True, True),
+        ("", False, False),
+        (".", False, False),
+        ("a.", False, False),
+        (".a", False, False),
+        ("a..b", False, False),
+        ("a b.c", False, False),
+        ("a.b\n", False, False),
+        (None, False, False),
+        (1.5, False, False),
+    ],
+)
+def test_the_name_of_a_spec_is_slugs_and_its_id_is_two_or_more(text, name, id):
+    assert is_spec_name(text) is name
+    assert is_spec_id(text) is id

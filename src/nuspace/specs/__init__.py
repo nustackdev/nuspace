@@ -1,54 +1,14 @@
-"""``nuspace.specs``: the recipes planes and cells are made from, and what a package plugs in.
+"""Specs: what a program is made from, and where they are found.
 
-- :mod:`.specs`: one spec per extension point, plain data.
-  :class:`PlaneSpec`, what ``+`` creates, :class:`CellSpec`, what ``/``
-  inserts, each a named entry point to its install, and
-  :class:`EntitySpec`, a kind of Entity cells keep collections of.
-- :mod:`.registry`: :class:`Extension`, a package's bundle of them, found
-  through the ``nuspace.extensions`` entry point group and nowhere else,
-  and the merged :class:`Registry` a space opens with. Any process finds an
-  installed spec or kind by its name (:func:`plane_spec`,
-  :func:`cell_spec`, :func:`entity_spec`).
-- :mod:`.ops`: :func:`autoseed`, run at a space's init. A spec's own
-  ``install`` is how nodes are made from it, called directly.
+- :mod:`.spec`: the ``Spec`` itself.
+- :mod:`.find`: from an id to the Spec, in the installed packages.
+
+Nothing here knows of a space. No package is loaded before one of its Specs is
+asked for, and no body is called.
 """
 
-# Last: the ops import nuspace.ops, which reads the registry above.
-from .ops import autoseed
-from .registry import (
-    GROUP,
-    Extension,
-    Registry,
-    RegistryWarning,
-    cell_spec,
-    discover,
-    entity_spec,
-    entity_specs,
-    kind_name,
-    plane_spec,
-    qualified,
-    registered_name,
-    short_name,
-)
-from .specs import CellSpec, EntitySpec, PlaneSpec
+from .find import GROUP, find_spec
+from .spec import Spec
 
 
-__all__ = [
-    "GROUP",
-    "CellSpec",
-    "EntitySpec",
-    "Extension",
-    "PlaneSpec",
-    "Registry",
-    "RegistryWarning",
-    "autoseed",
-    "cell_spec",
-    "discover",
-    "entity_spec",
-    "entity_specs",
-    "kind_name",
-    "plane_spec",
-    "qualified",
-    "registered_name",
-    "short_name",
-]
+__all__ = ["GROUP", "Spec", "find_spec"]

@@ -19,6 +19,7 @@ from nuspace import (
     edit,
     init_space,
     set_attribute,
+    set_content,
 )
 
 
@@ -35,6 +36,10 @@ OPS = {
     "edit": lambda c, ideas, team, s: edit(c, name=s("new"), cls=["web"]),
     "set_attribute": lambda c, ideas, team, s: set_attribute(c, s("size"), s("big")),
     "del_attribute": lambda c, ideas, team, s: del_attribute(c, s("icon")),
+    "add with a spec": lambda c, ideas, team, s: add(
+        c, s("new"), spec=s("x.spec"), version=s("1"), args=s("{'n': 1}")
+    ),
+    "set_content": lambda c, ideas, team, s: set_content(c, s("x.spec"), s("1"), s("{'n': 1}")),
 }
 
 CELL_FORMS = {
@@ -52,12 +57,13 @@ async def helper(space, ids):
 
 
 def shape(stored):
-    """The nodes and the order in ``stored``, by name: ids differ from space to space."""
+    """The nodes, the order and the contents in ``stored``, by name: ids differ from space to space."""
     nodes, entries = stored["nodes"], stored["entries"]
     called = {id: node.get("name", id) for id, node in nodes.items()}
     return (
         {called[id]: node for id, node in nodes.items()},
         {called[id]: [called[c] for c in entry["children"]] for id, entry in entries.items()},
+        {called[id]: content for id, content in stored["content"].items()},
     )
 
 
@@ -141,6 +147,7 @@ CELL_ARGUMENTS = {
     "edit nothing": edit,
     "set_attribute": lambda x: set_attribute(x, "x", 1),
     "del_attribute": lambda x: del_attribute(x, "x"),
+    "set_content": lambda x: set_content(x, "x.spec", "1"),
     "add parent": lambda x: add(x, "x"),
     "add before": lambda x: add(ROOT, "x", before=x),
     "add after": lambda x: add(ROOT, "x", after=x),
@@ -180,6 +187,10 @@ async def test_a_cell_that_is_not_there_is_missing(space, ids, op):
         ("value", lambda cell: set_attribute(cell, "size", NOTHING.name)),
         ("name", lambda cell: del_attribute(cell, NOTHING.name)),
         ("first", lambda cell: attach(cell, ROOT, first=NOTHING.name)),
+        ("spec", lambda cell: set_content(cell, NOTHING.spec, "1")),
+        ("version", lambda cell: set_content(cell, "x.spec", NOTHING.version)),
+        ("args", lambda cell: set_content(cell, "x.spec", "1", NOTHING.args)),
+        ("spec", lambda cell: add(ROOT, "x", spec=Cell(cell).spec, version="1")),
     ],
 )
 async def test_an_argument_that_reads_null_is_refused(space, helper, what, op):
@@ -206,6 +217,8 @@ async def test_an_argument_is_read_once(space, ids):
         (set_attribute, {"cell": helper, "name": "size", "value": 1}),
         (del_attribute, {"cell": helper, "name": "size"}),
         (detach, {"cell": helper}),
+        (set_content, {"cell": helper, "spec": "x.spec", "version": "1", "args": "{}"}),
+        (add, {"parent": team, "name": "w", "spec": "x.spec", "version": "1", "args": "{}"}),
     ):
         read.clear()
         await space.run(op(**{name: Noted(value) for name, value in args.items()}))

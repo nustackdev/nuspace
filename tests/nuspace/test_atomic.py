@@ -22,6 +22,7 @@ from nuspace import (
     init_space,
     make,
     set_attribute,
+    set_content,
 )
 
 
@@ -36,6 +37,8 @@ GOOD = {
     "edit": edit(IDEAS, name="new", cls=["web"], attributes={"size": 1}),
     "set_attribute": set_attribute(IDEAS, "size", 1),
     "del_attribute": del_attribute(HELPER, "icon"),
+    "add with a spec": add(TEAM, "new", spec="x.spec", version="1", args="{}"),
+    "set_content": set_content(IDEAS, "x.spec", "1", "{}"),
 }
 
 #: Refusals that leave the names in ``GOOD`` alone, some of them after the op has begun to write.
@@ -43,6 +46,7 @@ BAD = {
     "missing": (detach("nope"), Missing),
     "exists": (add(ROOT, "team"), Exists),
     "refused": (edit(HELPER, name="fine", cls=["fine"], attributes={"id": 1}), Refused),
+    "refused content": (add(TEAM, "fine", spec="x.spec", version="1", args=5), Refused),
 }
 
 

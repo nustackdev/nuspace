@@ -1,0 +1,2 @@
+[nuspace.specs]
+testing = testing_specs:SPECS

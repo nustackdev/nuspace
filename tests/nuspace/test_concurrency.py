@@ -28,6 +28,7 @@ from nuspace import (
     init_space,
     make,
     set_attribute,
+    set_content,
 )
 
 
@@ -175,6 +176,17 @@ RACES = {
         lambda cell: [detach(cell("a")), add(cell("a"), "new"), attach(cell("b"), cell("a"))],
         winners=3,
         trees=({"c": {}},),
+    ),
+    "one cell given different specs": Race(
+        lambda cell: [
+            set_content(cell("a"), "x.one", "1"),
+            set_content(cell("a"), "x.two", "1"),
+            set_content(cell("a"), "x.one", "2", "{}"),
+            set_content(cell("a"), "x", "1"),
+        ],
+        winners=3,
+        error=Refused,
+        trees=({"a": {}, "b": {}, "c": {}},),
     ),
 }
 

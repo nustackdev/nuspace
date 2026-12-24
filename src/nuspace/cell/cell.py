@@ -59,7 +59,8 @@ class Cell(Surface, Form[str]):
     it takes any for a cell that is there, where ``from_id`` looks. Use it on
     ids the space just gave out, as a stream does.
 
-    What a cell has is a property: ``id``, ``name``, ``cls``, ``attributes``.
+    What a cell has is a property: ``id``, ``name``, ``cls``, ``attributes``,
+    and of its content ``spec``, ``version``, ``args``.
     What has to be looked for is a method: ``path()``, ``parent()``,
     ``children()``, ``select(...)``.
 
@@ -153,6 +154,21 @@ class Cell(Surface, Form[str]):
     def attributes(self) -> nu.Dict:
         """Its attributes, a dict."""
         return nu.Dict(kv.atomic(Space.nodes[self._key].attributes))
+
+    @property
+    def spec(self) -> nu.Str:
+        """The id of the Spec it holds. NULL while it has no content, as the next two."""
+        return nu.Str(kv.atomic(Space.content[self._key].spec))
+
+    @property
+    def version(self) -> nu.Str:
+        """The version of the Spec, as it was given."""
+        return nu.Str(kv.atomic(Space.content[self._key].version))
+
+    @property
+    def args(self) -> nu.Str:
+        """The args for the Spec, as Python source. ``""`` when there are none."""
+        return nu.Str(kv.atomic(Space.content[self._key].args))
 
     def path(self) -> nu.Str:
         """The path that leads to it from the root. NULL when none does: the cell is detached."""

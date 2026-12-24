@@ -1,4 +1,4 @@
-"""The errors: three reasons an op refuses, one base to catch them all."""
+"""The errors: a type for each reason, one base to catch them all."""
 
 from __future__ import annotations
 
