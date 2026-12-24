@@ -167,7 +167,7 @@ class Cell(Surface, Form[str]):
 
     @property
     def args(self) -> nu.Str:
-        """The args for the Spec, as Python source. ``""`` when there are none."""
+        """The args for the Spec: Python source that sets ``args``. ``""`` when there are none."""
         return nu.Str(kv.atomic(Space.content[self._key].args))
 
     def path(self) -> nu.Str:

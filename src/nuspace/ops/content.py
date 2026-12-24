@@ -38,7 +38,9 @@ def set_content(
         cell: The cell.
         spec: The id of the Spec, ``<package>.<name>``.
         version: The version of the Spec, a text.
-        args: Python source, ``""`` for no args.
+        args: Python source that sets ``args`` to a dict, by parameter of the
+            Spec: ``args = {"start": 3}``. Any Python may come before it,
+            imports too. ``""`` for no args.
 
     Raises:
         Missing: No such cell.

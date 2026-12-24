@@ -1,2 +1,3 @@
 [nuspace.specs]
 testing = testing_specs:SPECS
+running = run_specs:SPECS

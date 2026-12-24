@@ -76,7 +76,7 @@ class Content(nu.Shape):
     spec = kv.StrRef.slot()
     #: Of the Spec, as it was given.
     version = kv.StrRef.slot()
-    #: Python source.
+    #: Python source that sets ``args``, a dict. ``""`` for none.
     args = kv.StrRef.slot()
 
 

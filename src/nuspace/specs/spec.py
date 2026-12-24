@@ -32,7 +32,8 @@ class Spec:
     The id of a Spec is ``<package>.<name>``.
 
     The same args give the same tree, always: a body reads no clock, no chance
-    and no space. It doesn't ask which cell it is for.
+    and no space. It doesn't ask which cell it is for: its program finds
+    that in :class:`~nuspace.Here` when it runs.
 
     Args:
         name: Slugs with dots between them, ``agentic.simple``. Its own in the package.

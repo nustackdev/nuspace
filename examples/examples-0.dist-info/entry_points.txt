@@ -1,2 +1,3 @@
 [nuspace.specs]
 examples = specs:SPECS
+living = run:SPECS

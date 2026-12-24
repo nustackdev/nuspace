@@ -36,12 +36,12 @@ def changes(spec: str, version: str) -> nu.Nu:
     """Two cells and their content. Nothing here looks the Spec up or runs its args."""
     return (
         init_space()
-        >> add(root, "rocket", spec=spec, version=version, args='{"start": 3}')
+        >> add(root, "rocket", spec=spec, version=version, args='args = {"start": 3}')
         >> add(root, "plain")
         >> show(rocket)
         >> show(plain)
         >> nu.print("- give plain what rocket has, with other args")
-        >> set_content(plain, rocket.spec, rocket.version, '{"start": 5}')
+        >> set_content(plain, rocket.spec, rocket.version, 'args = {"start": 5}')
         >> show(plain)
         >> nu.print("- a Spec that is not installed can be written down too")
         >> set_content(plain, "elsewhere.agentic.simple", "2.0")

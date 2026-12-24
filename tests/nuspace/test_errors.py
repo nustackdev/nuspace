@@ -7,10 +7,10 @@ import pickle
 import pytest
 
 import nu
-from nuspace.errors import Exists, Missing, NuspaceError, Refused
+from nuspace.errors import Exists, Missing, NuspaceError, Refused, Unbuildable
 
 
-ERRORS = (Missing, Exists, Refused)
+ERRORS = (Missing, Exists, Refused, Unbuildable)
 
 
 @pytest.mark.parametrize("error", ERRORS)

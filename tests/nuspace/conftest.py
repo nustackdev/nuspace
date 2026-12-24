@@ -2,6 +2,7 @@
 
 - ``space``: in memory. ``open_store`` opens one on any other store.
 - ``cells``: also tells which keys were read and what a watch heard.
+- ``runs``: makes cells with a Spec and runs them.
 - ``traced`` and ``small_and_large``: count what goes in and out of the store.
 """
 
@@ -12,6 +13,7 @@ from dataclasses import dataclass, field
 
 import pytest
 from cell_model import open_cells
+from run_model import Runs
 from space_model import Labels, check_store
 from virtuals import Navigator
 from virtuals.codecs import BinaryCodec
@@ -140,6 +142,13 @@ def cells(request, tmp_path):
     """An empty space, in memory unless a test asks for another storage."""
     with open_cells(getattr(request, "param", "memory"), tmp_path) as cells:
         yield cells
+
+
+@pytest.fixture
+def runs(cells):
+    """``cells``, to run some of them."""
+    cells.held["log"] = []
+    return Runs(cells)
 
 
 class Traced(OpenSpace):
