@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- An example with hundreds of cells that run at once and notice each other
 - A hello world example: two cells run in parallel and one hears the other
 - Cells run: a program built from the content, told which cell it runs for
 - Cells hold a Spec from an installed package, with a version and args
