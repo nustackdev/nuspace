@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A hello world example: two cells run in parallel and one hears the other
 - Cells run: a program built from the content, told which cell it runs for
 - Cells hold a Spec from an installed package, with a version and args
 - The core gets its final structure, faster changes, freer selectors and a full test suite
