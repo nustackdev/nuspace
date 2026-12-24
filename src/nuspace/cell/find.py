@@ -1,53 +1,82 @@
 """Using a selector on the store: the cells it finds below one, and whether one matches.
 
-:class:`Find` goes down, :class:`Matches` goes up. Both keep a set of the parts
+:class:`Find` goes down, :func:`matches` goes up. Both keep a set of the parts
 that are due: the ones the next cell on the way may be. That is all they need
-to remember, so a cell is read once whatever the selector looks like.
+to remember, so a cell is visited once whatever the selector looks like.
 """
 
 from __future__ import annotations
 
-import json
+from functools import cached_property
 from typing import TYPE_CHECKING
 
-from nu.lang import ScalarQuery, StreamQuery
-from nuspace.lang.selector import Attribute, Class, Id, Name, parse_selector
+import nu
+from nu.lang import Null, StreamQuery, is_null
+from nuspace.lang.selector import parse_selector
 from nuspace.store import Space
+
+from .walk import climb
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Iterator, Mapping
+    from collections.abc import Callable, Iterator, Mapping, Sequence
 
-    import nu
     from nu.lang.runtime import Runtime
-    from nuspace.lang.selector import Part, Selector, Test
+    from nuspace.lang.selector import Part, Selector
 
 
-__all__ = ["Find", "Matches"]
+__all__ = ["Find", "matches"]
 
 
-def _as_text(value: object) -> str:
-    """An attribute value as a selector writes it: text as it is, anything else as JSON."""
-    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str)
+def _as_text(value: str | float | bool) -> str | None:
+    """An attribute value as a selector writes it. ``None`` for an int too long for Python to write."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    try:
+        return str(value)
+    except ValueError:
+        return None
 
 
-def _holds(test: Test, id: str, nodes: Mapping) -> bool:
-    """Whether the cell ``id`` has what ``test`` asks for."""
-    match test:
-        case Id(wanted):
-            return id == wanted
-        case Name(name):
-            return nodes[id].get("name") == name
-        case Class(name):
-            return name in nodes[id]["cls"]
-        case Attribute(name, value):
-            attributes = nodes[id]["attributes"]
-            return name in attributes and (value is None or _as_text(attributes[name]) == value)
+class _Texts(dict):
+    """What one cell has, by the name a test asks for: a list of texts, empty when it has none.
+
+    Each is read when it is first asked for, and once.
+    """
+
+    def __init__(self, id: str, nodes: Mapping) -> None:
+        super().__init__(id=(id,))
+        self._id, self._nodes = id, nodes
+
+    @cached_property
+    def _node(self) -> Mapping:
+        return self._nodes[self._id]
+
+    @cached_property
+    def _attributes(self) -> Mapping:
+        return self._node["attributes"]
+
+    def __missing__(self, name: str) -> Sequence[str | None]:
+        if name == "class":
+            texts = self._node["cls"]
+        else:
+            value = self._node.get("name") if name == "name" else self._attributes.get(name)
+            texts = () if value is None else (_as_text(value),)
+        self[name] = texts
+        return texts
 
 
 def _met(due: set[int], parts: tuple[Part, ...], id: str, nodes: Mapping) -> set[int]:
     """The parts of ``due`` that the cell ``id`` is."""
-    return {n for n in due if all(_holds(test, id, nodes) for test in parts[n].tests)}
+    texts = _Texts(id, nodes)
+
+    def is_part(part: Part) -> bool:
+        return all(
+            texts[test.name] if test.value is None else test.value in texts[test.name]
+            for test in part.tests
+        )
+
+    return {n for n in due if is_part(parts[n])}
 
 
 def _find(cell: str, selector: Selector, nodes: Mapping, entries: Mapping) -> Iterator[str]:
@@ -73,28 +102,42 @@ def _find(cell: str, selector: Selector, nodes: Mapping, entries: Mapping) -> It
             levels.append((iter(entries[child]["children"]), below))
 
 
-def _matches(cell: str, selector: Selector, nodes: Mapping, parents: Mapping) -> bool:
-    """Whether ``cell`` matches ``selector``, read from the cell upwards."""
-    parts = selector.parts
-    last = len(parts) - 1
+@nu.host
+def _Matches(  # noqa: N802
+    cell: str | Null, selector: str | Null, nodes: Mapping, parents: Mapping
+) -> bool:
+    if is_null(selector):
+        return False
+    parts = parse_selector(selector).parts
     if parts[0].direct:
         return False
-    at, due = cell, {last}
-    while at is not None and due:
+    last = len(parts) - 1
+    due = {last}
+    for at in climb(cell, parents):
         met = _met(due, parts, at, nodes)
         if 0 in met:
             return True
         waiting = {n for n in due if n < last and not parts[n + 1].direct}
-        at, due = parents.get(at), waiting | {n - 1 for n in met}
+        due = waiting | {n - 1 for n in met}
+        if not due:
+            break
     return False
+
+
+def matches(cell: nu.StrArg, selector: nu.StrArg) -> nu.Nu:
+    """Whether ``cell`` matches ``selector``, read from the cell upwards, as far as it has to.
+
+    Nothing matches when either is NULL.
+    """
+    return _Matches(cell, selector, Space.nodes, Space.indexes.parents)
 
 
 class Find(StreamQuery):
     """The cells below a cell that a selector finds, each once, in tree order.
 
     Args:
-        cell: The id to start from. NULL finds nothing.
-        selector: The text of the selector.
+        cell: The id to start from.
+        selector: The text of the selector. Nothing is found when either is NULL.
 
     Yields:
         Ids, one at a time: nothing is read ahead of the pull.
@@ -103,42 +146,23 @@ class Find(StreamQuery):
     def __init__(self, cell: nu.StrArg, selector: nu.StrArg) -> None:
         super().__init__(cell, selector, Space.nodes, Space.entries)
 
+    @staticmethod
+    def _open(
+        cell: str | Null, selector: str | Null, nodes: Mapping, entries: Mapping
+    ) -> Iterator[str]:
+        if is_null(selector):
+            return iter(())
+        parsed = parse_selector(selector)
+        return iter(()) if is_null(cell) else _find(cell, parsed, nodes, entries)
+
     def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
         def thunk(rt: Runtime) -> Iterator[str]:
-            cell, selector, nodes, entries = (child(rt) for child in children)
-            return _find(cell, parse_selector(selector), nodes, entries) if cell else iter(())
+            return self._open(*[child(rt) for child in children])
 
         return thunk
 
     def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
         async def athunk(rt: Runtime) -> Iterator[str]:
-            cell, selector, nodes, entries = [await child(rt) for child in children]
-            return _find(cell, parse_selector(selector), nodes, entries) if cell else iter(())
-
-        return athunk
-
-
-class Matches(ScalarQuery):
-    """Whether a cell matches a selector. Reads the cell and its ancestors, as far as it has to.
-
-    Args:
-        cell: The id of the cell. NULL matches nothing.
-        selector: The text of the selector.
-    """
-
-    def __init__(self, cell: nu.StrArg, selector: nu.StrArg) -> None:
-        super().__init__(cell, selector, Space.nodes, Space.indexes.parents)
-
-    def _compile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        def thunk(rt: Runtime) -> bool:
-            cell, selector, nodes, parents = (child(rt) for child in children)
-            return bool(cell) and _matches(cell, parse_selector(selector), nodes, parents)
-
-        return thunk
-
-    def _acompile(self, nid: int, children: tuple[Callable, ...]) -> Callable:
-        async def athunk(rt: Runtime) -> bool:
-            cell, selector, nodes, parents = [await child(rt) for child in children]
-            return bool(cell) and _matches(cell, parse_selector(selector), nodes, parents)
+            return self._open(*[await child(rt) for child in children])
 
         return athunk

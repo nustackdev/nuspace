@@ -13,7 +13,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from functools import lru_cache
 
-from nuspace.lang.slug import SLUG, is_slug
+from .slug import SLUG, is_slug
 
 
 __all__ = ["UP", "Path", "parse_path"]

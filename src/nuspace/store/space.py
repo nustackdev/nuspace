@@ -1,8 +1,23 @@
-"""The shapes of the ``Space`` store: nodes, entries, content and indexes, flat by cell id."""
+"""The shapes of the ``Space`` store, flat by cell id.
+
+::
+
+    Space
+    ├── info                        format, created_at
+    ├── nodes[id]                   name, cls, attributes[name]
+    ├── entries[id]                 children[child id], in order
+    ├── content[id]                 spec, version, args, hash
+    └── indexes
+        ├── parents[id]             the id of its parent
+        ├── by_name[id]             ids[name of a child], the id of that child
+        ├── by_spec[spec]           ids[id]
+        └── detached[id]
+
+The id of a cell is the key of ``nodes``, ``entries`` and ``content``. No record
+repeats it.
+"""
 
 from __future__ import annotations
-
-from virtuals.views import FlatDictView
 
 import nu
 import nustd.kv as kv
@@ -37,19 +52,20 @@ class Info(nu.Shape):
 
 
 class Node(nu.Shape):
-    """A cell itself. Says nothing about where it is. ``name`` is absent while it has none.
+    """A cell itself. Says nothing about where it is."""
 
-    An attribute is one row whatever its value, so a new value can be of another kind.
-    """
-
+    #: Absent while the cell has none.
     name = kv.StrRef.slot()
+    #: Its class, a list of slugs. ``class`` is taken in Python.
     cls = kv.PrimitiveListRef.slot()
-    attributes = kv.DictRef.slot(object, view=FlatDictView)
+    #: By attribute name. A str, int, float or bool each.
+    attributes = kv.DictRef.slot(object)
 
 
 class ChildIds(nu.Shape):
-    """The entries under one parent: child ids in order. The value is always ``True``."""
+    """The entries under one parent."""
 
+    #: By child id, in order. Always ``True``.
     children = kv.OrderedDictRef.slot(bool)
 
 
@@ -63,29 +79,29 @@ class Content(nu.Shape):
 
 
 class ChildNames(nu.Shape):
-    """The names taken under one parent: name to child id."""
+    """The names taken under one parent."""
 
+    #: By the name of a child: its id.
     ids = kv.DictRef.slot(str)
 
 
 class SpecCells(nu.Shape):
-    """The cells that use one Spec. The value is always ``True``."""
+    """The cells that use one Spec."""
 
+    #: By cell id. Always ``True``.
     ids = kv.DictRef.slot(bool)
 
 
 class Indexes(nu.Shape):
-    """What is found without a scan. Written in the same commit as the fact.
+    """What is found without a scan. Written in the same commit as the fact."""
 
-    - ``parents[id]``: the parent. Absent for root and a cell with no entry.
-    - ``by_name[parent].ids[name]``: the child with this name.
-    - ``by_spec[spec].ids[id]``: the cells that use this Spec.
-    - ``detached[id]``: the cells with no entry, root aside.
-    """
-
+    #: By cell id: the id of its parent. Absent for root and a cell with no entry.
     parents = kv.DictRef.slot(str)
+    #: By the id of a parent.
     by_name = kv.DictRef.slot(ChildNames)
+    #: By spec.
     by_spec = kv.DictRef.slot(SpecCells)
+    #: By the id of a cell with no entry, root aside. Always ``True``.
     detached = kv.DictRef.slot(bool)
 
 
@@ -93,7 +109,10 @@ class Space(nu.Shape):
     """The root shape, and the tag its store is bound under."""
 
     info = kv.ShapeRef.slot(Info)
+    #: By cell id.
     nodes = kv.DictRef.slot(Node)
+    #: By the id of the parent. Every cell has a row, also one with no children.
     entries = kv.DictRef.slot(ChildIds)
+    #: By cell id.
     content = kv.DictRef.slot(Content)
     indexes = kv.ShapeRef.slot(Indexes)

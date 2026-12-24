@@ -1,29 +1,33 @@
-"""nuspace.errors: three reasons an op refuses, one LookupError base to catch them all."""
+"""The errors: three reasons an op refuses, one base to catch them all."""
 
 from __future__ import annotations
+
+import pickle
 
 import pytest
 
 import nu
-import nuspace
 from nuspace.errors import Exists, Missing, NuspaceError, Refused
 
 
 ERRORS = (Missing, Exists, Refused)
 
 
-def test_every_error_is_a_nuspace_error_and_a_lookup_error():
-    assert nuspace.errors.Missing is Missing
-    for error in ERRORS:
-        assert issubclass(error, NuspaceError)
-        assert issubclass(error, LookupError)
-    assert len(set(ERRORS)) == len(ERRORS)
+@pytest.mark.parametrize("error", ERRORS)
+def test_no_reason_is_a_case_of_another(error):
+    assert error.__bases__ == (NuspaceError,)
 
 
 @pytest.mark.parametrize("error", ERRORS)
 def test_a_term_raises_it_at_run_time_and_one_except_catches_it(error):
-    term = nu.IfDo(nu.Bool(True), nu.Raise("no such plane", exc_cls=error))
-    with pytest.raises(error, match="no such plane"):
+    term = nu.IfDo(nu.Bool(True), nu.Raise("no such cell", exc_cls=error))
+    with pytest.raises(error, match="no such cell"):
         nu.run(term)
     with pytest.raises(NuspaceError):
         nu.run(term)
+
+
+@pytest.mark.parametrize("error", ERRORS)
+def test_an_error_reaches_another_process_whole(error):
+    copy = pickle.loads(pickle.dumps(error("no cell x")))  # noqa: S301
+    assert (type(copy), str(copy)) == (error, "no cell x")

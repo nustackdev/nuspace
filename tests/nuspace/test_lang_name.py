@@ -7,12 +7,12 @@ import re
 import pytest
 
 import nu
-from nuspace.lang.name import ADJECTIVES, BASE57, NOUNS, generated_name
-from nuspace.lang.slug import is_slug
+from nuspace.lang import is_slug
+from nuspace.lang.name import ADJECTIVES, BASE57, NOUNS, TAIL_LEN, generated_name
 
 
 #: ``adjective-noun-xxxxxx``, the tail base57: no 0, I, O, l, o.
-SHAPE = re.compile(r"[a-z]+-[a-z]+-[1-9A-HJ-NP-Za-km-z]{6}")
+SHAPE = re.compile(r"([a-z]+)-([a-z]+)-([1-9A-HJ-NP-Za-kmnp-z]{6})")
 
 #: Words that name a color: never an adjective, the tail is the color.
 COLORS = frozenset(
@@ -27,22 +27,34 @@ COLORS = frozenset(
 )
 
 
-def mint() -> str:
-    return nu.run(generated_name())[0]
+@pytest.fixture(scope="module")
+def names():
+    """Three hundred of them, each a run of the same term."""
+    program = nu.compile(generated_name())
+    return [nu.eval(program, nu.Context())[0] for _ in range(300)]
 
 
-def test_a_generated_name_is_adjective_noun_tail_and_spelled_right():
-    for _ in range(50):
-        name = mint()
-        assert SHAPE.fullmatch(name), name
-        adjective, noun, _tail = name.split("-")
+def test_a_generated_name_is_a_slug(names):
+    assert all(map(is_slug, names))
+
+
+def test_a_generated_name_is_an_adjective_a_noun_and_a_tail(names):
+    for name in names:
+        adjective, noun, tail = SHAPE.fullmatch(name).groups()
         assert adjective in ADJECTIVES
         assert noun in NOUNS
-        assert is_slug(name)
+        assert len(tail) == TAIL_LEN
 
 
-def test_generated_names_vary():
-    assert len({mint() for _ in range(50)}) > 45
+def test_one_term_draws_another_name_on_every_run(names):
+    assert len(set(names)) == len(names)
+
+
+def test_every_part_of_a_name_is_drawn(names):
+    adjectives, nouns, tails = zip(*(name.split("-") for name in names), strict=True)
+    assert len(set(adjectives)) > 200
+    assert len(set(nouns)) > 200
+    assert set("".join(tails)) == set(BASE57)
 
 
 @pytest.mark.parametrize("words", [ADJECTIVES, NOUNS], ids=["adjectives", "nouns"])
@@ -57,5 +69,5 @@ def test_no_adjective_is_a_color():
 
 
 def test_the_tail_alphabet_has_no_look_alikes():
-    assert len(set(BASE57)) == 57
+    assert len(set(BASE57)) == len(BASE57) == 57
     assert not set("0IOlo") & set(BASE57)

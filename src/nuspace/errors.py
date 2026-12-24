@@ -6,7 +6,7 @@ from __future__ import annotations
 __all__ = ["Exists", "Missing", "NuspaceError", "Refused"]
 
 
-class NuspaceError(LookupError):
+class NuspaceError(Exception):
     """Base of every error here. Catch it to handle them all alike."""
 
 
@@ -19,4 +19,4 @@ class Exists(NuspaceError):  # noqa: N818 -- named by the reason
 
 
 class Refused(NuspaceError):  # noqa: N818 -- named by the reason
-    """A rule says no: root, a cycle, no name, not a slug, a store of another format."""
+    """A rule says no: root, a cycle, no name, not a slug, a value that is not there, another format."""

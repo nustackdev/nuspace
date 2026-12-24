@@ -13,19 +13,18 @@ part of a bigger ``atomic`` around it.
 
 from __future__ import annotations
 
+from operator import itemgetter
 from typing import TYPE_CHECKING, Any
 
 import nu
 import nustd.kv as kv
-from nu.lang import Form, Null, Surface
+from nu.lang import Form, Null, Surface, is_null
 from nuspace.lang.path import UP, parse_path
 from nuspace.lang.selector import parse_selector
-from nuspace.ops import watch
 from nuspace.store import ROOT, Space
-from nustd.functools import reduce
-from nustd.itertools import accumulate, islice, repeat, takewhile
 
-from .find import Find, Matches
+from .find import Find, matches
+from .walk import follow, known, look_up, path_to, upwards
 
 
 if TYPE_CHECKING:
@@ -35,12 +34,15 @@ if TYPE_CHECKING:
 __all__ = ["Cell"]
 
 
-def _from_root(path: str) -> str:
+def _from_root(path: str | Null) -> str | Null:
     """``path``, refused when it does not start at the root."""
-    if not parse_path(path).absolute:
+    if not is_null(path) and not parse_path(path).absolute:
         msg = f"path {path!r} has no start: use .at({path!r}) on the cell it starts from"
         raise ValueError(msg)
     return path
+
+
+_FromRoot = nu.host(_from_root, name="FromRoot")
 
 
 def _check(text: nu.StrArg, check: Callable[[str], object]) -> None:
@@ -49,62 +51,52 @@ def _check(text: nu.StrArg, check: Callable[[str], object]) -> None:
         check(text)
 
 
-_FromRoot = nu.host(_from_root, name="FromRoot")
-
-
-@nu.host
-def _Steps(path: str) -> tuple[str, ...]:  # noqa: N802
-    """The steps of ``path``."""
-    return parse_path(path).steps
-
-
-@nu.host
-def _Nowhere(*where: object) -> Null:  # noqa: N802
-    """No cell: a NULL that says where it was looked for."""
-    return Null("".join(map(str, where)))
-
-
-def _follow(start: Cell, path: nu.StrArg) -> nu.Nu:
-    """The id ``path`` leads to from ``start``. The first step that leads nowhere ends it."""
-    indexes = Space.indexes
-
-    def walk(to: nu.Ref) -> nu.Nu:
-        def step(at: nu.Ref, name: nu.Ref) -> nu.Nu:
-            there = nu.If(name == UP, indexes.parents[at], indexes.by_name[at].ids[name])
-            nowhere = _Nowhere("at ", to, ": no ", name, " in ", at)
-            return nu.If(at.is_null(), at, nu.Fallback(there, nowhere))
-
-        return reduce(step, _Steps(to), nu.If(nu.Str(to).startswith("/"), ROOT, start))
-
-    return nu.let(walk, to=path)
-
-
-def _upwards(cell: nu.StrArg) -> nu.Iterator:
-    """``cell``, its parent, and so on up. Nothing when ``cell`` is ``""``."""
-    line = accumulate(repeat(cell), lambda at, _: Space.indexes.parents.get_item(at, ""))
-    return takewhile(lambda at: at != "", line)
-
-
 class Cell(Surface, Form[str]):
     """One cell, or none. Yields its id, or NULL.
 
     Make one with :meth:`from_path` or :meth:`from_id`, or from another with
-    :meth:`at` and :meth:`parent`.
+    :meth:`at` and :meth:`parent`. ``Cell(id)`` works too but trusts its id:
+    it takes any for a cell that is there, where ``from_id`` looks. Use it on
+    ids the space just gave out, as a stream does.
 
-    When there is no cell, ``exists()`` is false, properties read NULL so
-    ``.fallback(...)`` works, streams are empty and nothing matches. A change
-    or a watch raises :class:`~nuspace.errors.Missing`, saying where it looked.
+    What a cell has is a property: ``id``, ``name``, ``cls``, ``attributes``.
+    What has to be looked for is a method: ``path()``, ``parent()``,
+    ``children()``, ``select(...)``.
 
-    Streams yield ids. ``Cell.from_id`` makes a cell of one:
-    ``cell.children().map(lambda id: Cell.from_id(id).name)``. A stream reads
-    as it is pulled and keeps one snapshot open until it is drained, so all of
-    it is one state of the space:
+    **When there is no cell**, ``exists()`` is false, ``parent`` leads to
+    none and so does ``at``, unless its path starts with ``/``. Properties and
+    ``path()`` read NULL, streams are empty and nothing matches.
+    ``.fallback(...)`` is safe on a NULL, other methods of the value are not:
+    ``cell.cls.contains("web")`` raises, so write ``cell.matches(".web")``, or
+    check ``exists()`` first. A path, selector or id that reads NULL itself is
+    like a cell that is not there. A change or a watch raises
+    :class:`~nuspace.errors.Missing`, saying where it looked.
+
+    **Streams** yield ids. ``Cell(id)`` makes a cell of one:
+    ``cell.children().map(lambda id: Cell(id).name)``. A stream reads as it is
+    pulled and keeps one snapshot open until it is drained, so all of it is
+    one state of the space:
 
     - on its own, a loop over it may change the space. It goes on yielding what
       was there when it started.
     - inside an ``atomic`` it reads what that ``atomic`` writes. Take
       ``.to_list()`` first and change after.
     - don't wait in a loop over it: the snapshot stays open meanwhile.
+
+    **Watches** are ``on_change``, ``on_entry_change`` and
+    ``on_children_change``. Each opens a subscription for a reactive flow such
+    as ``nu.ReactEvery``, or ``nu.Reconcile``, which also looks once at the
+    start::
+
+        nu.ReactEvery(Cell.from_path("/team").on_children_change(), lambda child: ...)
+
+    A notice says "look again" and hands on an id. It is no record: one change
+    may give several, and a rare one is lost.
+
+    The cell is looked up once, when the subscription opens. From then on it is
+    about that cell, by id: it goes along when the cell is renamed, moved or
+    detached. When a path leads to another cell later, the subscription does
+    not follow. A flow that cares about the path has to open it again.
     """
 
     @classmethod
@@ -119,12 +111,8 @@ class Cell(Surface, Form[str]):
 
     @classmethod
     def from_id(cls, id: nu.StrArg) -> Cell:
-        """The cell with this id, attached or not."""
-
-        def body(id: nu.Ref) -> nu.Nu:
-            return nu.If(Space.nodes.contains(id), id, _Nowhere(id))
-
-        return cls(kv.atomic(nu.let(body, id=nu.Fallback(id, ""))))
+        """The cell with this id, attached or not. None when the space has no such id."""
+        return cls(kv.atomic(look_up(id)))
 
     def at(self, path: nu.StrArg) -> Cell:
         """The cell ``path`` leads to from this one. One that starts with ``/`` starts at the root.
@@ -133,7 +121,7 @@ class Cell(Surface, Form[str]):
             ValueError: Not a path. At build when the text is known then.
         """
         _check(path, parse_path)
-        return Cell(kv.atomic(_follow(self, path)))
+        return Cell(kv.atomic(follow(path, self)))
 
     @property
     def _key(self) -> nu.Nu:
@@ -168,13 +156,7 @@ class Cell(Surface, Form[str]):
 
     def path(self) -> nu.Str:
         """The path that leads to it from the root. NULL when none does: the cell is detached."""
-
-        def body(line: nu.Ref) -> nu.Nu:
-            ids = nu.List(line)
-            names = ids[:-1].reversed().map(lambda id: Space.nodes[id].name).to_list()
-            return nu.If(ids.contains(ROOT), nu.Str("/") + nu.Str("/").join(names), nu.NullForm())
-
-        return nu.Str(kv.atomic(nu.let(body, line=_upwards(self._key).to_list())))
+        return nu.Str(kv.atomic(path_to(self)))
 
     # --- walking ---
 
@@ -190,13 +172,13 @@ class Cell(Surface, Form[str]):
         """The ids of the other children of its parent, in order."""
 
         def body(me: nu.Ref) -> nu.Nu:
-            return Cell.from_id(me).parent().children().filter(lambda id: id != me)
+            return Cell(me).parent().children().filter(lambda id: id != me)
 
         return nu.Iterator(kv.atomic(nu.let(body, me=self._key)))
 
     def ancestors(self) -> nu.Iterator:
         """The ids above it: its parent first, the top last."""
-        return nu.Iterator(kv.atomic(islice(_upwards(self._key), 1, None)))
+        return nu.Iterator(kv.atomic(upwards(self)[1:].iter()))
 
     def descendants(self) -> nu.Iterator:
         """The ids of all cells below it, in tree order."""
@@ -225,18 +207,26 @@ class Cell(Surface, Form[str]):
             ValueError: Not a selector. At build when the text is known then.
         """
         _check(selector, parse_selector)
-        return nu.Bool(kv.atomic(Matches(self, selector)))
+        return nu.Bool(kv.atomic(matches(self, selector)))
 
     # --- watching ---
+    # A stored key is ("/", "nodes", id, "cls"), or ("/", ..., id) for the other two.
 
     def on_change(self) -> nu.Nu[Any]:
-        """Told when its name, class or attributes change. See :mod:`nuspace.ops.watch`."""
-        return watch.on_change(self)
+        """Told when its name, class or attributes change. Hands on its id."""
+        return kv.atomic(Space.nodes[known(self)].on_change(emit=itemgetter(2)))
 
     def on_entry_change(self) -> nu.Nu[Any]:
-        """Told when it is attached, moved, reordered or detached. See :mod:`nuspace.ops.watch`."""
-        return watch.on_entry_change(self)
+        """Told when it is attached, moved, reordered or detached. Hands on its id.
+
+        What happens to its siblings or its ancestors says nothing here.
+        """
+        return kv.atomic(Space.indexes.parents[known(self)].on_change(emit=itemgetter(-1)))
 
     def on_children_change(self) -> nu.Nu[Any]:
-        """Told when a child is attached, moved, reordered or detached. See :mod:`nuspace.ops.watch`."""
-        return watch.on_children_change(self)
+        """Told when a child is attached, moved, reordered or detached. Hands on the child's id.
+
+        What a child has, its name too, says nothing here.
+        """
+        children = Space.entries[known(self)].children
+        return kv.atomic(children.on_children_change(emit=itemgetter(-1)))

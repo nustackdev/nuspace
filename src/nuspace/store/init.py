@@ -7,21 +7,11 @@ import nustd.kv as kv
 import nustd.time
 from nuspace.errors import Refused
 
+from .node import new_node
 from .space import FORMAT, ROOT, Space
 
 
-__all__ = ["init_space", "new_node"]
-
-
-def new_node(id: nu.StrArg) -> nu.Nu:
-    """Write an empty node, with its empty children list and name index, so all can be read and watched."""
-    node = Space.nodes[id]
-    return (
-        node.cls.set([])
-        >> node.attributes.set({})
-        >> Space.entries[id].children.set({})
-        >> Space.indexes.by_name[id].ids.set({})
-    )
+__all__ = ["init_space"]
 
 
 def init_space() -> nu.Nu:

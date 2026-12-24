@@ -3,8 +3,8 @@
 Two word lists kept in code, about 1k each: short, common, lowercase ascii
 words. No color words among the adjectives: the tail is the color. The tail
 is 6 base57 chars (no look-alikes), random, and seeds the gricon the UI
-draws for the cell. About 3.6e16 slugs: a clash is unlikely, and ``make``
-checks for one anyway.
+draws for the cell. About 3.6e16 slugs: a clash is unlikely, and
+:func:`nuspace.store.new_id` checks for one anyway.
 
 - :func:`generated_name`: a fresh slug, as a nu term. Plain nu on ``nustd.random``.
 """
@@ -18,7 +18,6 @@ from nustd.random import choice, choices
 __all__ = [
     "ADJECTIVES",
     "BASE57",
-    "NAME_TRIES",
     "NOUNS",
     "TAIL_LEN",
     "generated_name",
@@ -30,9 +29,6 @@ BASE57 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz"
 
 #: Chars in a tail: 57**6, about 3.4e10 values.
 TAIL_LEN = 6
-
-#: Tries at a free slug before giving up. With about 3.6e16 slugs, more than one is rare.
-NAME_TRIES = 5
 
 #: Moods, textures, qualities. No color words.
 ADJECTIVES = tuple(
