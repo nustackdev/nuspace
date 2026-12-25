@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from nuspace.errors import Refused
-from nuspace.specs import find_spec
+from nuspace.spec import find_spec
 
 
 if TYPE_CHECKING:

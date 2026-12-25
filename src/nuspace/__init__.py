@@ -1,8 +1,7 @@
 """nuspace: a tree of cells, and what can be done with it. Cells hold programs, and ``run`` runs one."""
 
 from nuspace.cell import Cell
-from nuspace.errors import Exists, Missing, NuspaceError, Refused, Unbuildable
-from nuspace.ops import (
+from nuspace.cell.ops import (
     add,
     attach,
     del_attribute,
@@ -12,8 +11,9 @@ from nuspace.ops import (
     set_attribute,
     set_content,
 )
+from nuspace.errors import Exists, Missing, NuspaceError, Refused, Unbuildable
 from nuspace.run import Here, run
-from nuspace.specs import Spec, find_spec
+from nuspace.spec import Spec, find_spec
 from nuspace.store import ROOT, Space, init_space
 
 

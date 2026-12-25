@@ -1,4 +1,4 @@
-"""What can be done to a space. Every op is a term with its own commit.
+"""What can be done to cells. Every op is a term with its own commit.
 
 - :mod:`.node`: ``make``, ``edit``, ``set_attribute`` and ``del_attribute`` change a cell itself.
 - :mod:`.entry`: ``attach`` and ``detach`` change where it is.

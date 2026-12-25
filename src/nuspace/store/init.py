@@ -7,7 +7,7 @@ import nustd.kv as kv
 import nustd.time
 from nuspace.errors import Refused
 
-from .node import new_node
+from .new import new_node
 from .space import FORMAT, ROOT, Space
 
 

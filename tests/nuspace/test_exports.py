@@ -21,9 +21,8 @@ LAYERS = {
     "lang": {"lang", "errors"},
     "store": {"store", "lang", "errors"},
     "cell": {"cell", "store", "lang", "errors"},
-    "specs": {"specs", "lang", "errors"},
-    "ops": {"ops", "cell", "store", "lang", "errors"},
-    "run": {"run", "specs", "cell", "store", "lang", "errors"},
+    "spec": {"spec", "lang", "errors"},
+    "run": {"run", "spec", "cell", "store", "lang", "errors"},
 }
 
 
@@ -53,7 +52,7 @@ def test_nuspace_exports_these_names():
     }
 
 
-@pytest.mark.parametrize("layer", ["", *(f".{layer}" for layer in LAYERS)])
+@pytest.mark.parametrize("layer", ["", *(f".{layer}" for layer in LAYERS), ".cell.ops"])
 def test_every_exported_name_is_there(layer):
     module = sys.modules["nuspace" + layer]
     assert len(set(module.__all__)) == len(module.__all__)
@@ -90,8 +89,16 @@ def imported(path):
 
 @pytest.mark.parametrize("layer", LAYERS)
 def test_a_layer_imports_only_the_ones_below_it(layer):
-    """In one direction: ``lang``, ``store``, ``cell``, ``ops``. ``specs`` is beside them, ``run`` on top."""
+    """In one direction: ``lang``, ``store``, ``cell``. ``spec`` is beside the last two, ``run`` on top."""
     paths = [SOURCE / f"{layer}.py"] if layer == "errors" else [*(SOURCE / layer).rglob("*.py")]
     assert paths
     for path in paths:
         assert imported(path) <= LAYERS[layer], path
+
+
+def test_reading_a_cell_does_not_import_its_ops():
+    for path in (SOURCE / "cell").glob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                names = [getattr(node, "module", None) or "", *(alias.name for alias in node.names)]
+                assert not any("ops" in name.split(".") for name in names), path

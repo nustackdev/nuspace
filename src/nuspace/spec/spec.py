@@ -28,7 +28,7 @@ class Spec:
 
         SPECS = (Spec("greeting", "0.1.0", greeting),)
 
-    A package lists its Specs as an entry point, see :mod:`nuspace.specs.find`.
+    A package lists its Specs as an entry point, see :mod:`nuspace.spec.find`.
     The id of a Spec is ``<package>.<name>``.
 
     The same args give the same tree, always: a body reads no clock, no chance

@@ -36,14 +36,14 @@ def add(
     Args:
         parent: The cell to put it under.
         name: Its name.
-        cls: As in :func:`~nuspace.ops.edit`.
-        attributes: As in :func:`~nuspace.ops.edit`.
-        first: As in :func:`~nuspace.ops.attach`.
-        before: As in :func:`~nuspace.ops.attach`.
-        after: As in :func:`~nuspace.ops.attach`.
-        spec: As in :func:`~nuspace.ops.set_content`. Without it the cell has no content.
-        version: As in :func:`~nuspace.ops.set_content`. Needed with ``spec``.
-        args: As in :func:`~nuspace.ops.set_content`.
+        cls: As in :func:`~nuspace.cell.ops.edit`.
+        attributes: As in :func:`~nuspace.cell.ops.edit`.
+        first: As in :func:`~nuspace.cell.ops.attach`.
+        before: As in :func:`~nuspace.cell.ops.attach`.
+        after: As in :func:`~nuspace.cell.ops.attach`.
+        spec: As in :func:`~nuspace.cell.ops.set_content`. Without it the cell has no content.
+        version: As in :func:`~nuspace.cell.ops.set_content`. Needed with ``spec``.
+        args: As in :func:`~nuspace.cell.ops.set_content`.
         into: A ref set to the new id.
 
     Raises:

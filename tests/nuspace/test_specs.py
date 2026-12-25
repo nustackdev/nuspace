@@ -14,7 +14,7 @@ import testing_specs
 
 import nu
 from nuspace import Exists, Missing, Refused, Spec
-from nuspace.specs import find_spec
+from nuspace.spec import find_spec
 
 
 # --- a Spec ---
@@ -157,7 +157,7 @@ def test_another_process_finds_the_same():
     code = """
         import sys, nuspace
         assert "testing_specs" not in sys.modules
-        print(nuspace.specs.find_spec("testing.echo").version)
+        print(nuspace.spec.find_spec("testing.echo").version)
     """
     env = {"PYTHONPATH": str(Path(testing_specs.__file__).parent)}
     out = subprocess.run(  # noqa: S603
