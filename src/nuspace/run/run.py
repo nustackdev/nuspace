@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import traceback
+from typing import TYPE_CHECKING
+
 import nu
 import nustd.kv as kv
 from nu.lang import UNSET, Unset
@@ -9,9 +12,12 @@ from nuspace.errors import Unbuildable
 
 from .here import Here
 from .ops import add, end
-from .outcome import Outcome
 from .record import Run
 from .unbuildable import NO_STREAM, CellName, DoesNotBuild
+
+
+if TYPE_CHECKING:
+    from nu.core.errors.policies import CaughtError
 
 
 __all__ = ["run"]
@@ -23,7 +29,7 @@ class _Run(nu.Shape):
     id = nu.StrRef.slot()
     #: Where the cell was when it began, ``None`` when it was detached.
     path = nu.StrRef.slot()
-    #: How it ended and why, as :class:`Outcome` notes it for :func:`~nuspace.run.end`.
+    #: How it ended and why, for :func:`~nuspace.run.end`.
     exit = nu.StrRef.slot()
     error = nu.ObjectRef.slot()
 
@@ -90,6 +96,25 @@ def _program() -> nu.MProgram:
     )
 
 
+#: The most that is kept of an error.
+_LONGEST = 1000
+
+
+@nu.host
+def _ErrorText(error: CaughtError) -> str:  # noqa: N802
+    """The type and the message. The name of the type alone when the error can't be put into words."""
+    try:
+        text = "".join(traceback.format_exception_only(error.exception)).strip()
+    except Exception:
+        text = type(error.exception).__name__
+    return text if len(text) <= _LONGEST else text[: _LONGEST - 3] + "..."
+
+
+def _failed(error: nu.Ref) -> nu.Nu:
+    """Note that the program failed and why, and pass its error on as it is."""
+    return _Run.exit.set("failed") >> _Run.error.set(_ErrorText(error)) >> nu.Raise(error)
+
+
 def _end() -> nu.Nu:
     """Write down how the run ended, unless somebody has.
 
@@ -142,8 +167,8 @@ def run(cell: nu.StrArg, *, into: nu.Ref | Unset = UNSET) -> nu.Nu:
         Exception: Whatever the program raises, as it is.
     """
     evaluated = nu.let(Here, _program().eval(), run=_Run.id, cell=_RECORD.cell, path=_Run.path)
-    ended = nu.TryCatch(Outcome(evaluated, _Run), finally_=_end())
+    ended = nu.TryCatch(evaluated, catch=_failed, else_=_Run.exit.set("ok"), finally_=_end())
     # A ``>>`` yields nothing. A ``let`` begins the run first, and yields what ``ended`` does.
     begun = nu.let(lambda _: ended, _=_begin(cell, into))
-    # It is cancelled until the program ends by itself, for when it never does.
+    # It is cancelled until the program ends by itself, as nothing runs when it never does.
     return nu.let(_Run, begun, exit="cancelled", error=None)

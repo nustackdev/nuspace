@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- How a run ends is told in plain nu, with no Python bracket of its own
 - Every run is recorded: what ran, who started it and how it ended
 - Names are imported from their area, the top level package re-exports nothing
 - The core is laid out by what it is about: cells, specs and runs
