@@ -11,7 +11,8 @@ import asyncio
 
 import nu
 import nustd.kv as kv
-from nuspace import Cell, Space, add, attach, edit, init_space
+from nuspace.cell import Cell, add, attach, edit
+from nuspace.store import Space, init_space
 
 
 root, team = Cell.from_path("/"), Cell.from_path("/team")

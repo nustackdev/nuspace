@@ -21,7 +21,8 @@ from virtuals.storages.sqlite import SQLiteStorage
 
 import nu
 import nustd.kv as kv
-from nuspace import ROOT, Cell, Space, add, init_space
+from nuspace.cell import Cell, add
+from nuspace.store import ROOT, Space, init_space
 from nustd.kv import presets
 
 

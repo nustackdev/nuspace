@@ -1,48 +1,48 @@
-"""``run``: a cell is read, a source is made, a program is built, and it is evaluated."""
+"""``run``: a run begins, a program is built from the content of its cell and evaluated, and the run ends."""
 
 from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nuspace.cell import Cell, known
+from nu.lang import UNSET, Unset
 from nuspace.errors import Unbuildable
 
 from .here import Here
+from .ops import add, end
+from .outcome import Outcome
+from .record import Run
 from .unbuildable import NO_STREAM, CellName, DoesNotBuild
 
 
 __all__ = ["run"]
 
 
-class _CellData(nu.Shape):
-    """What is read of a cell to run it."""
+class _Run(nu.Shape):
+    """What one run holds. The rest is read from its record."""
 
     id = nu.StrRef.slot()
-    #: ``None`` when it is detached.
+    #: Where the cell was when it began, ``None`` when it was detached.
     path = nu.StrRef.slot()
-    #: The id of its Spec.
-    spec = nu.StrRef.slot()
-    #: Python source that sets ``args``.
-    args = nu.StrRef.slot()
+    #: How it ended and why, as :class:`Outcome` notes it for :func:`~nuspace.run.end`.
+    exit = nu.StrRef.slot()
+    error = nu.ObjectRef.slot()
 
 
-class _Run(nu.Shape):
-    """What one run holds: its cell, as it was read when the run began."""
-
-    cell = nu.ShapeRef.slot(_CellData)
+#: The record of this run. Its content is what the cell held when it began.
+_RECORD = Run(_Run.id)
 
 
-def _read(id: nu.Ref) -> nu.Nu:
-    """The cell ``id`` as :class:`_CellData`. Refused when it has no content."""
-    cell = Cell(id)
-    path = cell.path().fallback(None)
-    return nu.Require(
-        cell.spec.is_null().not_(),
-        nu.Dict.of(id=id, path=path, spec=cell.spec, args=cell.args),
-        CellName(id, path),
-        " has no content",
-        exc_cls=Unbuildable,
+def _begin(cell: nu.StrArg, into: nu.Ref | Unset) -> nu.Nu:
+    """Write down that a run of ``cell`` began, and hold its id and path. One commit."""
+    # Outside a run there is no ``Here``. No run is called "", and none of another space is found.
+    around = nu.TryCatch(Here.run, errors=LookupError, catch=nu.Literal(""))
+    parent = Run.from_id(around).fallback(None)
+    began = add(cell, parent=parent, into=_Run.id) >> _Run.path.set(
+        _RECORD.cell.path().fallback(None)
     )
+    if into is not UNSET:
+        began = began >> into.set(_Run.id)
+    return kv.atomic(began)
 
 
 #: Comes after the args, so their lines keep their numbers. Its names are ones no args use.
@@ -63,7 +63,46 @@ def _SourceText(args: str) -> str:  # noqa: N802
     return args + ("\nargs = {}" if empty else "") + _ENDING
 
 
-def run(cell: nu.StrArg) -> nu.Nu:
+def _program() -> nu.MProgram:
+    """The program, built from the Spec and the args in the record. ``Here`` is bound already."""
+    built = (
+        nu.MSource(_SourceText(_RECORD.args))
+        .construct(
+            entry="_nuspace_program",
+            scope={"spec": _RECORD.spec},
+            filename=nu.Str("<args of ") + Here.cell + ">",
+        )
+        .compile()
+        .validate()
+        .validate(NO_STREAM)
+    )
+    name = CellName(Here.cell, Here.path)
+    return nu.MProgram(
+        nu.Require(
+            _RECORD.spec.is_null().not_(),
+            nu.TryCatch(
+                built, catch=lambda error: DoesNotBuild(error, name, _RECORD.spec, _RECORD.args)
+            ),
+            name,
+            " has no content",
+            exc_cls=Unbuildable,
+        )
+    )
+
+
+def _end() -> nu.Nu:
+    """Write down how the run ended, unless somebody has.
+
+    When that fails, it is told only if the program has no error of its own.
+    """
+    going = _RECORD.ended_at.is_null()
+    write = kv.atomic(nu.IfDo(going, end(_Run.id, _Run.exit, error=_Run.error)))
+    # Writing waits for its turn, and a cancel can end the wait. So look once more.
+    written = nu.TryCatch(write, finally_=nu.IfDo(going, write))
+    return nu.TryCatch(written, catch=lambda error: nu.IfDo(_Run.exit == "ok", nu.Raise(error)))
+
+
+def run(cell: nu.StrArg, *, into: nu.Ref | Unset = UNSET) -> nu.Nu:
     """Run a cell: build its program and evaluate it here, as a part of the program around it.
 
     ::
@@ -71,11 +110,16 @@ def run(cell: nu.StrArg) -> nu.Nu:
         run(Cell.from_path("/team/helper"))
         nu.TryCatch(run(helper), catch=lambda error: nu.print("helper failed:", error))
 
+    Every run is written down as a :class:`~nuspace.run.Run`: when it began and
+    with what content, and when it ended and how. One that is started by the
+    program of another is its child. The end is written before this yields or
+    raises.
+
     The program is built from the content the cell has now, by the Spec that is
     installed, whatever version the cell names. New content reaches the next
     run. It is built in this process, or in the ``nu.meta.PyBrace`` around it.
 
-    It sees what is bound around it, and :class:`~nuspace.Here`. One that waits
+    It sees what is bound around it, and :class:`~nuspace.run.Here`. One that waits
     needs ``nu.arun``, and one that blocks holds up the event loop it is on.
 
     Don't put it in an ``atomic``: that one stays open, and keeps other writers
@@ -84,36 +128,22 @@ def run(cell: nu.StrArg) -> nu.Nu:
 
     Args:
         cell: The cell. It may be detached.
+        into: A ref set to the id of the run when it begins, before anything is built.
 
     Yields:
         What the program yields.
 
     Raises:
-        Missing: No such cell.
+        Missing: No such cell. Nothing is written down.
         Unbuildable: It has no content, or its content gives no program. Then
             nu's error is its cause, with a traceback in ``diagnostic``
             when the args or the body raised.
         RuntimeError: It waits, and this is a sync run.
         Exception: Whatever the program raises, as it is.
     """
-    read = kv.atomic(nu.let(_read, id=known(cell)))
-
-    held = _Run.cell
-    source = nu.MSource(_SourceText(held.args))
-    built = (
-        source.construct(
-            entry="_nuspace_program",
-            scope={"spec": held.spec},
-            filename=nu.Str("<args of ") + held.id + ">",
-        )
-        .compile()
-        .validate()
-        .validate(NO_STREAM)
-    )
-    name = CellName(held.id, held.path)
-    program = nu.MProgram(
-        nu.TryCatch(built, catch=lambda error: DoesNotBuild(error, name, held.spec, held.args))
-    )
-    evaluated = nu.let(Here, program.eval(), cell=held.id, path=held.path)
-
-    return nu.let(_Run, evaluated, cell=read)
+    evaluated = nu.let(Here, _program().eval(), run=_Run.id, cell=_RECORD.cell, path=_Run.path)
+    ended = nu.TryCatch(Outcome(evaluated, _Run), finally_=_end())
+    # A ``>>`` yields nothing. A ``let`` begins the run first, and yields what ``ended`` does.
+    begun = nu.let(lambda _: ended, _=_begin(cell, into))
+    # It is cancelled until the program ends by itself, for when it never does.
+    return nu.let(_Run, begun, exit="cancelled", error=None)

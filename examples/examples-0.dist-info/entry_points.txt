@@ -2,3 +2,4 @@
 examples = specs:SPECS
 living = run:SPECS
 hello = hello:SPECS
+reports = runs:SPECS

@@ -9,7 +9,7 @@ __all__ = ["Here"]
 
 
 class Here(nu.Shape):
-    """The cell a program runs for. Given by :func:`nuspace.run`, as Python gives ``__file__``.
+    """The cell a program runs for. Given by :func:`nuspace.run.run`, as Python gives ``__file__``.
 
     ::
 
@@ -25,3 +25,5 @@ class Here(nu.Shape):
     #: Where the cell was when the run began, ``None`` when it was detached. Not
     #: kept up to date: ``Cell(Here.cell).path()`` is where it is now.
     path = nu.StrRef.slot()
+    #: The id of the run itself, see :class:`~nuspace.run.Run`.
+    run = nu.StrRef.slot()

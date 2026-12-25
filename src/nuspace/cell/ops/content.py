@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nuspace.cell import known
+from nuspace.cell.walk import known
 from nuspace.store import Space
 
 from .rules import Args, SpecArgs, SpecId, SpecVersion, given

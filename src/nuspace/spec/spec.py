@@ -33,7 +33,7 @@ class Spec:
 
     The same args give the same tree, always: a body reads no clock, no chance
     and no space. It doesn't ask which cell it is for: its program finds
-    that in :class:`~nuspace.Here` when it runs.
+    that in :class:`~nuspace.run.Here` when it runs.
 
     Args:
         name: Slugs with dots between them, ``agentic.simple``. Its own in the package.

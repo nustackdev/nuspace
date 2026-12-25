@@ -14,22 +14,9 @@ from space_model import hang, run_terms
 
 import nu
 import nustd.kv as kv
-from nuspace import (
-    ROOT,
-    Cell,
-    Exists,
-    Missing,
-    NuspaceError,
-    Refused,
-    add,
-    attach,
-    detach,
-    edit,
-    init_space,
-    make,
-    set_attribute,
-    set_content,
-)
+from nuspace.cell import Cell, add, attach, detach, edit, make, set_attribute, set_content
+from nuspace.errors import Exists, Missing, NuspaceError, Refused
+from nuspace.store import ROOT, init_space
 
 
 if TYPE_CHECKING:

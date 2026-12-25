@@ -8,19 +8,9 @@ import math
 import pytest
 
 import nustd.kv as kv
-from nuspace import (
-    ROOT,
-    Cell,
-    Exists,
-    Refused,
-    Space,
-    add,
-    del_attribute,
-    detach,
-    edit,
-    make,
-    set_attribute,
-)
+from nuspace.cell import Cell, add, del_attribute, detach, edit, make, set_attribute
+from nuspace.errors import Exists, Refused
+from nuspace.store import ROOT, Space
 
 
 class Size(enum.IntEnum):

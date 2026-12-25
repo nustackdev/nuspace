@@ -1,4 +1,4 @@
-"""Generated slugs: ``adjective-noun-xxxxxx``, eg ``quiet-breeze-k3XaPq``. What a cell's id is.
+"""Generated slugs: ``adjective-noun-xxxxxx``, eg ``quiet-breeze-k3XaPq``. What the id of a cell or a run is.
 
 Two word lists kept in code, about 1k each: short, common, lowercase ascii
 words. No color words among the adjectives: the tail is the color. The tail

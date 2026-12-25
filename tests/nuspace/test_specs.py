@@ -13,8 +13,8 @@ import pytest
 import testing_specs
 
 import nu
-from nuspace import Exists, Missing, Refused, Spec
-from nuspace.spec import find_spec
+from nuspace.errors import Exists, Missing, Refused
+from nuspace.spec import Spec, find_spec
 
 
 # --- a Spec ---
@@ -61,7 +61,7 @@ def package(tmp_path, monkeypatch):
         module = f"made_{tmp_path.name}_{next(numbers)}".replace("-", "_")
         name = name or module
         (tmp_path / f"{module}.py").write_text(
-            "import nu\nfrom nuspace import Spec\n" + dedent(source)
+            "import nu\nfrom nuspace.spec import Spec\n" + dedent(source)
         )
         info = tmp_path / f"{module}-0.dist-info"
         info.mkdir()

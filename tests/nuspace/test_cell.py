@@ -9,19 +9,9 @@ from cell_model import Held, grow, none, seeded
 
 import nu
 import nustd.kv as kv
-from nuspace import (
-    ROOT,
-    Cell,
-    Missing,
-    NuspaceError,
-    Refused,
-    add,
-    attach,
-    detach,
-    edit,
-    make,
-    set_attribute,
-)
+from nuspace.cell import Cell, add, attach, detach, edit, make, set_attribute
+from nuspace.errors import Missing, NuspaceError, Refused
+from nuspace.store import ROOT
 
 
 BOTH = pytest.mark.parametrize("cells", ["memory", "sqlite"], indirect=True)

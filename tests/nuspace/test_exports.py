@@ -7,6 +7,7 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from textwrap import dedent
 
 import pytest
 
@@ -26,33 +27,52 @@ LAYERS = {
 }
 
 
-def test_nuspace_exports_these_names():
-    assert set(nuspace.__all__) == {
-        "ROOT",
+#: What is public, by area.
+AREAS = {
+    "cell": {
         "Cell",
-        "Exists",
-        "Here",
-        "Missing",
-        "NuspaceError",
-        "Refused",
-        "Space",
-        "Spec",
-        "Unbuildable",
         "add",
         "attach",
         "del_attribute",
         "detach",
         "edit",
-        "find_spec",
-        "init_space",
         "make",
-        "run",
         "set_attribute",
         "set_content",
-    }
+    },
+    "errors": {"Exists", "Missing", "NuspaceError", "Refused", "Unbuildable"},
+    "run": {"Here", "Run", "add", "end", "run", "runs_of"},
+    "spec": {"GROUP", "Spec", "find_spec"},
+}
 
 
-@pytest.mark.parametrize("layer", ["", *(f".{layer}" for layer in LAYERS), ".cell.ops"])
+def test_nuspace_exports_its_areas_and_each_these_names():
+    assert set(nuspace.__all__) == {*AREAS, "store"}
+    for area, names in AREAS.items():
+        assert set(getattr(nuspace, area).__all__) == names
+    assert {"ROOT", "Space", "init_space"} <= set(nuspace.store.__all__)
+
+
+MODULES = sorted(
+    ".".join(("nuspace", *path.relative_to(SOURCE).with_suffix("").parts)).removesuffix(".__init__")
+    for path in SOURCE.rglob("*.py")
+)
+
+
+def test_any_module_can_be_the_first_one_imported():
+    code = """
+        import importlib, sys
+        for name in sys.argv[1:]:
+            for loaded in [name for name in sys.modules if name.partition(".")[0] == "nuspace"]:
+                del sys.modules[loaded]
+            importlib.import_module(name)
+            import nuspace
+            nuspace.cell.add, nuspace.run.run
+    """
+    subprocess.run([sys.executable, "-c", dedent(code), *MODULES], check=True)  # noqa: S603
+
+
+@pytest.mark.parametrize("layer", ["", *(f".{layer}" for layer in LAYERS), ".cell.ops", ".run.ops"])
 def test_every_exported_name_is_there(layer):
     module = sys.modules["nuspace" + layer]
     assert len(set(module.__all__)) == len(module.__all__)
@@ -96,9 +116,9 @@ def test_a_layer_imports_only_the_ones_below_it(layer):
         assert imported(path) <= LAYERS[layer], path
 
 
-def test_reading_a_cell_does_not_import_its_ops():
-    for path in (SOURCE / "cell").glob("*.py"):
-        for node in ast.walk(ast.parse(path.read_text())):
-            if isinstance(node, (ast.Import, ast.ImportFrom)):
-                names = [getattr(node, "module", None) or "", *(alias.name for alias in node.names)]
-                assert not any("ops" in name.split(".") for name in names), path
+@pytest.mark.parametrize("module", ["cell/cell", "cell/find", "cell/walk", "run/record"])
+def test_what_reads_does_not_import_the_ops(module):
+    for node in ast.walk(ast.parse((SOURCE / f"{module}.py").read_text())):
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            names = [getattr(node, "module", None) or "", *(alias.name for alias in node.names)]
+            assert not any("ops" in name.split(".") for name in names)

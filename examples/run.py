@@ -18,7 +18,10 @@ import asyncio
 
 import nu
 import nustd.kv as kv
-from nuspace import ROOT, Cell, Here, Space, Spec, add, detach, edit, init_space, run, set_attribute
+from nuspace.cell import Cell, add, detach, edit, set_attribute
+from nuspace.run import Here, run
+from nuspace.spec import Spec
+from nuspace.store import ROOT, Space, init_space
 
 
 #: The cell whose program is running.

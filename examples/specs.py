@@ -13,7 +13,10 @@ from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nuspace import Cell, Missing, Space, Spec, add, find_spec, init_space, set_content
+from nuspace.cell import Cell, add, set_content
+from nuspace.errors import Missing
+from nuspace.spec import Spec, find_spec
+from nuspace.store import Space, init_space
 
 
 def countdown(start: nu.IntArg) -> nu.Nu:

@@ -10,7 +10,9 @@ from typing import TYPE_CHECKING
 from cell_model import PATIENCE, Cells
 from run_specs import GIVEN
 
-from nuspace import ROOT, Cell, add, run
+from nuspace.cell import Cell, add
+from nuspace.run import run
+from nuspace.store import ROOT
 
 
 if TYPE_CHECKING:

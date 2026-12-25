@@ -20,7 +20,7 @@ def init_space() -> nu.Nu:
     Raises:
         Refused: The store has another format.
     """
-    info, indexes = Space.info, Space.indexes
+    info, indexes, run_indexes = Space.info, Space.indexes, Space.run_indexes
     return kv.atomic(
         nu.Reject(
             info.format.fallback(FORMAT) != FORMAT,
@@ -39,5 +39,9 @@ def init_space() -> nu.Nu:
         >> indexes.by_name.init({})
         >> indexes.by_spec.init({})
         >> indexes.detached.init({})
+        >> Space.runs.init({})
+        >> Space.run_children.init({})
+        >> run_indexes.parents.init({})
+        >> run_indexes.by_cell.init({})
         >> nu.IfDo(Space.nodes.contains(ROOT).not_(), new_node(ROOT))
     )

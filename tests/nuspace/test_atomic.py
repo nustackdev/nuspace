@@ -6,24 +6,19 @@ import pytest
 
 import nu
 import nustd.kv as kv
-from nuspace import (
-    ROOT,
+from nuspace.cell import (
     Cell,
-    Exists,
-    Missing,
-    NuspaceError,
-    Refused,
-    Space,
     add,
     attach,
     del_attribute,
     detach,
     edit,
-    init_space,
     make,
     set_attribute,
     set_content,
 )
+from nuspace.errors import Exists, Missing, NuspaceError, Refused
+from nuspace.store import ROOT, Space, init_space
 
 
 TEAM, IDEAS, HELPER = (Cell.from_path(p) for p in ("/team", "/team/ideas", "/team/helper"))

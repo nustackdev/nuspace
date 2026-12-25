@@ -11,7 +11,7 @@ class NuspaceError(Exception):
 
 
 class Missing(NuspaceError):  # noqa: N818 -- named by the reason
-    """No such cell or Spec."""
+    """No such cell, Spec or run."""
 
 
 class Exists(NuspaceError):  # noqa: N818 -- named by the reason

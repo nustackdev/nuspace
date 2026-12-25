@@ -6,19 +6,18 @@ import pytest
 
 import nu
 import nustd.kv as kv
-from nuspace import (
-    ROOT,
+from nuspace.cell import (
     Cell,
     add,
     attach,
     del_attribute,
     detach,
     edit,
-    init_space,
     make,
     set_attribute,
     set_content,
 )
+from nuspace.store import ROOT, init_space
 
 
 N0, N1, N9 = (Cell.from_path(path) for path in ("/n0", "/n1", "/n9"))

@@ -14,7 +14,7 @@ from random import Random
 import pytest
 from space_model import STORES, Change, outcomes, play, random_steps, shortest
 
-from nuspace import Exists, Missing, Refused
+from nuspace.errors import Exists, Missing, Refused
 
 
 #: How many seeds each store gets, in sync and in async.

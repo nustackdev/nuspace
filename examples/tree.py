@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nuspace import ROOT, Space, add, attach, detach, edit, init_space
+from nuspace.cell import add, attach, detach, edit
+from nuspace.store import ROOT, Space, init_space
 
 
 @nu.host

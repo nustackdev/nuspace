@@ -5,7 +5,9 @@ from __future__ import annotations
 import pytest
 
 import nu
-from nuspace import ROOT, Cell, Refused, add, detach, edit, make, set_content
+from nuspace.cell import Cell, add, detach, edit, make, set_content
+from nuspace.errors import Refused
+from nuspace.store import ROOT
 
 
 #: No package ``x`` is installed anywhere.

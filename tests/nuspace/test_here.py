@@ -7,7 +7,9 @@ from run_specs import ME, log
 
 import nu
 import nustd.kv as kv
-from nuspace import ROOT, Cell, Here, add, attach, detach, edit, run, set_attribute, set_content
+from nuspace.cell import Cell, add, attach, detach, edit, set_attribute, set_content
+from nuspace.run import Here, run
+from nuspace.store import ROOT
 
 
 pytestmark = pytest.mark.timeout(30)

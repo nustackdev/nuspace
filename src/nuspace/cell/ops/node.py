@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.kv as kv
 from nu.lang import UNSET, Unset
-from nuspace.cell import known
+from nuspace.cell.walk import known
 from nuspace.errors import Refused
 from nuspace.store import Space, new_id, new_node
 

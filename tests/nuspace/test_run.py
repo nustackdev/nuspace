@@ -21,22 +21,11 @@ import nustd.kv as kv
 import nustd.time
 from nu.engine.validation import ValidationError
 from nu.meta import ConstructionError, PyBrace
-from nuspace import (
-    ROOT,
-    Cell,
-    Missing,
-    NuspaceError,
-    Refused,
-    Space,
-    Unbuildable,
-    add,
-    detach,
-    edit,
-    run,
-    set_attribute,
-    set_content,
-)
+from nuspace.cell import Cell, add, detach, edit, set_attribute, set_content
+from nuspace.errors import Missing, NuspaceError, Refused, Unbuildable
+from nuspace.run import run
 from nuspace.run.join import join
+from nuspace.store import ROOT, Space
 
 
 pytestmark = pytest.mark.timeout(30)
@@ -72,7 +61,7 @@ async def test_args_are_what_the_source_sets(runs, args, said):
 async def test_args_reach_the_body_as_they_are(runs):
     args = """
 import nu
-from nuspace import Cell
+from nuspace.cell import Cell
 
 class Report(nu.Shape):
     title = nu.StrRef.slot()
@@ -219,7 +208,7 @@ async def test_content_that_gives_no_program_names_the_cell_and_the_spec(runs, s
         await runs.run(cell)
     assert str(raised.value).startswith(f"cell /a ({cell}) does not build from {spec}: ")
     assert reason in str(raised.value)
-    assert "line" not in str(raised.value)
+    assert "(args, line" not in str(raised.value)
     assert isinstance(raised.value.__cause__, (ConstructionError, ValidationError))
 
 

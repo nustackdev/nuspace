@@ -6,7 +6,9 @@ import pytest
 
 import nu
 import nustd.kv as kv
-from nuspace import ROOT, Cell, Exists, Refused, Space, add, attach, edit, make
+from nuspace.cell import Cell, add, attach, edit, make
+from nuspace.errors import Exists, Refused
+from nuspace.store import ROOT, Space
 
 
 async def names(space, cell):

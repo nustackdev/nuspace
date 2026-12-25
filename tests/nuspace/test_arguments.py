@@ -6,21 +6,9 @@ import pytest
 
 import nu
 import nustd.kv as kv
-from nuspace import (
-    ROOT,
-    Cell,
-    Missing,
-    Refused,
-    Space,
-    add,
-    attach,
-    del_attribute,
-    detach,
-    edit,
-    init_space,
-    set_attribute,
-    set_content,
-)
+from nuspace.cell import Cell, add, attach, del_attribute, detach, edit, set_attribute, set_content
+from nuspace.errors import Missing, Refused
+from nuspace.store import ROOT, Space, init_space
 
 
 #: A cell that is not there, so all that is read from it is NULL.

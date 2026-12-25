@@ -13,20 +13,9 @@ from cell_model import PATIENCE, Held
 
 import nu
 import nustd.kv as kv
-from nuspace import (
-    ROOT,
-    Cell,
-    Exists,
-    Missing,
-    Refused,
-    add,
-    attach,
-    del_attribute,
-    detach,
-    edit,
-    make,
-    set_attribute,
-)
+from nuspace.cell import Cell, add, attach, del_attribute, detach, edit, make, set_attribute
+from nuspace.errors import Exists, Missing, Refused
+from nuspace.store import ROOT
 
 
 pytestmark = pytest.mark.timeout(60)

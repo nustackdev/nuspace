@@ -6,7 +6,9 @@ import pytest
 
 import nu
 import nustd.kv as kv
-from nuspace import ROOT, Cell, Exists, Refused, Space, add, attach, detach, edit, make
+from nuspace.cell import Cell, add, attach, detach, edit, make
+from nuspace.errors import Exists, Refused
+from nuspace.store import ROOT, Space
 
 
 @pytest.fixture

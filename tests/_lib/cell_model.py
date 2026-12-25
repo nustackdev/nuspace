@@ -27,8 +27,9 @@ from virtuals.tkv.transport import InMemoryTransport
 import nu
 from nu.core.reactive import ObserverProtocol
 from nu.lang import is_null
-from nuspace import ROOT, Space, add, attach, detach, init_space, make
+from nuspace.cell import add, attach, detach, make
 from nuspace.lang.selector import Has, Part
+from nuspace.store import ROOT, Space, init_space
 
 
 if TYPE_CHECKING:

@@ -1,42 +1,13 @@
-"""nuspace: a tree of cells, and what can be done with it. Cells hold programs, and ``run`` runs one."""
+"""nuspace: a tree of cells, and what can be done with it.
 
-from nuspace.cell import Cell
-from nuspace.cell.ops import (
-    add,
-    attach,
-    del_attribute,
-    detach,
-    edit,
-    make,
-    set_attribute,
-    set_content,
-)
-from nuspace.errors import Exists, Missing, NuspaceError, Refused, Unbuildable
-from nuspace.run import Here, run
-from nuspace.spec import Spec, find_spec
-from nuspace.store import ROOT, Space, init_space
+- :mod:`nuspace.cell`: ``Cell``, and the ops that change one.
+- :mod:`nuspace.spec`: ``Spec``, what the program of a cell is made from.
+- :mod:`nuspace.run`: ``run``, which runs a cell, and ``Run``, what is written down of it.
+- :mod:`nuspace.store`: where all of it is kept.
+- :mod:`nuspace.errors`: what is raised when something is refused.
+"""
+
+from . import cell, errors, run, spec, store
 
 
-__all__ = [
-    "ROOT",
-    "Cell",
-    "Exists",
-    "Here",
-    "Missing",
-    "NuspaceError",
-    "Refused",
-    "Space",
-    "Spec",
-    "Unbuildable",
-    "add",
-    "attach",
-    "del_attribute",
-    "detach",
-    "edit",
-    "find_spec",
-    "init_space",
-    "make",
-    "run",
-    "set_attribute",
-    "set_content",
-]
+__all__ = ["cell", "errors", "run", "spec", "store"]

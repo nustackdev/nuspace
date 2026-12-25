@@ -10,9 +10,10 @@ from space_model import STORES
 
 import nu
 import nustd.kv as kv
-from nuspace import ROOT, Cell, Exists, Refused, Space, add, edit, init_space, make
+from nuspace.cell import Cell, add, edit, make
+from nuspace.errors import Exists, Refused
 from nuspace.lang import is_slug
-from nuspace.store import FORMAT, new_id, new_node
+from nuspace.store import FORMAT, ROOT, Space, init_space, new_id, new_node
 
 
 EMPTY = {

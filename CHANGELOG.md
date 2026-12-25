@@ -11,6 +11,8 @@ separately here.
 
 ## Unreleased
 
+- Every run is recorded: what ran, who started it and how it ended
+- Names are imported from their area, the top level package re-exports nothing
 - The core is laid out by what it is about: cells, specs and runs
 - An example with hundreds of cells that run at once and notice each other
 - A hello world example: two cells run in parallel and one hears the other

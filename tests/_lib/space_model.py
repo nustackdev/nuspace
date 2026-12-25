@@ -22,10 +22,12 @@ import cloudpickle
 from virtuals import Navigator
 
 import nu
-import nuspace
 import nustd.kv as kv
-from nuspace import ROOT, Cell, Exists, Missing, Refused, Space
+from nuspace import cell, store
+from nuspace.cell import Cell
+from nuspace.errors import Exists, Missing, Refused
 from nuspace.lang import is_attribute_name, is_slug
+from nuspace.store import ROOT, Space, init_space
 from nustd.kv import presets
 
 
@@ -236,7 +238,7 @@ class Change:
         }
         if "new" in args:
             args["into"] = Labels.ids[args.pop("new")]
-        return getattr(nuspace, self.op)(**args)
+        return getattr(store if self.op == "init_space" else cell, self.op)(**args)
 
     def __repr__(self):
         args = ", ".join(f"{name}={value!r}" for name, value in self.args.items())
@@ -398,7 +400,7 @@ async def play(steps, space):
         space: An ``OpenSpace`` on an empty store.
     """
     model, labels = Model(), space.memory
-    await space.run(nuspace.init_space())
+    await space.run(init_space())
     await space.run(Labels.ids.set({ROOT: ROOT}))
     for step in steps:
         trial, terms, reasons = copy.deepcopy(model), [], None

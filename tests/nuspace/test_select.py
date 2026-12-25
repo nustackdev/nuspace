@@ -10,7 +10,9 @@ from cell_model import Held, grow, random_parts, seeded, smallest, spell
 
 import nu
 import nustd.kv as kv
-from nuspace import ROOT, Cell, Refused, add, attach, detach, edit
+from nuspace.cell import Cell, add, attach, detach, edit
+from nuspace.errors import Refused
+from nuspace.store import ROOT
 
 
 #: A loop that sees its own changes would never end.
