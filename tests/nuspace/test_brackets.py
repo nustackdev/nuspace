@@ -23,12 +23,13 @@ def test_atomic_is_the_kv_bracket():
     assert nuspace.atomic is nustd.kv.atomic
 
 
-def test_atomic_refuses_a_term_writing_two_stores():
+async def test_atomic_refuses_a_term_writing_two_stores(store):
+    both = nuspace.atomic(
+        fixed.plane("root", "s", id="p", name="p")
+        >> nuspace.Cell.from_path("/").state(Counter).value.set(1)
+    )
     with pytest.raises(nustd.kv.BracketError):
-        nuspace.atomic(
-            nuspace.cell.rename(nuspace.Cell.from_id("p"), "x")
-            >> nuspace.Cell.from_path("/").state(Counter).value.set(1)
-        )
+        await store.run(both)
 
 
 async def test_bracketed_brackets_each_step_on_its_store(store):

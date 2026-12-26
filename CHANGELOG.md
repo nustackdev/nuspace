@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Work with nu 0.10.1, and require it
 - Dev runs take invisibles from its sibling checkout, as virtuals already was
 
 ## 0.9.0 - 2026-12-20

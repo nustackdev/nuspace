@@ -175,7 +175,7 @@ async def test_the_exits_read_through_the_resolved_entry(space):
     notes = Cell.from_path("/team/notes")
     # The Cell itself yields its segments; the exits resolve them.
     assert await store.read(notes) == ["/team/notes"]
-    assert type(await store.read(notes.node())).__name__ == "LazyDictView"
+    assert isinstance(await store.read(notes.node()), dict)
     assert await store.read(notes.where) == ["p", "c2"]
     assert await store.read(Cell.from_id("c2").entry().name) == "notes"
     assert await store.read(notes.node().kind) == await store.read(Space.nodes["c2"].kind)

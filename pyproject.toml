@@ -15,8 +15,8 @@ dependencies = [
     # its change notifications, ui for the browser, mp for the carriers,
     # proxy (invisibles) for the worker's session, blob for the media store.
     # 0.9.3: the first release with nustd.pool and nustd.sys.
-    "nucore>=0.10.0",
-    "nustd[kv,ui,redis,mp,proxy,blob]>=0.10.0",
+    "nucore>=0.10.1",
+    "nustd[kv,ui,redis,mp,proxy,blob]>=0.10.1",
     # The store's change notifications run over virtuals' redis backend.
     "virtuals-py[redis]>=0.3.0",
     # The compiled web bundle. A separate distribution only because PyPI caps
@@ -56,7 +56,7 @@ classifiers = [
 [project.optional-dependencies]
 # Every nustd fabric and kv backend, for cells that reach past the defaults.
 all = [
-    "nustd[all]>=0.10.0",
+    "nustd[all]>=0.10.1",
 ]
 
 [project.urls]
