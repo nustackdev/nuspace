@@ -2,7 +2,7 @@
 
 ## Packages shipped from this repo
 
-- **nuspace** (the runtime, the `nuspace` command) — 0.9.0
+- **nuspace** (the runtime, the `nuspace` command) — 0.9.1
 - **nuspace-ui** (the compiled web bundle) — 0.9.0
 
 Below is the changelog for **nuspace** - the full commit stream. Newest first.
@@ -12,6 +12,11 @@ separately here.
 ## Unreleased
 
 - Take nucell in, the reflective system the next nuspace is built on
+
+## 0.9.1 - 2026-12-27
+
+- Release nuspace 0.9.1
+- Work with nu 0.10.1, and require it
 - Dev runs take invisibles from its sibling checkout, as virtuals already was
 
 ## 0.9.0 - 2026-12-20
