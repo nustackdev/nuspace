@@ -112,7 +112,6 @@ function planesPath(): Path {
 function branchesHeld(): Record<string, string[]> {
 	const planes: Record<string, string[]> = {};
 	for (const parent of tree.getIn(planesPath())?.children.keys() ?? []) {
-		if (!tree.getIn(branchPath(parent))?.order) continue;
 		planes[parent] = listIds(branchPath(parent));
 	}
 	return planes;
@@ -193,11 +192,14 @@ function follow(id: string): () => void {
 	};
 }
 
-/** Branch `parent` as it is now: its rows that came or went, and its own. */
+/**
+ * Branch `parent` as it is now: its rows that came or went, and its own. A
+ * branch is there while its node is: one opened empty has no order yet (the
+ * server ships it `tree.more` alone), and is followed for its first plane.
+ */
 function syncBranch(parent: string): void {
 	const was = followed.get(parent);
-	const order = tree.getIn(branchPath(parent))?.order;
-	const ids = order ? listIds(branchPath(parent)) : null;
+	const ids = tree.getIn(branchPath(parent)) ? listIds(branchPath(parent)) : null;
 	const before = was?.ids ?? [];
 	if (ids === null) {
 		if (was) {

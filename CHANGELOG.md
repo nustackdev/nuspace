@@ -9,6 +9,10 @@ Below is the changelog for **nuspace** - the full commit stream. Newest first.
 The `nuspace-ui` wheel is the same source tree's vite output and is not tracked
 separately here.
 
+## Unreleased
+
+- A plane opened empty in the sidebar shows planes added to it later
+
 ## 0.9.1 - 2026-12-27
 
 - Release nuspace 0.9.1
