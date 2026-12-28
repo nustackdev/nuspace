@@ -381,8 +381,8 @@ class PipeSession(Session):
 class ConnectedSession(nu.Bracket):
     """Bind window ``sid`` as the session, over the pipe at ``address``.
 
-    Opening asks the server whether the window is there, so a run for one that
-    closed meanwhile fails here rather than drawing into nothing.
+    When the window has gone, before or while the body draws, that is no
+    failure: it waits here to be cancelled, by whoever began this for the window.
 
     Args:
         address: ``host:port`` where :class:`~nuspace.web.pipe.SessionPipe` listens.
@@ -425,11 +425,15 @@ class ConnectedSession(nu.Bracket):
             yield ctx
             return
         pipe = await _Pipe.acquire(address)
+        place = tuple((segment, kind, props) for segment, kind, props in at)
         try:
-            if not await pipe.request(_OPEN, sid):
-                msg = f"No live connection for {sid!r}"
-                raise LookupError(msg)
-            place = tuple((segment, kind, props) for segment, kind, props in at)
-            yield ctx.bind(Session, PipeSession(pipe, sid, place))
+            if await pipe.request(_OPEN, sid):
+                try:
+                    yield ctx.bind(Session, PipeSession(pipe, sid, place))
+                    return
+                except ConnectionError:
+                    if await pipe.request(_OPEN, sid):
+                        raise
+            await asyncio.Event().wait()
         finally:
             await pipe.release()

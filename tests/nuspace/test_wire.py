@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import signal
 
@@ -11,7 +12,9 @@ from window import Window, until
 
 import nu
 import nuspace
-from nucell.cell import Cell
+import nustd.kv as kv
+from nucell.cell import Cell, add
+from nucell.run import Runs
 from nucell.store import ROOT
 
 
@@ -115,7 +118,13 @@ async def test_a_new_space_fills_up_and_is_there_again(tmp_path):
 
 async def test_an_address_opens_its_page_and_the_branches_above(tmp_path):
     async with OpenedSpace(tmp_path / "it") as space:
+        # A Page with nothing to run would never show, so it is as if it weren't there.
+        await space.run(add(ROOT, "folder", cls=["page"]))
         (top,) = await space.run(nuspace.add("nuspace.page", ROOT))
+        async with Window(space.port, "testing2") as window:
+            await shown(window, top)
+            await window.go("/c/folder")
+            await until(lambda: window.tree[("solo",)]["missing"] == "/c/folder")
         (middle,) = await space.run(nuspace.add("nuspace.page", top))
         (deep,) = await space.run(nuspace.add("nuspace.page", middle))
         await space.run(Cell.from_id(middle).set_name("q3"))
@@ -224,3 +233,30 @@ async def test_its_own_specs_run_in_the_process_of_the_page_and_again_when_asked
         assert "/page failed:" in space.said.read_text()
         name = await space.run(nu.Str(Cell.from_id(never).path()))
         assert f"{name} failed:" in space.said.read_text()
+
+
+async def test_a_window_that_leaves_while_its_page_opens_is_no_failure(tmp_path):
+    async with OpenedSpace(tmp_path / "it") as space:
+        (page,) = await space.run(nuspace.add("nuspace.page", ROOT))
+
+        def block(nr):
+            content = {"spec": "nuspace.markdown", "version": "0.1.0"}
+            return add(page, nu.Str("b") + nu.str(nr), cls=["block"], **content)
+
+        await space.run(kv.atomic(nu.ForRangeDo(0, 80, block)))
+
+        async def runs(state):
+            return await space.run(Runs.by_state(state).map(lambda run: run.cell.path()).to_list())
+
+        for nr in range(3):
+            async with Window(space.port) as window:
+                await shown(window, page)
+                await asyncio.sleep(nr / 10)
+        # All that ran for the windows is over, and none of it failed.
+        while [path for path in await runs("going") if path.startswith(("/page", "/web/"))]:
+            await asyncio.sleep(0.1)
+        assert await runs("cancelled")
+        assert await runs("failed") == []
+    said = space.said.read_text()
+    assert "failed" not in said
+    assert "could not do it" not in said

@@ -98,13 +98,15 @@ def tab() -> nu.Nu:
             Tab.pages.on_page_restart(), lambda asked: logged(restart_child(asked["page"]))
         ),
     )
-    return (
+    shown = (
         ui.boot(Tab.nav, Tab.menu, Tab.sidebar, Tab.solo, Tab.pages)
         >> Tab.menu.show(_Recipes())
         # Before any Page runs, so none starts that the address closes.
         >> logged(go())
         >> drawn
     )
+    # A window that has gone is no failure: this is about to be cancelled.
+    return nu.TryCatch(shown, errors=ConnectionError, catch=nu.Park())
 
 
 TAB = Spec("tab", "0.1.0", tab)

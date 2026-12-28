@@ -20,6 +20,8 @@ from .tab import TAB
 if TYPE_CHECKING:
     from starlette.websockets import WebSocket
 
+    from nustd.ui.core.protocol import Frame
+
 
 __all__ = ["WEB", "Serving", "Window", "web"]
 
@@ -39,6 +41,17 @@ class Window(WsSession):
     def __init__(self, ws: WebSocket) -> None:
         super().__init__(ws)
         self.tab = ws.query_params.get("tab", "")
+
+    async def _write(self, frame: Frame) -> None:
+        """As any session, a window that has gone raises ``ConnectionError``."""
+        from starlette.websockets import WebSocketDisconnect
+
+        try:
+            await super()._write(frame)
+        # The second is what starlette says of every frame after the first.
+        except (WebSocketDisconnect, RuntimeError) as error:
+            msg = "the window has gone"
+            raise ConnectionError(msg) from error
 
 
 def web() -> nu.Nu:
