@@ -30,18 +30,19 @@ def markdown() -> nu.Nu:
         def newer(seen: nu.Ref) -> nu.Nu:
             return nu.IfDo(nu.Str(seen) != said["value"], kv.atomic(text.set(seen)))
 
-        # The read after it tells the editor that its text is stored. Joining and splitting wait for that.
-        return kv.atomic(text.set(nu.Str(said["value"]))) >> nu.let(newer, seen=nu.Str(shown))
+        # Tells the editor that its text is stored. Joining and splitting wait for that.
+        read = nu.let(newer, seen=nu.Str(shown))
+        # The window may be gone by then, as it saves on its way out.
+        read = nu.TryCatch(read, errors=ConnectionError, catch=nu.Noop())
+        return kv.atomic(text.set(nu.Str(said["value"]))) >> read
 
-    return (
-        shown.set(written)
-        >> shown.set_readonly(False)
-        >> nu.ParallelAsync(
-            nu.ReactEvery(shown.on_change(), keep),
-            nu.ReactEvery(shown.on_submit(), keep),
-            # Another window, or a program. What was typed here comes back as it is, and changes nothing.
-            nu.Reconcile(kv.atomic(text.on_change()), shown.set(written)),
-        )
+    # First what is kept, then for another window or a program. What was typed here comes back as it is.
+    # Open for typing only after the text, as the editor may be typed into, or handed a text, at once.
+    show = shown.set(written) >> shown.set_readonly(False)
+    return nu.ParallelAsync(
+        nu.ReactEvery(shown.on_change(), keep),
+        nu.ReactEvery(shown.on_submit(), keep),
+        nu.Reconcile(kv.atomic(text.on_change()), show),
     )
 
 
