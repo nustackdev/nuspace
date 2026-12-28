@@ -3,8 +3,8 @@
 // It lives in sessionStorage, so a reload finds the same tab again. A window
 // the browser duplicates starts with a copy of that, so a name also takes a
 // lock, held while the window lives: who finds its name locked makes another.
-// Without `navigator.locks`, as on plain http from another machine, the name
-// is kept as it is.
+// Without `navigator.locks`, as on plain http from another machine, it asks the
+// other windows instead, and each answers for its own name.
 
 const KEY = "nuspace.tab";
 const LENGTH = 8;
@@ -33,9 +33,28 @@ function store(name: string): void {
 	}
 }
 
+/** How long a window may take to say that a name is its own. */
+const ANSWER_MS = 200;
+
+/** `take`, by asking the other windows. */
+function ask(name: string): Promise<boolean> {
+	const channel = new BroadcastChannel(`${KEY}.${name}`);
+	return new Promise((resolve) => {
+		const answer = (free: boolean) => {
+			clearTimeout(late);
+			if (free) channel.onmessage = ({ data }) => data === "whose" && channel.postMessage("mine");
+			else channel.close();
+			resolve(free);
+		};
+		const late = setTimeout(answer, ANSWER_MS, true);
+		channel.onmessage = ({ data }) => data === "mine" && answer(false);
+		channel.postMessage("whose");
+	});
+}
+
 /** Whether this window has `name` now, to keep until it closes. */
 function take(name: string): Promise<boolean> {
-	if (!navigator.locks) return Promise.resolve(true);
+	if (!navigator.locks) return ask(name);
 	return new Promise((resolve) => {
 		navigator.locks
 			.request(`${KEY}.${name}`, { ifAvailable: true }, (lock) => {
@@ -43,7 +62,7 @@ function take(name: string): Promise<boolean> {
 				return lock ? new Promise<void>(() => {}) : undefined;
 			})
 			// Locks are refused here: the same as having none.
-			.catch(() => resolve(true));
+			.catch(() => resolve(ask(name)));
 	});
 }
 

@@ -36,8 +36,23 @@ describe("the name of a window", () => {
 		expect(copy).not.toBe(name);
 	});
 
-	it("is kept where there are no locks", async () => {
+	it("is the same where there are no locks", async () => {
 		vi.stubGlobal("navigator", {});
-		expect(await load()).toBe(await load());
+		const open: BroadcastChannel[] = [];
+		const Channel = globalThis.BroadcastChannel;
+		vi.stubGlobal(
+			"BroadcastChannel",
+			class extends Channel {
+				constructor(name: string) {
+					super(name);
+					open.push(this);
+				}
+			},
+		);
+		const name = await load();
+		for (const channel of open.splice(0)) channel.close();
+		expect(await load()).toBe(name);
+		expect(await load()).not.toBe(name);
+		for (const channel of open) channel.close();
 	});
 });
