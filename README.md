@@ -11,216 +11,142 @@
   [![Discord](https://img.shields.io/badge/discord-join-5865F2?logo=discord&logoColor=white)](https://discord.gg/tCa8YE7XVr)
   [![X](https://img.shields.io/twitter/follow/nustackdev?style=social)](https://x.com/nustackdev)
 
-  [Quick start](#quick-start) · [Gallery](#gallery) · [Usage](#usage) · [Docs](https://nustack.dev/docs/nuspace) · [Website](https://nustack.dev)
+  [Quick start](#quick-start) · [Your own blocks](#your-own-blocks) · [From a script](#from-a-script) · [Community](#community)
 
 </div>
 
-A society of tiny interconnected programs that hold data, run logic and render UI. Together, they compose into your: second brain, AI systems, data stack, software factory, research lab. Humans get the space as UI, agents get it as code.
+nuspace is a space of live pages, open in your browser. A page is made of blocks, and each block is a small program that keeps its data, runs its logic and draws itself. You write and click, your agents add to the same space in code.
 
 ## Quick start
 
 ```bash
-pip install nuspace && nuspace run --with quickstart
+pip install nuspace && nuspace run
 ```
 
-Python 3.10 or newer. A browser opens on your space with a quickstart page. To let your agent set it up instead, see [With your agent](#with-your-agent).
+Python 3.10 or newer. A browser opens on your space. Add a page with `+`, then type. `/` lists the blocks, `Ctrl+/` (`Cmd+/` on a Mac) all the keys.
 
-https://github.com/user-attachments/assets/c74b7f85-b8c5-4796-8de6-bfc1b7679eb8
+- **Pages** nest in each other, and the sidebar shows them as a tree.
+- **Prose** is the block that comes with nuspace: text, kept as markdown. The others are yours to write.
+- **It's live.** Every window shows the same thing, whoever changed it, and comes back with what was open in it.
+- **It's safe to break.** Each open page runs in a process of its own. A block that fails says why, in its place, and the rest goes on.
 
-<p align="center"><sub>Tour: nustack's own org space, built from an empty page.</sub></p>
+`nuspace run PATH` opens the space in that directory, and makes one if there is none. Without a path it is the nearest space up from here, else the one in your home directory. All its data is in `.nuspace/` there.
 
-## Gallery
+A space of nuspace 0.9 doesn't open in 0.10. It is left as it is, and nuspace tells you how to open it with 0.9.
 
-Spaces built with nuspace. Each one is a set of small programs talking to each other.
+## Your own blocks
 
-<details>
-<summary><b>Ops</b> · Run your ops from one space.</summary>
+Put a `specs/space.py` in your space. It has the programs of your blocks, as **Specs**, and what the menus offer, as **Recipes**. The programs are written in [nu](https://github.com/nustackdev/nu). This one is a number, and a button that adds one to it:
 
-A release breaks, the incident pages, a rule rolls it back.<br/>
-<sub>Made of: storefront · deploy job · log · incident · rollback rule</sub>
+```python
+import nu
+import nustd.kv as kv
+import nustd.ui as ui
+from nucell.recipe import Recipe
+from nucell.spec import Spec
+from nucell_std.state import state
+from nuspace.page import made
 
-https://github.com/user-attachments/assets/af777956-59ad-4158-8b47-8c26300b3498
 
-</details>
+class Kept(nu.Shape):
+    """What a counter keeps."""
 
-<details>
-<summary><b>Dashboards</b> · A spreadsheet for anything, live.</summary>
+    count = kv.IntRef.slot()
 
-Orders stream in, every chart and metric follows.<br/>
-<sub>Made of: orders stream · events table · export job · metric · price button</sub>
 
-https://github.com/user-attachments/assets/69b8ca6e-0c22-400f-8bb3-44d681d3c0b5
+class Line(ui.Row):
+    """What it draws, side by side."""
 
-</details>
+    count = ui.TextRef.slot()
+    add = ui.ButtonRef.slot(label="Add one", size="sm")
 
-<details>
-<summary><b>Design system</b> · Your design system, one live spec.</summary>
 
-Tokens, mocks and checks that follow every change.<br/>
-<sub>Made of: tokens · proposal · release job · color checker</sub>
+class View(nu.Shape):
+    """Its place on the page."""
 
-https://github.com/user-attachments/assets/b759347c-a44b-4074-bc51-0a4dcd050492
+    line = Line.slot(gap=3, align="center")
 
-</details>
 
-<details>
-<summary><b>ML training</b> · Train models in your own ML lab.</summary>
+def counter() -> nu.Nu:
+    """The program of the Block. It runs for as long as a page with it is open."""
+    count, line = state(Kept).count, View.line
+    now = kv.atomic(count.fallback(0))
+    return ui.boot(line) >> nu.ParallelAsync(
+        # Once at the start, and then each time it changes, whoever changed it.
+        nu.Reconcile(kv.atomic(count.on_change()), line.count.set(nu.str(now))),
+        nu.ReactEvery(line.add.on_click(), lambda _: kv.atomic(count.set(count.fallback(0) + 1))),
+    )
 
-Launch runs, watch them learn, stop them by rule.<br/>
-<sub>Made of: run launcher · metrics · model · compare page · stop rule</sub>
 
-https://github.com/user-attachments/assets/653a34e7-4dd5-419a-83e3-3b4c83c5d11b
+COUNTER = Spec("counter", "0.1.0", counter)
 
-</details>
 
-<details>
-<summary><b>Research</b> · Sources, claims and scores, kept live.</summary>
+def new_counter(start: nu.IntArg = 0) -> nu.Nu:
+    """Make one, ready to use."""
+    return made(
+        "counter",
+        cls=["block"],
+        spec="space.counter",
+        version=COUNTER.version,
+        keep=lambda id: kv.atomic(state(Kept, id).count.set(start)),
+    )
 
-A paper flips a claim everywhere, an eval reruns.<br/>
-<sub>Made of: probe · papers · claims · eval run</sub>
 
-https://github.com/user-attachments/assets/f4d9eae4-1c46-4944-b5df-cc330d5eb1a3
+SPECS = (COUNTER,)
 
-</details>
+RECIPES = (
+    Recipe(
+        "counter",
+        "A number, and a button that adds one to it.",
+        new_counter,
+        {"title": "Counter", "icon": "lucide:hash", "menu": "block"},
+    ),
+)
+```
 
-<details>
-<summary><b>Memes</b> · A blockchain, read live.</summary>
-
-Every launch and trade, streamed into pages.<br/>
-<sub>Made of: solana stream · coin pages · ranking · radar</sub>
-
-https://github.com/user-attachments/assets/f128ab39-3453-4124-beb7-994ea8f42f91
-
-</details>
-
-<details>
-<summary><b>Movies</b> · Your personal movie tracker.</summary>
-
-Films, people and timelines, all linked, all live.<br/>
-<sub>Made of: film base · log import job · tonight page · ratings</sub>
-
-https://github.com/user-attachments/assets/af5b4f75-eef9-4bfa-8fb1-42bceeac87ec
-
-</details>
-
-## Program anything
-
-The data, the logic, the UI, even the space itself.
-
-- **Any data.** A note, a table, a song, a billion-entry log, a genome.
-- **Any logic.** Branches and loops, reactions, parallel runs and races.
-- **Any UI.** A cell draws itself. Text, tables, charts, forms.
-- **It's live.** Change one cell and everything that depends on it follows. UI too.
-- **Work scales.** The same cell runs in a worker, across processes or on a cluster.
-- **Data scales.** A counter or a billion rows, same cell. Storage shards underneath.
-- **It's made of itself.** The space has the same shape as its cells, so you and your agents can program it too.
-
-## How it works
-
-A space is made of **nus**: small programs written in [nu](https://github.com/nustackdev/nu), a Python programming model. A nu doesn't wire a database, a backend and a UI together. It names what it touches as Refs (a table row, a chart, an LLM, a file) and says what to do with them as Interactions (read, write, branch, compose).
-
-- Every cell on a page is a nu: a note, a table, a chart, a job.
-- nuspace runs hundreds of them as one live system. What one nu names, another can watch, steer or build on.
-- The space itself is made of nus, so you and your agents program it the same way.
-
-## Usage
+It is in this repo, to try from a checkout:
 
 ```bash
-# run the nearest space up from here, else your home space
-nuspace run
-
-# make the current directory a space, data in .nuspace/
-nuspace init
-
-# a throwaway space
-nuspace run --tmp
-
-# no web, just the space and its kernel
-nuspace run --headless
+nuspace run examples/counter
 ```
 
-Try a full app from the demos:
+Add a page and type `/counter`. After you change `space.py`, start the space again.
 
-```bash
-pip install nudemos
-nuspace run --with nudemos.movies
+## From a script
+
+A script, or an agent, adds pages and blocks as the menus do. The space has to be open:
+
+```python
+from pathlib import Path
+
+import nu
+import nuspace
+from nucell.store import ROOT
+from nuspace.space import stores
+
+
+def write(ids):
+    return nuspace.add("nuspace.markdown", nu.List(ids)[0], text="# Written by a script")
+
+
+program = nu.let(write, ids=nuspace.add("nuspace.page", ROOT))
+
+nu.run_in_loop(nu.With(stores(Path("my-space").resolve()), body=program))
 ```
 
-## With your agent
-
-Give your agent the nu and nuspace skills, then ask it to install nuspace and build with you.
-
-<details open>
-<summary><b>Claude Code</b></summary>
-
-```bash
-claude plugin marketplace add nustackdev/nuskills
-claude plugin install nuskills@nustack
-```
-
-Adds `/nuskills:nu` and `/nuskills:nuspace`. Then ask:
-
-```text
-Install nuspace and open my space with the quickstart page. Set up whatever's missing.
-```
-
-</details>
-
-<details>
-<summary><b>Codex</b></summary>
-
-```bash
-codex plugin marketplace add nustackdev/nuskills
-```
-
-Run `/plugins` in a session and pick `nuskills`. Then ask:
-
-```text
-Install nuspace and open my space with the quickstart page. Set up whatever's missing.
-```
-
-</details>
-
-<details>
-<summary><b>Other agents</b></summary>
-
-```bash
-git clone https://github.com/nustackdev/nuskills
-mkdir -p ~/.agents/skills
-cp -r nuskills/skills/nu nuskills/skills/nuspace ~/.agents/skills/
-```
-
-Or into a repo's `.agents/skills` for one project. Then ask:
-
-```text
-Install nuspace and open my space with the quickstart page. Set up whatever's missing.
-```
-
-</details>
+The page shows up in every window at once. `nuspace.list_recipes()` has all there is to add. For the blocks of your own space, like `space.counter`, run the script with `PYTHONPATH=my-space/specs`.
 
 ## The stack
 
-**One primitive, all the way down.** nuspace sits on a small stack, each layer its own repo:
-
-- [**interaction-model**](https://github.com/nustackdev/interaction-model): the theory, every resource a Ref, Interactions first-class
-- [**nu**](https://github.com/nustackdev/nu): the primitive, the interaction model in Python
-- [**nustd**](https://github.com/nustackdev/nu/tree/main/pkgs/nustd): the standard library, storage, UI, workers and more
-- **nuspace**: the space that runs nu programs (you are here)
-- [**nuverse**](https://github.com/nustackdev/nuverse): the ecosystem, ready-made packages one install away
+- [**nu**](https://github.com/nustackdev/nu): programs of interactions, in Python. With [**nustd**](https://github.com/nustackdev/nu/tree/main/pkgs/nustd), its standard library: storage, ui, workers and more
+- [**nucell**](https://github.com/nustackdev/nucell): a reflective system of nu programs
+- **nuspace**: pages and blocks on top of it (you are here)
 
 ## Community
 
 - [Discord](https://discord.gg/tCa8YE7XVr): ask questions, show your spaces
 - [X @nustackdev](https://x.com/nustackdev): releases and work in progress
 - [Issues](https://github.com/nustackdev/nuspace/issues): bugs and feature requests
-
-Building on nuspace? Add the badge:
-
-[![nuspace](https://img.shields.io/badge/built%20with-nuspace-%237A4CE0)](https://github.com/nustackdev/nuspace)
-
-```md
-[![nuspace](https://img.shields.io/badge/built%20with-nuspace-%237A4CE0)](https://github.com/nustackdev/nuspace)
-```
 
 ## License
 

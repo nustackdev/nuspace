@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- The README says what nuspace is now, and how to write a block
 - An example of a space with a block of its own, a counter
 - Test the sidebar in a real browser, by mouse and by keys
 - Escape closes the sidebar of a narrow window however it was opened
