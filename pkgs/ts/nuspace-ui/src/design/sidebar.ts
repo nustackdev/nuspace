@@ -140,9 +140,6 @@ export const sidebarRailScroll = "min-h-0 flex-1";
 /** The icons, one column, a hairline apart like the sidebar's rows. */
 export const sidebarRailBody = "flex flex-col items-center gap-px py-1";
 
-/** Between the groups (nav, pages): a short hairline, 8px of room each side. */
-export const sidebarRailDivider = "my-2 h-px w-5 shrink-0 border-0 bg-border-subtle";
-
 /** One icon: a row's look squeezed to its icon, the same selected fill. */
 export function sidebarRailItem(selected: boolean): string {
 	return cn(
@@ -193,9 +190,6 @@ export function sidebarSectionChevron(open: boolean): string {
 		open && "rotate-90",
 	);
 }
-
-/** The count after the title. */
-export const sidebarSectionCount = "shrink-0 select-none text-sm text-text-muted tabular-nums";
 
 /**
  * The right actions, on the rows' right edge, each shown while the title line
@@ -274,13 +268,11 @@ export function sidebarIcon(swap: boolean): string {
 }
 
 /** The fold chevron as a control, on a kit `IconButton ghost xs`, hidden at rest. */
-export function sidebarTwisty(swap: boolean): string {
-	return cn(
-		sidebarControlWash,
-		"opacity-0 transition-[opacity,background-color,color] duration-fast ease-out",
-		swap && CHEVRON_IN,
-	);
-}
+export const sidebarTwisty = cn(
+	sidebarControlWash,
+	"opacity-0 transition-[opacity,background-color,color] duration-fast ease-out",
+	CHEVRON_IN,
+);
 
 /** The chevron glyph: right when folded, down when open. */
 export function sidebarChevron(open: boolean): string {
@@ -305,13 +297,8 @@ export const sidebarLabel = "flex h-full min-w-0 flex-1 cursor-default select-no
 
 export const sidebarTitle = "min-w-0 flex-1 truncate";
 
-/** Placeholder for a row with no name yet: one tier back. */
-export const sidebarTitleEmpty = cn(sidebarTitle, "text-text-muted");
-
 /** A trailing shortcut or count: always shown, at the row's end. */
 export const sidebarTrailing = "ml-2 shrink-0";
-
-export const sidebarCount = cn(sidebarTrailing, "select-none text-sm text-text-muted tabular-nums");
 
 /**
  * The trailing hover actions (one or a few buttons). No width at rest, so a

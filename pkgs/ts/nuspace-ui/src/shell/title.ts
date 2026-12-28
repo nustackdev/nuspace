@@ -1,0 +1,99 @@
+// The title and the favicon of the window: the name of the Page on the stage,
+// and its icon when that is an emoji. A lucide icon, or none, keeps the nu
+// logo. With no Page, or an address that leads nowhere, the defaults
+// index.html ships. A Page still on its way changes nothing, so a move goes
+// from one Page straight to the next.
+//
+// The emoji is an SVG data URL written onto fresh copies of the icon links
+// index.html declares, and each link keeps its original href on a data
+// attribute, so going back to the logo is a copy, not a guess.
+
+import { parseIcon } from "@nustackdev/ui-kit";
+import { useEffect } from "react";
+import { useSolo } from "../core/solo";
+
+export type Title = {
+	title: string;
+	/** The favicon's emoji, null for the nu logo. */
+	emoji: string | null;
+};
+
+export const DEFAULT_TITLE: Title = { title: "nuspace", emoji: null };
+
+/** What the window shows for a Page. */
+export function titleOf(name: string, icon: string): Title {
+	// Only an emoji paints the favicon: a glyph or a gricon keeps the logo.
+	const parsed = parseIcon(icon);
+	return { title: name, emoji: parsed?.kind === "emoji" ? parsed.char : null };
+}
+
+function escapeXml(text: string): string {
+	return text.replace(/[<>&"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+/** An emoji as a favicon: one <text> filling a square SVG, as a data URL. */
+export function emojiFavicon(char: string): string {
+	const svg =
+		'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">' +
+		'<text x="50" y="50" font-size="88" text-anchor="middle" dominant-baseline="central">' +
+		`${escapeXml(char)}</text></svg>`;
+	return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+// -- The DOM -----------------------------------------------------------------
+
+let shown = DEFAULT_TITLE;
+
+function iconLinks(): HTMLLinkElement[] {
+	return Array.from(document.head.querySelectorAll<HTMLLinkElement>('link[rel="icon"]'));
+}
+
+/**
+ * Point every icon link at the emoji, or back at the logo when null.
+ *
+ * Each link is replaced, not edited: Chrome does not always repaint the tab
+ * when a live link's href changes, most of all on the way back to the logo
+ * it already has cached.
+ */
+function paintFavicon(emoji: string | null): void {
+	const href = emoji ? emojiFavicon(emoji) : null;
+	for (const old of iconLinks()) {
+		const link = old.cloneNode() as HTMLLinkElement;
+		if (link.dataset.logo === undefined) {
+			link.dataset.logo = link.getAttribute("href") ?? "";
+			link.dataset.logoType = link.type;
+			link.dataset.logoSizes = link.getAttribute("sizes") ?? "";
+		}
+		if (href) {
+			link.type = "image/svg+xml";
+			link.setAttribute("sizes", "any");
+			link.href = href;
+		} else {
+			link.type = link.dataset.logoType ?? "";
+			if (link.dataset.logoSizes) link.setAttribute("sizes", link.dataset.logoSizes);
+			else link.removeAttribute("sizes");
+			link.setAttribute("href", link.dataset.logo);
+		}
+		old.replaceWith(link);
+	}
+}
+
+/** Show `next`. A no-op for whatever part of it is already showing. */
+export function showTitle(next: Title): void {
+	if (next.title !== shown.title) document.title = next.title;
+	if (next.emoji !== shown.emoji) paintFavicon(next.emoji);
+	shown = next;
+}
+
+// -- The hook ----------------------------------------------------------------
+
+/** Keep the title in step with the stage. Used once, by the shell. */
+export function useTitle(): void {
+	const { booting, page, missing, name, icon } = useSolo();
+	const none = !page || missing !== "";
+	useEffect(() => {
+		if (booting) return;
+		if (none) showTitle(DEFAULT_TITLE);
+		else if (name) showTitle(titleOf(name, icon));
+	}, [booting, none, name, icon]);
+}

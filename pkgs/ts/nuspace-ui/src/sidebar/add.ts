@@ -1,0 +1,92 @@
+// Where a new Page goes, and the keys that ask for one.
+//
+// The header's `+`, the New page row, a row's `+`, the menu of a Page and the
+// empty stage all open one popup (./AddPage.tsx), and so do the keys, from
+// anywhere. So the request is a store of its own, not a prop.
+
+import { History, isMac } from "@nustackdev/ui-kit";
+import { useEffect, useSyncExternalStore } from "react";
+import { added, awaitAdded } from "../core/answers";
+import { soloPage } from "../core/solo";
+import { emitSidebar, PAGE_ADDED, pageHref, ROOT, register } from "../core/wire";
+
+register("Sidebar", { handlers: { [PAGE_ADDED]: added } });
+
+/** The Page the new one goes in, or `ROOT`. Null while the popup is shut. */
+let parent: string | null = null;
+const subscribers = new Set<() => void>();
+
+function subscribe(cb: () => void): () => void {
+	subscribers.add(cb);
+	return () => subscribers.delete(cb);
+}
+
+function set(next: string | null): void {
+	if (next === parent) return;
+	parent = next;
+	for (const cb of subscribers) cb();
+}
+
+/** Open the popup for a Page in `parent`, at the top when left out. */
+export function openAddPage(parent: string = ROOT): void {
+	set(parent);
+}
+
+/** Close it without making anything. */
+export function closeAddPage(): void {
+	set(null);
+}
+
+/** Where the Page asked for goes, null while the popup is shut. */
+export function useAddParent(): string | null {
+	return useSyncExternalStore(
+		subscribe,
+		() => parent,
+		() => parent,
+	);
+}
+
+/** Make a Page of `recipe` in `parent`, and open it once it is there. */
+export function addPage(recipe: string, parent: string): void {
+	const token = awaitAdded((page) => {
+		if (page) History.push(pageHref(page));
+	});
+	emitSidebar("page.add", { token, recipe, parent });
+}
+
+/** A new Page at the top, by key name; the kit `Shortcut` spells it. */
+export const NEW_PAGE_KEYS = ["mod", "alt", "N"] as const;
+
+/** The same with shift: a new Page inside the one you are on. */
+export const NEW_INSIDE_KEYS = ["mod", "alt", "shift", "N"] as const;
+
+/** What a row carries: its Page, for what acts on the Page you are on. */
+export const PAGE_ATTR = "data-page";
+
+/** The Page you are on: of the row that holds the keyboard, else the one on the stage. */
+function currentPage(): string {
+	const row = document.activeElement?.closest(`[${PAGE_ATTR}]`);
+	return row?.getAttribute(PAGE_ATTR) || soloPage() || ROOT;
+}
+
+/**
+ * Cmd/ctrl+alt+N opens the popup for a Page at the top, with shift for one
+ * inside the Page you are on. Read off `code`, not `key`: Option+N on a Mac
+ * types a dead key, not an N. Off a Mac, not with AltGr held, where ctrl+alt
+ * is how a layout types a letter. On a Mac there is no AltGr, and Firefox
+ * reports Option as one. Mount it once.
+ */
+export function useNewPageShortcut(): void {
+	useEffect(() => {
+		const onKey = (e: KeyboardEvent) => {
+			if (e.code !== "KeyN" || !(e.metaKey || e.ctrlKey) || !e.altKey) return;
+			if (!isMac() && e.getModifierState("AltGraph")) return;
+			e.preventDefault();
+			openAddPage(e.shiftKey ? currentPage() : ROOT);
+		};
+		// Capture: an editor stops the keys it answers, and this one has to
+		// work from inside it too.
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
+	}, []);
+}

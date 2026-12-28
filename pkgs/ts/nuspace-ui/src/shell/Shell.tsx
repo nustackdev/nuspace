@@ -1,0 +1,166 @@
+// The shell: the sidebar beside the stage (../solo/Solo.tsx), on one ground.
+// It is there from the first frame, both drawing placeholders until the tree
+// lands, so the window has its layout at once.
+//
+// The two sit in the kit's split: the sidebar is a collapsible panel with a px
+// width, so it keeps it while the window resizes and the stage takes the
+// change. The split keeps the layout across reloads. Folded, the panel gets as
+// thin as the rail (../sidebar/SidebarRail.tsx). It holds both and shows one by
+// its own fold state, which the kit updates on every frame of a drag, so
+// dragging past the minimum lands on the rail and out of it on the sidebar.
+// Every way to fold goes through the one split (../sidebar/collapse.ts).
+//
+// Every link is an ordinary anchor whose href is where it goes. The kit's
+// catcher on the shell's root turns a plain click into a move of the page,
+// which `nav` tells the server. Cmd, Shift and middle clicks, and addresses
+// outside the app, are the browser's.
+//
+// A narrow window (`SIDEBAR_NARROW_PX`) keeps the split mounted and untouched,
+// and only draws it differently: the panel held at the rail's width, the
+// border gone, and the sidebar, when opened, over the stage with the scrim
+// behind it and the stage inert. Escape, a click on the scrim or a navigation
+// closes it. A wide window gets back the width and the fold it had.
+
+import {
+	type AnchorRule,
+	defaultAnchorRule,
+	History,
+	ResizableHandle,
+	ResizablePanel,
+	ResizablePanelGroup,
+	type ResizablePanelGroupHandle,
+	SIDEBAR_WIDTH,
+	useAnchorCatcher,
+} from "@nustackdev/ui-kit";
+import type * as React from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
+import { soloPage } from "../core/solo";
+import { pageHref } from "../core/wire";
+import {
+	SIDEBAR_RAIL_PX,
+	shellRoot,
+	shellScrim,
+	shellSideNarrowRail,
+	shellSideNarrowStyle,
+	shellSideOpen,
+	shellSideOverlay,
+	shellSideRail,
+	shellSideSlot,
+	shellSplitHandleNarrow,
+	shellStage,
+	shellStageSlot,
+} from "../design";
+import { useNewPageShortcut } from "../sidebar/add";
+import {
+	bindSidebar,
+	focusSidebarToggle,
+	publishSidebar,
+	SIDEBAR_LAYOUT_KEY,
+	setSidebarOverlay,
+	useSidebarNarrow,
+	useSidebarOverlay,
+	useSidebarShortcut,
+} from "../sidebar/collapse";
+import { Sidebar } from "../sidebar/Sidebar";
+import { SidebarRail } from "../sidebar/SidebarRail";
+import { Solo } from "../solo/Solo";
+import { useTitle } from "./title";
+
+/** A move, but for a link to where the page is: the server would only replace a second entry. */
+const follow: AnchorRule = (href, gesture, anchor, event) => {
+	if (gesture === "plain" && href === pageHref(soloPage()) && !window.location.search) {
+		setSidebarOverlay(false);
+		return true;
+	}
+	return defaultAnchorRule(href, gesture, anchor, event);
+};
+
+export function Shell() {
+	const root = useRef<HTMLDivElement | null>(null);
+	const split = useRef<ResizablePanelGroupHandle | null>(null);
+	const narrow = useSidebarNarrow();
+	const overlay = useSidebarOverlay() && narrow;
+
+	useSidebarShortcut();
+	useNewPageShortcut();
+	useTitle();
+	useAnchorCatcher(root, follow);
+	useEffect(() => History.subscribe(() => setSidebarOverlay(false)), []);
+
+	// Before the first paint, so the toggle knows which way to flip from the start.
+	useLayoutEffect(() => {
+		bindSidebar(split);
+		return () => bindSidebar(null);
+	}, []);
+
+	const closeOverlay = () => {
+		setSidebarOverlay(false);
+		focusSidebarToggle();
+	};
+	const onOverlayKey = (e: React.KeyboardEvent) => {
+		if (e.key !== "Escape" || !overlay) return;
+		// A menu, popover or field inside takes its Escape first; a tooltip
+		// (the toggle's, shown as focus lands on it) is no reason to stay.
+		if (e.defaultPrevented && !onlyTooltip(e.target)) return;
+		e.preventDefault();
+		closeOverlay();
+	};
+
+	return (
+		<div ref={root} className={shellRoot}>
+			<ResizablePanelGroup
+				ref={split}
+				storageKey={SIDEBAR_LAYOUT_KEY}
+				onLayout={() => publishSidebar(split.current?.isCollapsed(0) ?? false)}
+			>
+				<ResizablePanel
+					id="shell-sidebar"
+					defaultSize={`${SIDEBAR_WIDTH.DEFAULT}px`}
+					minSize={`${SIDEBAR_WIDTH.MIN}px`}
+					maxSize={`${SIDEBAR_WIDTH.MAX}px`}
+					collapsible
+					collapsedSize={`${SIDEBAR_RAIL_PX}px`}
+					className={shellSideSlot}
+					style={narrow ? shellSideNarrowStyle(SIDEBAR_RAIL_PX) : undefined}
+				>
+					{/* biome-ignore lint/a11y/noStaticElementInteractions: Escape for what is inside, not a control of its own. */}
+					<div
+						className={narrow ? shellSideOverlay(overlay) : shellSideOpen}
+						style={narrow ? { width: SIDEBAR_WIDTH.DEFAULT } : undefined}
+						onKeyDown={onOverlayKey}
+					>
+						<Sidebar />
+					</div>
+					<div className={narrow ? shellSideNarrowRail : shellSideRail}>
+						<SidebarRail />
+					</div>
+				</ResizablePanel>
+				<ResizableHandle
+					aria-label="Resize sidebar"
+					className={narrow ? shellSplitHandleNarrow : undefined}
+					// Narrow, the edge only draws: out of the tab order and unannounced.
+					{...(narrow ? { tabIndex: -1, "aria-hidden": true } : {})}
+				/>
+				<ResizablePanel id="shell-main" className={shellStageSlot}>
+					<main className={shellStage} inert={overlay}>
+						<Solo />
+					</main>
+				</ResizablePanel>
+			</ResizablePanelGroup>
+			{overlay ? <div aria-hidden="true" className={shellScrim} onClick={closeOverlay} /> : null}
+		</div>
+	);
+}
+
+/**
+ * Whether an Escape already taken was only a tooltip's: one is showing, no
+ * menu, popover or dialog is open, and the key did not come from a field.
+ */
+function onlyTooltip(target: EventTarget | null): boolean {
+	if (target instanceof HTMLElement && target.closest("input, textarea, [contenteditable=true]"))
+		return false;
+	if (!document.querySelector("[role=tooltip]")) return false;
+	return !document.querySelector(
+		"[role=menu], [role=dialog], [role=listbox], [data-slot=popover-content]",
+	);
+}

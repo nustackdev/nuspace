@@ -44,16 +44,9 @@ export const paneCrumbSep = "shrink-0";
 /** The page's own crumb, the last one: its icon, then its name. */
 export const paneCrumbHere = "min-w-0";
 
-/**
- * The page's own name, read-only (an inspector or absent pane): `ink-1`
- * and a step heavier on the focused pane, dimmed on the others.
- */
-export function paneHeaderTitle(focused: boolean): string {
-	return cn(
-		"block min-w-0 select-none truncate text-sm",
-		focused ? "font-medium text-text-primary" : "font-normal text-text-muted",
-	);
-}
+/** The page's own name: `ink-1` and a step heavier than the parents. */
+export const paneHeaderTitle =
+	"block min-w-0 select-none truncate text-sm font-medium text-text-primary";
 
 /**
  * The page's own name, on the kit's `BreadcrumbPage`: plain crumb text, not
@@ -62,15 +55,8 @@ export function paneHeaderTitle(focused: boolean): string {
  */
 export const paneHeaderName = "flex min-w-0";
 
-/**
- * The header's actions: shown on hover, on the focused pane, and while one of
- * them is open or has the keyboard.
- */
-export const paneHeaderActions = cn(
-	"flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-fast ease-out",
-	"group-hover/pane:opacity-100 group-data-focused/pane:opacity-100",
-	"focus-within:opacity-100 has-data-[state=open]:opacity-100",
-);
+/** The header's actions, always shown: one page fills the stage. */
+export const paneHeaderActions = "flex shrink-0 items-center gap-0.5";
 
 /**
  * The body: the kit's `ScrollArea`, vertical only, under the header and

@@ -1,0 +1,174 @@
+// The row: the one line everything in the sidebar is. An icon lane, a label,
+// and one optional trailing thing, a shortcut or hover actions (`RowAction`).
+//
+// A row with a `place` is a Page in the tree: its label is a real anchor, so
+// the shell's anchor catcher takes a plain click and a Cmd click stays the
+// browser's, and Enter or Space on the row clicks it the same way. A
+// right-click opens the menu of the Page. A row without one is a button.
+//
+// The row, not the anchor, is the focusable item: one tab stop for the whole
+// body (./focus.ts), the anchor out of the tab order.
+
+import { IconButton, NavLink, ROVING_KEY, Shortcut } from "@nustackdev/ui-kit";
+import type * as React from "react";
+import {
+	sidebarHoverAction,
+	sidebarIndent,
+	sidebarLabel,
+	sidebarLane,
+	sidebarLink,
+	sidebarRow,
+	sidebarRowAction,
+	sidebarTitle,
+	sidebarTrailing,
+} from "../design";
+import { PageContextMenu } from "../menu/PageMenu";
+import { PAGE_ATTR } from "./add";
+import { useSidebarNav } from "./focus";
+
+/** The one thing a row may carry at its end. */
+export type Trailing =
+	/** Keys by name, always shown; the kit `Shortcut` spells them. */
+	| { shortcut: readonly string[] }
+	/** A control shown on hover, on keyboard focus and while its menu is open. */
+	| { action: React.ReactNode };
+
+/** Where a row is in the tree. */
+export type TreePlace = {
+	page: string;
+	/** Where its link goes. */
+	href: string;
+	depth: number;
+	/** 1-based, and the number of its siblings. */
+	pos: number;
+	size: number;
+	open: boolean;
+};
+
+export type SidebarRowProps = {
+	/** What the body's focus addresses this row by. Unique in the sidebar. */
+	rowKey: string;
+	/** The icon lane: a glyph, or for a tree row the icon and the chevron that swaps in. */
+	icon: React.ReactNode;
+	label: string;
+	/** For a tree row, which is a link. Left out, the row is a button. */
+	place?: TreePlace;
+	selected?: boolean;
+	trailing?: Trailing;
+	/** A button row's press: a click, Enter or Space. */
+	onClick?: () => void;
+	/** Keys on top of the body's arrows. `preventDefault` to keep Enter and Space from the row. */
+	onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void;
+};
+
+export function SidebarRow({
+	rowKey,
+	icon,
+	label,
+	place,
+	selected = false,
+	trailing,
+	onClick,
+	onKeyDown,
+}: SidebarRowProps) {
+	const { tabKey, setActiveKey, arrows } = useSidebarNav();
+
+	const keyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+		if (arrows(e, rowKey)) return;
+		onKeyDown?.(e);
+		if (e.defaultPrevented || e.target !== e.currentTarget) return;
+		if (e.key !== "Enter" && e.key !== " ") return;
+		e.preventDefault();
+		// The link's own click, so the anchor catcher reads it.
+		if (place) e.currentTarget.querySelector("a")?.click();
+		else onClick?.();
+	};
+
+	const row = (
+		<div
+			className={sidebarRow(selected, !place)}
+			style={place && sidebarIndent(place.depth)}
+			role="treeitem"
+			tabIndex={tabKey === rowKey ? 0 : -1}
+			{...{ [ROVING_KEY]: rowKey, [PAGE_ATTR]: place?.page }}
+			aria-selected={selected}
+			aria-expanded={place?.open}
+			aria-level={place && place.depth + 1}
+			aria-posinset={place?.pos}
+			aria-setsize={place?.size}
+			onFocus={(e) => {
+				if (e.target === e.currentTarget) setActiveKey(rowKey);
+			}}
+			onKeyDown={keyDown}
+			onClick={onClick}
+		>
+			<span className={sidebarLane}>{icon}</span>
+			{place ? (
+				<NavLink
+					size="sm"
+					active={selected}
+					href={place.href}
+					tabIndex={-1}
+					className={sidebarLink}
+				>
+					<span className={sidebarTitle}>{label}</span>
+				</NavLink>
+			) : (
+				<span className={sidebarLabel}>
+					<span className={sidebarTitle}>{label}</span>
+				</span>
+			)}
+			{trailing ? <TrailingThing trailing={trailing} /> : null}
+		</div>
+	);
+
+	return place ? <PageContextMenu page={place.page}>{row}</PageContextMenu> : row;
+}
+
+function TrailingThing({ trailing }: { trailing: Trailing }) {
+	if ("shortcut" in trailing)
+		return (
+			<Shortcut
+				keys={trailing.shortcut}
+				variant="ghost"
+				size="sm"
+				className={sidebarTrailing}
+				aria-hidden="true"
+			/>
+		);
+	return <div className={sidebarHoverAction}>{trailing.action}</div>;
+}
+
+/**
+ * A row's hover action: a small ghost icon button with its tooltip, out of
+ * the tab order (the row is the tab stop), its click kept from the row.
+ */
+export function RowAction({
+	label,
+	tip,
+	onClick,
+	children,
+}: {
+	label: string;
+	tip: React.ReactNode;
+	onClick: () => void;
+	children: React.ReactNode;
+}) {
+	return (
+		<IconButton
+			variant="ghost"
+			size="xs"
+			ring="inset"
+			tabIndex={-1}
+			aria-label={label}
+			tip={tip}
+			onClick={(e) => {
+				e.stopPropagation();
+				onClick();
+			}}
+			className={sidebarRowAction}
+		>
+			{children}
+		</IconButton>
+	);
+}

@@ -18,7 +18,6 @@
 //   go/projects/nustackdev/design/palette.md        §2.2 text tiers
 
 import { cn } from "@nustackdev/ui-kit";
-import { docPageSurface } from "./document";
 
 /* ============================== The frame ================================ */
 
@@ -99,13 +98,6 @@ export const shellScrim = "fixed inset-0 z-30 bg-bg-overlay";
  */
 export const shellSplitHandleNarrow = "pointer-events-none";
 
-/**
- * The kit split handle between the sidebar and the stage, as the kit
- * draws it: a `line-subtle` hairline, the afterglow line on hover and while
- * dragging. The shell is flat, so this line is the sidebar's edge.
- */
-export const shellSplitHandle = "";
-
 /** Everything right of the sidebar. */
 export const shellStage = "group/stage relative flex min-h-0 min-w-0 flex-1";
 
@@ -134,12 +126,6 @@ export const chromeButton = "size-7 [&_svg]:size-4";
 
 /* ========================= The stage ========================= */
 
-/** The stage: flat, edge to edge, the pane's own fill. No gaps, no radius. */
-export const stageArea = "relative flex min-h-0 min-w-0 flex-1 bg-nuspace-pane";
-
-/** The one pane on the stage: all of it. */
-export const stageOne = "relative flex min-h-0 min-w-0 flex-1";
-
 /**
  * A pane: flat, no border and no radius, the `ground-raised` fill.
  *
@@ -151,17 +137,7 @@ export const shellPane = cn(
 	"bg-nuspace-pane",
 );
 
-/**
- * The page's scroll host for the viewer skeleton the shell draws while it
- * boots. It takes a pane body's top and bottom frame (`paneBody`), so the
- * skeleton's first block sits where a landed page's will.
- */
-export const shellPanePage = cn(docPageSurface, "bg-transparent py-doc-pad-y");
-
 /* ============================== States =================================== */
-
-/** A region the tree does not hold: the kit's `EmptyState`, filling the stage. */
-export const shellMissing = "min-h-0 flex-1";
 
 /* ========================== Keyboard shortcuts ========================== */
 
