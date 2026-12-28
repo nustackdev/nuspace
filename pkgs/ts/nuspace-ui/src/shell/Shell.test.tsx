@@ -55,13 +55,13 @@ const move = () => act(() => space.go(History.current().url));
 const sidebar = () => host.querySelector<HTMLElement>("aside") as HTMLElement;
 const stage = () => host.querySelector<HTMLElement>("main") as HTMLElement;
 const rows = () =>
-	[...sidebar().querySelectorAll<HTMLElement>("[data-page]")].map(
-		(r) => `${"  ".repeat(Number(r.getAttribute("aria-level")) - 1)}${r.dataset.page}`,
+	[...sidebar().querySelectorAll<HTMLElement>("[data-row-page]")].map(
+		(r) => `${"  ".repeat(Number(r.getAttribute("aria-level")) - 1)}${r.dataset.rowPage}`,
 	);
 const row = (id: string) =>
-	sidebar().querySelector<HTMLElement>(`[data-page="${id}"]`) as HTMLElement;
+	sidebar().querySelector<HTMLElement>(`[data-row-page="${id}"]`) as HTMLElement;
 const selected = () =>
-	sidebar().querySelector<HTMLElement>('[aria-selected="true"]')?.dataset.page ?? null;
+	sidebar().querySelector<HTMLElement>('[aria-selected="true"]')?.dataset.rowPage ?? null;
 const button = (at: HTMLElement, label: string) =>
 	at.querySelector<HTMLElement>(`button[aria-label="${label}"]`) as HTMLElement;
 const named = (at: ParentNode, selector: string, text: string) =>

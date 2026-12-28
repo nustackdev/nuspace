@@ -20,7 +20,7 @@ export const BINDINGS: BindingGroup[] = [
 		title: "Anywhere",
 		bindings: [
 			{ does: "New page", keys: [NEW_PAGE_KEYS] },
-			{ does: "New page inside the current one", keys: [NEW_INSIDE_KEYS] },
+			{ does: "New page in this one", keys: [NEW_INSIDE_KEYS] },
 			{ does: "Show or hide the sidebar", keys: [SIDEBAR_KEYS] },
 			{ does: "Keyboard shortcuts", keys: [KEYS_KEYS] },
 		],
@@ -46,6 +46,7 @@ export const BINDINGS: BindingGroup[] = [
 	{
 		title: "Selected blocks",
 		bindings: [
+			{ does: "Copy", keys: [["mod", "C"]] },
 			{ does: "Delete", keys: [["backspace"]] },
 			{ does: "Clear the selection", keys: [["esc"]] },
 		],

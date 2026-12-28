@@ -61,7 +61,7 @@ export const NEW_PAGE_KEYS = ["mod", "alt", "N"] as const;
 export const NEW_INSIDE_KEYS = ["mod", "alt", "shift", "N"] as const;
 
 /** What a row carries: its Page, for what acts on the Page you are on. */
-export const PAGE_ATTR = "data-page";
+export const PAGE_ATTR = "data-row-page";
 
 /** The Page you are on: of the row that holds the keyboard, else the one on the stage. */
 function currentPage(): string {

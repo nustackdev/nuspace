@@ -164,8 +164,9 @@ export function useSidebarShortcut(): void {
 			e.preventDefault();
 			toggleSidebar();
 		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
+		// Capture: a line you write in stops the keys it hears.
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
 	}, []);
 }
 
