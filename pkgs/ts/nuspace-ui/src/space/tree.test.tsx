@@ -10,7 +10,7 @@ import { listIds } from "../core/lists";
 import type { PlaneTree } from "../sidebar/types";
 import { branchPath, planeKey, planeNode, watches, watchesRow } from "./store";
 import { mountSpace, type Seed, seedNodes, spaceOp } from "./testing";
-import { joinPlanes, usePlaneTree } from "./tree";
+import { joinPlanes, usePlaneTree, usePlaneTreeLoaded } from "./tree";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -160,6 +160,45 @@ describe("the live planes tree", () => {
 		expect(now.c).toBeUndefined();
 		expect(now.a.children).toEqual([]);
 		expect(now.b).toBe(b);
+		act(() => root.unmount());
+		watches.reset();
+		tree.remove([]);
+	});
+
+	it("hears the first plane landing in a branch opened empty, and an empty space as loaded", () => {
+		tree.remove([]);
+		mountSpace();
+		let now: PlaneTree = {};
+		let loaded = false;
+		function Reader() {
+			now = usePlaneTree();
+			loaded = usePlaneTreeLoaded();
+			return null;
+		}
+		const root = createRoot(document.createElement("div"));
+		act(() => root.render(<Reader />));
+		expect(loaded).toBe(false);
+		// What the server ships for an empty branch: a clear and `more`, no insert.
+		const openEmpty = (parent: string) => {
+			act(() => spaceOp("tree.clear", { parent }));
+			act(() => spaceOp("tree.more", { parent, more: false }));
+		};
+		openEmpty("space");
+		expect(loaded).toBe(true);
+		expect(now.space.children).toEqual([]);
+		act(() => seedNodes([node("a"), node("c", "a")]));
+		act(() => spaceOp("tree.insert", { parent: "space", ids: ["a"], after: "" }));
+		expect(now.space.children).toEqual(["a"]);
+		openEmpty("a");
+		expect(now.a.children).toEqual([]);
+		act(() => spaceOp("tree.insert", { parent: "a", ids: ["c"], after: "" }));
+		expect(now.a.children).toEqual(["c"]);
+		expect(now.c?.parent).toBe("a");
+		// Emptied and filled again, still heard.
+		act(() => spaceOp("tree.remove", { parent: "a", ids: ["c"] }));
+		expect(now.a.children).toEqual([]);
+		act(() => spaceOp("tree.insert", { parent: "a", ids: ["c"], after: "" }));
+		expect(now.a.children).toEqual(["c"]);
 		act(() => root.unmount());
 		watches.reset();
 		tree.remove([]);

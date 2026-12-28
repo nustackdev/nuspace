@@ -2,8 +2,8 @@
 
 ## Packages shipped from this repo
 
-- **nuspace** (the runtime, the `nuspace` command) — 0.9.1
-- **nuspace-ui** (the compiled web bundle) — 0.9.0
+- **nuspace** (the runtime, the `nuspace` command) — 0.9.2
+- **nuspace-ui** (the compiled web bundle) — 0.9.2
 
 Below is the changelog for **nuspace** - the full commit stream. Newest first.
 The `nuspace-ui` wheel is the same source tree's vite output and is not tracked
@@ -12,6 +12,11 @@ separately here.
 ## Unreleased
 
 - Take nucell in, the reflective system the next nuspace is built on
+
+## 0.9.2 - 2026-12-27
+
+- Release nuspace 0.9.2, nuspace-ui 0.9.2
+- A plane opened empty in the sidebar shows planes added to it later
 
 ## 0.9.1 - 2026-12-27
 
