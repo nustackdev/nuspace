@@ -101,3 +101,6 @@ src/nuspace/web/ui/dist/*
 *.nuspace/
 # Local archive of the v0 prototype (reference only, never edited)
 _archive/
+
+# Written by nuspace beside the specs of a space
+space-0.dist-info/
