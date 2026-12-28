@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Pages run in processes of their own, and give each block its place to draw
 - Clear out the old runtime, kernel and web, to build anew on nucell
 - Take nucell in, the reflective system the next nuspace is built on
 
