@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Test the sidebar in a real browser, by mouse and by keys
 - Escape closes the sidebar of a narrow window however it was opened
 - Test in a real browser what fails, and windows side by side
 - Say for as long as nuspace is away that nothing typed is kept
