@@ -1,15 +1,15 @@
 // The registry menus: the `/` menu over a page and the Add page popup. Their
-// rows, headings and key hints, so the two read as one thing. Each menu keeps
+// rows and key hints, so the two read as one thing. Each menu keeps
 // its own surface (the slash menu's in ./document.ts, the popup is the kit's
 // command palette); everything inside it is here.
 //
-// The rows wear the kit's palette row and menu label recipes. A row is lit by
+// The rows wear the kit's palette row recipe. A row is lit by
 // `data-selected="true"`, whoever sets it (cmdk, or the slash menu itself),
 // and carries `group` so what is inside it can follow.
 //
 // Plus the width of a page's menu.
 
-import { cn, menuItemVariants, menuLabelVariants } from "@nustackdev/ui-kit";
+import { cn, menuItemVariants } from "@nustackdev/ui-kit";
 
 /**
  * A page's menu, off a tree row or its header: one width for both, wide
@@ -35,9 +35,6 @@ export function menuPackageChevron(open: boolean): string {
 
 /** How many rows a package holds, at the row's end. */
 export const menuPackageCount = "ml-auto text-xs tabular-nums text-text-muted";
-
-/** A section heading. */
-export const menuHeading = cn(menuLabelVariants(), "pt-2 first:pt-1");
 
 /** A row: icon tile, label over description, and the Enter hint when lit. Flat: lit, it only tints. */
 export const menuItem = cn(
