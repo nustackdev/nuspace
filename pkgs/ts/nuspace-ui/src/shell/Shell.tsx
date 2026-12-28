@@ -32,7 +32,6 @@ import {
 	SIDEBAR_WIDTH,
 	useAnchorCatcher,
 } from "@nustackdev/ui-kit";
-import type * as React from "react";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { soloPage } from "../core/solo";
 import { pageHref } from "../core/wire";
@@ -75,6 +74,11 @@ const follow: AnchorRule = (href, gesture, anchor, event) => {
 	return defaultAnchorRule(href, gesture, anchor, event);
 };
 
+function closeOverlay(): void {
+	setSidebarOverlay(false);
+	focusSidebarToggle();
+}
+
 export function Shell() {
 	const root = useRef<HTMLDivElement | null>(null);
 	const split = useRef<ResizablePanelGroupHandle | null>(null);
@@ -93,18 +97,20 @@ export function Shell() {
 		return () => bindSidebar(null);
 	}, []);
 
-	const closeOverlay = () => {
-		setSidebarOverlay(false);
-		focusSidebarToggle();
-	};
-	const onOverlayKey = (e: React.KeyboardEvent) => {
-		if (e.key !== "Escape" || !overlay) return;
-		// A menu, popover or field inside takes its Escape first; a tooltip
-		// (the toggle's, shown as focus lands on it) is no reason to stay.
-		if (e.defaultPrevented && !onlyTooltip(e.target)) return;
-		e.preventDefault();
-		closeOverlay();
-	};
+	// From anywhere: opened by its key, the overlay leaves the focus on the body.
+	useEffect(() => {
+		if (!overlay) return;
+		const onKey = (e: KeyboardEvent) => {
+			if (e.key !== "Escape") return;
+			// A menu, dialog or field takes its Escape first; a tooltip (the
+			// toggle's, shown as focus lands on it) is no reason to stay.
+			if (e.defaultPrevented && !onlyTooltip(e.target)) return;
+			e.preventDefault();
+			closeOverlay();
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [overlay]);
 
 	return (
 		<div ref={root} className={shellRoot}>
@@ -123,11 +129,9 @@ export function Shell() {
 					className={shellSideSlot}
 					style={narrow ? shellSideNarrowStyle(SIDEBAR_RAIL_PX) : undefined}
 				>
-					{/* biome-ignore lint/a11y/noStaticElementInteractions: Escape for what is inside, not a control of its own. */}
 					<div
 						className={narrow ? shellSideOverlay(overlay) : shellSideOpen}
 						style={narrow ? { width: SIDEBAR_WIDTH.DEFAULT } : undefined}
-						onKeyDown={onOverlayKey}
 					>
 						<Sidebar />
 					</div>

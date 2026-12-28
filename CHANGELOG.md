@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Escape closes the sidebar of a narrow window however it was opened
 - Test in a real browser what fails, and windows side by side
 - Say for as long as nuspace is away that nothing typed is kept
 - The address follows a page that is renamed or moved, old ones still work
