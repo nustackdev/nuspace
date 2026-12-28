@@ -18,6 +18,10 @@
 //
 // An editor registers in its own mount, which runs before the Page's effects.
 // So the Blocks are also swept for editors already there, whenever they change.
+//
+// An editor saves on a quiet moment and on blur. Back, forward, a reload and
+// closing the window blur nothing, so what was typed last is saved here, before
+// the server hears of them and ends the Page.
 
 import type { Path } from "@nustackdev/ui-core";
 import {
@@ -77,6 +81,19 @@ export function useEditors(
 			map.clear();
 		};
 	}, [pageKey, sync]);
+
+	useEffect(() => {
+		const save = () => {
+			for (const { doc } of heard.current.values()) doc.commit();
+		};
+		// Capturing, so before the address goes out.
+		window.addEventListener("popstate", save, true);
+		window.addEventListener("pagehide", save);
+		return () => {
+			window.removeEventListener("popstate", save, true);
+			window.removeEventListener("pagehide", save);
+		};
+	}, []);
 
 	useEffect(() => {
 		for (const id of new Set([...heard.current.keys(), ...blocks.map((b) => b.id)])) sync(id);
