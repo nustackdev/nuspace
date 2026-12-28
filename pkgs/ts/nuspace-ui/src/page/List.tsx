@@ -1,6 +1,7 @@
 // The Blocks of a Page, one per row in order, on the pane's scroller. What is
 // in view stays put as Blocks land, leave or grow above it (the kit's scroll
-// anchor). The air between two Blocks is above the lower one, inside its item.
+// anchor). The air between two Blocks is above the lower one, inside its item,
+// and there is none while all of the item is hidden.
 
 import { cn, itemKeyProps, useScrollAnchor } from "@nustackdev/ui-kit";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -21,13 +22,16 @@ export function List({
 	useScrollAnchor(scroller, { content });
 
 	return (
-		// Hidden while empty, or the gap under it would push the input line down.
-		<div ref={ref} className="empty:hidden">
+		// Hidden while it shows nothing, or the gap under it would push the input line down.
+		<div ref={ref} className="not-has-[>*>:not([hidden])]:hidden">
 			{ids.map((id, i) => (
 				<div
 					key={id}
 					{...itemKeyProps(id)}
-					className={cn("flex flex-col gap-doc-block-gap", i > 0 && "pt-doc-block-gap")}
+					className={cn(
+						"flex flex-col gap-doc-block-gap",
+						i > 0 && "has-[>:not([hidden])]:pt-doc-block-gap",
+					)}
 				>
 					{children(id)}
 				</div>

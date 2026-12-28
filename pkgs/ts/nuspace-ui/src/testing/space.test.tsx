@@ -95,7 +95,7 @@ describe("a page", () => {
 			after,
 		});
 
-	it("puts a block where it was asked for before it answers, and takes it off", () => {
+	it("puts a block where it was asked for once it has answered, and takes it off", () => {
 		let first = "";
 		let there: string[] = [];
 		add("goals", (id) => {
@@ -103,7 +103,8 @@ describe("a page", () => {
 			there = rows();
 		});
 		space.answer();
-		expect(there).toEqual(["goals", first, "signups"]);
+		expect(there).toEqual(["goals", "signups"]);
+		expect(rows()).toEqual(["goals", first, "signups"]);
 		let top = "";
 		add(null, (id) => {
 			top = id;

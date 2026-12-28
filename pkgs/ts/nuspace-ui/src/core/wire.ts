@@ -181,7 +181,7 @@ export function emitPage<E extends keyof Events["PageRun"]>(
 
 /** On the Sidebar, the answer to `page.add`. Its handler is `added`, ./answers.ts. */
 export const PAGE_ADDED = "page.added";
-/** On a PageRun, the answer to `membership.add`, after the rows that hold the Block. */
+/** On a PageRun, the answer to `membership.add`, before the rows that hold the Block. */
 export const BLOCK_ADDED = "membership.added";
 
 /** One of `page` and `error` is "". */

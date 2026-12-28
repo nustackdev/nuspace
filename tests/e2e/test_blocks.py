@@ -31,6 +31,19 @@ RECIPES = (Recipe("button", "Something else.", add_button, {"title": "Button", "
 """
 
 
+#: Notes on every frame that is drawn where the last Block on the screen begins.
+WATCH = """() => {
+    window.seen = []
+    const look = () => {
+        const shown = [...document.querySelectorAll("[data-block]")].filter((b) => !b.hidden)
+        window.seen.push(Math.round(shown.at(-1).getBoundingClientRect().y))
+        window.looking = requestAnimationFrame(look)
+    }
+    look()
+}"""
+SEEN = "() => { cancelAnimationFrame(window.looking); return window.seen }"
+
+
 async def test_blocks_are_written_split_joined_added_and_removed(tmp_path, browser):
     space = OpenedSpace(tmp_path / "it", SPECS)
     window = await browser.new_page()
@@ -101,6 +114,18 @@ async def test_blocks_are_written_split_joined_added_and_removed(tmp_path, brows
         await expect(editor(1)).to_have_text("")
         await press("Backspace")
         await caret_in(0)
+
+        # What is below a new one goes down once, and never comes back up. A few times, as it is a race.
+        for _ in range(4):
+            await press("Control+Enter")
+            await window.evaluate(WATCH)
+            await write("x")
+            await caret_in(1)
+            await window.wait_for_timeout(200)
+            seen = await window.evaluate(SEEN)
+            assert seen == sorted(seen)
+            await press("Backspace", "Backspace")
+            await caret_in(0)
         await write(" more")
 
         # Selected ones go, and come back to where they were.

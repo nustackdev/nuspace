@@ -23,11 +23,10 @@ __all__ = ["PAGE", "page"]
 
 
 @nu.host
-def _Rows(order: list[str], blocks: list[str]) -> list[dict[str, str]]:  # noqa: N802
-    """A row for each Block: in this order, and then those it misses."""
+def _Shown(order: list[str], blocks: list[str]) -> tuple[str, ...]:  # noqa: N802
+    """The Blocks in this order, and then those it misses."""
     there, placed = set(blocks), set(order)
-    shown = [id for id in order if id in there] + [id for id in blocks if id not in placed]
-    return [{"kind": "block", "block": id} for id in shown]
+    return (*(id for id in order if id in there), *(id for id in blocks if id not in placed))
 
 
 @nu.host
@@ -53,14 +52,19 @@ def page() -> nu.Nu:
     blocks = held.to_list()
     # Also when a child becomes a Block or stops being one, which its parent isn't told of.
     change = nu.OnAny(me.on_children_change(), Cells.on_by_class_change("block"))
-    show = drawn.arrangement.show_rows(_Rows(kv.atomic(order.fallback([])), blocks))
+    shown = _Shown(kv.atomic(order.fallback([])), blocks)
+
+    def show(ids: nu.Ref) -> nu.Nu:
+        rows = nu.List(ids).iter().map(lambda id: nu.Dict.of(kind="block", block=id))
+        return drawn.arrangement.show_rows(rows.to_list())
 
     def add(asked: nu.Ref) -> nu.Nu:
         def place(ids: nu.Ref) -> nu.Nu:
             # Its place first, so it never shows at the end before it is there.
             placed = _Placed(order.fallback([]), blocks, ids, asked["after"])
+            # And who asked knows it before it shows, to keep the text that waits for it in sight.
             answer = drawn.membership.added(asked["token"], block=nu.List(ids).first_elem())
-            return kv.atomic(order.set(placed)) >> put(ids, Here.cell) >> show >> answer
+            return kv.atomic(order.set(placed)) >> answer >> put(ids, Here.cell)
 
         return nu.TryCatch(
             nu.let(place, ids=use(asked["recipe"])),
@@ -80,13 +84,14 @@ def page() -> nu.Nu:
         return logged(restart_child(asked["block"]))
 
     return nu.ParallelAsync(
-        supervise(cells=blocks, change=change, again="never"),
-        follow(blocks, change, lambda run: drawn[run], props=lambda cell: {"cls": cell.cls}),
-        nu.Reconcile(nu.OnAny(change, kv.atomic(order.on_change())), show),
+        # Listens before it shows its rows: from then on somebody types, and what nobody hears is lost.
         nu.ReactEvery(drawn.membership.on_add(), add),
         nu.ReactEvery(drawn.membership.on_remove(), remove),
         nu.ReactEvery(drawn.membership.on_restore(), restore),
         nu.ReactEvery(drawn.on_block_restart(), restart),
+        supervise(cells=blocks, change=change, again="never"),
+        follow(blocks, change, lambda run: drawn[run], props=lambda cell: {"cls": cell.cls}),
+        nu.ReconcileLatest(shown, nu.OnAny(change, kv.atomic(order.on_change())), show),
     )
 
 

@@ -11,6 +11,8 @@ separately here.
 
 ## Unreleased
 
+- The page stays still as a new block takes over from the input line
+- Keep what is typed into a page the moment it opens
 - The README says what nuspace is now, and how to write a block
 - An example of a space with a block of its own, a counter
 - Test the sidebar in a real browser, by mouse and by keys

@@ -379,6 +379,8 @@ export function openSpace(options: SpaceOptions = {}): Space {
 				if (!path || !open) break;
 				const made = make(text("recipe"), open);
 				const failed = typeof made === "string";
+				const answer = { block: failed ? "" : made.id, error: failed ? made : "" };
+				send(path, TYPES.pageRun, { token: ev.token, ...answer }, BLOCK_ADDED);
 				if (!failed) {
 					const first = cells.findIndex((c) => c.parent === open && c.cls.includes("block"));
 					const after = cells.findIndex((c) => c.id === ev.after);
@@ -387,8 +389,6 @@ export function openSpace(options: SpaceOptions = {}): Space {
 					drawRows();
 					beginBlock(made.id);
 				}
-				const answer = { block: failed ? "" : made.id, error: failed ? made : "" };
-				send(path, TYPES.pageRun, { token: ev.token, ...answer }, BLOCK_ADDED);
 				break;
 			}
 			case "membership.remove":

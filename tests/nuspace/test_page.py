@@ -107,6 +107,15 @@ async def shown(window, page, *blocks):
     return await until(there, f"the rows {blocks}")
 
 
+def rows_sent(window, at):
+    """Where in the frames of ``window`` the Page sent rows, and which Blocks they had."""
+    return [
+        (nr, [row["block"] for row in frame.payload["arrangement.rows"]])
+        for nr, frame in enumerate(window.frames)
+        if frame.op == "write" and frame.ref == at and "arrangement.rows" in frame.payload
+    ]
+
+
 async def drew(window, at, block, **values):
     """The path of the BlockRun of ``block``, once it drew these."""
 
@@ -144,6 +153,13 @@ async def test_a_new_block_lands_where_it_was_asked_for(space):
     a = await space.block("yields")
     async with Window(space.port) as window:
         at = await shown(window, space.page, a)
+        # Whoever sees the Page can type at once, so by then it listens.
+        listens = [
+            nr
+            for nr, frame in enumerate(window.frames)
+            if frame.op == "watch" and (frame.ref, frame.payload["event"]) == (at, "membership.add")
+        ]
+        assert listens < [rows_sent(window, at)[0][0]]
 
         async def add(recipe, after):
             token = f"t{len(window.commands)}"
@@ -152,10 +168,15 @@ async def test_a_new_block_lands_where_it_was_asked_for(space):
             return said[0]
 
         b = (await add("nuspace.markdown", a))["block"]
-        # It is in the rows before the answer comes.
-        assert [row["block"] for row in window.tree[at]["arrangement.rows"]] == [a, b]
+        await shown(window, space.page, a, b)
+        # Who asked knows it before it shows, and the rows go out only when they are others.
+        (answered,) = [nr for nr, f in enumerate(window.frames) if f.op == "membership.added"]
+        (_, before), (then, after) = rows_sent(window, at)
+        assert (before, after) == ([a], [a, b])
+        assert answered < then
         top = (await add("nuspace.markdown", None))["block"]
         one = (await add("testing.two", a))["block"]
+        await until(lambda: len(window.tree[at]["arrangement.rows"]) == 5)
         two = window.tree[at]["arrangement.rows"][3]["block"]
         await shown(window, space.page, top, a, one, two, b)
         await drew(window, at, two, said="two")

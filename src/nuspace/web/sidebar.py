@@ -66,8 +66,9 @@ def sidebar() -> nu.Nu:
         )
 
     return nu.ParallelAsync(
-        nu.ReconcileLatestEach(kv.atomic(nu.List.of(ROOT) + held), change, _branch),
-        nu.Reconcile(change, side.show_unfolded(kv.atomic(held))),
+        # Listens before it shows anything to click on.
         nu.ReactEvery(side.on_fold(), fold),
         nu.ReactEvery(side.on_add(), new),
+        nu.ReconcileLatestEach(kv.atomic(nu.List.of(ROOT) + held), change, _branch),
+        nu.Reconcile(change, side.show_unfolded(kv.atomic(held))),
     )

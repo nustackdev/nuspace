@@ -49,6 +49,8 @@ class Window:
         self.tree, self.watched = {}, set()
         #: The answers of the server, and the paths it read.
         self.commands, self.read = [], []
+        #: Every frame so far.
+        self.frames = []
 
     async def __aenter__(self):
         self._socket = await websockets.connect(self.url)
@@ -62,6 +64,7 @@ class Window:
     async def _listen(self):
         async for raw in self._socket:
             frame = decode(raw)
+            self.frames.append(frame)
             if frame.op == "watch":
                 self.watched.add((frame.ref, frame.payload["event"]))
             elif frame.op == "read":
