@@ -330,11 +330,14 @@ export function openSpace(options: SpaceOptions = {}): Space {
 			: block(id, parent, { name });
 	};
 
-	/** What was typed in a Block is there again when it is drawn anew. */
-	const keep = ({ at: [, , run, name], value }: Heard) => {
+	/** What was typed in a Block is read back, as its program does, and there again when it is drawn anew. */
+	const keep = ({ at: path, value }: Heard) => {
+		const [, , run, name] = path;
 		const c = cells.find((b) => runs.get(b.id) === run);
 		const drawn = c?.draws[name];
-		if (c && drawn) c.draws = { ...c.draws, [name]: [drawn[0], { ...drawn[1], value }] };
+		if (!c || !drawn) return;
+		c.draws = { ...c.draws, [name]: [drawn[0], { ...drawn[1], value }] };
+		frame({ op: OPS.read, ref: path, payload: null, id: `read-${++count}` });
 	};
 
 	const react = (ev: Heard) => {

@@ -107,13 +107,10 @@ export const docGhost = (hinted: boolean) =>
  * the window bottom reads as truncation -- and that air is also the only
  * large, obvious place to click to start writing, which is what every
  * document surface people already use does. `cursor-text` is the promise;
- * `docGhost` below the last block is what the click lands in. A page that
- * takes no add has no ghost to land in, so it makes no promise: the plain
- * arrow.
+ * `docGhost` below the last block is what the click lands in. It takes all
+ * the room the pane has left.
  */
-export function docTail(adds: boolean): string {
-	return adds ? "h-doc-tail w-full shrink-0 cursor-text" : "h-doc-tail w-full shrink-0";
-}
+export const docTail = "min-h-doc-tail w-full flex-1 cursor-text";
 
 /* ============================== Block ==================================== */
 
