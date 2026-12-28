@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Say that nothing is there when a page has nothing to run
 - The page stays still as a new block takes over from the input line
 - Keep what is typed into a page the moment it opens
 - The README says what nuspace is now, and how to write a block

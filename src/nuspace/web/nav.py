@@ -47,14 +47,16 @@ def Href(path: str, uri: str) -> str:  # noqa: N802
 
 
 def _is_page(id: nu.StrArg) -> nu.Bool:
-    """Whether it is a Page that is in the space."""
+    """Whether it is a Page that is in the space, with something to run: of any other nothing would ever show."""
     cell = Cell.from_id(id)
-    return nu.And(cell.cls.fallback([]).contains("page"), cell.path().is_null().not_())
+    there = nu.And(cell.path().is_null().not_(), cell.spec.is_null().not_())
+    return nu.And(cell.cls.fallback([]).contains("page"), there)
 
 
 def _home() -> nu.Nu:
     last = state(TabState).solo.fallback("")
-    first = children_by_class(Cell.from_id(ROOT), ["page"]).first().fallback("")
+    pages = children_by_class(Cell.from_id(ROOT), ["page"])
+    first = pages.filter(_is_page).first().fallback("")
     return nu.If(_is_page(last), last, first)
 
 
