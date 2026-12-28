@@ -9,10 +9,7 @@
  * "No view" is drawn. Without
  * it a batch of undrawn blocks is a few px each, so hundreds mount at once.
  * Only direct parts are read, so a frame drawn inside a block's view never
- * holds the outer one. On the bare frame and the full frame's body.
+ * holds the outer one.
  */
 export const blockFrameUndrawn =
 	"[&:has(>[data-block-program]:empty,>[data-block-program]>[data-view-loading],>[data-block-program]>[data-block-ui]:empty)]:min-h-[50px]";
-
-/** A bare frame: the body alone, at the page's full content width. */
-export const blockFrameBare = "relative min-w-0";

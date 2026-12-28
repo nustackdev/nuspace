@@ -25,7 +25,7 @@ __all__ = ["TAGLINE", "header"]
 
 
 #: What nuspace is, in a line.
-TAGLINE = "a space of planes of cells, and the system that runs them"
+TAGLINE = "computational space for your data and tools"
 
 
 def header(size: Literal["sm", "md", "lg"] = "sm", *, version: str, where: str) -> RenderableType:

@@ -19,16 +19,6 @@ import { cn, commandSurfaceClasses } from "@nustackdev/ui-kit";
 /* ============================== Page + column ============================ */
 
 /**
- * Outer scroll surface, on the pane: the page IS the background.
- * The scrollbar's lane is always reserved, so the column doesn't jump sideways
- * when the page grows past the window and the bar appears.
- */
-const docPage = cn(
-	"relative h-full w-full overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable]",
-	"bg-nuspace-pane text-text-primary font-display",
-);
-
-/**
  * A page's width: its grid at the reading measure, never wider than its pane,
  * centred in it. The gutters keep their width, the content track takes the
  * rest.
@@ -55,16 +45,6 @@ export const docContentTrack = "col-[content] row-start-1 min-w-0";
  * the tail is the air.
  */
 export const docColumn = cn("relative", docPageWidth, "flex flex-col gap-doc-block-gap");
-
-/**
- * The scroll surface as the flex child a pane mounts it as.
- *
- * No side pad: the gutters' outer 4 of air is what keeps a block's controls
- * off the divider of a split, the same as in a pane body (`paneBody`). The
- * grid keeps everything else inside: its gutters are tracks, not overhangs,
- * so nothing hangs past the pane's edge at any width.
- */
-export const docPageSurface = cn(docPage, "flex min-w-0 flex-1 flex-col");
 
 /**
  * A pane with no page to draw: there is none by that id, or it runs without

@@ -40,14 +40,10 @@
 	 * Flagged upstream as a missing kit tier, see the task report.
 	 * --------------------------------------------------------------------- */
 	--doc-hover: color-mix(in oklab, var(--text-primary) 4%, transparent);
-	--doc-active: color-mix(in oklab, var(--text-primary) 7%, transparent);
 
 	/* The box a drag on the page draws: a light wash of the primary, Afterglow */
 	--doc-box: color-mix(in oklab, var(--accent) 8%, transparent);
 	--doc-box-line: var(--accent-line);
-
-	/* The caret's block: no fill, just a hairline rail in the gutter */
-	--doc-focus-rail: var(--border-strong);
 
 	/* --- Page grid -------------------------------------------------------
 	 * Every row of a page (each block, a ghost, a draft) is a
@@ -92,7 +88,6 @@
  * ==========================================================================*/
 .dark {
 	--doc-hover: color-mix(in oklab, var(--text-primary) 6%, transparent);
-	--doc-active: color-mix(in oklab, var(--text-primary) 10%, transparent);
 	--doc-box: color-mix(in oklab, var(--accent) 14%, transparent);
 }
 
@@ -100,10 +95,8 @@
 @theme inline {
 	/* --- Document colors --> bg-doc-hover, bg-doc-box, ... ---------- */
 	--color-doc-hover: var(--doc-hover);
-	--color-doc-active: var(--doc-active);
 	--color-doc-box: var(--doc-box);
 	--color-doc-box-line: var(--doc-box-line);
-	--color-doc-focus-rail: var(--doc-focus-rail);
 
 	/* --- Document geometry -------------------------------------------------
 	 * On the 4px grid. These are step PICKS, not a new scale - same move
@@ -127,11 +120,6 @@
 	 * on purpose: a 28px chrome button with 3px of air above and below. */
 	--spacing-chrome: 2.125rem;
 
-	/* max-w-doc / max-w-doc-wide */
-	--container-doc: 40rem; /* 640, == kit container-prose  */
-	--container-doc-wide: 60rem; /* 960, == kit container-panel, for program
-	                              * blocks that opt out of the measure */
-
 	/* max-w-doc-page: the page's grid at its widest, both gutters and the
 	 * measure. See "Page grid" in :root above. */
 	--container-doc-page: var(--doc-grid-width);
@@ -142,7 +130,6 @@
 	                               * with 4 of air either side (`--doc-air`).
 	                               * See "Page grid" in :root.              */
 	--spacing-doc-air: var(--doc-air); /* 4   a, the air around a slot      */
-	--spacing-doc-slot: var(--doc-slot); /* 24  b, one control's slot       */
 	--spacing-doc-block: 0.25rem; /* 4    a block's pad, top and bottom, every
 	                               * kind. Vertical only: the gutter's inner
 	                               * a is the air at the sides. Content
@@ -176,7 +163,6 @@
 	                           * half height keeps a third of itself, not half.
 	                           * Clicking it lands in the end-of-page ghost
 	                           * -- see `docTail`.                          */
-	--spacing-doc-dot: 0.5rem; /* 8               status dot                */
 	--spacing-doc-pad-y: 1.25rem; /* 20  the pane's frame at the top and
                                 * bottom. None at the sides: there the
                                 * gutter's outer a is the frame, and the

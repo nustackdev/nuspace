@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Say in the help what nuspace is now, and drop unused styles
 - A window copied over plain http gets a tab of its own
 - Closing a window while its page opens is no failure any more
 - Say that nothing is there when a page has nothing to run

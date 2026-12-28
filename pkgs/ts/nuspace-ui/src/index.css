@@ -21,8 +21,7 @@
  * no type; the kit's own look arrives with the kit stylesheet above. */
 @import "prosemirror-view/style/prosemirror.css";
 
-/* The document surface is its own scroll host (see design/document.ts
- * `docPage`), which needs a full-height chain to size against. */
+/* A pane scrolls by itself, which needs a full-height chain to size against. */
 html,
 body,
 #root {

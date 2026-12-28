@@ -30,14 +30,9 @@
 :root {
 	/* --- Grounds --------------------------------------------------------- */
 	--nuspace-pane: var(--ground-raised); /* ground-raised: a pane              */
-
-	/* --- Hairlines ------------------------------------------------------- */
-	--nuspace-edge: var(--border-subtle); /* line-subtle: sidebar edge, pane
-	                                       * dividers                         */
 }
 
 /* ============================== Tailwind v4 ==============================*/
 @theme inline {
 	--color-nuspace-pane: var(--nuspace-pane);
-	--color-nuspace-edge: var(--nuspace-edge);
 }
