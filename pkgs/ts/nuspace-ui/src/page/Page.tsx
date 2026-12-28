@@ -89,8 +89,8 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 	const routing = useFocusRouting(model);
 	const { abandon, beside, focus, registered, release, select, step } = routing;
 	const structure = useStructure(path, model, routing);
-	const { create, remove, withdraw } = structure;
-	const onBlockKeys = useBlockKeys(model, routing, remove);
+	const { create, remove, discard, withdraw } = structure;
+	const onBlockKeys = useBlockKeys(model, routing, discard);
 	const { box, startBox, startRange } = useBoxSelect(model);
 	const caret = useCaret(model, focus);
 	const { rows, pickSlash, slashKey, moveSlash } = useSlash(model, recipes, structure);
@@ -192,7 +192,7 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 		plus: (id) => openInput(id),
 		plusAbove: (id) => openInput(blocks[index(id) - 1]?.id ?? null),
 		restart: (id) => emitPage(path, "block.restart", { block: id }),
-		remove: (id) => remove([id]),
+		remove: (id) => discard([id]),
 		select: (id) => select([id]),
 	};
 

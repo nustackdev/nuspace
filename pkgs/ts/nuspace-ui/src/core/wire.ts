@@ -146,6 +146,8 @@ export type Events = {
 		/** After a Block, null for the top. Answered by the command `membership.added`. */
 		"membership.add": { token: string; recipe: string; after: string | null };
 		"membership.remove": { blocks: string[] };
+		/** The Undo of a remove: each comes back where it was. */
+		"membership.restore": { blocks: string[] };
 		"block.restart": { block: string };
 	};
 };

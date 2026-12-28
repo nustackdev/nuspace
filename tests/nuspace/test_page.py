@@ -168,6 +168,12 @@ async def test_a_new_block_lands_where_it_was_asked_for(space):
 
         await window.says(at, "membership.remove", blocks=[a, two, "nope"])
         await shown(window, space.page, top, one, b)
+        # Back in their places, and running. One that was not removed stays where it is.
+        await window.says(at, "membership.restore", blocks=[a, two, b])
+        await shown(window, space.page, top, a, one, two, b)
+        await drew(window, at, two, said="two")
+        await window.says(at, "membership.remove", blocks=[a, two])
+        await shown(window, space.page, top, one, b)
         # Added by a program, it is not in the order, so it comes last.
         (last,) = await space.run(nuspace.add("nuspace.markdown", space.page, text="hi"))
         await shown(window, space.page, top, one, b, last)

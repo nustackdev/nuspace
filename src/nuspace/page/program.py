@@ -31,8 +31,10 @@ def _Rows(order: list[str], blocks: list[str]) -> list[dict[str, str]]:  # noqa:
 
 
 @nu.host
-def _Placed(order: list[str], blocks: list[str], new: list[str], after: str | None) -> list[str]:  # noqa: N802
-    """The order with ``new`` below ``after``, at the top for ``None``, and last when that isn't there."""
+def _Placed(  # noqa: N802
+    order: list[str], blocks: list[str], new: list[str] = (), after: str | None = None
+) -> list[str]:
+    """The whole order, with ``new`` below ``after``, at the top for ``None``, and last when that isn't there."""
     placed = set(order)
     whole = [*order, *(id for id in blocks if id not in placed)]
     at = 0 if after is None else whole.index(after) + 1 if after in whole else len(whole)
@@ -67,7 +69,12 @@ def page() -> nu.Nu:
 
     def remove(asked: nu.Ref) -> nu.Nu:
         gone = held.filter(lambda block: nu.List(asked["blocks"]).contains(block))
-        return logged(gone.detach())
+        # The order keeps their places, for those that come back.
+        return logged(kv.atomic(order.set(_Placed(order.fallback([]), blocks))) >> gone.detach())
+
+    def restore(asked: nu.Ref) -> nu.Nu:
+        gone = nu.List(asked["blocks"]).iter().filter(lambda id: Cell.from_id(id).is_top())
+        return logged(put(gone.to_list(), Here.cell))
 
     def restart(asked: nu.Ref) -> nu.Nu:
         return logged(restart_child(asked["block"]))
@@ -78,6 +85,7 @@ def page() -> nu.Nu:
         nu.Reconcile(nu.OnAny(change, kv.atomic(order.on_change())), show),
         nu.ReactEvery(drawn.membership.on_add(), add),
         nu.ReactEvery(drawn.membership.on_remove(), remove),
+        nu.ReactEvery(drawn.membership.on_restore(), restore),
         nu.ReactEvery(drawn.on_block_restart(), restart),
     )
 

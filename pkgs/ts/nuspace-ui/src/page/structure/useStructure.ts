@@ -9,10 +9,11 @@
 //
 // `remove` is the one way to remove. Every gesture that removes Blocks goes
 // through it, so they all hide the Blocks until the Page drops them, drop
-// their requests, and send the caret where the caller says.
+// their requests, and send the caret where the caller says. A delete is one
+// that says so in a toast, with an Undo for as long as the Page is there.
 
 import type { Path } from "@nustackdev/ui-core";
-import { pathKey } from "@nustackdev/ui-kit";
+import { dismissToast, pathKey, toast } from "@nustackdev/ui-kit";
 import { useCallback, useEffect, useRef } from "react";
 import { awaitAdded } from "../../core/answers";
 import { emitPage } from "../../core/wire";
@@ -112,7 +113,33 @@ export function useStructure(
 		[blocks, focus, index, rootRef, select, withdraw],
 	);
 
-	return { create, remove, withdraw };
+	/** The toasts that offer an Undo. */
+	const undos = useRef<number[]>([]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
+	useEffect(() => () => undos.current.splice(0).forEach(dismissToast), [key]);
+
+	/** `remove` of selected Blocks, or from a menu: as it may take a lot at once, it can be undone. */
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
+	const discard = useCallback(
+		(ids: string[]) => {
+			remove(ids);
+			const undo = toast({
+				title: ids.length === 1 ? "Block deleted" : `${ids.length} blocks deleted`,
+				action: {
+					label: "Undo",
+					onClick: () => {
+						emitPage(page, "membership.restore", { blocks: ids });
+						// The keyboard comes back with them, from the toast.
+						select(ids);
+					},
+				},
+			});
+			undos.current.push(undo);
+		},
+		[key, remove, select],
+	);
+
+	return { create, remove, discard, withdraw };
 }
 
 export type Structure = ReturnType<typeof useStructure>;

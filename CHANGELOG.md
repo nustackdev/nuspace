@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Undo a delete of blocks, which come back where they were
 - Keep what was typed last on back, forward, reload and close
 - Keep the text of a block that is split off, as it opens
 - Test in a real browser that a space keeps what is written in it

@@ -42,7 +42,7 @@ function copyBlocks(ids: string[], blocks: Block[], elRefs: PageModel["elRefs"])
 export function useBlockKeys(
 	{ blocks, editor, patch, elRefs }: PageModel,
 	{ visit, enterBlock, release }: Pick<FocusRouting, "visit" | "enterBlock" | "release">,
-	/** The one way to remove (../structure/useStructure.ts). */
+	/** Remove them, with an Undo (`discard`, ../structure/useStructure.ts). */
 	remove: (ids: string[]) => void,
 ) {
 	return useCallback(
