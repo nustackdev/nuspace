@@ -2,7 +2,7 @@
 // opens it. What it lists is ../shell/keys.ts.
 //
 // Opened from the sidebar's footer or with cmd/ctrl+/, from anywhere, so its
-// state is a module level store like ./confirm.ts, and the one dialog that
+// state is a module level store, and the one dialog that
 // draws it (../shell/KeysDialog.tsx) is mounted once, at the root.
 //
 // In core, under the sidebar that opens the sheet and the shell that lists

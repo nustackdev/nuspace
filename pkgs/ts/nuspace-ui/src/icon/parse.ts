@@ -5,15 +5,9 @@
 // `Icon` reads and draws it. What nuspace adds is the default: a node always
 // shows an icon, so one with none (or one that does not read) shows the
 // gricon of its own id. Derived when drawn, never stored.
-// A spec with no icon of its own shows a document (`SPEC_ICON`).
+// A recipe with no icon of its own shows a document (`RECIPE_ICON`).
 
-import { GRICON_PREFIX, parseIcon } from "@nustackdev/ui-kit";
-
-// The tab title and the mobile shell still import the reader from here.
-export { parseIcon };
-
-/** Where the picker keeps this browser's recent picks: nuspace's own list, the key it always had. */
-export const RECENT_ICONS = "nuspace.icons.recent";
+import { GRICON_PREFIX } from "@nustackdev/ui-kit";
 
 /**
  * The part of an id a gricon is seeded by: after its last `_` or `-`.
@@ -30,10 +24,13 @@ export function nodeGricon(id: string): string {
 	return `${GRICON_PREFIX}${seedOf(id)}`;
 }
 
-/** What a spec with no icon of its own shows: a document. */
-export const SPEC_ICON = "lucide:file-text";
+/** What a recipe with no icon of its own shows: a document. */
+export const RECIPE_ICON = "lucide:file-text";
 
-/** The `n`th gricon of the empty plane's shuffle (./NodeIcon.tsx): 64 seeds, so the kit's drawings stay cached. */
+/** The Recipe of an empty page. */
+export const EMPTY_PAGE = "nuspace.page";
+
+/** The `n`th gricon of the empty page's shuffle (./NodeIcon.tsx): 64 seeds, so the kit's drawings stay cached. */
 export function shuffleGricon(n: number): string {
 	return `${GRICON_PREFIX}empty-${n % 64}`;
 }

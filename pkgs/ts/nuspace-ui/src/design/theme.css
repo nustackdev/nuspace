@@ -11,7 +11,7 @@
  *
  * The look is the nustack color language: Dusk in dark, Dawn in
  * light (go/projects/nustackdev/design/language/color.md). One ground,
- * `ground-deep`, behind the sidebar and the desk alike; panes are tiles on
+ * `ground-deep`, behind the sidebar and the stage alike; a pane is a tile on
  * it, on `ground-raised` with a `line-subtle` border.
  *
  * Every role points at a kit role, so the values flip with the kit's theme.

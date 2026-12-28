@@ -1,7 +1,7 @@
 // Browser-owned state, parked on the node it belongs to.
 //
 // A slice used to be an open object, so a surface hung whatever it wanted off
-// it: caret intent, cell selection, the slash menu, a drag, a draft. A node
+// it: caret intent, block selection, the slash menu, a drag, a draft. A node
 // is not open -- it is a type, a bag of props and its children -- so all of
 // that lives in one reserved prop, `local`.
 //
@@ -33,7 +33,7 @@ export function useLocal<T>(path: Path, empty: T): T {
 /**
  * One slot out of the local bag.
  *
- * Narrow on purpose: a keystroke in one cell moves `focus` and nothing else,
+ * Narrow on purpose: a keystroke in one block moves `focus` and nothing else,
  * and a component watching `collapsed` should not hear about it. Pick a
  * primitive where you can -- the comparison is Object.is, so a selector that
  * builds a fresh array re-renders every time regardless.
