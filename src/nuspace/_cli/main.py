@@ -10,6 +10,7 @@ import rich_click as click
 from nuspace._branding import BLUE, PURPLE, TAGLINE
 
 from ._meta import version_of
+from .commands.run import run
 
 
 __all__ = ["cli", "main"]
@@ -48,6 +49,9 @@ def cli(ctx: click.Context) -> None:
     """Root ``nuspace`` group. Help when no command is given."""
     if ctx.invoked_subcommand is None:
         click.echo(ctx.get_help())
+
+
+cli.add_command(run)
 
 
 def main() -> None:

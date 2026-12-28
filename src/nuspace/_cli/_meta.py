@@ -3,8 +3,7 @@
 Which space, the way ``git`` finds a repository: PATH when given, else the
 nearest space at or above the current directory, else the home space (root
 ``~``, data in ``~/.nuspace``). Finding one is plain Python, the command line
-being a host program: argv to a root, the nearest one up from here looked for
-file by file.
+being a host program.
 """
 
 from __future__ import annotations
@@ -25,14 +24,14 @@ from rich.console import Console
 
 import nu
 from nuspace._branding import header
+from nuspace.space import data_dir, nearest_space
+from nustd.fs import FsLocked
 
 
 __all__ = [
-    "DATA_DIR",
     "announce",
     "console",
     "hold",
-    "nearest_space",
     "path_argument",
     "space_root",
     "tilde",
@@ -41,9 +40,6 @@ __all__ = [
 
 
 console = Console()
-
-#: Where a space keeps its data, under its root.
-DATA_DIR = ".nuspace"
 
 _F = TypeVar("_F", bound=Callable[..., Any])
 
@@ -65,22 +61,11 @@ def space_root(path: str | None) -> Path:
     """The root of the space a command means, absolute.
 
     PATH when given, else the nearest space at or above the current
-    directory (:func:`nearest_space`), else home.
+    directory, else home.
     """
     if path is not None:
         return Path(path).expanduser().resolve()
-    return nearest_space(Path.cwd()) or Path.home()
-
-
-def _is_space(root: Path) -> bool:
-    """Whether ``root`` holds a space."""
-    return (root / DATA_DIR / "store.db").is_file()
-
-
-def nearest_space(start: str | Path) -> Path | None:
-    """The nearest space at or above ``start``. None when there is none."""
-    here = Path(start).expanduser().resolve()
-    return next((d for d in (here, *here.parents) if _is_space(d)), None)
+    return nearest_space(Path.cwd().resolve()) or Path.home()
 
 
 def tilde(path: str | Path) -> str:
@@ -94,7 +79,7 @@ def tilde(path: str | Path) -> str:
 
 def announce(root: Path) -> None:
     """Say which space this is. The web server prints the URL and how to stop once it is up."""
-    where = f"Path: {tilde(root / DATA_DIR)}"
+    where = f"Path: {tilde(data_dir(root))}"
     console.print(
         header("sm", version=version_of("nuspace"), where=where), highlight=False, soft_wrap=True
     )
@@ -114,6 +99,9 @@ def hold(term: nu.Nu) -> None:
         asyncio.run(_held(term))
     except (KeyboardInterrupt, asyncio.CancelledError):
         console.print("[dim]Stopped[/dim]")
+    except FsLocked as e:
+        by = " on {host}, pid {pid}".format_map(e.holder) if e.holder else ""
+        raise click.ClickException(f"This space is open already{by}.") from None
     except OSError as e:  # the host's: a path it cannot use, a port taken, a full disk
         raise click.ClickException(str(e) or type(e).__name__) from None
 

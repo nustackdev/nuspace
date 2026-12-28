@@ -27,10 +27,14 @@ async def until(said, what="it"):
 
 
 class Window:
-    """One window. ``tree`` has the props of each node by its path, and its type under ``_``."""
+    """One window. ``tree`` has the props of each node by its path, and its type under ``_``.
 
-    def __init__(self, port, tab="testing1"):
+    ``address`` is what the address bar says.
+    """
+
+    def __init__(self, port, tab="testing1", address="/"):
         self.url = f"ws://127.0.0.1:{port}/ws?tab={tab}"
+        self.address = address
         self.tree, self.watched, self.commands = {}, set(), []
 
     async def __aenter__(self):
@@ -47,6 +51,10 @@ class Window:
             frame = decode(raw)
             if frame.op == "watch":
                 self.watched.add((frame.ref, frame.payload["event"]))
+            elif frame.op == "read":
+                # The history is the only one that is asked.
+                answer = Frame("read", ref=frame.ref, payload=self.address, id=frame.id)
+                await self._socket.send(encode(answer))
             elif frame.op == "remove":
                 self.tree = {
                     path: node
@@ -60,14 +68,27 @@ class Window:
                     said = frame.payload
                     said = said if isinstance(said, dict) else {"value": said}
                     self.tree[frame.ref].update(said)
+                    if frame.chain[-1][1] == "History":
+                        self.address = said["uri"]
+                        await self._tell(("nav",), "change", value=self.address)
                 elif "." in frame.op:
                     self.commands.append({"op": frame.op, "ref": frame.ref, **frame.payload})
+
+    async def go(self, address):
+        """Go there, as a click on a link does."""
+        self.address = address
+        await self.says(("nav",), "change", value=address)
 
     async def says(self, path, event, **fields):
         """Send an event, once somebody listens for it."""
         await until(lambda: (path, event) in self.watched, f"a listener for {event}")
-        frame = Frame("notify", ref=path, payload={"event": event, **fields})
-        await self._socket.send(encode(frame))
+        await self._tell(path, event, **fields)
+
+    async def _tell(self, path, event, **fields):
+        # As a browser, which keeps to itself what nobody listens for.
+        if (path, event) in self.watched:
+            frame = Frame("notify", ref=path, payload={"event": event, **fields})
+            await self._socket.send(encode(frame))
 
     def run_of(self, cell, inside=("pages",)):
         """The path of the node of the Run of ``cell`` in ``inside``, or ``None``."""

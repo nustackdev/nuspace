@@ -11,8 +11,11 @@ import socket
 
 import rich_click as click
 
+from nuspace._cli._meta import announce, hold, path_argument, space_root
+from nuspace.space import OldSpace, open_space
 
-__all__: list[str] = []
+
+__all__ = ["run"]
 
 
 #: Where the search for a free port starts when none is given, and how far it goes.
@@ -52,3 +55,30 @@ def _port(host: str, port: int | None) -> int:
     raise click.ClickException(
         f"No free port on {host} in {DEFAULT_PORT}-{DEFAULT_PORT + _SCAN - 1}. Pick one with -p."
     )
+
+
+@click.command(
+    short_help="Open a space.",
+    help=(
+        "Open the space at PATH in the browser, and keep it going until Ctrl+C. It is made"
+        " if missing. Without PATH, the nearest space up from here, else the home space at ~."
+    ),
+)
+@path_argument
+@click.option("--host", default="127.0.0.1", show_default=True, help="Interface to serve on.")
+@click.option(
+    "-p",
+    "--port",
+    type=int,
+    help="Port to serve on, an error if taken. Default: the first free one from 8080.",
+)
+@click.option("--no-browser", is_flag=True, help="Do not open the browser.")
+def run(path: str | None, host: str, port: int | None, no_browser: bool) -> None:
+    """Run until Ctrl+C."""
+    root = space_root(path)
+    try:
+        space = open_space(root, host=host, port=_port(host, port), open_browser=not no_browser)
+    except (OldSpace, OSError) as e:
+        raise click.ClickException(str(e)) from None
+    announce(root)
+    hold(space)
