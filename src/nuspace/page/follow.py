@@ -40,6 +40,7 @@ def follow(
     ref: Callable[[nu.Ref], Ref],
     *,
     props: Callable[[Cell], dict[str, object]] = lambda cell: {},
+    props_change: Callable[[Cell], nu.Nu] = Cell.on_change,
 ) -> nu.Nu:
     """Keep a node for the last Run of each of ``cells``, among the Runs that this Run began.
 
@@ -52,8 +53,9 @@ def follow(
         cells: The ids of the cells, read again on every ``change``.
         change: Tells that ``cells`` may have changed.
         ref: From the id of a Run to its node.
-        props: What else to write on it, from its cell. Written again whenever
-            the name, class or attributes of the cell change.
+        props: What else to write on it, from its cell.
+        props_change: Tells that ``props`` may have changed, from its cell. Left
+            out, a change of its name, class or attributes does.
     """
 
     def one(id: nu.Ref) -> nu.Nu:
@@ -65,7 +67,7 @@ def follow(
         write = Write(node, nu.dict(nu.List.of(*(nu.Tuple.of(*one) for one in said.items()))))
         ended = {"failed": node.erase() >> write, "cancelled": node.erase()}
         shown = nu.Reconcile(
-            nu.OnAny(run.on_change(), cell.on_change()), nu.SwitchDo(state, ended, write)
+            nu.OnAny(run.on_change(), props_change(cell)), nu.SwitchDo(state, ended, write)
         )
         # The window may be gone by then.
         return nu.TryCatch(shown, finally_=nu.TryCatch(node.erase(), catch=nu.Noop()))

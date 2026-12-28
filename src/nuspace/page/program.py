@@ -13,6 +13,7 @@ from nucell_std.orchestration import restart_child, supervise
 from nucell_std.state import state
 
 from .follow import follow
+from .logged import logged
 from .recipe import put
 from .refs import here
 from .shapes import PageState
@@ -36,12 +37,6 @@ def _Placed(order: list[str], blocks: list[str], new: list[str], after: str | No
     whole = [*order, *(id for id in blocks if id not in placed)]
     at = 0 if after is None else whole.index(after) + 1 if after in whole else len(whole)
     return [*whole[:at], *new, *whole[at:]]
-
-
-def _logged(error: nu.Ref) -> nu.Nu:
-    return nu.print(
-        "page", Here.path.fallback(Here.cell), "could not do it:", error, file=nu.STDERR
-    )
 
 
 def page() -> nu.Nu:
@@ -72,10 +67,10 @@ def page() -> nu.Nu:
 
     def remove(asked: nu.Ref) -> nu.Nu:
         gone = held.filter(lambda block: nu.List(asked["blocks"]).contains(block))
-        return nu.TryCatch(gone.detach(), catch=_logged)
+        return logged(gone.detach())
 
     def restart(asked: nu.Ref) -> nu.Nu:
-        return nu.TryCatch(restart_child(asked["block"]), catch=_logged)
+        return logged(restart_child(asked["block"]))
 
     return nu.ParallelAsync(
         supervise(cells=blocks, change=change, again="never"),

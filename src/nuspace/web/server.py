@@ -1,0 +1,75 @@
+"""The Spec ``web``: the server, and a cell for each window, which comes back to it by its name."""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import nu
+import nustd.kv as kv
+import nustd.ui as ui
+from nucell.cell import Cell, add
+from nucell.run import Here, run
+from nucell.spec import Spec
+from nustd.ui.core import WsSession
+from nustd.ws_server import listen, run_once, session_for, sessions_fold
+
+from .pipe import served_sessions
+from .tab import TAB
+
+
+if TYPE_CHECKING:
+    from starlette.websockets import WebSocket
+
+
+__all__ = ["WEB", "Serving", "Window", "web"]
+
+
+class Serving(nu.Shape):
+    """Where one start of a space serves. Bound around ``ctl``, as it is not for the cell to keep."""
+
+    host = nu.StrRef.slot()
+    port = nu.IntRef.slot()
+    #: Whether to open a browser once it is up.
+    open_browser = nu.BoolRef.slot()
+
+
+class Window(WsSession):
+    """The connection of a window. ``tab`` is the name the window gave itself, the same after a reload."""
+
+    def __init__(self, ws: WebSocket) -> None:
+        super().__init__(ws)
+        self.tab = ws.query_params.get("tab", "")
+
+
+def web() -> nu.Nu:
+    """The program of ``/web``: serve, and run the cell of each window for as long as it is open.
+
+    The cell of a window that closes stays, under ``tabs`` beside it. It needs
+    :class:`Serving`, and never ends by itself.
+    """
+    tabs = Cell.from_id(Here.cell) / "tabs"
+
+    def window(name: nu.Ref) -> nu.Nu:
+        cell = tabs / nu.Str(name)
+        new = add(tabs, name, cls=["tab"], spec="nuspace.tab", version=TAB.version)
+        return kv.atomic(nu.IfDo(cell.exists().not_(), new)) >> run(cell)
+
+    named = nu.let(window, name=nu.GetAttr(nu.FabricRef(ui.Session), "tab"))
+    served = listen(
+        session_cls=Window,
+        static="nuspace_ui",
+        host=Serving.host,
+        port=Serving.port,
+        open_browser=Serving.open_browser,
+        banner="nuspace",
+    )
+    return nu.With(
+        served,
+        served_sessions("127.0.0.1:0"),
+        # A server that comes back finds its windows open already.
+        body=Serving.open_browser.set(False)
+        >> sessions_fold(lambda sid: session_for(sid, run_once(named))),
+    )
+
+
+WEB = Spec("web", "0.1.0", web)

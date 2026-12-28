@@ -9,10 +9,12 @@ is a child of it with the class ``block`` and any Spec.
 - :mod:`.shapes`: what is kept of them, and ``params`` for a Block.
 - :mod:`.place`: the rules that give a place to draw.
 - :mod:`.follow`: the nodes of Runs, with their state and error.
+- :mod:`.logged`: for what is asked of a program and may fail.
 - :mod:`.session`: a window, reached from another process.
 """
 
 from .follow import follow
+from .logged import logged
 from .place import page_rules
 from .program import PAGE
 from .recipe import add, made, put
@@ -33,6 +35,7 @@ __all__ = [
     "add",
     "follow",
     "here",
+    "logged",
     "made",
     "page_rules",
     "params",

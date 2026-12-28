@@ -34,8 +34,8 @@ def params() -> kv.PrimitiveDictRef:
         team = nu.Dict(kv.atomic(params())).get_item("team", "all")
         nu.Reconcile(kv.atomic(params().on_change()), shown.set(team))
 
-    A kv ref, so it is read, watched and written in a bracket. They are texts,
-    or a list of texts for a name that is given twice.
+    A kv ref, so it is read, watched and written in a bracket. They are texts.
+    Of a name that is given twice, the last one counts.
     """
     page = Run.from_id(Here.run).parent()
     return state(Opened, page.parent().cell).pages[page.cell]
