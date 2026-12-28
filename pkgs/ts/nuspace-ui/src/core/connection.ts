@@ -5,8 +5,8 @@
 // refusing what is sent while offline, clean teardown.
 //
 // Nothing is queued. A frame sent while the socket is down, or before the new
-// session booted (its first frame, the root `remove`), is dropped with one
-// toast for the whole outage: an action replayed into a session that never
+// session booted (its first frame, the root `remove`), is dropped, and one
+// toast says so until nuspace is back: an action replayed into a session that never
 // saw what it acted on is worse than one refused. The new session draws the
 // whole tree again, from what the tab of this window (./tab.ts) keeps.
 //
@@ -22,7 +22,7 @@
 // Same shape as ./theme.ts.
 
 import { decode, encode, type Frame, OPS } from "@nustackdev/ui-core";
-import { toast, tree } from "@nustackdev/ui-kit";
+import { dismissToast, toast, tree } from "@nustackdev/ui-kit";
 import { useEffect, useSyncExternalStore } from "react";
 import { tabName } from "./tab";
 
@@ -55,27 +55,30 @@ export function useConnectionStatus(): Status {
 	return useSyncExternalStore(subscribe, getStatus, getStatus);
 }
 
-function tellOffline(): void {
-	toast({
+/** Says so until it is taken back: a text typed on meanwhile would be lost too. */
+function tellOffline(): () => void {
+	const told = toast({
 		tone: "danger",
 		title: "Offline",
-		description: "Not sent: nuspace is reconnecting. Try again once it is back.",
+		description: "Nothing you do or type now is kept, until nuspace is back.",
+		duration: Number.POSITIVE_INFINITY,
 	});
+	return () => dismissToast(told);
 }
 
 /**
  * The tab's sender: a frame goes through `write` while `live()`, and is
  * refused otherwise. An action refused (a notify, or the outbox's `batch` of
- * them) is told once per outage, however much is refused in it; `reset`
- * starts the next outage. What only the server's state reads (an answer, an
+ * them) is told once per outage, however much is refused in it; `reset` ends
+ * the outage and takes back what was told. What only the server's state reads (an answer, an
  * error back) has no one to tell.
  */
 export function offlineGate(
 	live: () => boolean,
 	write: (f: Frame) => void,
-	tell: () => void = tellOffline,
+	tell: () => () => void = tellOffline,
 ): { send: (f: Frame) => void; reset: () => void } {
-	let told = false;
+	let told: (() => void) | null = null;
 	return {
 		send: (f) => {
 			if (live()) {
@@ -83,11 +86,11 @@ export function offlineGate(
 				return;
 			}
 			if ((f.op !== OPS.notify && f.op !== OPS.batch) || told) return;
-			told = true;
-			tell();
+			told = tell();
 		},
 		reset: () => {
-			told = false;
+			told?.();
+			told = null;
 		},
 	};
 }

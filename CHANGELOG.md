@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Say for as long as nuspace is away that nothing typed is kept
 - The address follows a page that is renamed or moved, and old ones still work
 - Blocks don't fail on the params of their page as it closes
 - Test in a real browser that blocks can be written, split, joined and removed
