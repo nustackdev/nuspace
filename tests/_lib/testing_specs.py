@@ -13,7 +13,7 @@ from nucell.spec import Spec
 from nucell_std.orchestration import restart_child, supervise
 from nucell_std.state import state
 from nucell_std.state.refs import keys_of
-from nuspace.page import Opened, PagesRef, follow, made, page_rules, params
+from nuspace.page import Opened, PagesRef, follow, made, on_params, page_rules, params
 from nuspace.web.pipe import SessionPipe
 from nustd.ws_server import SessionId
 
@@ -72,8 +72,8 @@ def boots():
 
 def follows():
     """Shows the params of its Page."""
-    said = ui.TextRef("said").set(nu.str(kv.atomic(params())))
-    return nu.Reconcile(kv.atomic(params().on_change()), said)
+    said = ui.TextRef("said").set(nu.str(params()))
+    return nu.Reconcile(on_params(), said)
 
 
 def yields():

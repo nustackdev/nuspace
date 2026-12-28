@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Blocks don't fail on the params of their page as it closes
 - Test in a real browser that blocks can be written, split, joined and removed
 - Undo a delete of blocks, which come back where they were
 - Keep what was typed last on back, forward, reload and close

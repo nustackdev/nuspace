@@ -8,7 +8,7 @@ from nucell.run import Here, Run
 from nucell_std.state import state
 
 
-__all__ = ["Opened", "PageState", "params"]
+__all__ = ["Opened", "PageState", "on_params", "params"]
 
 
 class PageState(nu.Shape):
@@ -26,16 +26,23 @@ class Opened(nu.Shape):
     pages = kv.DictRef.slot(kv.PrimitiveDictRef)
 
 
-def params() -> kv.PrimitiveDictRef:
-    """The params of the Page this Block is on, as in ``/c/growth?team=a``, in this window.
+def _kept() -> kv.PrimitiveDictRef:
+    page = Run.from_id(Here.run).parent()
+    return state(Opened, page.parent().cell).pages[page.cell]
+
+
+def params() -> nu.Dict[str, str]:
+    """The params of the Page this Block is on, as in ``/c/growth?team=a``, in this window. ``{}`` for none.
 
     ::
 
-        team = nu.Dict(kv.atomic(params())).get_item("team", "all")
-        nu.Reconcile(kv.atomic(params().on_change()), shown.set(team))
+        nu.Reconcile(on_params(), shown.set(params().get_item("team", "all")))
 
-    A kv ref, so it is read, watched and written in a bracket. They are texts.
     Of a name that is given twice, the last one counts.
     """
-    page = Run.from_id(Here.run).parent()
-    return state(Opened, page.parent().cell).pages[page.cell]
+    return nu.Dict(kv.atomic(_kept().fallback({})))
+
+
+def on_params() -> nu.Nu:
+    """Told when :func:`params` change. The Block goes on, nothing runs again by itself."""
+    return kv.atomic(_kept().on_change())
