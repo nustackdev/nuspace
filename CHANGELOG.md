@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Clear out the old runtime, kernel and web, to build anew on nucell
 - Take nucell in, the reflective system the next nuspace is built on
 
 ## 0.9.2 - 2026-12-27

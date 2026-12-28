@@ -1,4 +1,4 @@
-"""Telemetry: the config, the opt out, the sender thread, the ops' Track, the browser's route.
+"""Telemetry: the config, the opt out, the sender thread, the ops' Track.
 
 Nothing leaves the machine: the sender thread is real, the POST is a stub
 that records what it was handed, and each test flushes before it looks.
@@ -288,13 +288,3 @@ def test_opened_breaks_nothing_when_home_is_unwritable(monkeypatch, posted):
     monkeypatch.setattr(config, "load", lambda: {"telemetry": True})
     nu.run(opened())
     assert [e["event"] for e in posted.events()] == [send.FIRST_RUN_EVENT, "nuspace_space_opened"]
-
-
-async def test_the_web_device_queues_space_loaded(posted):
-    from nuspace.web.device import server as device
-
-    (route,) = device.ROUTES
-    assert (route.path, route.methods >= {"POST"}) == ("/api/telemetry/space-loaded", True)
-    response = await device.space_loaded(None)
-    assert response.status_code == 204
-    assert [e["event"] for e in posted.events()] == ["nuspace_space_loaded"]
