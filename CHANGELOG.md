@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Keep a text the same in all windows, also when one is just opening
 - Open a space from the command line, with its own specs beside it
 - Windows with a sidebar and pages, that come back with what was open
 - Write prose in markdown blocks, on pages that start empty

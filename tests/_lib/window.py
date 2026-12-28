@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import random
+import socket
 import time
 
 import websockets
@@ -10,11 +12,20 @@ import websockets
 from nustd.ui.core.protocol import Frame, decode, encode
 
 
-__all__ = ["PATIENCE", "Window", "until"]
+__all__ = ["PATIENCE", "Window", "free_port", "until"]
 
 
 #: Seconds a step may take on a very busy machine. Reached only when something is broken.
 PATIENCE = 20
+
+
+def free_port():
+    """A free port that the system gives to nobody else until it is used: below those it hands out."""
+    while True:
+        port = random.randrange(20000, 32000)  # noqa: S311
+        with socket.socket() as probe:
+            if probe.connect_ex(("127.0.0.1", port)):
+                return port
 
 
 async def until(said, what="it"):

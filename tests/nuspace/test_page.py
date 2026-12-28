@@ -10,7 +10,7 @@ from contextlib import suppress
 
 import pytest
 import pytest_asyncio
-from window import Window, until
+from window import Window, free_port, until
 
 import nu
 import nuspace
@@ -55,9 +55,7 @@ class Space:
 
 @pytest_asyncio.fixture
 async def space(tmp_path):
-    with socket.socket() as probe:
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
+    port = free_port()
     url = redis.url_for(str(tmp_path / "redis"))
     stores = nu.With(
         *(

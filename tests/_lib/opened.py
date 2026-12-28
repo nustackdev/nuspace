@@ -5,11 +5,10 @@ from __future__ import annotations
 import asyncio
 import os
 import signal
-import socket
 import subprocess
 import sys
 
-from window import until
+from window import free_port, until
 
 import nu
 from nuspace.space import stores
@@ -27,9 +26,7 @@ class OpenedSpace:
         if specs:
             (root / "specs").mkdir(exist_ok=True)
             (root / "specs" / "space.py").write_text(specs)
-        with socket.socket() as probe:
-            probe.bind(("127.0.0.1", 0))
-            self.port = probe.getsockname()[1]
+        self.port = free_port()
 
     async def __aenter__(self):
         home = self.root / "home"
@@ -55,8 +52,7 @@ class OpenedSpace:
 
     def _is_up(self):
         assert self._process.poll() is None, self.said.read_text()
-        with socket.socket() as probe:
-            return probe.connect_ex(("127.0.0.1", self.port)) == 0
+        return "running at" in self.said.read_text()
 
     async def __aexit__(self, *_):
         self._process.send_signal(signal.SIGTERM)

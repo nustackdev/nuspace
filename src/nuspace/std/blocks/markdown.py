@@ -36,7 +36,7 @@ def markdown() -> nu.Nu:
             nu.ReactEvery(shown.on_change(), keep),
             nu.ReactEvery(shown.on_submit(), keep),
             # Another window, or a program. What was typed here comes back as it is, and changes nothing.
-            nu.ReactEvery(kv.atomic(text.on_change()), shown.set(written)),
+            nu.Reconcile(kv.atomic(text.on_change()), shown.set(written)),
         )
     )
 
