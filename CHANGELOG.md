@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A window says it is connected only once it takes what you type
 - Write pages again: blocks, the input line, the insert menu and selection
 - Show the pages in the sidebar and open one on the stage
 - Rebuild the browser side on pages and blocks, with a tab for each window

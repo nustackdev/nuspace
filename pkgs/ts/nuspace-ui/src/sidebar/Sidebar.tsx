@@ -11,7 +11,7 @@
 // here and is opened from anywhere.
 
 import { ScrollArea, Skeleton, useProps } from "@nustackdev/ui-kit";
-import { ChevronsDownUp, Plus } from "lucide-react";
+import { ChevronsDownUp, FilePlus, Plus } from "lucide-react";
 import { useMemo } from "react";
 import { useSolo } from "../core/solo";
 import { ROOT, SIDEBAR } from "../core/wire";
@@ -80,6 +80,7 @@ export function Sidebar() {
 							<ActionRow
 								rowKey={NEW_KEY}
 								label="New page"
+								icon={FilePlus}
 								keys={NEW_PAGE_KEYS}
 								onClick={() => openAddPage()}
 							/>

@@ -21,7 +21,8 @@ export function List({
 	useScrollAnchor(scroller, { content });
 
 	return (
-		<div ref={ref}>
+		// Hidden while empty, or the gap under it would push the input line down.
+		<div ref={ref} className="empty:hidden">
 			{ids.map((id, i) => (
 				<div
 					key={id}

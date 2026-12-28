@@ -133,7 +133,6 @@ export function useNuspaceConnection(): void {
 			ws.addEventListener("open", () => {
 				attempts = 0;
 				booted = false;
-				setStatus("connected");
 				// A new socket is a new server session, which runs the program
 				// afresh and watches what it listens to again. Nothing the old
 				// one watched carries over.
@@ -150,9 +149,10 @@ export function useNuspaceConnection(): void {
 			ws.addEventListener("message", (event) => {
 				const frame = decode(event.data as ArrayBuffer);
 				// The session's boot opens with the root's erase: from here it
-				// takes what this tab sends.
+				// takes what this tab sends, and only from here it says so.
 				if (!booted) {
 					booted = true;
+					setStatus("connected");
 					gate.reset();
 				}
 				tree.dispatch(frame);
