@@ -16,3 +16,6 @@ class TabState(nu.Shape):
     solo = kv.StrRef.slot()
     #: The Pages that are unfolded in the sidebar.
     unfolded = kv.PrimitiveListRef.slot()
+    #: The Pages it was at, by the path each had then. So an address from before
+    #: a rename or a move leads to its Page still.
+    known = kv.DictRef.slot(str)

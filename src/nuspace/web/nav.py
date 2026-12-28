@@ -1,6 +1,6 @@
 """``go``: from the address of a window to the Page that is open in it.
 
-- ``/c/growth/release?team=a``: the Page there, with its params.
+- ``/c/growth/release?team=a``: the Page there, with its params. When none is, the one this window knew there.
 - ``/c/@<id>?team=a``: the same by id, which a rename doesn't break. Links use it.
 - ``/``: the Page that was there last, else the first in the space.
 """
@@ -60,9 +60,12 @@ def _home() -> nu.Nu:
 
 def _named(asked: nu.Dict) -> nu.Str:
     """The id of the Page that is asked for, ``""`` for none."""
+    known = state(TabState).known[asked["path"]].fallback("")
     # What can't be a path is one that leads nowhere.
     at = nu.TryCatch(
-        nu.Str(Cell.from_path(asked["path"])).fallback(""), errors=ValueError, catch=nu.Literal("")
+        nu.Str(Cell.from_path(asked["path"])).fallback(known),
+        errors=ValueError,
+        catch=nu.Literal(""),
     )
     by_address = nu.If(nu.Str(asked["path"]) != "", at, asked["id"])
     found = nu.Str(nu.If(asked["home"], _home(), by_address))
@@ -72,6 +75,7 @@ def _named(asked: nu.Dict) -> nu.Str:
 def _open(page: nu.Ref, params: nu.Ref) -> nu.Nu:
     """Have this Page open with these params, and no other. What is so already is not written again."""
     kept, opened = state(TabState), state(Opened).pages
+    known = kept.known[Cell.from_id(page).path()]
     above = ancestors_by_class(Cell.from_id(page), ["page"]).to_list()
 
     def unfold(old: nu.Ref) -> nu.Nu:
@@ -86,6 +90,7 @@ def _open(page: nu.Ref, params: nu.Ref) -> nu.Nu:
     return kv.atomic(
         others
         >> nu.IfDo(had != params, opened[page].set(params))
+        >> nu.IfDo(known.fallback("") != page, known.set(page))
         # Only on the way in, so what is folded later stays so.
         >> nu.IfDo(kept.solo.fallback("") != page, shown)
     )

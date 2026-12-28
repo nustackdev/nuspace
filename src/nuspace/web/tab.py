@@ -79,6 +79,12 @@ def tab() -> nu.Nu:
     run_pages = supervise(cells=pages, change=change, again="never")
     drawn = nu.ParallelAsync(
         nu.Reconcile(Tab.nav.on_change(), logged(go())),
+        # The address follows a rename or a move, and says so when the Page is taken out.
+        nu.ReconcileLatestEach(
+            pages,
+            change,
+            lambda id: nu.ReactEvery(_moved(Cell.from_id(id)), lambda _: logged(go())),
+        ),
         rules(page_rules(address, SessionId.sid, Here.run), body=run_pages),
         follow(
             pages,

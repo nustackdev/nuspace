@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- The address follows a page that is renamed or moved, and old ones still work
 - Blocks don't fail on the params of their page as it closes
 - Test in a real browser that blocks can be written, split, joined and removed
 - Undo a delete of blocks, which come back where they were
