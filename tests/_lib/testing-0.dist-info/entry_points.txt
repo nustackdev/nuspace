@@ -1,0 +1,5 @@
+[nucell.specs]
+testing = testing_specs:SPECS
+
+[nucell.recipes]
+testing = testing_specs:RECIPES

@@ -1,0 +1,88 @@
+"""A browser window without a browser: it speaks the frames, and keeps the tree they make."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+
+import websockets
+
+from nustd.ui.core.protocol import Frame, decode, encode
+
+
+__all__ = ["PATIENCE", "Window", "until"]
+
+
+#: Seconds a step may take on a very busy machine. Reached only when something is broken.
+PATIENCE = 20
+
+
+async def until(said, what="it"):
+    """Wait until ``said()`` is true, and return what it said."""
+    end = time.monotonic() + PATIENCE
+    while not (value := said()):
+        assert time.monotonic() < end, f"{what} never came"
+        await asyncio.sleep(0.01)
+    return value
+
+
+class Window:
+    """One window. ``tree`` has the props of each node by its path, and its type under ``_``."""
+
+    def __init__(self, port, tab="testing1"):
+        self.url = f"ws://127.0.0.1:{port}/ws?tab={tab}"
+        self.tree, self.watched, self.commands = {}, set(), []
+
+    async def __aenter__(self):
+        self._socket = await websockets.connect(self.url)
+        self._task = asyncio.create_task(self._listen())
+        return self
+
+    async def __aexit__(self, *_):
+        await self._socket.close()
+        await self._task
+
+    async def _listen(self):
+        async for raw in self._socket:
+            frame = decode(raw)
+            if frame.op == "watch":
+                self.watched.add((frame.ref, frame.payload["event"]))
+            elif frame.op == "remove":
+                self.tree = {
+                    path: node
+                    for path, node in self.tree.items()
+                    if path[: len(frame.ref)] != frame.ref
+                }
+            else:
+                for depth, (_, kind, props) in enumerate(frame.chain, 1):
+                    self.tree.setdefault(frame.ref[:depth], {"_": kind, **props})
+                if frame.op == "write":
+                    said = frame.payload
+                    said = said if isinstance(said, dict) else {"value": said}
+                    self.tree[frame.ref].update(said)
+                elif "." in frame.op:
+                    self.commands.append({"op": frame.op, "ref": frame.ref, **frame.payload})
+
+    async def says(self, path, event, **fields):
+        """Send an event, once somebody listens for it."""
+        await until(lambda: (path, event) in self.watched, f"a listener for {event}")
+        frame = Frame("notify", ref=path, payload={"event": event, **fields})
+        await self._socket.send(encode(frame))
+
+    def run_of(self, cell, inside=("pages",)):
+        """The path of the node of the Run of ``cell`` in ``inside``, or ``None``."""
+        paths = [
+            path
+            for path, node in self.tree.items()
+            if path[:-1] == inside and node.get("cell") == cell
+        ]
+        assert len(paths) < 2, "two Runs of one cell"
+        return paths[0] if paths else None
+
+    def drawn(self, path):
+        """What is below ``path``: the values by the last segment."""
+        return {
+            at[-1]: node.get("value")
+            for at, node in self.tree.items()
+            if at[: len(path)] == path and at != path
+        }

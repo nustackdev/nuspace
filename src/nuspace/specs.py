@@ -1,18 +1,15 @@
-"""The Specs and the Recipes of nuspace, as its entry points name them."""
+"""The Specs and the Recipes of nuspace, as its entry points name them. Menus show the Recipes in this order."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-
-if TYPE_CHECKING:
-    from nucell.recipe import Recipe
-    from nucell.spec import Spec
+from nuspace.page import PAGE
+from nuspace.std.blocks import MARKDOWN, MARKDOWN_RECIPE
+from nuspace.std.pages import EMPTY_RECIPE
 
 
 __all__ = ["RECIPES", "SPECS"]
 
 
-SPECS: tuple[Spec, ...] = ()
+SPECS = (PAGE, MARKDOWN)
 
-RECIPES: tuple[Recipe, ...] = ()
+RECIPES = (EMPTY_RECIPE, MARKDOWN_RECIPE)
