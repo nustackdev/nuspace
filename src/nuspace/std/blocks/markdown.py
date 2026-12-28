@@ -27,7 +27,11 @@ def markdown() -> nu.Nu:
     written = kv.atomic(text.fallback(""))
 
     def keep(said: nu.Ref) -> nu.Nu:
-        return kv.atomic(text.set(nu.Str(said["value"])))
+        def newer(seen: nu.Ref) -> nu.Nu:
+            return nu.IfDo(nu.Str(seen) != said["value"], kv.atomic(text.set(seen)))
+
+        # The read after it tells the editor that its text is stored. Joining and splitting wait for that.
+        return kv.atomic(text.set(nu.Str(said["value"]))) >> nu.let(newer, seen=nu.Str(shown))
 
     return (
         shown.set(written)

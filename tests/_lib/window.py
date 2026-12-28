@@ -46,7 +46,9 @@ class Window:
     def __init__(self, port, tab="testing1", address="/"):
         self.url = f"ws://127.0.0.1:{port}/ws?tab={tab}"
         self.address = address
-        self.tree, self.watched, self.commands = {}, set(), []
+        self.tree, self.watched = {}, set()
+        #: The answers of the server, and the paths it read.
+        self.commands, self.read = [], []
 
     async def __aenter__(self):
         self._socket = await websockets.connect(self.url)
@@ -63,8 +65,9 @@ class Window:
             if frame.op == "watch":
                 self.watched.add((frame.ref, frame.payload["event"]))
             elif frame.op == "read":
-                # The history is the only one that is asked.
-                answer = Frame("read", ref=frame.ref, payload=self.address, id=frame.id)
+                self.read.append(frame.ref)
+                asked = self.address if frame.ref == ("nav",) else self.tree[frame.ref]["value"]
+                answer = Frame("read", ref=frame.ref, payload=asked, id=frame.id)
                 await self._socket.send(encode(answer))
             elif frame.op == "remove":
                 self.tree = {
@@ -93,6 +96,8 @@ class Window:
     async def says(self, path, event, **fields):
         """Send an event, once somebody listens for it."""
         await until(lambda: (path, event) in self.watched, f"a listener for {event}")
+        if event == "change" and path in self.tree:
+            self.tree[path]["value"] = fields["value"]
         await self._tell(path, event, **fields)
 
     async def _tell(self, path, event, **fields):

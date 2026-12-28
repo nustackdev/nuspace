@@ -11,6 +11,10 @@ separately here.
 
 ## Unreleased
 
+- Write pages again: blocks, the input line, the insert menu and selection
+- Show the pages in the sidebar and open one on the stage
+- Rebuild the browser side on pages and blocks, with a tab for each window
+- Tell the editor when a text is stored, so blocks can be split and joined
 - Keep a text the same in all windows, also when one is just opening
 - Open a space from the command line, with its own specs beside it
 - Windows with a sidebar and pages, that come back with what was open

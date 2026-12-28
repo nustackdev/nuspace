@@ -248,6 +248,8 @@ async def test_a_text_is_the_same_in_two_windows_and_the_params_are_followed(spa
         mine = await drew(window, at, text, text="hi")
         await drew(other, there, text, text="hi")
         await window.says((*mine, "text"), "change", value="ho")
+        # The editor holds a text for stored only once it is read.
+        await until(lambda: (*mine, "text") in window.read)
         await drew(other, there, text, text="ho")
         assert await space.run(kv.atomic(nu.Str(state(Text, text).text))) == "ho"
         await drew(window, at, params, said="{'team': 'a'}")
