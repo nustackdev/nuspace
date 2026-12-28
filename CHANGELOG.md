@@ -11,8 +11,9 @@ separately here.
 
 ## Unreleased
 
+- Test in a real browser what fails, and windows side by side
 - Say for as long as nuspace is away that nothing typed is kept
-- The address follows a page that is renamed or moved, and old ones still work
+- The address follows a page that is renamed or moved, old ones still work
 - Blocks don't fail on the params of their page as it closes
 - Test in a real browser that blocks can be written, split, joined and removed
 - Undo a delete of blocks, which come back where they were
