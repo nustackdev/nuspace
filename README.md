@@ -26,7 +26,7 @@ pip install nuspace && nuspace run
 Python 3.10 or newer. A browser opens on your space. Add a page with `+`, then type. `/` lists the blocks, `Ctrl+/` (`Cmd+/` on a Mac) all the keys.
 
 - **Pages** nest in each other, and the sidebar shows them as a tree.
-- **Prose** is the block that comes with nuspace: text, kept as markdown. The others are yours to write.
+- **Blocks** that come with nuspace: prose, a table, inputs and a few examples. The others are yours to write.
 - **It's live.** Every window shows the same thing, whoever changed it, and comes back with what was open in it.
 - **It's safe to break.** Each open page runs in a process of its own. A block that fails says why, in its place, and the rest goes on.
 

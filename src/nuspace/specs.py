@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from nuspace.std.blocks import MARKDOWN, MARKDOWN_RECIPE
+from nuspace.std import blocks
 from nuspace.std.pages import DOC, DOC_RECIPE
 from nuspace.web import TAB, WEB, WEB_RECIPE
 
@@ -10,6 +10,6 @@ from nuspace.web import TAB, WEB, WEB_RECIPE
 __all__ = ["RECIPES", "SPECS"]
 
 
-SPECS = (WEB, TAB, DOC, MARKDOWN)
+SPECS = (WEB, TAB, DOC, *blocks.SPECS)
 
-RECIPES = (WEB_RECIPE, DOC_RECIPE, MARKDOWN_RECIPE)
+RECIPES = (WEB_RECIPE, DOC_RECIPE, *blocks.RECIPES)

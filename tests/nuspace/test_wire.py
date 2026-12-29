@@ -54,6 +54,12 @@ RECIPES = (
 )
 """
 
+#: The Blocks beside prose, in the order of the menu.
+BLOCKS = (
+    *("table", "text_input", "number_input", "slider", "switch", "checkbox", "select"),
+    *("date_picker", "ticker", "password", "converter"),
+)
+
 
 async def shown(window, page):
     """The path of the PageRun of ``page``, once it fills the stage, says its rows, and is alone."""
@@ -95,6 +101,7 @@ async def test_a_new_space_fills_up_and_is_there_again(tmp_path):
             assert [(r["id"], r["menu"], r["writes"]) for r in menu] == [
                 ("nuspace.page", "page", ""),
                 ("nuspace.markdown", "block", "prose"),
+                *((f"nuspace.{name}", "block", "") for name in BLOCKS),
             ]
             page = await add_page(window)
             await window.go(f"/c/@{page}")
