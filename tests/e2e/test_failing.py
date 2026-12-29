@@ -24,7 +24,8 @@ import nu
 import nustd.ui as ui
 from nucell.recipe import Recipe
 from nucell.spec import Spec
-from nuspace.page import PAGE, made
+from nuspace.page import made
+from nuspace.std.pages import DOC
 
 ROOT = Path(__file__).parent
 
@@ -48,7 +49,7 @@ def report():
 def growth():
     if (ROOT / "page").exists():
         raise ValueError("no such table")
-    return PAGE.body()
+    return DOC.body()
 
 
 def add_report():

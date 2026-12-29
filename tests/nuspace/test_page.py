@@ -10,6 +10,7 @@ from contextlib import suppress
 
 import pytest
 import pytest_asyncio
+from testing_specs import Noted
 from window import Window, free_port, until
 
 import nu
@@ -22,7 +23,9 @@ from nucell.store import ROOT, Store, init_store
 from nucell_std.pool import pool
 from nucell_std.presets import presets
 from nucell_std.state import State, state
-from nuspace.page import Opened, PageState
+from nuspace.page import Page, arrangement, membership
+from nuspace.page.arrangement import LayoutState
+from nuspace.page.params import Opened
 from nuspace.session import served_sessions
 from nuspace.std.blocks.markdown import Text
 from nustd.ui.core import WsSession
@@ -43,6 +46,12 @@ class Space:
     async def run(self, term):
         """Run a term as another process would, with stores of its own."""
         return (await nu.arun(nu.With(self.stores, body=term)))[0]
+
+    async def open(self, recipe):
+        """Add a Page and have the windows show it, and no other."""
+        (page,) = await self.run(nuspace.add(recipe, ROOT))
+        await self.run(kv.atomic(state(Opened, TAB).pages.set({page: {}})))
+        self.page = page
 
     async def block(self, spec, args="", cls=("block",), parent=None):
         """Add a Block, the plain way."""
@@ -201,6 +210,125 @@ async def test_a_new_block_lands_where_it_was_asked_for(space):
         await drew(window, at, last, text="hi")
 
 
+async def test_blocks_are_put_in_rows_and_strips(space):
+    a, b, c, d = [await space.block("yields") for _ in range(4)]
+
+    def alone(*ids):
+        return [{"kind": "block", "block": id} for id in ids]
+
+    def strip(*columns):
+        share = 1 / len(columns)
+        return {"kind": "strip", "columns": [{"blocks": ids, "share": share} for ids in columns]}
+
+    async with Window(space.port) as window, Window(space.port) as other:
+        at, there = [await shown(each, space.page, a, b, c, d) for each in (window, other)]
+
+        async def shows(*rows):
+            for each, path in ((window, at), (other, there)):
+                await until(
+                    lambda e=each, p=path: e.tree[p]["arrangement.rows"] == list(rows), str(rows)
+                )
+
+        await window.says(at, "arrangement.reorder", rows=alone(d, a, b, c))
+        await shows(*alone(d, a, b, c))
+        # One that it forgot comes last, and one that isn't there is left out.
+        await window.says(at, "arrangement.reorder", rows=[strip([c], [a, "nope"]), *alone(b)])
+        await shows(strip([c], [a]), *alone(b, d))
+        # What is no row changes nothing, and is no reason to end.
+        await window.says(at, "arrangement.reorder", rows=[{"kind": "strip", "columns": []}])
+        await window.says(at, "arrangement.reorder")
+
+        add = {"recipe": "testing.two", "token": "t", "after": a}
+        await window.says(at, "membership.add", **add)
+        await until(
+            lambda: len(str(window.tree[at]["arrangement.rows"][0])) > len(str(strip([c], [a, b])))
+        )
+        one = window.commands[0]["block"]
+        two = window.tree[at]["arrangement.rows"][0]["columns"][1]["blocks"][2]
+        await shows(strip([c], [a, one, two]), *alone(b, d))
+        # A strip closes over what is removed, and opens again for it.
+        await window.says(at, "membership.remove", blocks=[c, b])
+        await shows(
+            {"kind": "strip", "columns": [{"blocks": [a, one, two], "share": 1}]}, *alone(d)
+        )
+        await window.says(at, "membership.restore", blocks=[b, c])
+        await shows(strip([c], [a, one, two]), *alone(b, d))
+
+
+async def test_a_page_of_its_own_kind_does_what_its_line_says(space):
+    await space.open("testing.notes")
+
+    async def count():
+        return await space.run(kv.atomic(state(Noted, space.page).count.fallback(None)))
+
+    a = await space.block("says", "args = {'text': 'a'}")
+    async with Window(space.port) as window:
+        at = await shown(window, space.page, a)
+        await drew(window, at, a, said="a")
+        add = {"recipe": "nuspace.markdown", "token": "t", "after": None}
+        await window.says(at, "membership.add", **add)
+        await until(lambda: window.commands)
+        await shown(window, space.page, window.commands[0]["block"], a)
+        while await count() != 2:
+            await asyncio.sleep(0.05)
+        assert (at, "membership.remove") not in window.watched
+
+
+async def test_a_part_that_fails_ends_neither_the_page_nor_its_blocks(space):
+    await space.open("testing.failing")
+    draws = await space.block("draws")
+    async with Window(space.port) as window:
+        at = await shown(window, space.page, draws)
+        block = await until(lambda: (p := window.run_of(draws, at)) and window.drawn(p) and p)
+        # The one that fails once does what it is for the next time.
+        await until(lambda: [c for c in window.commands if c["error"] == "it works now"])
+        while await space.run(kv.atomic(state(Noted, space.page).tries.fallback(0))) < 3:
+            await asyncio.sleep(0.05)
+        # All else goes on, in the same Runs.
+        seen = len(window.frames)
+        await until(lambda: any(f.ref == (*block, "said") for f in window.frames[seen:]))
+        assert (window.run_of(space.page), window.run_of(draws, at)) == (at, block)
+        assert window.tree[at]["state"] == window.tree[block]["state"] == "going"
+        more = await space.block("says", "args = {'text': 'more'}")
+        await shown(window, space.page, draws, more)
+        await drew(window, at, more, said="more")
+        assert await space.run(kv.atomic(state(Noted, space.page).count.fallback(None))) == 2
+
+
+async def test_a_page_without_a_window_runs_its_blocks(space):
+    block = await space.block("yields")
+    going = asyncio.create_task(space.run(run(space.page)))
+    while block not in await space.run(Runs.by_state("ok").map(lambda run: run.cell).to_list()):
+        assert not going.done()
+        await asyncio.sleep(0.05)
+    going.cancel()
+    with suppress(asyncio.CancelledError):
+        await going
+
+
+def test_a_kind_of_page_has_one_arrangement():
+    class Bare(Page, membership.Add):
+        pass
+
+    class Grid(arrangement.Layout):
+        pass
+
+    class Stack(arrangement.Arrangement):
+        pass
+
+    class Both(Page, Grid, Stack):
+        pass
+
+    class Fine(Page, Grid):
+        pass
+
+    with pytest.raises(TypeError, match="Bare has none"):
+        Bare.spec("bare", "1")
+    with pytest.raises(TypeError, match="Both has Layout, Stack"):
+        Both.spec("both", "1")
+    assert Fine.spec("fine", "1").name == "fine"
+
+
 async def test_a_failed_block_says_why_and_runs_again_when_asked(space):
     fails, never = await space.block("fails"), await space.block("unbuildable")
     async with Window(space.port) as window:
@@ -331,4 +459,6 @@ async def test_a_text_is_the_same_in_two_windows_and_the_params_are_followed(spa
         await space.run(kv.atomic(state(Opened, TAB).pages[space.page].set({"team": "b"})))
         path = await drew(window, at, params, said="{'team': 'b'}")
         assert path[:2] == at
-        assert await space.run(kv.atomic(state(PageState, space.page).order.fallback(None))) is None
+        assert (
+            await space.run(kv.atomic(state(LayoutState, space.page).rows.fallback(None))) is None
+        )

@@ -17,7 +17,7 @@ from nucell.combiners import ancestors_by_class, children_by_class
 from nucell.store import ROOT
 from nucell_std.state import state
 from nucell_std.state.refs import keys_of
-from nuspace.page import Opened
+from nuspace.page.params import Opened
 
 from .refs import Tab
 from .shapes import TabState

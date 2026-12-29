@@ -2,88 +2,28 @@
 
 Names on the wire are ``<category>.<member>``, and so are the parts of a
 :class:`PageRunRef`: ``page.arrangement.show_rows(...)``, ``page.membership.on_add()``.
+Each part is in the package of its category.
 """
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, ClassVar
+from typing import ClassVar
 
 import nu
 import nustd.ui as ui
 from nucell.run import Here
-from nustd.ui.core import Changed, Emits, Send, Write
+from nustd.ui.core import Changed, Emits
 
-
-if TYPE_CHECKING:
-    from nustd.ui.core import Ref
+from .arrangement import ArrangementRef
+from .membership import MembershipRef
 
 
 __all__ = [
-    "Arrangement",
     "BlockRunRef",
-    "Command",
-    "Membership",
     "PageRunRef",
     "PagesRef",
     "here",
 ]
-
-
-class Command(Send):
-    """Ships the op named in ``_op``, which may have a dot in it, and not the name of its class."""
-
-    _op: ClassVar[str] = ""
-
-    def _frame_op(self) -> object:
-        return self._op
-
-
-class Added(Command):
-    """Answers an add: the Block that ``token`` became, or why there is none."""
-
-    _op = "membership.added"
-    _payload_fields = ("token", "block", "error")
-
-
-class _Facet:
-    """The terms of one category."""
-
-    __slots__ = ("_ref",)
-
-    def __init__(self, ref: Ref) -> None:
-        self._ref = ref
-
-
-class Arrangement(_Facet):
-    """How the Blocks of a Page sit."""
-
-    __slots__ = ()
-
-    def show_rows(self, rows: nu.ListArg[dict]) -> nu.Nu:
-        """Show these rows, all of them: ``{"kind": "block", "block": <id>}`` each."""
-        return Write(self._ref, nu.Dict.of(**{"arrangement.rows": rows}))
-
-
-class Membership(_Facet):
-    """Which Blocks a Page holds."""
-
-    __slots__ = ()
-
-    def on_add(self) -> Changed:
-        """A new Block is asked for: ``{token, recipe, after}``, ``after`` the Block above it or ``None`` for the top."""
-        return Changed(self._ref, "membership.add")
-
-    def on_remove(self) -> Changed:
-        """Blocks are to go: ``{blocks}``."""
-        return Changed(self._ref, "membership.remove")
-
-    def on_restore(self) -> Changed:
-        """Blocks that were removed are to come back: ``{blocks}``."""
-        return Changed(self._ref, "membership.restore")
-
-    def added(self, token: nu.StrArg, *, block: nu.StrArg = "", error: nu.StrArg = "") -> nu.Nu:
-        """Answer an add, with one of the two."""
-        return Added(self._ref, token, block, error)
 
 
 class BlockRunRef(ui.DictCollectionRef):
@@ -103,14 +43,14 @@ class PageRunRef(Emits, ui.DictCollectionRef):
         return super().slot(BlockRunRef, **props)
 
     @property
-    def arrangement(self) -> Arrangement:
+    def arrangement(self) -> ArrangementRef:
         """How the Blocks sit."""
-        return Arrangement(self)
+        return ArrangementRef(self)
 
     @property
-    def membership(self) -> Membership:
+    def membership(self) -> MembershipRef:
         """Which Blocks it holds."""
-        return Membership(self)
+        return MembershipRef(self)
 
     def on_block_restart(self) -> Changed:
         """A Block is to run again: ``{block}``."""

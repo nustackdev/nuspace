@@ -1,4 +1,4 @@
-"""What is kept of Pages, in ``State``."""
+"""The params a Page was opened with, for its Blocks to read."""
 
 from __future__ import annotations
 
@@ -8,19 +8,11 @@ from nucell.run import Here, Run
 from nucell_std.state import state
 
 
-__all__ = ["Opened", "PageState", "on_params", "params"]
-
-
-class PageState(nu.Shape):
-    """What a Page keeps."""
-
-    #: The ids of its Blocks as they are shown. It may name some that are gone,
-    #: and miss some that somebody else added.
-    order = kv.PrimitiveListRef.slot()
+__all__ = ["Opened", "on_params", "params"]
 
 
 class Opened(nu.Shape):
-    """What a tab keeps of the Pages in it."""
+    """What a tab keeps of the Pages in it, in ``State``."""
 
     #: The open Pages by id, each with the params it was opened with.
     pages = kv.DictRef.slot(kv.PrimitiveDictRef)

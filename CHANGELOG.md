@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Packages can make kinds of pages of their own, from the same parts
 - A script works in a space that is stopped too
 - A space says what made it, and a script gets in with its path
 - Set drawing from another process apart from pages, so other programs can use it

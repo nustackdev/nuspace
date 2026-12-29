@@ -1,41 +1,53 @@
-"""Pages and their Blocks.
+"""Pages and their Blocks, and what more of them are written with.
 
-A Page is a cell with the class ``page`` and the Spec ``nuspace.page``, a Block
-is a child of it with the class ``block`` and any Spec.
+A Page is a cell with the class ``page``, a Block is a child of it with the
+class ``block`` and any Spec.
 
-- :mod:`.program`: the Spec ``page``.
+A kind of Page is a class line, built into a Spec::
+
+    from nuspace.page import Page, arrangement, made, membership
+
+    class Doc(Page, arrangement.Layout, membership.Add, membership.Remove):
+        pass
+
+    DOC = Doc.spec("doc", "0.1.0")
+
+    def new_doc():
+        return made("doc", cls=["page", "mp-proc"], spec="mine.doc", version=DOC.version)
+
+- :mod:`.base`: ``Page``, and how a line becomes a program.
+- :mod:`.arrangement`: where the Blocks sit.
+- :mod:`.membership`: which Blocks there are.
+- :mod:`.executors`: how they run.
 - :mod:`.recipe`: ``add``, and what the Recipes of Pages and Blocks are made with.
-- :mod:`.refs`: where they draw, ``PageRunRef`` and ``BlockRunRef``.
-- :mod:`.shapes`: what is kept of them, and ``params`` and ``on_params`` for a Block.
-- :mod:`.place`: the rules that give a place to draw.
+- :mod:`.params`: ``params`` and ``on_params``, for a Block.
+- :mod:`.failing`: ``logged``, for what is asked of a program and may fail.
+
+Behind them:
+
+- :mod:`.refs`: where Pages and Blocks draw. The parts of it are with their category.
+- :mod:`.places`: the rules that give a place to draw.
 - :mod:`.follow`: the nodes of Runs, with their state and error.
-- :mod:`.logged`: for what is asked of a program and may fail.
+- :mod:`.blocks`: the Blocks of the Page a program is in.
 """
 
-from .follow import follow
-from .logged import logged
-from .place import page_rules
-from .program import PAGE
+from . import arrangement, membership
+from .base import Page
+from .failing import logged
+from .params import on_params, params
 from .recipe import add, made, put
-from .refs import BlockRunRef, Command, PageRunRef, PagesRef, here
-from .shapes import Opened, PageState, on_params, params
+from .refs import PageRunRef
 
 
 __all__ = [
-    "PAGE",
-    "BlockRunRef",
-    "Command",
-    "Opened",
+    "Page",
     "PageRunRef",
-    "PageState",
-    "PagesRef",
     "add",
-    "follow",
-    "here",
+    "arrangement",
     "logged",
     "made",
+    "membership",
     "on_params",
-    "page_rules",
     "params",
     "put",
 ]

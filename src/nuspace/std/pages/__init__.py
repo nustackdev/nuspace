@@ -1,6 +1,6 @@
-"""Pages, one module each."""
+"""Kinds of Pages, one module each: its class line, its Spec and its Recipe."""
 
-from .empty import EMPTY_RECIPE
+from .doc import DOC, DOC_RECIPE, Doc
 
 
-__all__ = ["EMPTY_RECIPE"]
+__all__ = ["DOC", "DOC_RECIPE", "Doc"]

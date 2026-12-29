@@ -13,7 +13,12 @@ from nucell.spec import Spec
 from nucell_std.orchestration import restart_child, supervise
 from nucell_std.state import state
 from nucell_std.state.refs import keys_of
-from nuspace.page import Opened, PagesRef, follow, made, on_params, page_rules, params
+from nuspace.page import Page, arrangement, made, membership, on_params, params
+from nuspace.page.blocks import blocks, on_blocks_change
+from nuspace.page.follow import follow
+from nuspace.page.params import Opened
+from nuspace.page.places import page_rules
+from nuspace.page.refs import PagesRef
 from nuspace.session import SessionPipeRef
 from nustd.ws_server import SessionId
 
@@ -94,6 +99,44 @@ def runs(cell):
     return says("runs") >> nu.TryCatch(run(cell), catch=lambda error: says(nu.str(error)))
 
 
+class Noted(nu.Shape):
+    count = kv.IntRef.slot()
+    tries = kv.IntRef.slot()
+
+
+class Notes(Page, arrangement.Layout, membership.Add):
+    """A kind of its own: nothing is removed there, and it keeps how many Blocks it has."""
+
+    @classmethod
+    def reactions(cls, ref):
+        count = kv.atomic(state(Noted).count.set(blocks().count()))
+        return [nu.Reconcile(on_blocks_change(), count)]
+
+
+class Failing(Notes):
+    """One part of it fails for good, one only the first time, and one ends."""
+
+    @classmethod
+    def reactions(cls, ref):
+        tries, failed = state(Noted).tries, state(Counted).failed
+        tried = kv.atomic(tries.set(tries.fallback(0) + 1))
+        first = kv.atomic(failed.exists().not_())
+        fails = kv.atomic(failed.set(True)) >> nu.raise_(ValueError, "not yet")
+        return [
+            tried >> nu.raise_(ConnectionRefusedError, "nobody there"),
+            nu.IfDo(first, fails, ref.membership.added("", error="it works now")),
+            nu.Noop(),
+        ]
+
+
+def new_notes():
+    return made("notes", cls=["page", "mp-proc"], spec="testing.notes", version="1")
+
+
+def new_failing():
+    return made("failing", cls=["page", "mp-proc"], spec="testing.failing", version="1")
+
+
 def two():
     """Two Blocks at once."""
 
@@ -110,9 +153,17 @@ def broken():
     return nu.raise_(KeyError, "out of flour")
 
 
-SPECS = tuple(
-    Spec(body.__name__, "1", body)
-    for body in (tab, says, fails, unbuildable, boots, follows, yields, pid, draws, runs)
+BODIES = (tab, says, fails, unbuildable, boots, follows, yields, pid, draws, runs)
+
+SPECS = (
+    *(Spec(body.__name__, "1", body) for body in BODIES),
+    Notes.spec("notes", "1"),
+    Failing.spec("failing", "1"),
 )
 
-RECIPES = (Recipe("two", "Two Blocks.", two), Recipe("broken", "It never works.", broken))
+RECIPES = (
+    Recipe("two", "Two Blocks.", two),
+    Recipe("broken", "It never works.", broken),
+    Recipe("notes", "A Page of its own kind.", new_notes),
+    Recipe("failing", "A Page with parts that fail.", new_failing),
+)

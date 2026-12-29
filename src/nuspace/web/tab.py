@@ -15,7 +15,10 @@ from nucell.spec import Spec
 from nucell_std.orchestration import restart_child, supervise
 from nucell_std.state import state
 from nucell_std.state.refs import keys_of
-from nuspace.page import Opened, follow, logged, page_rules
+from nuspace.page import logged
+from nuspace.page.follow import follow
+from nuspace.page.params import Opened
+from nuspace.page.places import page_rules
 from nuspace.session import SessionPipeRef
 from nustd.ws_server import SessionId
 

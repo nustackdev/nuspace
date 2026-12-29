@@ -1,4 +1,4 @@
-"""What is kept of a window, in the ``State`` of its cell. The open Pages are in :class:`nuspace.page.Opened`."""
+"""What is kept of a window, in the ``State`` of its cell. The open Pages are in :class:`nuspace.page.params.Opened`."""
 
 from __future__ import annotations
 

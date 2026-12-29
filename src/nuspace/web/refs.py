@@ -6,7 +6,8 @@ from typing import ClassVar
 
 import nu
 import nustd.ui as ui
-from nuspace.page import Command, PagesRef
+from nuspace.page.facet import Command
+from nuspace.page.refs import PagesRef
 from nustd.ui.core import Changed, Emits, Write
 
 
