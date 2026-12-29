@@ -11,15 +11,15 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.kv as kv
 import nustd.ui as ui
+from nu.lang import UNSET, Unset
 from nucell.recipe import Recipe
 from nucell.spec import Spec
-from nucell_std.entity import item
 from nucell_std.state import state
-from nuspace.page import made
+from nuspace.std.blocks.editor import CONTROL, Setting, made_editor
 from nuspace.std.entities import Image, Video
 from nuspace.std.entities.surface import draw, editing, slots
 
-from .single import KEPT
+from ._file import file_editor, keeper
 
 
 if TYPE_CHECKING:
@@ -44,13 +44,13 @@ class _Box(ui.Column):
     note = ui.TextRef.slot()
 
 
-class _Camera(nu.Shape):
-    box = _Box.slot(gap=2)
+_BOX = CONTROL.to(_Box.slot(gap=2))
+_MODES = [{"value": "photo", "label": "Photo"}, {"value": "video", "label": "Video"}]
 
 
-def _taking(kind: type[Seen], mode: str) -> nu.Nu:
-    """The camera in this mode, over the item that it keeps of ``kind``."""
-    box, kept = _Camera.box, item(kind, KEPT)
+def _taking(kept: Seen, mode: str) -> nu.Nu:
+    """The camera in this mode, over what is ``kept`` of its kind."""
+    box = _BOX
     tucked = nu.IfDo(
         nu.Str(kv.atomic(kept.blob.fallback(""))) != "",
         box.take.hide() >> box.again.display(),
@@ -73,26 +73,35 @@ def _taking(kind: type[Seen], mode: str) -> nu.Nu:
 def camera() -> nu.Nu:
     """The photo or the video, and the camera. What is taken is an upload, like a file that is dropped."""
     mode = state(Shot).mode
+    control = ui.SegmentedControlRef.slot(options=_MODES, size="sm")
+    # Another mode is another kind of file, so all of it begins again.
+    setting = Setting("Mode", control, mode, "photo", lambda _: nu.Noop())
+
+    def over(kind: type[Seen], mode: str) -> nu.Nu:
+        return file_editor(kind, _BOX, lambda kept: _taking(kept, mode), [setting])
+
     return nu.ReconcileLatest(
         kv.atomic(mode.fallback("photo")),
         kv.atomic(mode.on_change()),
-        lambda now: nu.IfDo(
-            nu.Str(now) == "video", _taking(Video, "video"), _taking(Image, "photo")
-        ),
+        lambda now: nu.IfDo(nu.Str(now) == "video", over(Video, "video"), over(Image, "photo")),
     )
 
 
-def _camera(mode: nu.StrArg = "photo") -> nu.Nu:
+def _camera(
+    mode: nu.StrArg = "photo", label: nu.StrArg = "", target: nu.StrArg | Unset = UNSET
+) -> nu.Nu:
     """``mode`` is ``photo`` or ``video``."""
     known = nu.List(["photo", "video"]).contains(mode)
-    return made(
-        "camera",
-        cls=["block"],
-        spec="nuspace.camera",
-        version=CAMERA.version,
+    return made_editor(
+        CAMERA,
+        label,
         keep=lambda id: (
             nu.Ensure(known, "A camera takes a photo or a video, not ", mode, exc_cls=ValueError)
-            >> kv.atomic(state(Shot, id).mode.set(mode))
+            >> state(Shot, id).mode.set(mode)
+        ),
+        target=target,
+        keeps=lambda cell: nu.If(
+            nu.Str(mode) == "video", keeper(Video).is_one(cell), keeper(Image).is_one(cell)
         ),
     )
 

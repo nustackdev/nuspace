@@ -5,10 +5,11 @@
 - :mod:`.camera` and :mod:`.mic`: one that is taken in place.
 """
 
+from ._file import KEPT
 from .camera import CAMERA, CAMERA_RECIPE, Shot
 from .gallery import GALLERY, GALLERY_RECIPE
 from .mic import MIC, MIC_RECIPE
-from .single import AUDIO, FILE, IMAGE, KEPT, VIDEO
+from .single import AUDIO, FILE, IMAGE, VIDEO
 
 
 __all__ = ["KEPT", "RECIPES", "SPECS", "Shot"]

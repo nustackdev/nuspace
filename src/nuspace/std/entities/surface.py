@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from nucell_std.blob import Stored
 
 
-__all__ = ["Box", "Slots", "draw", "editing", "form", "keeping", "kind", "slots", "store"]
+__all__ = ["FORM", "Box", "Slots", "draw", "editing", "form", "keeping", "kind", "slots", "store"]
 
 
 #: What a file is drawn as, by the first part of its type. Any other is a ``FILE``.
@@ -182,16 +182,22 @@ class _Form(nu.Shape):
     box = Box.slot(gap=2)
 
 
-def form(item: Stored, *, accept: nu.StrArg, empty: nu.StrArg, filled: nu.StrArg) -> nu.Nu:
+#: Where a form is drawn when nobody says.
+FORM = _Form.box
+
+
+def form(
+    item: Stored, box: Box = FORM, *, accept: nu.StrArg, empty: nu.StrArg, filled: nu.StrArg
+) -> nu.Nu:
     """The file of ``item``, and a drop zone for one that replaces it. It never ends by itself.
 
     Args:
         item: It may hold nothing yet, then the first file makes it.
+        box: Where it is drawn.
         accept: What the drop zone takes, ``image/*`` for example, ``""`` for all.
         empty: What it says while there is no file.
         filled: What it says once there is one.
     """
-    box = _Form.box
     first = box.shown.init() >> box.bar.hide() >> box.drop.set_accept(accept)
     held = nu.Str(kv.atomic(item.blob.fallback("")))
     prompt = box.drop.set_prompt(nu.If(held == "", empty, filled))

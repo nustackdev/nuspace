@@ -9,8 +9,9 @@ from nu.lang import UNSET, Unset
 from nucell.recipe import Recipe
 from nucell.spec import Spec
 from nucell_std.state import state
+from nuspace.std.blocks.editor import CONTROL, made_editor
 
-from ._editor import CONTROL, Flag, editor, made_input
+from ._input import Flag, input_editor
 
 
 if TYPE_CHECKING:
@@ -22,7 +23,7 @@ __all__ = ["CHECKBOX", "CHECKBOX_RECIPE"]
 
 def checkbox() -> nu.Nu:
     """The checkbox, kept live both ways."""
-    return editor(
+    return input_editor(
         CONTROL.to(ui.CheckboxRef.slot()),
         lambda cell: state(Flag, cell).flag,
         lambda flag: flag.fallback(False),
@@ -31,13 +32,12 @@ def checkbox() -> nu.Nu:
 
 def _checkbox(
     value: nu.BoolArg = False,
-    label: nu.StrArg = "checkbox",
+    label: nu.StrArg = "",
     target: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
-    return made_input(
+    return made_editor(
+        CHECKBOX,
         label,
-        spec="nuspace.checkbox",
-        version=CHECKBOX.version,
         keep=lambda id: state(Flag, id).flag.set(value),
         target=target,
     )

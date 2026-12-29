@@ -9,9 +9,10 @@ from nu.lang import UNSET, Unset
 from nucell.recipe import Recipe
 from nucell.spec import Spec
 from nucell_std.state import state
+from nuspace.std.blocks.editor import CONTROL, made_editor
 from nuspace.std.blocks.markdown import Text
 
-from ._editor import CONTROL, editor, made_input
+from ._input import input_editor
 
 
 if TYPE_CHECKING:
@@ -23,7 +24,7 @@ __all__ = ["TEXT_INPUT", "TEXT_INPUT_RECIPE"]
 
 def text_input() -> nu.Nu:
     """The line, kept live both ways."""
-    return editor(
+    return input_editor(
         CONTROL.to(ui.InputRef.slot()),
         lambda cell: state(Text, cell).text,
         lambda text: text.fallback(""),
@@ -32,13 +33,12 @@ def text_input() -> nu.Nu:
 
 def _text_input(
     value: nu.StrArg = "",
-    label: nu.StrArg = "text_input",
+    label: nu.StrArg = "",
     target: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
-    return made_input(
+    return made_editor(
+        TEXT_INPUT,
         label,
-        spec="nuspace.text_input",
-        version=TEXT_INPUT.version,
         keep=lambda id: state(Text, id).text.set(value),
         target=target,
     )

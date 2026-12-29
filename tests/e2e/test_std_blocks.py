@@ -45,15 +45,16 @@ async def test_blocks_from_the_menu_are_used_in_two_windows(tmp_path, browser):
         await text[0].press("Enter")
         await expect(text[1]).to_have_value("Basil")
 
-        # Its name and its range, under Config.
+        # Its label and its range, under Config.
         await block(window, 1).get_by_role("button", name="Config").click()
         config = window.get_by_role("dialog")
-        await config.get_by_label("Name").fill("heat")
-        await config.get_by_label("Name").press("Enter")
+        await expect(config.get_by_label("Label")).to_have_value("slider")
+        await config.get_by_label("Label").fill("How hot it is")
+        await config.get_by_label("Label").press("Enter")
         await config.get_by_label("Max").fill("50")
         await config.get_by_label("Max").press("Enter")
         await window.keyboard.press("Escape")
-        await expect(block(other, 1)).to_contain_text("heat")
+        await expect(block(other, 1)).to_contain_text("How hot it is")
         await block(other, 1).get_by_role("slider").press("End")
         slider = block(window, 1).get_by_role("slider")
         await expect(slider).to_have_attribute("aria-valuenow", "50")

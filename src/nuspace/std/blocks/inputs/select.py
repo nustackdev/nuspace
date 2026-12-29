@@ -9,9 +9,10 @@ from nu.lang import UNSET, Unset
 from nucell.recipe import Recipe
 from nucell.spec import Spec
 from nucell_std.state import state
+from nuspace.std.blocks.editor import CONTROL, Setting, made_editor
 from nuspace.std.blocks.markdown import Text
 
-from ._editor import CONTROL, Setting, editor, made_input
+from ._input import input_editor
 
 
 __all__ = ["SELECT", "SELECT_RECIPE", "Choice"]
@@ -27,7 +28,7 @@ def select() -> nu.Nu:
     """The options and the one picked, kept live both ways."""
     control = CONTROL.to(ui.SelectRef.slot(placeholder="Pick one"))
     tags = ui.TagInputRef.slot(placeholder="Add an option", size="sm")
-    return editor(
+    return input_editor(
         control,
         lambda cell: state(Text, cell).text,
         lambda text: text.fallback(""),
@@ -37,14 +38,13 @@ def select() -> nu.Nu:
 
 def _select(
     value: nu.StrArg = "",
-    label: nu.StrArg = "select",
+    label: nu.StrArg = "",
     options: nu.ListArg[str] = ("One", "Two", "Three"),
     target: nu.StrArg | Unset = UNSET,
 ) -> nu.Nu:
-    return made_input(
+    return made_editor(
+        SELECT,
         label,
-        spec="nuspace.select",
-        version=SELECT.version,
         keep=lambda id: (
             state(Text, id).text.set(value) >> state(Choice, id).options.set(nu.list(options))
         ),

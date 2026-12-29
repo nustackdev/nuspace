@@ -9,7 +9,7 @@ import nustd.ui as ui
 from nucell_std.blob import Stored
 from nucell_std.entity import Entity
 
-from .surface import draw, form, slots
+from .surface import FORM, Box, draw, form, slots
 
 
 if TYPE_CHECKING:
@@ -39,9 +39,9 @@ class Seen(Stored):
         return _Asked.text.init() >> type.init()
 
     @classmethod
-    def form(cls, item: Self) -> nu.Nu:
-        """The file, and a drop zone for one that replaces it. It never ends by itself."""
-        return form(item, accept=cls.accept, empty=cls.empty, filled=cls.filled)
+    def form(cls, item: Self, box: Box = FORM) -> nu.Nu:
+        """The file, and a drop zone for one that replaces it, in ``box``. It never ends by itself."""
+        return form(item, box, accept=cls.accept, empty=cls.empty, filled=cls.filled)
 
     @classmethod
     def render(cls, item: Self) -> nu.Nu:

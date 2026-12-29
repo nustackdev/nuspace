@@ -15,8 +15,9 @@ from nucell.cell import Cell
 from nucell.errors import Missing
 from nucell.store import ROOT
 from nucell_std.state import state
+from nuspace.std.blocks.editor import Label, Target
 from nuspace.std.blocks.examples import Convert, Pass, Tick
-from nuspace.std.blocks.inputs import Bounds, Choice, Date, Flag, Number, Target
+from nuspace.std.blocks.inputs import Bounds, Choice, Date, Flag, Number
 from nuspace.std.blocks.markdown import Text
 from nuspace.std.blocks.table import Sheet
 
@@ -102,11 +103,11 @@ async def test_an_input_is_the_same_in_all_windows_and_in_the_store(space):
     async with space:
         page = Page(space)
         for name, (value, *_) in INPUTS.items():
-            await page.add(name, value=value, label=f"my_{name}")
+            await page.add(name, value=value)
         async with page.window() as window, page.window("testing2") as other:
             for name, (value, typed, (shape, slot, kept), written) in INPUTS.items():
-                block = f"my_{name}"
-                await window.shows(block, "field", prop="label", value=block)
+                block = name
+                await window.shows(block, "field", prop="label", value=name)
                 await other.shows(block, *CONTROL, value=value)
                 await window.types(block, *CONTROL, value=typed)
                 await other.shows(block, *CONTROL, value=typed)
@@ -116,15 +117,15 @@ async def test_an_input_is_the_same_in_all_windows_and_in_the_store(space):
                 await window.shows(block, *CONTROL, value=written)
                 await other.shows(block, *CONTROL, value=written)
             # Cleared, there is no number and no day.
-            for block, shape in (("my_number_input", Number), ("my_date_picker", Date)):
+            for block, shape in (("number_input", Number), ("date_picker", Date)):
                 await window.types(block, *CONTROL, value=None)
                 await other.shows(block, *CONTROL, value="")
                 (slot,) = shape._slots
                 assert not await page.read(getattr(state(shape, page.blocks[block]), slot).exists())
     async with space, page.window() as window:
-        await window.shows("my_number_input", *CONTROL, value="")
-        await window.shows("my_text_input", *CONTROL, value="Thyme")
-        await window.shows("my_slider", *CONTROL, value=60)
+        await window.shows("number_input", *CONTROL, value="")
+        await window.shows("text_input", *CONTROL, value="Thyme")
+        await window.shows("slider", *CONTROL, value=60)
     assert "failed" not in space.said.read_text()
 
 
@@ -150,19 +151,43 @@ async def test_the_config_of_an_input_is_live_and_kept(space):
             await other.shows("select", *CONTROL, prop="options", value=red)
             assert await page.read(state(Choice, select).options) == ["Red"]
 
-            # The label is the name. One that is taken, or is no name, is not kept.
-            name = (*SETTINGS, "name", "control")
-            await window.types("slider", *name, value="heat")
-            await other.shows("slider", "field", prop="label", value="heat")
-            for no_name in ("select", "how hot"):
-                await window.types("slider", *name, value=no_name)
-                await window.shows("slider", *name, value="heat")
-            await page.space.run(Cell.from_id(slider).set_name("cold"))
-            await window.shows("slider", "field", prop="label", value="cold")
-    page.blocks["cold"] = slider
     async with space, page.window() as window:
-        await window.shows("cold", *CONTROL, prop="min", value=5)
+        await window.shows("slider", *CONTROL, prop="min", value=5)
         await window.shows("select", *CONTROL, prop="options", value=red)
+    assert "failed" not in space.said.read_text()
+
+
+async def test_a_label_is_any_line_and_the_name_while_there_is_none(space):
+    async with space:
+        page = Page(space)
+        await page.add("select", label="Monthly budget")
+        # Its cell has a plain name, also beside another one.
+        second = await page.add("select", label="Monthly budget")
+        assert list(page.blocks) == ["select", "select-2"]
+        row, kept = (*SETTINGS, "label", "control"), state(Label, second).label
+        async with page.window() as window, page.window("testing2") as other:
+
+            async def is_called(label):
+                for each in (window, other):
+                    await each.shows("select-2", "field", prop="label", value=label)
+                    await each.shows("select-2", *row, value=label)
+
+            await is_called("Monthly budget")
+            await window.types("select-2", *row, value="  How hot,\nin °C? ")
+            await is_called("How hot, in °C?")
+            # Cleared, its name is back, and goes along with that.
+            for blank in ("", "  "):
+                await window.types("select-2", *row, value=blank)
+                await is_called("select-2")
+                assert not await page.read(kept.exists())
+            await space.run(Cell.from_id(second).set_name("budget"))
+            await is_called("budget")
+            await other.types("select-2", *row, value="Food & rent")
+            await is_called("Food & rent")
+            assert await space.run(Cell.from_id(second).name) == "budget"
+            await window.shows("select", "field", prop="label", value="Monthly budget")
+    async with space, page.window() as window:
+        await window.shows("select-2", "field", prop="label", value="Food & rent")
     assert "failed" not in space.said.read_text()
 
 
@@ -171,7 +196,8 @@ async def test_an_input_can_edit_the_value_of_another_block(space):
         page = Page(space)
         first = await page.add("number_input", value=4)
         second = await page.add("slider", value=30)
-        await page.add("slider", label="third", target=first)
+        third = await page.add("slider", label="The third", target=first)
+        page.blocks["third"] = third
         with pytest.raises(Missing):
             await page.add("slider", target="nope")
         number = state(Number, first).number

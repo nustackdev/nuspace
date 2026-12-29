@@ -5,41 +5,47 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-import nustd.kv as kv
+from nu.lang import UNSET, Unset
 from nucell.recipe import Recipe
 from nucell.spec import Spec
 from nucell_std.entity import item
-from nuspace.page import made
+from nuspace.std.blocks.editor import CONTROL, made_editor
 from nuspace.std.entities import Audio, File, Image, Video
+from nuspace.std.entities.surface import Box
+
+from ._file import KEPT, file_editor, keeper
 
 
 if TYPE_CHECKING:
     from nuspace.std.entities import Seen
 
 
-__all__ = ["AUDIO", "FILE", "IMAGE", "KEPT", "VIDEO"]
+__all__ = ["AUDIO", "FILE", "IMAGE", "VIDEO"]
 
 
-#: The key of the one item that a Block keeps.
-KEPT = "value"
+_BOX = CONTROL.to(Box.slot(gap=2))
 
 
 def _block(kind: type[Seen], name: str, title: str, icon: str, about: str) -> tuple[Spec, Recipe]:
     """The Spec and the Recipe of the Block over one item of ``kind``."""
-    spec = Spec(name, "0.1.0", lambda: kind.form(item(kind, KEPT)))
+    spec = Spec(name, "0.1.0", lambda: file_editor(kind, _BOX, lambda item: kind.form(item, _BOX)))
 
-    def recipe(blob: nu.StrArg = "", name: nu.StrArg = "", mime: nu.StrArg = "") -> nu.Nu:
+    def recipe(
+        blob: nu.StrArg = "",
+        name: nu.StrArg = "",
+        mime: nu.StrArg = "",
+        label: nu.StrArg = "",
+        target: nu.StrArg | Unset = UNSET,
+    ) -> nu.Nu:
         """``blob`` is one that is there already, with its own name and type when none are given."""
 
         def keep(id: nu.Ref) -> nu.Nu:
             def put(fields: nu.Ref) -> nu.Nu:
-                return kv.atomic(item(kind, KEPT, id).set(fields))
+                return item(kind, KEPT, id).set(fields)
 
             return nu.IfDo(nu.Str(blob) != "", nu.let(put, fields=kind.of(blob, name, mime)))
 
-        return made(
-            spec.name, cls=["block"], spec=f"nuspace.{spec.name}", version=spec.version, keep=keep
-        )
+        return made_editor(spec, label, keep=keep, target=target, keeps=keeper(kind).is_one)
 
     return spec, Recipe(name, about, recipe, {"title": title, "icon": icon, "menu": "block"})
 

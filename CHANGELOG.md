@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Blocks have labels with spaces, and media Blocks a Config like the inputs
 - Kinds of pages say how they look and scroll, and offer only what works
 - Images, videos, sounds and files on pages, dropped or taken in place
 - More blocks: a table, seven inputs, a ticker, passwords and a unit converter

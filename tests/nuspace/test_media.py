@@ -14,6 +14,8 @@ from window import Window, until
 import nu
 import nuspace
 import nustd.kv as kv
+from nucell.cell import Cell
+from nucell.errors import Missing
 from nucell.store import ROOT
 from nucell_std.blob import Blobs
 from nucell_std.entity import collection, item, search
@@ -55,6 +57,10 @@ class Browser(Window):
         return held if many else held[0] if held else None
 
     def heard(self, frame):
+        if frame.op == "remove":
+            # An input that is gone holds nothing.
+            for path in [path for path in self.files if path[: len(frame.ref)] == frame.ref]:
+                self.files[path] = []
         if frame.op not in ("pull", "discard", "remove_file", "reset"):
             return
         files, key = self.files[frame.ref], (frame.payload or {}).get("key")
@@ -203,8 +209,8 @@ async def test_a_dropped_file_is_kept_shown_and_replaced(tmp_path):
     async with space:
         page, block = await page_with(space, ("image", {}))
         async with Browser(space.port) as window, Window(space.port, "testing2") as other:
-            box = (*await drawn(window, page, block), "box")
-            theirs = (*await drawn(other, page, block), "box")
+            box = (*await drawn(window, page, block), "field", "control")
+            theirs = (*await drawn(other, page, block), "field", "control")
             drop, image = (*box, "drop"), (*box, "shown", "image")
             await says(window, drop, accept="image/*", prompt="Drop an image")
 
@@ -230,7 +236,7 @@ async def test_a_dropped_file_is_kept_shown_and_replaced(tmp_path):
             assert image not in window.tree
             assert await space.run(Blobs.has(first["blob"]))
         async with Window(space.port) as window:
-            box = (*await drawn(window, page, block), "box")
+            box = (*await drawn(window, page, block), "field", "control")
             await says(window, (*box, "shown", "file"), name="cat.txt")
     assert "failed" not in space.said.read_text()
 
@@ -240,7 +246,7 @@ async def test_an_upload_that_is_cut_off_leaves_nothing_and_the_next_one_comes(t
     async with space:
         page, block = await page_with(space, ("file", {}))
         async with Window(space.port) as window:
-            box = (*await drawn(window, page, block), "box")
+            box = (*await drawn(window, page, block), "field", "control")
             drop = (*box, "drop")
             await until(lambda: "prompt" in window.tree.get(drop, {}))
             picked = {"key": "a", "name": "a.bin", "mime": "", "size": 1000, "state": "picked"}
@@ -259,7 +265,7 @@ async def test_an_upload_that_is_cut_off_leaves_nothing_and_the_next_one_comes(t
             await window.says(drop, "change", value=picked)
             await until(lambda: len([f for f in window.frames if f.op == "pull"]) == 2)
         async with Browser(space.port) as window:
-            drop = (*await drawn(window, page, block), "box", "drop")
+            drop = (*await drawn(window, page, block), "field", "control", "drop")
             await window.pick(drop, ("b.bin", "", b"whole"))
             assert (await keeps(space, kept(File, block)))["name"] == "b.bin"
     assert not list((space.root / ".nuspace/stores/blobs/tmp").iterdir())
@@ -295,24 +301,101 @@ async def test_a_gallery_keeps_all_that_is_dropped_until_it_is_removed(tmp_path)
     assert "failed" not in space.said.read_text()
 
 
+async def test_a_file_block_shows_and_replaces_the_file_of_another(tmp_path):
+    space = OpenedSpace(tmp_path / "it")
+    async with space:
+        blob = await space.run(Blobs.put(PNG, mime="image/png", name="cat.png"))
+        page, first, second, sound, notes = await page_with(
+            *(space, ("image", {"blob": blob}), ("image", {"label": "The same cat"})),
+            *(("audio", {}), ("markdown", {})),
+        )
+        for wrong, error in ((sound, ValueError), (notes, ValueError), ("nope", Missing)):
+            with pytest.raises(error):
+                await space.run(nuspace.add("nuspace.image", page, target=wrong))
+        (camera,) = await space.run(nuspace.add("nuspace.camera", page, target=first))
+        async with Browser(space.port) as window:
+            theirs, field, taken = [
+                (*await drawn(window, page, each), "field") for each in (first, second, camera)
+            ]
+            shown, drop = ("control", "shown", "image"), (*field, "control", "drop")
+            row = (*field, "actions", "item", "block")
+            await says(window, field, label="The same cat")
+            await says(window, (*taken, *shown), src=f"/blobs/{blob}")
+            await says(window, drop, prompt="Drop an image")
+            await window.says((*row, "control"), "change", value="../image")
+            await says(window, (*field, *shown), src=f"/blobs/{blob}")
+
+            # Another kind, no file at all, and nothing there.
+            for asked in ("../audio", "../markdown", "../nope"):
+                await window.says((*row, "control"), "change", value=asked)
+                await says(window, row, error=f"No image block at {asked}")
+            await window.pick(drop, ("dog.png", "image/png", PNG[::-1]))
+            await until(lambda: window.tree.get((*theirs, *shown), {}).get("alt") == "dog.png")
+            assert (await space.run(kept(Image, first)))["name"] == "dog.png"
+            assert await space.run(kept(Image, second)) is None
+
+            # One that has no file yet is one too.
+            await window.says((*row, "control"), "change", value=camera)
+            await until(lambda: (*field, *shown) not in window.tree, "the image to go")
+            await says(window, row, error="")
+            await window.says((*row, "control"), "change", value=first)
+            await says(window, (*field, *shown), alt="dog.png")
+
+            # Removed, there is nothing to see or to drop on, until it is back.
+            await space.run(Cell.from_id(first).detach())
+            await says(window, field, error="The block it edits was removed")
+            assert drop not in window.tree
+            await space.run(Cell.from_id(page).append(first))
+            await says(window, (*field, *shown), alt="dog.png")
+            await says(window, field, error="")
+            await window.says((*row, "control"), "change", value="")
+            await says(window, drop, prompt="Drop an image")
+            assert (*field, *shown) not in window.tree
+    assert "failed" not in space.said.read_text()
+
+
 async def test_a_camera_takes_what_it_is_set_to(tmp_path):
     space = OpenedSpace(tmp_path / "it")
     async with space:
-        page, block = await page_with(space, ("camera", {"mode": "video"}))
+        old = await space.run(Blobs.put(PNG[::-1], mime="image/png"))
+        page, block, image = await page_with(
+            space, ("camera", {"mode": "video"}), ("image", {"blob": old})
+        )
         with pytest.raises(ValueError, match="a photo or a video, not film"):
             await space.run(nuspace.add("nuspace.camera", page, mode="film"))
-        async with Browser(space.port) as window:
-            box = (*await drawn(window, page, block), "box")
-            take = (*box, "take")
+        async with Browser(space.port) as window, Window(space.port, "testing2") as other:
+            field = (*await drawn(window, page, block), "field")
+            box, take = (*field, "control"), (*field, "control", "take")
+            theirs = (*await drawn(other, page, block), "field")
+            switch = ("actions", "settings", "mode", "control")
+            await says(other, (*theirs, *switch), value="video")
             await says(window, take, mode="video")
             await window.pick(take, ("take.webm", "video/webm", b"video"))
             video = await keeps(space, kept(Video, block))
             await says(window, (*box, "shown", "video"), src=f"/blobs/{video['blob']}")
-            await space.run(kv.atomic(state(Shot, block).mode.set("photo")))
+            await other.says((*theirs, *switch), "change", value="photo")
             await says(window, take, mode="photo")
+            await says(window, (*field, *switch), value="photo")
+            assert await space.run(kv.atomic(nu.Object(state(Shot, block).mode))) == "photo"
             # Its photo is another one, which there is none of yet.
             await until(lambda: (*box, "shown", "video") not in window.tree)
             assert await space.run(kept(Image, block)) is None
+
+            # An image Block keeps photos and no videos.
+            await window.says(
+                (*field, "actions", "item", "block", "control"), "change", value=image
+            )
+            shown = (*box, "shown", "image")
+            await says(window, shown, src=f"/blobs/{old}")
+            await window.pick(take, ("take.png", "image/png", PNG))
+            await says(window, shown, alt="take.png")
+            assert (await space.run(kept(Image, image)))["name"] == "take.png"
+            await window.says((*field, *switch), "change", value="video")
+            await says(window, field, error="The block it edits is no video block")
+            assert take not in window.tree
+            await space.run(kv.atomic(state(Shot, block).mode.set("photo")))
+            await says(window, shown, alt="take.png")
+            await says(window, field, error="")
     assert "failed" not in space.said.read_text()
 
 
