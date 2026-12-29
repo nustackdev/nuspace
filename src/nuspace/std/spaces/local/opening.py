@@ -1,4 +1,4 @@
-"""``run`` and ``open``: a space around the cells, and around a program from elsewhere."""
+"""``run`` and ``open``: a space around the Cells, and around a program from elsewhere."""
 
 from __future__ import annotations
 
@@ -10,8 +10,8 @@ import nucell.run
 import nustd.fs as fs
 import nustd.kv as kv
 from nucell.recipe import use
-from nucell.run import Run, Runs, rules
-from nucell.store import init_store
+from nucell.run import Run, Runs, end, rules
+from nucell.store import GOING, init_store
 from nucell_std.orchestration import keep
 from nucell_std.pool import pool
 from nucell_std.presets import presets
@@ -61,6 +61,11 @@ def _find_own_specs() -> nu.Nu:
     )
 
 
+def _end_left() -> nu.Nu:
+    """End as cancelled what a space that was killed left going. Who holds the lock knows that none of it still goes."""
+    return kv.atomic(Runs.by_state(GOING).each(lambda run: end(run, "cancelled")))
+
+
 def _said(id: nu.Ref) -> nu.Nu:
     """Print why a Run failed. Nobody else would say why ``/web`` doesn't come up."""
     failed = Run.from_id(id)
@@ -106,7 +111,7 @@ def run(
         rules(presets),
         # A worker reads no mount of ours. It gets the root as a value, and mounts it itself.
         pool(nu.Literal(factory=stores_at, root=SPACE.where()), spares=1),
-        body=init_store() >> init_sys() >> use("nuspace.web") >> serving,
+        body=init_store() >> _end_left() >> init_sys() >> use("nuspace.web") >> serving,
     )
     # The workers start with the pool, and look for Specs where this process does by then.
     ready = write_meta() >> STORES.mkdir() >> UPLOADS.remove(tree=True) >> _find_own_specs()

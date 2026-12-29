@@ -20,8 +20,8 @@ import type { FocusRouting } from "../focus/useFocusRouting";
  */
 function copyBlocks(ids: string[], blocks: Block[], elRefs: PageModel["elRefs"]): void {
 	const drawn = blocks
-		.filter((c) => ids.includes(c.id))
-		.map((c) => elRefs.current.get(c.id)?.querySelector<HTMLElement>("[data-block-ui]"))
+		.filter((b) => ids.includes(b.id))
+		.map((b) => elRefs.current.get(b.id)?.querySelector<HTMLElement>("[data-block-ui]"))
 		.filter((el): el is HTMLElement => el != null);
 	const html = drawn.map((el) => el.innerHTML).join("");
 	const plain = drawn.map((el) => el.innerText).join("\n");

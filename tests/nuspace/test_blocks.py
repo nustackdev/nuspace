@@ -15,11 +15,10 @@ from nucell.cell import Cell
 from nucell.errors import Missing
 from nucell.store import ROOT
 from nucell_std.state import state
+from nuspace.std.blocks import Sheet, Text
 from nuspace.std.blocks.editor import Label, Target
 from nuspace.std.blocks.examples import Convert, Pass, Tick
 from nuspace.std.blocks.inputs import Bounds, Choice, Date, Flag, Number
-from nuspace.std.blocks.markdown import Text
-from nuspace.std.blocks.table import Sheet
 
 
 pytestmark = pytest.mark.timeout(60)

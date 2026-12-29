@@ -1,8 +1,8 @@
-// The Recipes a menu offers, off the `menu` node (../core/wire.ts).
+// The Recipes a menu offers, off the `menu` node (./wire.ts).
 
 import { useListProp } from "@nustackdev/ui-kit";
 import { useMemo } from "react";
-import { MENU, type Recipe } from "../core/wire";
+import { MENU, type Recipe } from "./wire";
 
 /** The Recipes of `+` (`page`) or `/` (`block`), in the order to show. */
 export function useRecipes(menu: Recipe["menu"]): Recipe[] {

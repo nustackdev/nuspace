@@ -14,8 +14,8 @@
 // in ./theme.css. No raw hex. Spacing is the 4px grid.
 //
 // Source docs (do not paraphrase without re-reading):
-//   go/projects/nustackdev/design/space-radius.md   §1 grid, §4 row heights
-//   go/projects/nustackdev/design/palette.md        §2.2 text tiers
+//   go/projects/nustackdev/design/systems/kit/space-radius.md   §1 grid, §4 row heights
+//   go/projects/nustackdev/design/systems/kit/palette.md        text
 
 import { cn } from "@nustackdev/ui-kit";
 
@@ -99,7 +99,7 @@ export const shellScrim = "fixed inset-0 z-30 bg-bg-overlay";
 export const shellSplitHandleNarrow = "pointer-events-none";
 
 /** Everything right of the sidebar. */
-export const shellStage = "group/stage relative flex min-h-0 min-w-0 flex-1";
+export const shellStage = "relative flex min-h-0 min-w-0 flex-1";
 
 /**
  * The stage's split panel: positioned, and its own stacking layer, so what
@@ -133,11 +133,9 @@ export const chromeButton = "size-7 [&_svg]:size-4";
  * of the pane's height (tokens.css `--spacing-doc-tail`).
  */
 export const shellPane = cn(
-	"group/pane [container-type:size] relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
+	"[container-type:size] relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
 	"bg-nuspace-pane",
 );
-
-/* ============================== States =================================== */
 
 /* ========================== Keyboard shortcuts ========================== */
 

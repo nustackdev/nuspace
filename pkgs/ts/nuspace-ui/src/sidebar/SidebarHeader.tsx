@@ -3,6 +3,7 @@
 
 import { cn, IconButton, Shortcut } from "@nustackdev/ui-kit";
 import { PanelLeft, Plus } from "lucide-react";
+import { NEW_PAGE_KEYS, openAddPage } from "../core/addPage";
 import {
 	chromeButton,
 	sidebarHeader,
@@ -11,7 +12,6 @@ import {
 	sidebarWordmark,
 	sidebarWordmarkNu,
 } from "../design";
-import { NEW_PAGE_KEYS, openAddPage } from "./add";
 import { focusSidebarToggle, SIDEBAR_KEYS, setSidebarCollapsed } from "./collapse";
 
 export function SidebarHeader() {

@@ -22,10 +22,7 @@ export async function copyWithToast(text: string): Promise<void> {
 	else toast({ tone: "danger", title: "Could not copy", description: text });
 }
 
-/**
- * Copy `text` on a menu row's select, keeping the menu open, or on a plain
- * click (`copy`), and whether it just did.
- */
+/** Copy `text` on a menu row's select, keeping the menu open, and whether it just did. */
 export function useCopyRow(text: string) {
 	const [copied, setCopied] = useState(false);
 
@@ -35,20 +32,15 @@ export function useCopyRow(text: string) {
 		return () => window.clearTimeout(t);
 	}, [copied]);
 
-	// Off a menu row's select or a plain click alike.
-	const copy = useCallback(() => {
-		void copyText(text).then((ok) => {
-			if (ok) setCopied(true);
-		});
-	}, [text]);
-
 	const onSelect = useCallback(
 		(e: Event) => {
 			e.preventDefault();
-			copy();
+			void copyText(text).then((ok) => {
+				if (ok) setCopied(true);
+			});
 		},
-		[copy],
+		[text],
 	);
 
-	return { copied, copy, onSelect };
+	return { copied, onSelect };
 }

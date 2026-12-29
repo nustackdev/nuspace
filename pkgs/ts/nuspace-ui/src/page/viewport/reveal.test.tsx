@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROOT, VIEWPORT } from "../../core/wire";
 import { block, DOC, openSpace, page, type Space } from "../../testing/space";
 import "../PageRun";
-import { type FocusReq, patchEditor } from "../state";
+import { type ParkedRequest, patchEditor } from "../state";
 import { BLOCK_ESTIMATE } from "./virtualize";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -96,7 +96,7 @@ const mounted = (id: string) => host.querySelector(`[data-block="${id}"]`) !== n
 describe("a focus request for a Block not mounted", () => {
 	/** Something asks Block `id`'s document for the caret. */
 	async function ask(id: string) {
-		const req: FocusReq = { id: 1, blockId: id, at: "start", pull: false, ready: false };
+		const req: ParkedRequest = { id: 1, block: id, at: "start", pull: false, ready: false };
 		await act(async () => patchEditor(space.at("p") as Path, { requests: [req] }));
 		await frame();
 	}

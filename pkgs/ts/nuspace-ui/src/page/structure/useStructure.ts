@@ -90,7 +90,7 @@ export function useStructure(
 			return {
 				remove: once(() => {
 					emitPage(page, "membership.remove", { blocks: ids });
-					drop((r) => !stays(r.blockId));
+					drop((r) => !stays(r.block));
 				}),
 				restore: once(() => patch((e) => ({ leaving: e.leaving.filter(stays) }))),
 			};

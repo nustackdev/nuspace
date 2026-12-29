@@ -45,14 +45,14 @@ __all__ = [
 class Label(nu.Shape):
     """What a Block is called on its Page."""
 
-    #: One line. Nothing for the name of the cell.
+    #: One line. Nothing for the name of the Cell.
     label = kv.StrRef.slot()
 
 
 class Target(nu.Shape):
     """What a Block edits."""
 
-    #: The id of a cell. Nothing for its own.
+    #: The id of a Cell. Nothing for its own.
     target = kv.StrRef.slot()
 
 
@@ -90,7 +90,7 @@ class Keeper(NamedTuple):
 
     #: What to call one, as in "No block at ../notes".
     what: str
-    #: From the id of a cell to whether it is one.
+    #: From the id of a Cell to whether it is one.
     is_one: Callable[[nu.StrArg], nu.Nu]
 
 
@@ -175,8 +175,8 @@ def editor(
     """The program of a Block with a label and a Config, for as long as it runs.
 
     Args:
-        edit: From the id of a cell to what edits its value, at :data:`CONTROL`.
-            Begun again for another cell.
+        edit: From the id of a Cell to what edits its value, at :data:`CONTROL`.
+            Begun again for another Cell.
         settings: What else there is in the Config.
         keeper: What it can be pointed at.
     """
@@ -232,15 +232,15 @@ def made_editor(
     """Make a Block with a label and a Config. The body of their Recipes.
 
     Args:
-        spec: Its Spec, one of nuspace. The cell has the name of that.
+        spec: Its Spec, one of nuspace. The Cell has the name of that.
         label: Any line of text, ``""`` for none.
         keep: From its id to what writes its value and its settings, in one commit with the rest.
-        target: The id of the cell whose value it edits. Left out, its own.
-        keeps: Whether a cell can be that ``target``, as in :class:`Keeper`.
+        target: The id of the Cell whose value it edits. Left out, its own.
+        keeps: Whether a Cell can be that ``target``, as in :class:`Keeper`.
 
     Raises:
         Missing: There is no such ``target``.
-        ValueError: ``target`` is no cell for it.
+        ValueError: ``target`` is no Cell for it.
     """
 
     def kept(id: nu.Ref) -> nu.Nu:

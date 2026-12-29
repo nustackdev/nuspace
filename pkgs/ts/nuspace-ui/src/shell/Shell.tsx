@@ -33,8 +33,9 @@ import {
 	useAnchorCatcher,
 } from "@nustackdev/ui-kit";
 import { useEffect, useLayoutEffect, useRef } from "react";
-import { soloPage } from "../core/solo";
-import { pageHref } from "../core/wire";
+import { useNewPageShortcut } from "../core/addPage";
+import { soloCell } from "../core/solo";
+import { cellHref } from "../core/wire";
 import {
 	SIDEBAR_RAIL_PX,
 	shellRoot,
@@ -49,7 +50,6 @@ import {
 	shellStage,
 	shellStageSlot,
 } from "../design";
-import { useNewPageShortcut } from "../sidebar/add";
 import {
 	bindSidebar,
 	focusSidebarToggle,
@@ -67,7 +67,7 @@ import { useTitle } from "./title";
 
 /** A move, but for a link to where the page is: the server would only replace a second entry. */
 const follow: AnchorRule = (href, gesture, anchor, event) => {
-	if (gesture === "plain" && href === pageHref(soloPage()) && !window.location.search) {
+	if (gesture === "plain" && href === cellHref(soloCell()) && !window.location.search) {
 		setSidebarOverlay(false);
 		return true;
 	}

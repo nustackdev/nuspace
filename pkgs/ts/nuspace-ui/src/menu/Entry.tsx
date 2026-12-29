@@ -17,7 +17,7 @@ import {
 	menuText,
 	menuTile,
 } from "../design";
-import { NodeIcon } from "../icon/NodeIcon";
+import { RecipeIcon } from "../icon/RecipeIcon";
 import { menuMatch } from "./rank";
 
 /** One row's inside: its icon in a tile, the title lit where `query` hit, what it is about under it, wrapped whole. */
@@ -26,7 +26,7 @@ export function RecipeEntry({ recipe, query }: { recipe: Recipe; query: string }
 	return (
 		<>
 			<span className={menuTile}>
-				<NodeIcon icon={icon} recipe={id} />
+				<RecipeIcon icon={icon} recipe={id} />
 			</span>
 			<span className={menuText}>
 				<Title title={title} query={query} />

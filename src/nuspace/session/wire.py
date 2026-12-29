@@ -15,7 +15,7 @@ worker reads them there.
 ``gone`` says the server has no connection ``sid`` any more: answered to a
 ``send`` or a ``sub`` that names it. The worker closes its subscriptions on
 that sid, and every later ``send``, ``read`` or ``sub`` on it raises
-``ConnectionError``, so a run drawing on a tab that went fails at its next
+``ConnectionError``, so a run drawing on a window that went fails at its next
 draw instead of drawing into nothing.
 
 ``frame`` is a frame already encoded the way the browser reads it. ``field``

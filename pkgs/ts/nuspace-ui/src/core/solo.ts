@@ -1,14 +1,16 @@
-// The Page that fills the stage, put together for whoever draws a part of it:
+// The Cell that fills the stage, put together for whoever draws a part of it:
 // the stage, the rail, the title of the window.
 //
-// `solo` says which one it is, and its PageRun how it looks and does. The
-// PageRun comes later than `solo` and goes on a restart, so until it is there
-// the look is what the sidebar has for that Page.
+// `solo` says which one it is, and the place it has how it is drawn: a PageRun
+// when it runs, else a node of its own in `cells`. The place comes later than
+// `solo`, and goes on a restart or when the Cell changes what it is. Until it
+// is there the look is what the lists have for that Cell.
 
 import type { Path } from "@nustackdev/ui-core";
 import {
 	nodeAt,
 	useEnumProp,
+	useExists,
 	useListProp,
 	useNodeSelect,
 	useProp,
@@ -16,52 +18,77 @@ import {
 } from "@nustackdev/ui-kit";
 import { useMemo } from "react";
 import { useRuns } from "./runs";
-import { type Crumb, type Look, PAGES, pageProp, ROWS, type RunState, SIDEBAR, SOLO } from "./wire";
+import {
+	CELLS,
+	type Crumb,
+	cellProp,
+	type Look,
+	nameOf,
+	PAGES,
+	ROWS,
+	type RunState,
+	SOLO,
+} from "./wire";
 
 const NOWHERE: Path = ["\0"];
 
 const STATES: readonly RunState[] = ["going", "ok", "failed"];
 
-export type SoloPage = Look & {
+export type SoloCell = Look & {
 	/** Nothing is known yet: the window is starting, or the socket came back. */
 	booting: boolean;
-	/** The Page, "" for none. */
-	page: string;
-	/** The address that leads nowhere, "" for none. Goes before `page`. */
+	/** The Cell, "" for none. */
+	cell: string;
+	/** The address that leads nowhere, "" for none. Goes before `cell`. */
 	missing: string;
-	/** Where its Run is, null while there is none. */
+	/** Its place, null while it has none. */
 	path: Path | null;
-	/** Whether the Page has drawn its rows. */
+	/** Whether there is something in its place: of a Page, its rows. */
 	drawn: boolean;
 	state: RunState;
 	error: string;
-	/** The Pages above it, top first. */
+	/** The Cells above it, top first. */
 	trail: Crumb[];
 };
 
-export function useSolo(): SoloPage {
-	const booting = useNodeSelect(SOLO, (n) => n?.props.page == null && n?.props.missing == null);
-	const page = useStringProp(SOLO, "page");
+export function useSolo(): SoloCell {
+	const booting = useNodeSelect(SOLO, (n) => n?.props.cell == null && n?.props.missing == null);
+	const cell = useStringProp(SOLO, "cell");
 	const missing = useStringProp(SOLO, "missing");
-	const run = useRuns(PAGES).get(page);
-	const path = useMemo(() => (run === undefined ? null : [...PAGES, run]), [run]);
+	const run = useRuns(PAGES).get(cell);
+	const itself = useExists([...CELLS, cell]);
+	const path = useMemo(() => {
+		if (run !== undefined) return [...PAGES, run];
+		return itself ? [...CELLS, cell] : null;
+	}, [run, itself, cell]);
 	const at = path ?? NOWHERE;
-	const listed = useProp<Look | null>(SIDEBAR, pageProp(page), null);
+	const rows = useNodeSelect(at, (n) => Array.isArray(n?.props[ROWS]));
+	const listed = useProp<Look | null>(CELLS, cellProp(cell), null);
+	const name = useStringProp(at, "name", listed?.name);
 	return {
 		booting,
-		page,
+		cell,
 		missing,
 		path,
-		drawn: useNodeSelect(at, (n) => Array.isArray(n?.props[ROWS])),
+		drawn: run === undefined ? itself : rows,
 		state: useEnumProp(at, "state", STATES, "going"),
 		error: useStringProp(at, "error"),
-		name: useStringProp(at, "name", listed?.name),
+		name: nameOf(cell, name),
 		icon: useStringProp(at, "icon", listed?.icon),
+		kind: useStringProp(at, "kind", listed?.kind),
+		spec: useStringProp(at, "spec", listed?.spec),
 		trail: useListProp<Crumb>(at, "trail"),
 	};
 }
 
-/** The Page on the stage now, "" for none. Not a hook: for a handler. */
+/** The Cell on the stage now, "" for none. Not a hook: for a handler. */
+export function soloCell(): string {
+	return String(nodeAt(SOLO)?.props.cell ?? "");
+}
+
+/** The same when it runs as a Page, else "". */
 export function soloPage(): string {
-	return String(nodeAt(SOLO)?.props.page ?? "");
+	const cell = soloCell();
+	const runs = nodeAt(PAGES)?.children.values() ?? [];
+	return [...runs].some((run) => run.props.cell === cell) ? cell : "";
 }

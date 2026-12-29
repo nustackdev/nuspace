@@ -13,6 +13,7 @@ import { useNuspaceConnection } from "./core/connection";
 import { NAV } from "./core/wire";
 import { KeysDialog } from "./shell/KeysDialog";
 import { Shell } from "./shell/Shell";
+import "./cell/Cell";
 import "./page/PageRun";
 
 export function App() {

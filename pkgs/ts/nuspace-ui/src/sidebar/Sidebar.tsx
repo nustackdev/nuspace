@@ -1,10 +1,10 @@
 // The sidebar: the whole left column. Top to bottom: the header, New page, the
-// Pages (an add row while there are none), the footer. The header and footer
-// are fixed bars, what is between them scrolls.
+// tree of the space, the footer. The header and footer are fixed bars, what is
+// between them scrolls.
 //
-// The tree is lazy: the server sends the Pages at the top and those in every
+// The tree is lazy: the server sends the first Cells at the top and in every
 // unfolded one, and nothing below a folded one. Selected is the row of the
-// Page on the stage. Until the first Pages land, rows stand in for them.
+// Cell on the stage. Until the first ones land, rows stand in for them.
 //
 // The width and the fold of the column are the shell's split panel it sits in
 // (../shell/Shell.tsx). Folded, it stays mounted: the Add page popup lives
@@ -13,8 +13,9 @@
 import { ScrollArea, Skeleton, useProps } from "@nustackdev/ui-kit";
 import { ChevronsDownUp, FilePlus, Plus } from "lucide-react";
 import { useMemo } from "react";
+import { NEW_PAGE_KEYS, openAddPage } from "../core/addPage";
 import { useSolo } from "../core/solo";
-import { ROOT, SIDEBAR } from "../core/wire";
+import { CELLS, ROOT } from "../core/wire";
 import {
 	sidebarAside,
 	sidebarBody,
@@ -26,33 +27,30 @@ import {
 } from "../design";
 import { ActionRow } from "./ActionRow";
 import { AddPage } from "./AddPage";
-import { NEW_PAGE_KEYS, openAddPage } from "./add";
+import { CellsTree } from "./CellsTree";
 import { SidebarFocusContext, useSidebarFocus } from "./focus";
-import { PagesTree } from "./PagesTree";
 import { SidebarFooter } from "./SidebarFooter";
 import { SidebarHeader } from "./SidebarHeader";
 import { SectionAction, SidebarSection, useSectionFold } from "./SidebarSection";
 import { useUnfolded } from "./state";
-import { branch, visibleRows } from "./tree";
+import { branch, rowKey, treeRows } from "./tree";
 
-/** Row keys that are not the id of a Page. */
+/** The key of the row over the tree, which no Cell has as its id. */
 const NEW_KEY = "+new";
-const ADD_KEY = "+add";
 
 export function Sidebar() {
-	const props = useProps(SIDEBAR);
+	const cells = useProps(CELLS);
 	const [unfolded, fold] = useUnfolded();
 	const [folded, foldSection] = useSectionFold("pages");
-	const { page } = useSolo();
-	const loading = branch(props, ROOT) === null;
-	const rows = useMemo(() => visibleRows(props, unfolded), [props, unfolded]);
+	const { cell } = useSolo();
+	const loading = branch(cells, ROOT) === null;
+	const rows = useMemo(() => treeRows(cells, unfolded), [cells, unfolded]);
 
 	// Every row of the body, in the order it is drawn: what the arrows walk.
 	const keys = useMemo(() => {
-		if (loading || folded) return [NEW_KEY];
-		return [NEW_KEY, ...(rows.length ? rows.map((r) => r.id) : [ADD_KEY])];
+		return loading || folded ? [NEW_KEY] : [NEW_KEY, ...rows.map(rowKey)];
 	}, [loading, folded, rows]);
-	const focus = useSidebarFocus(keys, keys.includes(page) ? page : null);
+	const focus = useSidebarFocus(keys, keys.includes(cell) ? cell : null);
 
 	return (
 		<aside aria-label="Sidebar" className={sidebarAside}>
@@ -69,7 +67,7 @@ export function Sidebar() {
 				>
 					{/* The body takes the focus a click leaves, out of the tab order: see ./focus.ts. */}
 					<nav
-						aria-label="Pages"
+						aria-label="Space"
 						ref={focus.containerRef}
 						className={sidebarBody}
 						tabIndex={-1}
@@ -89,7 +87,7 @@ export function Sidebar() {
 							<SidebarSkeleton />
 						) : (
 							<SidebarSection
-								label="Pages"
+								label="Space"
 								title={{
 									folded,
 									onFoldedChange: foldSection,
@@ -110,11 +108,7 @@ export function Sidebar() {
 									),
 								}}
 							>
-								{rows.length ? (
-									<PagesTree rows={rows} selected={page} fold={fold} />
-								) : (
-									<ActionRow rowKey={ADD_KEY} label="Add a page" onClick={() => openAddPage()} />
-								)}
+								<CellsTree rows={rows} selected={cell} fold={fold} />
 							</SidebarSection>
 						)}
 					</nav>
@@ -126,7 +120,7 @@ export function Sidebar() {
 	);
 }
 
-/** Row-shaped placeholders, so the sidebar does not move when the Pages land. */
+/** Row-shaped placeholders, so the sidebar does not move when the tree lands. */
 function SidebarSkeleton() {
 	return (
 		<div aria-busy="true">

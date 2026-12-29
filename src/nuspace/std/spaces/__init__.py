@@ -1,1 +1,1 @@
-"""Assemblies of a space: what is around its cells, and how it is opened."""
+"""Assemblies of a space: what is around its Cells, and how it is opened."""

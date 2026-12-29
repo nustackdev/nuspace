@@ -5,12 +5,17 @@
 //
 //   nav                        History, of the kit
 //   menu                       the Recipes that `+` and `/` offer
-//   sidebar                    the Pages, as far as they are unfolded
-//   solo                       which Page fills the stage
+//   sidebar                    which Cells are unfolded
+//   solo                       which Cell fills the stage
+//   cells                      the Cells that are listed, wherever that is
+//   cells/<cell>               the Cell on the stage, when it is shown as it is
+//   runs                       how the last Run of each Cell does
 //   pages/<run>                a Run of a Page
 //   pages/<run>/<run>          a Run of a Block, and in it whatever it draws
 //
-// All ids are ids of Cells, but the two `<run>` in addresses. A run node
+// Whether a Cell opens as a Page or as itself is the server's to say: a link
+// names the Cell, and the stage draws the place it gets, a `pages/<run>` or a
+// `cells/<cell>`. All ids are ids of Cells, but the two `<run>`. A run node
 // without the prop `cell` is not drawn: a late frame of an ended Run can bring
 // back an empty one. Props come off the wire as they are, so read them with
 // the hooks of the kit, which coerce.
@@ -24,14 +29,21 @@ export const NAV: Path = ["nav"];
 export const MENU: Path = ["menu"];
 export const SIDEBAR: Path = ["sidebar"];
 export const SOLO: Path = ["solo"];
+export const CELLS: Path = ["cells"];
+export const RUNS: Path = ["runs"];
 export const PAGES: Path = ["pages"];
 
 /** The id of `/`, the Cell above all others. */
 export const ROOT = "root";
 
-/** The address of a Page: a permalink, which the server replaces by its path. */
-export function pageHref(page: string): string {
-	return `/c/@${encodeURIComponent(page)}`;
+/** What a Cell is called on the screen. The root has no name of its own. */
+export function nameOf(cell: string, name: string): string {
+	return cell === ROOT ? "/" : name;
+}
+
+/** The address of a Cell: a permalink, which the server replaces by its path. */
+export function cellHref(cell: string): string {
+	return `/c/@${encodeURIComponent(cell)}`;
 }
 
 // -- Types --------------------------------------------------------------------
@@ -41,6 +53,9 @@ export const TYPES = {
 	menu: "Menu",
 	sidebar: "Sidebar",
 	solo: "Solo",
+	cells: "Cells",
+	cell: "Cell",
+	runs: "Runs",
 	pages: "Pages",
 	pageRun: "PageRun",
 	blockRun: "BlockRun",
@@ -72,24 +87,41 @@ export type MenuProps = {
 	recipes: Recipe[];
 };
 
-/** How a Page looks where it is listed. */
-export type Look = { name: string; icon: string };
-
-/** `in/<id>`: the Pages directly in this Page, or in `ROOT`, in order. Null once it is folded. */
-export const inProp = (id: string) => `in/${id}` as const;
-/** `page/<id>`: the `Look` of a Page that is listed. */
-export const pageProp = (id: string) => `page/${id}` as const;
+/** How a Cell looks wherever it shows. */
+export type Look = {
+	name: string;
+	/** As that of a `Recipe`. What shows for none is ../icon/CellIcon.tsx. */
+	icon: string;
+	/** What it is, in a word: `page` for one that opens as a Page, `block`, else a word of its class, `folder` or `cell`. */
+	kind: string;
+	/** The id of its Spec, "" for none. */
+	spec: string;
+};
 
 export type SidebarProps = {
-	[branch: `in/${string}`]: string[] | null;
-	[page: `page/${string}`]: Look;
+	/** The Cells that are unfolded. */
 	unfolded: string[];
 };
 
-/** Neither prop yet: booting. Both "": a space with no Pages. */
+/** The first children of a Cell, in order, and whether there are more. */
+export type Branch = { cells: string[]; more: boolean };
+/** A Cell in a list, and whether it has children. */
+export type ListedCell = Look & { inside: boolean };
+
+/** `in/<id>`: the `Branch` of a Cell that is unfolded or on the stage, and of `ROOT`. Null once it is neither. */
+export const inProp = (id: string) => `in/${id}` as const;
+/** `cell/<id>`: a `ListedCell`, for each in a branch. */
+export const cellProp = (id: string) => `cell/${id}` as const;
+
+export type CellsProps = {
+	[branch: `in/${string}`]: Branch | null;
+	[cell: `cell/${string}`]: ListedCell;
+};
+
+/** Neither prop yet: booting. Both "": a space with no Pages, and nowhere it was before. */
 export type SoloProps = {
-	/** The Page that fills the stage, "" for none. */
-	page: string;
+	/** The Cell that fills the stage, "" for none. Its place says how. */
+	cell: string;
 	/** The address that leads nowhere, "" for none. */
 	missing: string;
 };
@@ -105,10 +137,26 @@ export type RunProps = {
 	error: string;
 };
 
-/** A Page above another one. */
+/** A Cell above another one. */
 export type Crumb = Look & { id: string };
 
-/** One row of a Page. */
+/** A Cell shown as it is. What is very long is cut. */
+export type CellProps = Look & {
+	/** The Cells above, top first. */
+	trail: Crumb[];
+	cls: string[];
+	/** Of its Spec, "" without one. */
+	version: string;
+	attributes: [name: string, value: string][];
+	/** Python source, "" for none. */
+	args: string;
+};
+
+/**
+ * One row of a Page. Python also has rows of kind `strip`, columns side by
+ * side (page/arrangement/rows.py), and hears `arrangement.reorder {rows}`.
+ * Nothing here makes or sends either, and ../page/ref.ts leaves a strip out.
+ */
 export type Row = { kind: "block"; block: string };
 
 /** The rows of a Page, the whole list each time. */
@@ -145,7 +193,11 @@ export const VIEWPORT = {
 	size: "viewport.size",
 } as const;
 
-/** What the kind of a Page says once, before its first rows. A switch that isn't there is off. */
+/**
+ * What the kind of a Page says once, before its first rows. An `enabled` that
+ * isn't there is off. Those of `view` have the defaults of `Page` in Python:
+ * `doc`, `full` and a gutter.
+ */
 export type KindProps = {
 	[MEMBERSHIP.addEnabled]?: boolean;
 	[MEMBERSHIP.removeEnabled]?: boolean;
@@ -166,7 +218,7 @@ export type KindProps = {
 export type PageRunProps = RunProps &
 	Look &
 	KindProps & {
-		/** The Pages above, top first. */
+		/** The Cells above, top first. */
 		trail: Crumb[];
 		/** Not there until the Page has drawn. */
 		[ROWS]?: Row[];
@@ -200,9 +252,13 @@ export type ScrollCommand = {
 /** What each node type tells the server, by event. */
 export type Events = {
 	Sidebar: {
-		"page.fold": { page: string; open: boolean };
+		"cell.fold": { cell: string; open: boolean };
 		/** Answered by the command `page.added`. */
 		"page.add": { token: string; recipe: string; parent: string };
+	};
+	Cells: {
+		/** The next children of a Cell are to show too. */
+		"cell.more": { cell: string };
 	};
 	Pages: {
 		"page.restart": { page: string };
@@ -214,7 +270,7 @@ export type Events = {
 		/** The Undo of a remove: each comes back where it was. */
 		"membership.restore": { blocks: string[] };
 		"block.restart": { block: string };
-		/** Not for each pixel: ./page/viewport/scroll.ts. */
+		/** Not for each pixel: ../page/viewport/scroll.ts. */
 		"viewport.scrolled": ScrollState;
 		/** As it opens, and with every other size. */
 		"viewport.resized": SizeState;
@@ -227,6 +283,14 @@ export function emitSidebar<E extends keyof Events["Sidebar"]>(
 	fields: Events["Sidebar"][E],
 ): void {
 	emit(SIDEBAR, event, fields);
+}
+
+/** Send an event about the Cells that are listed. */
+export function emitCells<E extends keyof Events["Cells"]>(
+	event: E,
+	fields: Events["Cells"][E],
+): void {
+	emit(CELLS, event, fields);
 }
 
 /** Send an event about the open Pages. */
@@ -253,6 +317,9 @@ export const PAGE_ADDED = "page.added";
 /** On a PageRun, the answer to `membership.add`, before the rows that hold the Block. */
 export const BLOCK_ADDED = "membership.added";
 
+/** On the Runs, how the last Run of some Cells does. Its handler is in ./lastRuns.ts. */
+export const RUNS_RAN = "runs.ran";
+
 // And on a PageRun `VIEWPORT.scrollTo` with a `ScrollCommand`, and
 // `VIEWPORT.follow` with `{mode: Follow}`. The program reads `VIEWPORT.scroll`
 // and `VIEWPORT.size` as fields of the node: a `ScrollState` and a
@@ -262,3 +329,12 @@ export const BLOCK_ADDED = "membership.added";
 export type PageAdded = { token: string; page: string; error: string };
 /** One of `block` and `error` is "". */
 export type BlockAdded = { token: string; block: string; error: string };
+/** Times are seconds since the epoch, `ended` null while it goes. `error` is "" unless failed. */
+export type LastRun = {
+	state: RunState | "cancelled";
+	began: number;
+	ended: number | null;
+	error: string;
+};
+/** They may come out of order: one that is older than what is there is for nothing. */
+export type RunsRan = { runs: (LastRun & { cell: string })[] };

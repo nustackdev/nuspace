@@ -27,7 +27,7 @@ from nuspace.page import Page, arrangement, membership
 from nuspace.page.arrangement import LayoutState
 from nuspace.page.params import Opened
 from nuspace.session import served_sessions
-from nuspace.std.blocks.markdown import Text
+from nuspace.std.blocks import Text
 from nustd.ui.core import WsSession
 from nustd.ws_server import listen, run_once, session_for, sessions_fold
 

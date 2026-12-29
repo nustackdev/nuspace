@@ -5,16 +5,17 @@
 // do: L2/L4 semantic token names, never raw hexes.
 //
 // What lives here is only the vocabulary the system has not had to describe
-// yet, because nudle tools are tool chrome and a Page the Viewer draws is a
-// document you write in: block gutter, grip, hover and selection
-// affordances, the slash menu, and the density rule for a document surface.
+// yet, because nudle tools are tool chrome and a Page is a document you
+// write in: block gutter, grip, hover and selection affordances, the slash
+// menu, and the density rule for a document surface.
 //
 //   tokens.css         document tokens, both themes
 //   shell.ts           the frame: sidebar beside the stage, and the pane on it
-//   pane.ts            one pane: its header, body and settings menu
+//   pane.ts            one pane: its header and body
 //   document.ts        class recipes for the document surface
+//   cell.ts            a Cell shown as it is
 //   sidebar.ts         the sidebar: header, footer, section, row, action row
-//   menu.ts            a page's menu, and the registry menus' rows: the / menu, Add page
+//   menu.ts            a page's menu, and the rows of the menus of Recipes: the / menu, Add page
 //   blockframe.ts       the BlockFrame around every shown block
 //
 // Two rules hold this directory together:
@@ -28,6 +29,7 @@
 // Anything in here that turns out to be generic graduates to ui-kit.
 
 export * from "./blockframe";
+export * from "./cell";
 export * from "./document";
 export * from "./menu";
 export * from "./pane";

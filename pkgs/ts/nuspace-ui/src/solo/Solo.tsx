@@ -1,25 +1,25 @@
-// The stage: one Page fills it, or why there is none.
+// The stage: one Cell fills it, or why there is none.
 //
-// The PageRun of the Page (../page/PageRun.tsx) draws its Blocks. Here is the
-// pane around it, its header, its scroller, and what stands in while it can't
-// be drawn: the skeleton until its Run has drawn its rows, the error once it
-// failed.
+// It draws the place the Cell has: a PageRun (../page/PageRun.tsx) with its
+// Blocks, or the Cell itself (../cell/Cell.tsx). Here is the pane around
+// it, its header, its scroller, and what stands in while it can't be drawn: the
+// skeleton until a Page has drawn its rows, the error once it failed.
 
 import { NodeView, ScrollArea } from "@nustackdev/ui-kit";
-import { type SoloPage, useSolo } from "../core/solo";
+import { type SoloCell, useSolo } from "../core/solo";
 import { paneBody, paneBodyScroll, paneBodyViewport, shellPane } from "../design";
 import { Booting, Failed, Missing, NoPages } from "./Fallback";
-import { PageHeader } from "./PageHeader";
 import { PageSkeleton } from "./PageSkeleton";
+import { PaneHeader } from "./PaneHeader";
 
 export function Solo() {
 	const solo = useSolo();
-	const open = solo.page !== "" && !solo.missing;
+	const open = solo.cell !== "" && !solo.missing;
 	return (
 		<section className={shellPane} aria-label={open ? solo.name : undefined}>
-			{open ? <PageHeader solo={solo} /> : null}
-			{/* By Page: another one starts at its top. */}
-			<ScrollArea key={solo.page} className={paneBodyScroll} viewportClassName={paneBodyViewport}>
+			{open ? <PaneHeader solo={solo} /> : null}
+			{/* By Cell: another one starts at its top. */}
+			<ScrollArea key={solo.cell} className={paneBodyScroll} viewportClassName={paneBodyViewport}>
 				<div className={paneBody}>
 					<Body {...solo} />
 				</div>
@@ -28,11 +28,11 @@ export function Solo() {
 	);
 }
 
-function Body({ booting, missing, page, path, state, error, drawn }: SoloPage) {
+function Body({ booting, missing, cell, path, state, error, drawn }: SoloCell) {
 	if (booting) return <Booting />;
 	if (missing) return <Missing />;
-	if (!page) return <NoPages />;
-	if (state === "failed") return <Failed page={page} error={error} />;
+	if (!cell) return <NoPages />;
+	if (state === "failed") return <Failed page={cell} error={error} />;
 	if (!path || (state === "going" && !drawn)) return <PageSkeleton />;
 	return <NodeView path={path} />;
 }

@@ -93,7 +93,7 @@ export function answer<I extends { kind: string }, At>(
 
 /** Whether block `id` is prose. */
 function prose(api: PageApi, id: string): boolean {
-	return api.blocks.find((c) => c.id === id)?.classes.includes(PROSE) ?? false;
+	return api.blocks.find((b) => b.id === id)?.classes.includes(PROSE) ?? false;
 }
 
 function backward(dir: LeaveDir): boolean {

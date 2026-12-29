@@ -20,7 +20,16 @@ if TYPE_CHECKING:
     from nuspace.std.entities import Seen
 
 
-__all__ = ["AUDIO", "FILE", "IMAGE", "VIDEO"]
+__all__ = [
+    "AUDIO",
+    "AUDIO_RECIPE",
+    "FILE",
+    "FILE_RECIPE",
+    "IMAGE",
+    "IMAGE_RECIPE",
+    "VIDEO",
+    "VIDEO_RECIPE",
+]
 
 
 _BOX = CONTROL.to(Box.slot(gap=2))
@@ -50,22 +59,22 @@ def _block(kind: type[Seen], name: str, title: str, icon: str, about: str) -> tu
     return spec, Recipe(name, about, recipe, {"title": title, "icon": icon, "menu": "block"})
 
 
-IMAGE = _block(
+IMAGE, IMAGE_RECIPE = _block(
     *(Image, "image", "Image", "lucide:image"),
     "An image dropped in place, kept as a file in the blob store.",
 )
 
-VIDEO = _block(
+VIDEO, VIDEO_RECIPE = _block(
     *(Video, "video", "Video", "lucide:video"),
     "A video dropped in place, kept as a file in the blob store.",
 )
 
-AUDIO = _block(
+AUDIO, AUDIO_RECIPE = _block(
     *(Audio, "audio", "Audio", "lucide:audio-lines"),
     "A sound dropped in place, kept as a file in the blob store.",
 )
 
-FILE = _block(
+FILE, FILE_RECIPE = _block(
     *(File, "file", "File", "lucide:file"),
     "Any file dropped in place, kept as a file in the blob store.",
 )

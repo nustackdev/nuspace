@@ -1,4 +1,4 @@
-// The registry menus: the `/` menu over a page and the Add page popup. Their
+// The menus of Recipes: the `/` menu over a page and the Add page popup. Their
 // rows and key hints, so the two read as one thing. Each menu keeps
 // its own surface (the slash menu's in ./document.ts, the popup is the kit's
 // command palette); everything inside it is here.

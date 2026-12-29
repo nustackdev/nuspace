@@ -6,9 +6,11 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { added, awaitAdded } from "../core/answers";
+import "../core/lastRuns";
 import { useRuns } from "../core/runs";
 import {
 	BLOCK_ADDED,
+	CELLS,
 	emitPage,
 	emitPages,
 	emitSidebar,
@@ -16,16 +18,18 @@ import {
 	PAGES,
 	ROOT,
 	ROWS,
+	RUNS,
 	register,
 	SIDEBAR,
 	SOLO,
+	TYPES,
 } from "../core/wire";
 import { block, openSpace, page, type Space } from "./space";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-register("Sidebar", { handlers: { [PAGE_ADDED]: added } });
-register("PageRun", { handlers: { [BLOCK_ADDED]: added } });
+register(TYPES.sidebar, { handlers: { [PAGE_ADDED]: added } });
+register(TYPES.pageRun, { handlers: { [BLOCK_ADDED]: added } });
 
 let space: Space;
 
@@ -50,28 +54,35 @@ afterEach(() => space.close());
 
 describe("the tab", () => {
 	it("opens the first page, and the one an address names with those above it unfolded", () => {
-		expect(props(SOLO)).toEqual({ page: "growth", missing: "" });
+		expect(props(SOLO)).toEqual({ cell: "growth", missing: "" });
 		expect(History.current().url).toBe("/c/growth");
 
 		space.go("/c/@release?a=1");
-		expect(props(SOLO).page).toBe("release");
+		expect(props(SOLO).cell).toBe("release");
 		expect(History.current().url).toBe("/c/growth/release?a=1");
-		expect(props(SIDEBAR)).toMatchObject({ unfolded: ["growth"], "in/growth": ["release"] });
+		expect(props(SIDEBAR)).toEqual({ unfolded: ["growth"] });
+		expect(props(CELLS)["in/growth"]).toEqual({
+			cells: ["release", "goals", "signups"],
+			more: false,
+		});
 		expect(space.at("goals")).toBeNull();
-		expect(props(at("release")).trail).toEqual([{ id: "growth", name: "growth", icon: "" }]);
+		expect(props(at("release")).trail).toEqual([
+			{ id: "growth", name: "growth", icon: "", kind: "page", spec: "nuspace.page" },
+		]);
 
 		space.go("/c/nowhere");
-		expect(props(SOLO)).toEqual({ page: "", missing: "/c/nowhere" });
+		expect(props(SOLO)).toEqual({ cell: "", missing: "/c/nowhere" });
 	});
 
 	it("folds only once it answers", () => {
-		emitSidebar("page.fold", { page: "growth", open: true });
+		emitSidebar("cell.fold", { cell: "growth", open: true });
 		expect(props(SIDEBAR).unfolded).toEqual([]);
 		space.answer();
-		expect(props(SIDEBAR)["page/release"]).toEqual({ name: "release", icon: "" });
-		emitSidebar("page.fold", { page: "growth", open: false });
+		expect(props(CELLS)["cell/release"]).toMatchObject({ kind: "page", inside: false });
+		emitSidebar("cell.fold", { cell: "growth", open: false });
 		space.answer();
-		expect(props(SIDEBAR)).toMatchObject({ unfolded: [], "in/growth": null });
+		expect(props(SIDEBAR).unfolded).toEqual([]);
+		expect(props(CELLS)["in/growth"]).toBeNull();
 	});
 
 	it("answers who adds a page, with its id or an error", () => {
@@ -82,8 +93,29 @@ describe("the tab", () => {
 		add("nuspace.none");
 		space.answer();
 		expect(got).toHaveLength(2);
-		expect(props(SIDEBAR)[`in/${ROOT}`]).toEqual(["growth", "plan", got[0]]);
+		expect(props(CELLS)[`in/${ROOT}`]).toMatchObject({ cells: ["growth", "plan", got[0]] });
 		expect(got[1]).toBe("");
+	});
+});
+
+describe("the last runs", () => {
+	const last = (cell: string) => props([...RUNS, cell]);
+
+	it("keep what is newer, whatever comes first", () => {
+		space.ran("goals", { began: 5 });
+		// Read before it began, and told after.
+		space.ran("goals", { state: "failed", began: 3, ended: 4, error: "boom" });
+		expect(last("goals")).toMatchObject({ state: "going", began: 5 });
+		space.ran("goals", { state: "failed", began: 5, ended: 6, error: "boom" });
+		// The same Run, as it was before it ended.
+		space.ran("goals", { began: 5 });
+		expect(last("goals")).toMatchObject({ state: "failed", ended: 6 });
+		// Its next Run says all of it anew.
+		space.ran("goals", { began: 7 });
+		expect(last("goals")).toEqual({ state: "going", began: 7, ended: null, error: "" });
+		// Also of one that is listed nowhere.
+		space.ran("elsewhere", { state: "failed", began: 1, ended: 2 });
+		expect(last("elsewhere").state).toBe("failed");
 	});
 });
 

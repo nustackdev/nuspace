@@ -50,7 +50,7 @@ class _Worker:
         """Queue one message to the worker. Never waits, never blocks the loop.
 
         A worker that leaves :data:`~.wire.MAX_MESSAGE`
-        unread is stuck for every tab it serves: its stream is cut, so its
+        unread is stuck for every window it serves: its stream is cut, so its
         runs fail rather than the server's memory grow.
 
         Raises:
@@ -151,7 +151,7 @@ class SessionPipe(nu.Fabric):
         kind = message[0]
         if kind == SEND:
             # Awaited in line: frames from one worker reach the socket in the
-            # order they were sent, and a slow tab slows only its writers.
+            # order they were sent, and a slow window slows only its writers.
             sid = message[1]
             session = self._session(sid)
             if session is None:
@@ -159,15 +159,15 @@ class SessionPipe(nu.Fabric):
                 return
             try:
                 frame = decode(message[2])
-            except Exception:  # one bad frame: dropped, the tab stays
+            except Exception:  # one bad frame: dropped, the window stays
                 _log.exception("session pipe: a frame for %s could not be read", sid)
                 return
             try:
                 await session.send(frame)
             except Exception:
-                # Gone only when the tab is: a tab closed mid write has left the
-                # book. Any other failure drops this frame and keeps the tab, as
-                # the worker never hears a tab back once told it is gone.
+                # Gone only when the window is: one closed mid write has left the
+                # book. Any other failure drops this frame and keeps the window, as
+                # the worker never hears one back once told it is gone.
                 if self._session(sid) is not session:
                     worker.gone(sid)
                 else:

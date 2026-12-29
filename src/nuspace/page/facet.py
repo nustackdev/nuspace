@@ -1,4 +1,8 @@
-"""What the parts of a :class:`~.refs.PageRunRef` are made of."""
+"""What refs are written with.
+
+- :class:`Command`: ships an op with a dot in its name.
+- :class:`Facet`: one part of a :class:`~.refs.PageRunRef`.
+"""
 
 from __future__ import annotations
 

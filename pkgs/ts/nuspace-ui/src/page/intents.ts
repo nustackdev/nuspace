@@ -83,7 +83,7 @@ export function router({
 			return step(block, i.dir === "up" || i.dir === "left" ? "up" : "down");
 		},
 
-		// The line hands in its own api: see `lineApi` in ./Page.tsx.
+		// The line hands in its own api: see `line` in ./Page.tsx.
 		input: (after, i, lineApi) =>
 			writing(sugars, recipes).some((s) => s.onInput(after, i, lineApi)),
 	};

@@ -18,10 +18,6 @@
 
 import type { Path } from "@nustackdev/ui-core";
 import {
-	Alert,
-	AlertDescription,
-	AlertIcon,
-	AlertTitle,
 	Badge,
 	cn,
 	NodeChildren,
@@ -36,6 +32,7 @@ import {
 	useSkeletonDelay,
 } from "@nustackdev/ui-kit";
 import { memo, type PointerEvent, type RefObject, useEffect } from "react";
+import { RunError } from "../cell/RunError";
 import type { Frame, RunProps } from "../core/wire";
 import {
 	blockFrameBare,
@@ -49,7 +46,6 @@ import {
 	docProgramLoading,
 	docProgramLoadingLine,
 	docProgramLoadingLineShort,
-	docStatusTrace,
 } from "../design";
 import { LeftGutter, RightGutter } from "./Gutter";
 
@@ -158,15 +154,12 @@ export const BlockFrame = memo(
 					/>
 				)}
 				<div
-					className={cn(
-						bare ? blockFrameBare(selected) : docBlock({ selected }),
-						blockFrameUndrawn,
-					)}
+					className={cn(bare ? blockFrameBare(selected) : docBlock(selected), blockFrameUndrawn)}
 					data-block-body=""
 				>
 					<div className={docProgram} data-block-program="">
 						{state === "failed" ? (
-							<Failed error={error} />
+							<RunError title="This block failed" error={error} />
 						) : draws ? (
 							<div className={docProgramFields} data-block-ui="">
 								<NodeChildren path={path} />
@@ -184,18 +177,6 @@ export const BlockFrame = memo(
 	},
 	({ path: a, ...x }, { path: b, ...y }) => pathKey(a) === pathKey(b) && shallowEqual(x, y),
 );
-
-function Failed({ error }: { error: string }) {
-	return (
-		<Alert tone="danger">
-			<AlertIcon />
-			<div className="min-w-0 flex-1">
-				<AlertTitle>This block failed</AlertTitle>
-				<AlertDescription className={docStatusTrace}>{error}</AlertDescription>
-			</div>
-		</Alert>
-	);
-}
 
 function NoView() {
 	return (

@@ -1,9 +1,9 @@
 // Document-surface class recipes.
 //
-// The editor shell is written from zero (task-139 part 2), but its *styling*
-// is not. These are the recipes every block, gutter, handle and menu reaches
-// for, so the shell never picks a token at the call site and we do not end up
-// with forty one-off className strings that have to be unwound later.
+// The editor shell is written from zero, but its *styling* is not. These are
+// the recipes every block, gutter, handle and menu reaches for, so the shell
+// never picks a token at the call site and we do not end up with forty one-off
+// className strings that have to be unwound later.
 //
 // Everything below resolves to kit L2/L4 semantic names or the doc-* /
 // block-* names declared in ./tokens.css. No raw hex, no arbitrary values
@@ -39,8 +39,9 @@ export function docPageWidth(width: PageWidth = "doc"): string {
  * One row of a page: the three tracks every row shares, left gutter,
  * content, right gutter (`--doc-grid`, tokens.css). Across, a row is
  * a + b + a + c + a + b + a: 4 of air, a 24px control slot, 4 of air, the
- * content, and the same again on the right, nothing else. Each block, a
- * ghost are each one of these, so the same edges run through all of them without a row knowing about the others.
+ * content, and the same again on the right, nothing else. Each
+ * block and each ghost is one of these, so the same edges run through all of
+ * them without a row knowing about the others.
  */
 export const docRow = "grid w-full grid-cols-(--doc-grid)";
 
@@ -59,9 +60,9 @@ export function docColumn(width: PageWidth = "doc"): string {
 }
 
 /**
- * A pane with no page to draw: there is none by that id, or it runs without
- * a view. The kit's `EmptyState` in the document grid's content track,
- * centred in the pane's height, with its one way out under it.
+ * What stands in the pane when there is no Page to draw: it failed, the
+ * address leads nowhere, or the space has none. In the document grid's content
+ * track, centred in the pane's height, with its one way out under it.
  */
 export const docPageAbsent = cn(docRow, docPageWidth(), "flex-1 content-center");
 
@@ -109,13 +110,6 @@ export function docTail(adds: boolean): string {
 
 /* ============================== Block ==================================== */
 
-export interface BlockStateFlags {
-	/** The caret lives in this block. No fill: the caret marks it. */
-	focused?: boolean;
-	/** Whole-block selection, one block or many. The same fill as a hover. */
-	selected?: boolean;
-}
-
 /**
  * A block's row: its grip in the left gutter, its box (`docBlock`) in the
  * content track, and its + in the right gutter (`docGutterLane`). Never
@@ -150,7 +144,7 @@ export const docBlockRow = cn(docRow, "group/block relative min-h-doc-row");
  * `:has()` rather than a React hover flag, because tracking pointer-enter
  * per block would rerender the document on every mouse move.
  */
-export function docBlock(state: BlockStateFlags = {}): string {
+export function docBlock(selected: boolean): string {
 	return cn(
 		docContentTrack,
 		"relative rounded-sm",
@@ -159,7 +153,7 @@ export function docBlock(state: BlockStateFlags = {}): string {
 		// The grip is in the gutter, a sibling of this box, so its hover is
 		// read off the row.
 		"group-has-[[data-block-grip]:hover]/block:bg-doc-hover",
-		state.selected && "bg-doc-hover",
+		selected && "bg-doc-hover",
 		// The caret's block gets no fill: it is already marked by the caret.
 	);
 }
@@ -210,9 +204,9 @@ export const docBoxSelect = cn(
 // panel is the outside - the gutter, the measure, the block padding - and that
 // is `docBlockRow` and `docBlock`'s job.
 //
-// The block has no control row of its own. Its status, id, key and source
+// The block has no control row of its own. Its id and what can be done with it
 // live in its menu, off the grip in the gutter, so what is left inside the
-// block is only what the program produced.
+// block is only what the program produced, or why it failed.
 
 /** The block's own stack: alert, editor, fields. All output, no chrome. */
 export const docProgram = "flex flex-col gap-1";
@@ -239,7 +233,7 @@ export const docProgramLoading = "flex flex-col gap-1.5 py-1";
 export const docProgramLoadingLine = "w-2/3";
 export const docProgramLoadingLineShort = "w-1/3";
 
-/* ============================== Viewer skeleton =========================== */
+/* ============================== Page skeleton =========================== */
 
 // What a pane shows while its page is on the way, at boot and on a switch
 // alike: a few blocks, as kit `Skeleton` bars on the same grid the real page
@@ -254,11 +248,11 @@ export const docSkeletonBlock = cn(docContentTrack, "flex flex-col gap-2 py-doc-
 /* ============================== Status ================================== */
 
 /**
- * The traceback / diagnostic body inside a block's status panel. The panel
- * itself is the kit's `Alert` (it already owns the wash, the line, the tone
- * icon and `role="alert"`); all that is left for the document layer is the
- * fact that a python traceback is preformatted text and has to be able to
- * scroll sideways without widening the reading column.
+ * The traceback of a Run that failed (../cell/RunError.tsx). The panel itself
+ * is the kit's `Alert` (it already owns the wash, the line, the tone icon and
+ * `role="alert"`); all that is left for the document layer is the fact that a
+ * python traceback is preformatted text and has to be able to scroll sideways
+ * without widening the reading column.
  */
 export const docStatusTrace = cn(
 	"font-mono text-sm whitespace-pre-wrap break-words",

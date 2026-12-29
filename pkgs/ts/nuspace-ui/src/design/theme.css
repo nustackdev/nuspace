@@ -6,17 +6,16 @@
  *   kit components   cards, inputs, buttons, menus, tables, dialogs. They
  *                    keep the kit's own L2 roles, untouched. Nothing here
  *                    reassigns a kit role.
- *   nuspace frame    the shell around them: the pane fill and the
- *                    hairlines. Only these read the roles below.
+ *   nuspace frame    the shell around them. One role, the fill of the
+ *                    pane, and only the pane reads it.
  *
  * The look is the nustack color language: Dusk in dark, Dawn in
  * light (go/projects/nustackdev/design/language/color.md). One ground,
- * `ground-deep`, behind the sidebar and the stage alike; a pane is a tile on
- * it, on `ground-raised` with a `line-subtle` border.
+ * `ground-deep`, behind the sidebar and the stage alike; the pane is
+ * flat on it, filled with `ground-raised`, without a border.
  *
- * Every role points at a kit role, so the values flip with the kit's theme.
- * `ground-raised` has no kit role yet (kit palette.md), so it reads the
- * kit's language token.
+ * `ground-raised` has no kit role yet (kit palette.md), so the role reads the
+ * kit's language token, which flips with the kit's theme.
  *
  * Every name carries the nuspace- prefix, so a frame role can never be read
  * as, or collide with, a kit role.

@@ -5,8 +5,8 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NodeIcon, SHUFFLE_MS } from "./NodeIcon";
-import { EMPTY_PAGE } from "./parse";
+import { EMPTY_PAGE } from "./defaults";
+import { RecipeIcon, SHUFFLE_MS } from "./RecipeIcon";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -14,7 +14,7 @@ let host: HTMLDivElement;
 let root: Root;
 
 function render(recipe: string, icon: unknown) {
-	act(() => root.render(<NodeIcon recipe={recipe} icon={icon} />));
+	act(() => root.render(<RecipeIcon recipe={recipe} icon={icon} />));
 }
 
 /** What is drawn: a gricon's markup, else the lucide svg's class. */

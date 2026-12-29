@@ -1,13 +1,14 @@
 // The rail: what the sidebar folds to. One narrow column of icons on the
 // window's left edge, which the shell's sidebar panel holds next to the open
 // sidebar (../shell/Shell.tsx): the toggle that brings the sidebar back, then
-// the Pages at the top. Every icon is a link like the sidebar's rows, and a
-// tooltip on the right names it. Selected is the one the open Page is or hangs
+// the Pages at the top. Not the other Cells there, whose icons alone would say
+// nothing. Every icon is a link like the sidebar's rows, and a
+// tooltip on the right names it. Selected is the one the open Cell is or hangs
 // under, so the rail always says where you are.
 
 import { cn, IconButton, ScrollArea, useProps } from "@nustackdev/ui-kit";
 import { useSolo } from "../core/solo";
-import { pageHref, ROOT, SIDEBAR } from "../core/wire";
+import { CELLS, cellHref, ROOT } from "../core/wire";
 import {
 	chromeButton,
 	sidebarRail,
@@ -17,15 +18,15 @@ import {
 	sidebarRailScroll,
 	sidebarScrollViewport,
 } from "../design";
-import { NodeIcon } from "../icon/NodeIcon";
+import { CellIcon } from "../icon/CellIcon";
 import { focusSidebarToggle, setSidebarCollapsed } from "./collapse";
 import { SidebarToggle } from "./SidebarHeader";
-import { branch, lookOf } from "./tree";
+import { branch, listed } from "./tree";
 
 export function SidebarRail() {
-	const props = useProps(SIDEBAR);
-	const { page, trail } = useSolo();
-	const top = trail[0]?.id ?? page;
+	const props = useProps(CELLS);
+	const { cell, trail } = useSolo();
+	const top = trail[0]?.id ?? cell;
 
 	return (
 		<aside aria-label="Sidebar" className={sidebarRail}>
@@ -40,9 +41,9 @@ export function SidebarRail() {
 			</div>
 			<ScrollArea className={sidebarRailScroll} viewportClassName={sidebarScrollViewport}>
 				<nav aria-label="Pages" className={sidebarRailBody}>
-					{(branch(props, ROOT) ?? []).map((id) => {
-						const look = lookOf(props, id);
-						if (!look) return null;
+					{branch(props, ROOT)?.cells.map((id) => {
+						const look = listed(props, id);
+						if (look?.kind !== "page") return null;
 						return (
 							<IconButton
 								key={id}
@@ -55,8 +56,8 @@ export function SidebarRail() {
 								tipSide="right"
 								className={cn(chromeButton, sidebarRailItem(id === top))}
 							>
-								<a href={pageHref(id)} aria-current={id === top ? "page" : undefined}>
-									<NodeIcon icon={look.icon} id={id} />
+								<a href={cellHref(id)} aria-current={id === top ? "page" : undefined}>
+									<CellIcon look={look} id={id} />
 								</a>
 							</IconButton>
 						);

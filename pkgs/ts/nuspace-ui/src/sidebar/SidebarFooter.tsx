@@ -15,7 +15,7 @@ import {
 } from "@nustackdev/ui-kit";
 import type { LucideIcon } from "lucide-react";
 import { BookOpen, Github, Keyboard, Moon, Sun } from "lucide-react";
-import { useConnectionStatus } from "../core/connection";
+import { type Status, useConnectionStatus } from "../core/connection";
 import { KEYS_KEYS, setKeysOpen } from "../core/keys";
 import { toggleTheme, useTheme } from "../core/theme";
 import {
@@ -29,16 +29,16 @@ import {
 const GITHUB_URL = "https://github.com/nustackdev/nuspace";
 const DOCS_URL = "https://nustack.dev/docs";
 
-/** Wire status -> the kit's status tones. */
-const CONNECTION_TONE: Record<string, "ok" | "info" | "warn" | "danger"> = {
+/** The status of the socket -> the kit's status tones. */
+const CONNECTION_TONE: Record<Status, "ok" | "info" | "warn" | "danger"> = {
 	connected: "ok",
 	connecting: "info",
 	reconnecting: "warn",
 	disconnected: "danger",
 };
 
-/** Wire status -> the words the tooltip shows. */
-const CONNECTION_LABEL: Record<string, string> = {
+/** The status of the socket -> the words the tooltip shows. */
+const CONNECTION_LABEL: Record<Status, string> = {
 	connected: "Connected",
 	connecting: "Connecting",
 	reconnecting: "Reconnecting",
@@ -79,8 +79,8 @@ function FooterLink({
 /** What the socket is doing, as a dot. The words are in the tooltip. */
 function ConnectionDot() {
 	const status = useConnectionStatus();
-	const tone = CONNECTION_TONE[status] ?? "danger";
-	const label = CONNECTION_LABEL[status] ?? status;
+	const tone = CONNECTION_TONE[status];
+	const label = CONNECTION_LABEL[status];
 	const busy = status === "connecting" || status === "reconnecting";
 	return (
 		<Tooltip>

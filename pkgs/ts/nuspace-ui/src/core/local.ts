@@ -1,9 +1,7 @@
 // Browser-owned state, parked on the node it belongs to.
 //
-// A slice used to be an open object, so a surface hung whatever it wanted off
-// it: caret intent, block selection, the slash menu, a drag, a draft. A node
-// is not open -- it is a type, a bag of props and its children -- so all of
-// that lives in one reserved prop, `local`.
+// Caret intent, block selection, the slash menu: all of it lives in one
+// reserved prop, `local`.
 //
 // One prop and not many, for two reasons. The server merges an inbound write
 // straight into props, so a flat spelling would put `selected` next to
@@ -19,9 +17,10 @@ import type { Path } from "@nustackdev/ui-core";
 import { nodeAt, tree, useNodeSelect } from "@nustackdev/ui-kit";
 
 /** The reserved prop. Never written by the wire, never read by it. */
-export const LOCAL = "local";
+const LOCAL = "local";
 
-function read<T>(path: Path, empty: T): T {
+/** The whole local bag as it is now. Not a hook: for a handler. */
+export function readLocal<T>(path: Path, empty: T): T {
 	return (nodeAt(path)?.props[LOCAL] as T | undefined) ?? empty;
 }
 
@@ -37,7 +36,7 @@ export function patchLocal<T>(
 	patch: Partial<T> | ((local: T) => Partial<T>),
 ): void {
 	if (!nodeAt(path)) return;
-	const current = read(path, empty);
+	const current = readLocal(path, empty);
 	const next = typeof patch === "function" ? (patch as (l: T) => Partial<T>)(current) : patch;
 	tree.setProps(path, { [LOCAL]: { ...current, ...next } });
 }

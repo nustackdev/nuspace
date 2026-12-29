@@ -6,6 +6,7 @@ from typing import ClassVar
 
 import nu
 import nustd.ui as ui
+from nuspace.cell import CellsRef, RunsRef
 from nuspace.page.facet import Command
 from nuspace.page.refs import PagesRef
 from nustd.ui.core import Changed, Emits, Write
@@ -32,58 +33,39 @@ class PageAdded(Command):
 
 
 class SidebarRef(Emits, ui.Ref):
-    """The Pages as a tree, as far as it is unfolded."""
+    """The Cells of the space as a tree. What is in it is with the :class:`~nuspace.cell.CellsRef`."""
 
     _wire_type: ClassVar[str] = "Sidebar"
 
-    def show_branch(self, id: nu.StrArg, looks: nu.ListArg[tuple[str, dict]]) -> nu.Nu:
-        """Show these Pages directly in ``id``, each by its id with ``{name, icon}``."""
-        pages = nu.List(looks).iter().map(lambda one: nu.Tuple(one)[0]).to_list()
-        rows = nu.List(looks).iter().map(_row).to_list()
-        return Write(self, nu.dict(nu.List.of(nu.Tuple.of(_branch(id), pages)) + rows))
-
-    def drop_branch(self, id: nu.StrArg) -> nu.Nu:
-        """Show none of what is in ``id``: it is folded."""
-        return Write(self, nu.dict(nu.List.of(nu.Tuple.of(_branch(id), None))))
-
-    def show_unfolded(self, pages: nu.ListArg[str]) -> nu.Nu:
-        """Say which Pages are unfolded, all of them."""
-        return Write(self, nu.Dict.of(unfolded=pages))
+    def show_unfolded(self, cells: nu.ListArg[str]) -> nu.Nu:
+        """Say which Cells are unfolded, all of them."""
+        return Write(self, nu.Dict.of(unfolded=cells))
 
     def added(self, token: nu.StrArg, *, page: nu.StrArg = "", error: nu.StrArg = "") -> nu.Nu:
         """Answer an add, with one of the two."""
         return PageAdded(self, token, page, error)
 
     def on_fold(self) -> Changed:
-        """A Page is to be unfolded or folded: ``{page, open}``."""
-        return Changed(self, "page.fold")
+        """A Cell is to be unfolded or folded: ``{cell, open}``."""
+        return Changed(self, "cell.fold")
 
     def on_add(self) -> Changed:
         """A new Page is asked for: ``{token, recipe, parent}``."""
         return Changed(self, "page.add")
 
 
-def _branch(id: nu.StrArg) -> nu.Str:
-    return nu.Str("in/") + id
-
-
-def _row(one: nu.Ref) -> nu.Nu:
-    page = nu.Tuple(one)
-    return nu.Tuple.of(nu.Str("page/") + page[0], page[1])
-
-
 class SoloRef(ui.Ref):
-    """The stage, filled by one Page."""
+    """The stage, filled by one Cell."""
 
     _wire_type: ClassVar[str] = "Solo"
 
-    def show(self, page: nu.StrArg) -> nu.Nu:
-        """Show this Page. ``""`` says that there are none."""
-        return Write(self, nu.Dict.of(page=page, missing=""))
+    def show(self, cell: nu.StrArg) -> nu.Nu:
+        """Show this Cell, in the place it has: in ``pages`` or in ``cells``. ``""`` says that there is none to show."""
+        return Write(self, nu.Dict.of(cell=cell, missing=""))
 
     def show_missing(self, address: nu.StrArg) -> nu.Nu:
         """Say that this address leads nowhere."""
-        return Write(self, nu.Dict.of(page="", missing=address))
+        return Write(self, nu.Dict.of(cell="", missing=address))
 
 
 class Tab(nu.Shape):
@@ -93,4 +75,6 @@ class Tab(nu.Shape):
     menu = MenuRef.slot()
     sidebar = SidebarRef.slot()
     solo = SoloRef.slot()
+    cells = CellsRef.slot()
+    runs = RunsRef.slot()
     pages = PagesRef.slot()

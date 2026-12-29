@@ -25,7 +25,7 @@
 import type { MarkdownHandle } from "@nustackdev/ui-kit";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { Beside, Dir, FocusRequest, FocusTarget, PageModel } from "../api";
-import type { FocusReq, InputLine } from "../state";
+import type { InputLine, ParkedRequest } from "../state";
 import { FOCUSABLE } from "./focusable";
 
 /** Request ids, unique per window: the key the hooks are kept under. */
@@ -42,14 +42,14 @@ export function useFocusRouting({
 	elRefs,
 	reveal,
 	endGhost,
-	plusGhost,
+	summonedGhost,
 }: PageModel) {
 	/** What a request's caller wants to hear once it lands, by request id. */
 	const hooks = useRef(new Map<number, (doc: MarkdownHandle) => void>());
 
 	/** Older requests, settled: they keep what they carry and stop pulling. */
-	const settle = useCallback((requests: FocusReq[], keep?: (r: FocusReq) => boolean) => {
-		const out: FocusReq[] = [];
+	const settle = useCallback((requests: ParkedRequest[], keep?: (r: ParkedRequest) => boolean) => {
+		const out: ParkedRequest[] = [];
 		for (const r of requests) {
 			if (keep?.(r)) out.push(r);
 			else if (r.text || r.markdown || hooks.current.has(r.id)) out.push({ ...r, pull: false });
@@ -57,14 +57,14 @@ export function useFocusRouting({
 		return out;
 	}, []);
 
-	/** Park a request for Block `blockId`; the newest one pulls. `line` is the input line that feeds it. */
+	/** Park a request for Block `block`; the newest one pulls. `line` is the input line that feeds it. */
 	const request = useCallback(
-		(blockId: string, { landed, ...ask }: FocusRequest, line?: InputLine) => {
+		(block: string, { landed, ...ask }: FocusRequest, line?: InputLine) => {
 			const id = ++seq;
 			if (landed) hooks.current.set(id, landed);
-			const ready = editorOf(blockId) !== null;
+			const ready = editorOf(block) !== null;
 			patch((e) => ({
-				requests: [...settle(e.requests), { ...ask, line, id, blockId, pull: true, ready }],
+				requests: [...settle(e.requests), { ...ask, line, id, block, pull: true, ready }],
 			}));
 		},
 		[editorOf, patch, settle],
@@ -72,7 +72,7 @@ export function useFocusRouting({
 
 	/** Change the requests `which` picks. */
 	const amend = useCallback(
-		(which: (r: FocusReq) => boolean, f: (r: FocusReq) => FocusReq) =>
+		(which: (r: ParkedRequest) => boolean, f: (r: ParkedRequest) => ParkedRequest) =>
 			patch((e) =>
 				e.requests.some(which) ? { requests: e.requests.map((r) => (which(r) ? f(r) : r)) } : {},
 			),
@@ -81,11 +81,11 @@ export function useFocusRouting({
 
 	/** Requests parked under the token of an add now name the Block it made. */
 	const rekey = useCallback(
-		(token: string, blockId: string) => {
-			const ready = editorOf(blockId) !== null;
+		(token: string, block: string) => {
+			const ready = editorOf(block) !== null;
 			amend(
-				(r) => r.blockId === token,
-				(r) => ({ ...r, blockId, ready }),
+				(r) => r.block === token,
+				(r) => ({ ...r, block, ready }),
 			);
 		},
 		[amend, editorOf],
@@ -93,7 +93,7 @@ export function useFocusRouting({
 
 	/** Drop requests for good, hooks and all. */
 	const drop = useCallback(
-		(gone: (r: FocusReq) => boolean) => {
+		(gone: (r: ParkedRequest) => boolean) => {
 			patch((e) => {
 				const out = e.requests.filter(gone);
 				for (const r of out) hooks.current.delete(r.id);
@@ -109,13 +109,13 @@ export function useFocusRouting({
 	}, [patch, settle]);
 
 	/**
-	 * Block `blockId` will not take its requests: they go, and text an input
+	 * Block `block` will not take its requests: they go, and text an input
 	 * line was feeding it goes back into that line, one line of it.
 	 */
 	const abandon = useCallback(
-		(blockId: string) => {
-			const fed = read().requests.filter((r) => r.blockId === blockId && r.line);
-			drop((r) => r.blockId === blockId);
+		(block: string) => {
+			const fed = read().requests.filter((r) => r.block === block && r.line);
+			drop((r) => r.block === block);
 			for (const { line, text = "" } of fed) {
 				const back = text.replace(/\n+/g, " ").trim();
 				if (line && back) patch((e) => ({ held: { ...e.held, [line]: back } }));
@@ -136,11 +136,11 @@ export function useFocusRouting({
 		[patch, settle],
 	);
 
-	/** The markdown editor of `blockId` takes commands: its requests are ready. */
+	/** The markdown editor of `block` takes commands: its requests are ready. */
 	const registered = useCallback(
-		(blockId: string) =>
+		(block: string) =>
 			amend(
-				(r) => r.blockId === blockId && !r.ready,
+				(r) => r.block === block && !r.ready,
 				(r) => ({ ...r, ready: true }),
 			),
 		[amend],
@@ -153,7 +153,7 @@ export function useFocusRouting({
 		const ready = editor.requests.filter((r) => r.ready);
 		if (ready.length === 0) return;
 		// Gone again between registering and now: it waits for the next one.
-		const docs = new Map(ready.map((r) => [r.id, editorOf(r.blockId)]));
+		const docs = new Map(ready.map((r) => [r.id, editorOf(r.block)]));
 		patch((e) => ({
 			requests: e.requests.flatMap((r) =>
 				!docs.has(r.id) ? [r] : docs.get(r.id) ? [] : [{ ...r, ready: false }],
@@ -220,9 +220,9 @@ export function useFocusRouting({
 		(i: number, dir: Dir): boolean => {
 			const { ghost } = read();
 			const after = blocks[dir === "down" ? i : i - 1]?.id ?? null;
-			return ghost !== null && plusGhost.current !== null && ghost.after === after;
+			return ghost !== null && summonedGhost.current !== null && ghost.after === after;
 		},
-		[blocks, plusGhost, read],
+		[blocks, summonedGhost, read],
 	);
 
 	/** What the caret meets leaving Block `id` that way. Blocks being removed are already gone from it. */
@@ -245,13 +245,13 @@ export function useFocusRouting({
 			const i = index(id);
 			if (i < 0) return false;
 			const next = beside(id, dir);
-			if (lineBy(i, dir)) plusGhost.current?.focus();
+			if (lineBy(i, dir)) summonedGhost.current?.focus();
 			else if (next.line) endGhost.current?.focus();
 			else if (next.block) visit(next.block);
 			else return false;
 			return true;
 		},
-		[beside, endGhost, index, lineBy, plusGhost, visit],
+		[beside, endGhost, index, lineBy, summonedGhost, visit],
 	);
 
 	/** Enter on a selected Block: its markdown editor, else what it draws first. */

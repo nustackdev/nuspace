@@ -128,8 +128,8 @@ export type PageModel = {
 	elRefs: React.RefObject<Map<string, HTMLElement>>;
 	/** Brings a Block into view, mounted or not. */
 	reveal: (id: string) => void;
-	/** The two input lines, for vertical travel to aim at. `plusGhost` is the
-	 *  summoned one, and is null far more often than not. Both are without `can.add`. */
+	/** The two input lines, for vertical travel to aim at. The summoned one
+	 *  is null far more often than not, and both are without `can.add`. */
 	endGhost: React.RefObject<HTMLInputElement | null>;
-	plusGhost: React.RefObject<HTMLInputElement | null>;
+	summonedGhost: React.RefObject<HTMLInputElement | null>;
 };

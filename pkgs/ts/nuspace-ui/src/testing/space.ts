@@ -20,19 +20,25 @@ import { History, tree } from "@nustackdev/ui-kit";
 import {
 	BLOCK_ADDED,
 	type BlockRunProps,
+	CELLS,
+	type CellProps,
 	type Crumb,
+	cellProp,
 	inProp,
 	type KindProps,
+	type LastRun,
+	type Look,
 	MEMBERSHIP,
 	MENU,
 	NAV,
 	PAGE_ADDED,
 	PAGES,
 	type PageRunProps,
-	pageProp,
 	type Recipe,
 	ROOT,
 	ROWS,
+	RUNS,
+	RUNS_RAN,
 	type RunState,
 	SIDEBAR,
 	SOLO,
@@ -41,7 +47,7 @@ import {
 	VIEWPORT,
 } from "../core/wire";
 
-/** A Page or a Block, as the space keeps it. The order in the list is the order in its parent. */
+/** A Cell, as the space keeps it. The order in the list is the order in its parent. */
 export type Cell = {
 	id: string;
 	name: string;
@@ -49,6 +55,8 @@ export type Cell = {
 	/** The Cell it is in, `ROOT` for the top. */
 	parent: string;
 	cls: string[];
+	/** The id of its Spec, "" for none. */
+	spec: string;
 	/** How its Run does once begun. One that listens, as any Page, stays `going`. */
 	state: RunState;
 	error: string;
@@ -74,19 +82,27 @@ export const DOC: KindProps = {
 
 /** A Page named as its id, a document unless it says its `kind`. */
 export function page(id: string, parent: string = ROOT, more: More = {}): Cell {
-	return cell(id, parent, ["page", "mp-proc"], { kind: DOC, ...more });
+	return cell(id, parent, ["page", "mp-proc"], { spec: "nuspace.page", kind: DOC, ...more });
 }
 
 /** A Block named as its id, that draws its name. */
 export function block(id: string, parent: string, more: More = {}): Cell {
 	const draws: Cell["draws"] = { text: ["Text", { value: id }] };
-	return cell(id, parent, ["block"], { draws, ...more });
+	return cell(id, parent, ["block"], { spec: "nuspace.markdown", draws, ...more });
+}
+
+/** Any other Cell, named as its id: one without a Spec, unless it says one. */
+export function plain(id: string, parent: string = ROOT, more: More = {}): Cell {
+	return cell(id, parent, [], more);
 }
 
 function cell(id: string, parent: string, cls: string[], more: More): Cell {
 	const run = { state: "going", error: "", starting: false } as const;
-	return { id, name: id, icon: "", parent, cls, ...run, draws: {}, kind: {}, ...more };
+	return { id, name: id, icon: "", parent, cls, spec: "", ...run, draws: {}, kind: {}, ...more };
 }
+
+/** How many children a branch has at first, and more each time. Fewer than a real one. */
+export const STEP = 5;
 
 /** The Recipes nuspace brings. */
 export const RECIPES: Recipe[] = [
@@ -126,6 +142,10 @@ export type Space = {
 	detach: (id: string) => void;
 	/** A Cell gets another name or icon. */
 	look: (id: string, look: { name?: string; icon?: string }) => void;
+	/** A Cell gets another class. */
+	classify: (id: string, cls: string[]) => void;
+	/** Tell how the last Run of a Cell does. */
+	ran: (id: string, run: Partial<LastRun>) => void;
 	/** The Run of a Cell moves on: it failed, ended well, or goes on. */
 	run: (id: string, state: RunState, error?: string) => void;
 	/** Where the Run of an open Cell is on the tree, null for none. */
@@ -137,7 +157,7 @@ export type Space = {
 export type SpaceOptions = {
 	cells?: Cell[];
 	recipes?: Recipe[];
-	/** The Pages that are unfolded in the sidebar. */
+	/** The Cells that are unfolded in the sidebar. */
 	unfolded?: string[];
 	/** Leave the window booting: the nodes are there and nothing is in them. */
 	booting?: boolean;
@@ -148,6 +168,8 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	const { recipes = RECIPES, booting = false } = options;
 	let cells = (options.cells ?? []).map((c) => ({ ...c }));
 	let unfolded = [...(options.unfolded ?? [])];
+	/** By Cell, how many of its children show, when not the first ones. */
+	const limits = new Map<string, number>();
 	/** The Page that is open and the Runs on it, by Cell. */
 	let open: string | null = null;
 	const runs = new Map<string, string>();
@@ -159,13 +181,18 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	// -- Reading the Cells
 
 	const find = (id: string) => cells.find((c) => c.id === id);
-	const inside = (id: string, cls: string) =>
-		cells.filter((c) => c.parent === id && c.cls.includes(cls));
+	const inside = (id: string, cls = "") =>
+		cells.filter((c) => c.parent === id && (!cls || c.cls.includes(cls)));
+	const isPage = (c?: Cell) => !!c?.spec && c.cls.includes("page");
 	const above = (id: string): Cell[] => {
 		const parent = find(find(id)?.parent ?? ROOT);
 		return parent ? [...above(parent.id), parent] : [];
 	};
-	const lookOf = ({ name, icon }: Cell) => ({ name, icon });
+	const lookOf = (c: Cell): Look => {
+		const word = c.cls.find((w) => w !== "page") ?? (c.spec ? "cell" : "folder");
+		const kind = isPage(c) ? "page" : c.cls.includes("block") ? "block" : word;
+		return { name: c.name, icon: c.icon, kind, spec: c.spec };
+	};
 	const pathOf = (id: string) =>
 		`/c/${[...above(id), find(id) as Cell].map((c) => encodeURIComponent(c.name)).join("/")}`;
 
@@ -276,27 +303,46 @@ export function openSpace(options: SpaceOptions = {}): Space {
 
 	// -- The tab
 
-	/** The whole sidebar: what is folded now goes out as null. */
+	/** The whole tree: what is folded now goes out as null. */
 	const drawSidebar = (folded: string[] = []) => {
-		const props: Record<string, unknown> = { unfolded };
-		for (const id of [ROOT, ...unfolded]) {
-			const listed = inside(id, "page");
-			props[inProp(id)] = listed.map((p) => p.id);
-			for (const p of listed) props[pageProp(p.id)] = lookOf(p);
-		}
+		const props: Record<string, unknown> = {};
 		for (const id of folded) props[inProp(id)] = null;
-		send(SIDEBAR, TYPES.sidebar, props);
+		for (const id of [ROOT, ...unfolded, ...(solo && solo !== open ? [solo] : [])]) {
+			const limit = limits.get(id) ?? STEP;
+			const listed = inside(id).slice(0, limit);
+			props[inProp(id)] = { cells: listed.map((c) => c.id), more: inside(id).length > limit };
+			for (const c of listed)
+				props[cellProp(c.id)] = { ...lookOf(c), inside: inside(c.id).length > 0 };
+		}
+		send(CELLS, TYPES.cells, props);
+		send(SIDEBAR, TYPES.sidebar, { unfolded });
+	};
+
+	/** The Cell on the stage, where it is shown as it is. */
+	const drawCell = () => {
+		const c = find(solo);
+		if (!c || solo === open) return;
+		const trail: Crumb[] = above(c.id).map((p) => ({ id: p.id, ...lookOf(p) }));
+		const props: CellProps = {
+			...lookOf(c),
+			trail,
+			cls: c.cls,
+			version: c.spec && "1",
+			attributes: [],
+			args: "",
+		};
+		send([...CELLS, c.id], TYPES.cell, props);
 	};
 
 	const named = (path: string): string | null => {
 		const parts = path.split("/").slice(2).map(decodeURIComponent);
 		if (parts.length === 1 && parts[0].startsWith("@")) {
 			const id = parts[0].slice(1);
-			return find(id)?.cls.includes("page") ? id : null;
+			return find(id) ? id : null;
 		}
 		let id = ROOT;
 		for (const name of parts) {
-			const next = inside(id, "page").find((p) => p.name === name);
+			const next = inside(id).find((c) => c.name === name);
 			if (!next) return null;
 			id = next.id;
 		}
@@ -309,22 +355,22 @@ export function openSpace(options: SpaceOptions = {}): Space {
 		const id = home
 			? find(solo)
 				? solo
-				: (inside(ROOT, "page")[0]?.id ?? "")
+				: (inside(ROOT).find(isPage)?.id ?? "")
 			: path.startsWith("/c/")
 				? named(path)
 				: null;
 		if (id === null) {
-			send(SOLO, TYPES.solo, { page: "", missing: uri });
+			send(SOLO, TYPES.solo, { cell: "", missing: uri });
 			return;
 		}
-		if (id && id !== open) {
-			endPage();
-			beginPage(id);
-			unfolded = [...new Set([...unfolded, ...above(id).map((p) => p.id)])];
-			drawSidebar();
-		}
+		if (solo && solo !== open) erase([...CELLS, solo]);
+		if (id && id !== solo) unfolded = [...new Set([...unfolded, ...above(id).map((p) => p.id)])];
 		solo = id;
-		send(SOLO, TYPES.solo, { page: id, missing: "" });
+		if (id !== open) endPage();
+		if (id !== open && isPage(find(id))) beginPage(id);
+		drawSidebar();
+		drawCell();
+		send(SOLO, TYPES.solo, { cell: id, missing: "" });
 		if (!id) return;
 		const url = `${pathOf(id)}${query && !home ? `?${query}` : ""}`;
 		if (url !== uri) send(NAV, "History", { action: "replace", uri: url });
@@ -365,8 +411,12 @@ export function openSpace(options: SpaceOptions = {}): Space {
 				if (ev.at[0] === NAV[0]) go(text("value"));
 				else keep(ev);
 				break;
-			case "page.fold": {
-				const id = text("page");
+			case "cell.more":
+				limits.set(text("cell"), (limits.get(text("cell")) ?? STEP) + STEP);
+				drawSidebar();
+				break;
+			case "cell.fold": {
+				const id = text("cell");
 				unfolded = unfolded.filter((u) => u !== id);
 				if (ev.open) unfolded.push(id);
 				drawSidebar(ev.open ? [] : [id]);
@@ -430,11 +480,8 @@ export function openSpace(options: SpaceOptions = {}): Space {
 		const c = find(id);
 		if (!c) return;
 		cells = cells.filter((x) => x.id !== id);
-		if (c.cls.includes("page")) {
-			drawSidebar();
-			return;
-		}
-		if (c.parent !== open) return;
+		drawSidebar();
+		if (c.parent !== open || !c.cls.includes("block")) return;
 		drawRows();
 		endBlock(id);
 	};
@@ -452,9 +499,12 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	init(MENU, TYPES.menu);
 	init(SIDEBAR, TYPES.sidebar);
 	init(SOLO, TYPES.solo);
+	init(CELLS, TYPES.cells);
+	init(RUNS, TYPES.runs);
 	init(PAGES, TYPES.pages);
 	watch(NAV, "change");
-	watch(SIDEBAR, "page.fold", "page.add");
+	watch(SIDEBAR, "cell.fold", "page.add");
+	watch(CELLS, "cell.more");
 	watch(PAGES, "page.restart");
 	if (!booting) {
 		send(MENU, TYPES.menu, { recipes });
@@ -476,7 +526,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 		go,
 		add: (c) => {
 			cells.push(c);
-			if (c.cls.includes("page")) drawSidebar();
+			drawSidebar();
 			if (c.cls.includes("block") && c.parent === open) {
 				drawRows();
 				beginBlock(c.id);
@@ -487,6 +537,23 @@ export function openSpace(options: SpaceOptions = {}): Space {
 			Object.assign(find(id) as Cell, look);
 			drawSidebar();
 			drawPage();
+			drawCell();
+		},
+		classify: (id, cls) => {
+			(find(id) as Cell).cls = cls;
+			// The tab asks again how it opens.
+			if (id !== solo) drawSidebar();
+			else if (isPage(find(id)) !== (id === open)) {
+				if (id === open) endPage();
+				go(`/c/@${id}`);
+			} else {
+				drawSidebar();
+				drawCell();
+			}
+		},
+		ran: (id, run) => {
+			const all = { state: "going", began: 1, ended: null, error: "", ...run };
+			send(RUNS, TYPES.runs, { runs: [{ cell: id, ...all }] }, RUNS_RAN);
 		},
 		run: (id, state, error = "") => {
 			const c = find(id) as Cell;

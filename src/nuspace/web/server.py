@@ -1,4 +1,4 @@
-"""The Spec ``web``: the server, and a cell for each window, which comes back to it by its name."""
+"""The Spec ``web``: the server, and a Cell for each window, which comes back to it by its name."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ __all__ = ["WEB", "Serving", "Window", "web"]
 
 
 class Serving(nu.Shape):
-    """Where one start of a space serves. Bound around ``ctl``, as it is not for the cell to keep."""
+    """Where one start of a space serves. Bound around ``ctl``, as it is not for the Cell to keep."""
 
     host = nu.StrRef.slot()
     port = nu.IntRef.slot()
@@ -59,9 +59,9 @@ class Window(WsSession):
 
 
 def web() -> nu.Nu:
-    """The program of ``/web``: serve, and run the cell of each window for as long as it is open.
+    """The program of ``/web``: serve, and run the Cell of each window for as long as it is open.
 
-    The cell of a window that closes stays, under ``tabs`` beside it. It needs
+    The Cell of a window that closes stays, under ``tabs`` beside it. It needs
     :class:`Serving` and ``Blobs``, which it serves, and never ends by itself.
     """
     tabs = Cell.from_id(Here.cell) / "tabs"

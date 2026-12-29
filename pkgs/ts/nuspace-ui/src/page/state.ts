@@ -7,8 +7,8 @@
 // names leaves the Page (./Page.tsx).
 
 import type { Path } from "@nustackdev/ui-core";
-import { type FocusAt, nodeAt } from "@nustackdev/ui-kit";
-import { LOCAL, patchLocal, useLocal } from "../core/local";
+import type { FocusAt } from "@nustackdev/ui-kit";
+import { patchLocal, readLocal, useLocal } from "../core/local";
 
 /**
  * Where the caret should land next, parked until the Block can take it.
@@ -24,11 +24,11 @@ import { LOCAL, patchLocal, useLocal } from "../core/local";
  * serialisable, so it is kept beside this state by `id`
  * (./focus/useFocusRouting.ts), never in it.
  */
-export type FocusReq = {
+export type ParkedRequest = {
 	/** Names the request, and the hook kept beside it, if any. */
 	id: number;
 	/** The Block, or the token of an add not answered yet. */
-	blockId: string;
+	block: string;
 	at: FocusAt;
 	/** Appended to the document before it is focused. */
 	markdown?: string;
@@ -54,7 +54,7 @@ export type InputLine = "end" | "summoned";
 
 export type SlashState = {
 	/** The Block the line it is open on sits after. Null at the top. */
-	blockId: string | null;
+	after: string | null;
 	query: string;
 	/** The line's input, which the menu stays pinned to while the page scrolls. */
 	anchor: HTMLElement;
@@ -63,7 +63,7 @@ export type SlashState = {
 
 export type EditorState = {
 	/** Focus requests waiting for their Block, oldest first. At most one pulls. */
-	requests: FocusReq[];
+	requests: ParkedRequest[];
 	selected: string[];
 	/** Where a selection extended with Shift started. */
 	anchor: string | null;
@@ -110,11 +110,11 @@ export type EditorPatch = Partial<EditorState> | ((e: EditorState) => Partial<Ed
 export function pruneEditor(e: EditorState, left: ReadonlySet<string>): Partial<EditorState> {
 	const stays = (id: string | null) => id === null || !left.has(id);
 	return {
-		requests: e.requests.filter((r) => stays(r.blockId)),
+		requests: e.requests.filter((r) => stays(r.block)),
 		selected: e.selected.filter(stays),
 		anchor: stays(e.anchor) ? e.anchor : null,
 		leaving: e.leaving.filter(stays),
-		slash: e.slash && stays(e.slash.blockId) ? e.slash : null,
+		slash: e.slash && stays(e.slash.after) ? e.slash : null,
 		ghost: e.ghost && stays(e.ghost.after) ? e.ghost : null,
 	};
 }
@@ -127,7 +127,7 @@ export function useEditorState(page: Path): EditorState {
 /** The editor state as it is now, outside a render: for a handler that
  *  patched a moment ago and must not act on the render's copy. */
 export function readEditor(page: Path): EditorState {
-	return (nodeAt(page)?.props[LOCAL] as EditorState | undefined) ?? EMPTY_EDITOR;
+	return readLocal(page, EMPTY_EDITOR);
 }
 
 export function patchEditor(page: Path, patch: EditorPatch): void {

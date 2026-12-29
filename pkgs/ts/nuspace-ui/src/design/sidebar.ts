@@ -8,7 +8,7 @@
 // Five pieces, one variant each (../sidebar/): the header, the footer, the
 // section, the row and the action row. Every row is the same 28px line: an
 // icon lane, a truncating label in `ink-2`, and one optional trailing thing
-// (a shortcut, a count or a hover action). The kit's state washes: hover is
+// (a shortcut or a hover action). The kit's state washes: hover is
 // `bg-hover`, press and selected `bg-press`, a selected row holds under the
 // pointer and presses to `bg-press-strong`. The text never changes hue, it
 // steps up to the primary tier. A tree row is the same row, indented.
@@ -17,18 +17,18 @@
 //
 // ```
 //  |<- 8 + depth*20 ->|<- 20 ->|<- 8 ->| label ... |<- trailing ->|<- 6 ->|
-//  |                  |  icon  |       | truncates | shortcut,    |       |
-//  |                  |        |       |           | count, action|       |
+//  |                  |  icon  |       | truncates | shortcut or  |       |
+//  |                  |        |       |           | action       |       |
 // ```
 //
 // Everything resolves to kit L2/L4 semantic names or the nuspace frame roles
 // in ./theme.css. No raw hex.
 //
 // Source docs (do not paraphrase without re-reading):
-//   go/projects/nustackdev/design/space-radius.md   §4 row heights, §1 grid
-//   go/projects/nustackdev/design/palette.md        §2.2 text tiers, §2.4 wash
-//   go/projects/nustackdev/design/motion.md         §3 nav rows
-//   go/projects/nustackdev/design/a11y.md           §4 aria, §5 focus ring
+//   go/projects/nustackdev/design/systems/kit/space-radius.md   §4 row heights, §1 grid
+//   go/projects/nustackdev/design/systems/kit/palette.md        text, states
+//   go/projects/nustackdev/design/systems/kit/motion.md         §3 nav links
+//   go/projects/nustackdev/design/systems/kit/a11y.md           §1 focus ring, §4 aria
 
 import { cn } from "@nustackdev/ui-kit";
 import { chromeBar } from "./shell";
@@ -281,23 +281,27 @@ export function sidebarChevron(open: boolean): string {
 
 /**
  * The label on a link row, on top of a kit `NavLink`: a real anchor, but the
- * row paints the look, so all of NavLink's washes are zeroed.
+ * row paints the look, so all of NavLink's washes are zeroed. A Page in
+ * `ink-2`, what isn't one a tier back.
  */
-export const sidebarLink = cn(
-	"h-full min-w-0 flex-1 gap-0 px-0",
-	"text-lg font-normal text-text-secondary",
-	"bg-transparent hover:bg-transparent active:bg-transparent hover:text-text-primary group-hover/row:text-text-primary",
-	"aria-[current=page]:bg-transparent aria-[current=page]:font-normal aria-[current=page]:text-text-primary",
-	"data-[active=true]:bg-transparent data-[active=true]:font-normal data-[active=true]:text-text-primary",
-	"focus-visible:ring-offset-0",
-);
+export function sidebarLink(page: boolean): string {
+	return cn(
+		"h-full min-w-0 flex-1 gap-2 px-0",
+		"text-lg font-normal",
+		page ? "text-text-secondary" : "text-text-muted",
+		"bg-transparent hover:bg-transparent active:bg-transparent hover:text-text-primary group-hover/row:text-text-primary",
+		"aria-[current=page]:bg-transparent aria-[current=page]:font-normal aria-[current=page]:text-text-primary",
+		"data-[active=true]:bg-transparent data-[active=true]:font-normal data-[active=true]:text-text-primary",
+		"focus-visible:ring-offset-0",
+	);
+}
 
 /** The label on a row that is not a link. */
 export const sidebarLabel = "flex h-full min-w-0 flex-1 cursor-default select-none items-center";
 
 export const sidebarTitle = "min-w-0 flex-1 truncate";
 
-/** A trailing shortcut or count: always shown, at the row's end. */
+/** A trailing shortcut: always shown, at the row's end. */
 export const sidebarTrailing = "ml-2 shrink-0";
 
 /**
@@ -321,15 +325,6 @@ export const sidebarHoverAction = cn(
  * ring: the fold chevron's size, so a row's controls read as one set.
  */
 export const sidebarRowAction = sidebarControlWash;
-
-/* ============================== Tree ===================================== */
-
-/**
- * What an open page with no pages inside shows under itself: the kit's
- * `EmptyState`, one row tall, at the child's indent. Pair with
- * `sidebarIndent(depth + 1)`.
- */
-export const sidebarNoPages = "h-7 items-start py-0";
 
 /* ============================== Loading ================================== */
 

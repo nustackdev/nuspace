@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 __all__ = ["MembershipRef"]
 
 
-class Added(Command):
+class BlockAdded(Command):
     """Answers an add: the Block that ``token`` became, or why there is none."""
 
     _op = "membership.added"
@@ -41,4 +41,4 @@ class MembershipRef(Facet):
 
     def added(self, token: nu.StrArg, *, block: nu.StrArg = "", error: nu.StrArg = "") -> nu.Nu:
         """Answer an add, with one of the two."""
-        return Added(self._ref, token, block, error)
+        return BlockAdded(self._ref, token, block, error)

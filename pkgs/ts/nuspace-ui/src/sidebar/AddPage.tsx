@@ -5,7 +5,7 @@
 // rows stay mounted, hidden; a click on a title lights its first row.
 //
 // A kit `CommandPalette`, which brings the dialog, the arrows, Enter and
-// Escape. Where the new Page goes is the request's (./add.ts).
+// Escape. Where the new Page goes is the request's (../core/addPage.ts).
 
 import {
 	CommandEmpty,
@@ -16,11 +16,11 @@ import {
 	CommandPalette,
 } from "@nustackdev/ui-kit";
 import { useEffect, useRef, useState } from "react";
+import { addPage, closeAddPage, useAddParent } from "../core/addPage";
+import { useRecipes } from "../core/recipes";
 import { menuItem, menuPackage } from "../design";
 import { MenuKeys, PackageEntry, RecipeEntry } from "../menu/Entry";
 import { menuPackages } from "../menu/rank";
-import { useRecipes } from "../menu/recipes";
-import { addPage, closeAddPage, useAddParent } from "./add";
 
 export function AddPage() {
 	const parent = useAddParent();

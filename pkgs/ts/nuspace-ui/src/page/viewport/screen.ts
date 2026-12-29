@@ -3,13 +3,14 @@
 // kept on the node for the program's `viewport.size` read.
 
 import type { Path } from "@nustackdev/ui-core";
+import { pathKey } from "@nustackdev/ui-kit";
 import { type RefObject, useEffect } from "react";
 import { emitPage, VIEWPORT } from "../../core/wire";
 import { keepSize } from "../ref";
 
 /** Viewport's screen on the PageRun at `path`, while `on`: its size report and read. */
 export function useScreen(path: Path, viewport: RefObject<HTMLElement | null>, on: boolean): void {
-	const key = path.join("\0");
+	const key = pathKey(path);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
 	useEffect(() => {
 		const vp = viewport.current;

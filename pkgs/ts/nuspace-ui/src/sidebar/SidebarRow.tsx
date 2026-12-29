@@ -1,16 +1,19 @@
 // The row: the one line everything in the sidebar is. An icon lane, a label,
 // and one optional trailing thing, a shortcut or hover actions (`RowAction`).
 //
-// A row with a `place` is a Page in the tree: its label is a real anchor, so
+// A row with a `place` is a Cell in the tree: its label is a real anchor, so
 // the shell's anchor catcher takes a plain click and a Cmd click stays the
 // browser's, and Enter or Space on the row clicks it the same way. A
-// right-click opens the menu of the Page. A row without one is a button.
+// right-click on a Page opens its menu. A row without one is a button.
 //
 // The row, not the anchor, is the focusable item: one tab stop for the whole
 // body (./focus.ts), the anchor out of the tab order.
 
 import { IconButton, NavLink, ROVING_KEY, Shortcut } from "@nustackdev/ui-kit";
 import type * as React from "react";
+import { RunDot } from "../cell/RunDot";
+import { PAGE_ATTR } from "../core/addPage";
+import { cellHref } from "../core/wire";
 import {
 	sidebarHoverAction,
 	sidebarIndent,
@@ -23,7 +26,6 @@ import {
 	sidebarTrailing,
 } from "../design";
 import { PageContextMenu } from "../menu/PageMenu";
-import { PAGE_ATTR } from "./add";
 import { useSidebarNav } from "./focus";
 
 /** The one thing a row may carry at its end. */
@@ -33,16 +35,16 @@ export type Trailing =
 	/** A control shown on hover, on keyboard focus and while its menu is open. */
 	| { action: React.ReactNode };
 
-/** Where a row is in the tree. */
+/** The Cell of a row, and where it is in the tree. */
 export type TreePlace = {
-	page: string;
-	/** Where its link goes. */
-	href: string;
-	depth: number;
-	/** 1-based, and the number of its siblings. */
+	cell: string;
+	/** Whether it is a Page, which has a menu. Any other shows a step back. */
+	page: boolean;
+	/** 1-based, and the number of its siblings, -1 when that isn't known. */
 	pos: number;
 	size: number;
-	open: boolean;
+	/** Undefined for one with nothing in it. */
+	open: boolean | undefined;
 };
 
 export type SidebarRowProps = {
@@ -51,8 +53,10 @@ export type SidebarRowProps = {
 	/** The icon lane: a glyph, or for a tree row the icon and the chevron that swaps in. */
 	icon: React.ReactNode;
 	label: string;
-	/** For a tree row, which is a link. Left out, the row is a button. */
+	/** For the row of a Cell, which is a link. Left out, the row is a button. */
 	place?: TreePlace;
+	/** How deep it is in the tree. Left out for a row outside it. */
+	depth?: number;
 	selected?: boolean;
 	trailing?: Trailing;
 	/** A button row's press: a click, Enter or Space. */
@@ -66,6 +70,7 @@ export function SidebarRow({
 	icon,
 	label,
 	place,
+	depth,
 	selected = false,
 	trailing,
 	onClick,
@@ -86,14 +91,14 @@ export function SidebarRow({
 
 	const row = (
 		<div
-			className={sidebarRow(selected, !place)}
-			style={place && sidebarIndent(place.depth)}
+			className={sidebarRow(selected, depth === undefined)}
+			style={depth === undefined ? undefined : sidebarIndent(depth)}
 			role="treeitem"
 			tabIndex={tabKey === rowKey ? 0 : -1}
-			{...{ [ROVING_KEY]: rowKey, [PAGE_ATTR]: place?.page }}
+			{...{ [ROVING_KEY]: rowKey, [PAGE_ATTR]: place?.page ? place.cell : undefined }}
 			aria-selected={selected}
 			aria-expanded={place?.open}
-			aria-level={place && place.depth + 1}
+			aria-level={depth === undefined ? undefined : depth + 1}
 			aria-posinset={place?.pos}
 			aria-setsize={place?.size}
 			onFocus={(e) => {
@@ -107,11 +112,12 @@ export function SidebarRow({
 				<NavLink
 					size="sm"
 					active={selected}
-					href={place.href}
+					href={cellHref(place.cell)}
 					tabIndex={-1}
-					className={sidebarLink}
+					className={sidebarLink(place.page)}
 				>
 					<span className={sidebarTitle}>{label}</span>
+					<RunDot cell={place.cell} />
 				</NavLink>
 			) : (
 				<span className={sidebarLabel}>
@@ -122,7 +128,7 @@ export function SidebarRow({
 		</div>
 	);
 
-	return place ? <PageContextMenu page={place.page}>{row}</PageContextMenu> : row;
+	return place?.page ? <PageContextMenu page={place.cell}>{row}</PageContextMenu> : row;
 }
 
 function TrailingThing({ trailing }: { trailing: Trailing }) {

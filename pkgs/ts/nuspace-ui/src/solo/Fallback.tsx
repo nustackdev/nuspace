@@ -1,20 +1,12 @@
 // What the stage shows in place of a Page: never a blank one. Each says why
 // and has the way on.
 
-import {
-	Alert,
-	AlertDescription,
-	AlertIcon,
-	AlertTitle,
-	Button,
-	EmptyState,
-	Spinner,
-	useAfter,
-} from "@nustackdev/ui-kit";
+import { Button, EmptyState, Spinner, useAfter } from "@nustackdev/ui-kit";
 import type * as React from "react";
+import { RunError } from "../cell/RunError";
+import { openAddPage } from "../core/addPage";
 import { emitPages } from "../core/wire";
-import { docContentTrack, docPageAbsent, docStatusTrace } from "../design";
-import { openAddPage } from "../sidebar/add";
+import { docContentTrack, docPageAbsent } from "../design";
 import { PageSkeleton } from "./PageSkeleton";
 
 /** A Page that failed: its error, and Restart. */
@@ -22,13 +14,7 @@ export function Failed({ page, error }: { page: string; error: string }) {
 	return (
 		<div className={docPageAbsent}>
 			<div className={docContentTrack}>
-				<Alert tone="danger">
-					<AlertIcon />
-					<div className="min-w-0 flex-1">
-						<AlertTitle>This page failed</AlertTitle>
-						<AlertDescription className={docStatusTrace}>{error}</AlertDescription>
-					</div>
-				</Alert>
+				<RunError title="This page failed" error={error} />
 				<Button
 					variant="ghost"
 					size="sm"

@@ -50,9 +50,10 @@ async def test_the_sidebar_by_mouse_by_keys_and_as_others_change_it(tmp_path, br
         await is_at("notes", "growth/release/notes")
         await shows("growth", "release", "notes", "team", "plan")
 
-        # By the keys: up, fold, step out, fold, down, open, unfold a Page with none inside.
+        # By the keys: up to the Block over it, step out, fold, step out, fold, down, open, unfold.
+        text = window.get_by_role("treeitem", name="markdown")
         await row("notes").focus()
-        for key in ("ArrowUp", "ArrowLeft", "ArrowLeft", "ArrowLeft"):
+        for key in ("ArrowUp", "ArrowLeft", "ArrowLeft", "ArrowLeft", "ArrowLeft"):
             await keys.press(key)
         await shows("growth", "plan")
         await expect(row("growth")).to_be_focused()
@@ -61,14 +62,15 @@ async def test_the_sidebar_by_mouse_by_keys_and_as_others_change_it(tmp_path, br
         await is_at("plan", "plan")
         await keys.press("ArrowUp")
         await keys.press("ArrowDown")
+        await expect(text).to_have_count(0)
         await keys.press("ArrowRight")
-        await expect(window.get_by_text("No pages inside")).to_be_visible()
+        await expect(text).to_be_visible()
 
         # What is folded stays folded, and what isn't stays open.
         await window.reload()
         await is_at("plan", "plan")
         await shows("growth", "plan")
-        await expect(window.get_by_text("No pages inside")).to_be_visible()
+        await expect(text).to_be_visible()
         await row("growth").hover()
         await row("growth").get_by_label("Expand").click()
         await shows("growth", "release", "team", "plan")

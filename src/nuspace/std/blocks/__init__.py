@@ -7,11 +7,11 @@
 """
 
 from . import examples, inputs, media
-from .markdown import MARKDOWN, MARKDOWN_RECIPE
-from .table import TABLE, TABLE_RECIPE
+from .markdown import MARKDOWN, MARKDOWN_RECIPE, Text
+from .table import TABLE, TABLE_RECIPE, Sheet
 
 
-__all__ = ["RECIPES", "SPECS"]
+__all__ = ["RECIPES", "SPECS", "Sheet", "Text"]
 
 
 SPECS = (MARKDOWN, TABLE, *media.SPECS, *inputs.SPECS, *examples.SPECS)

@@ -5,8 +5,8 @@
 // needs, where the focus has to be and what the key does there, is not in the
 // code. Change a binding and change its line here.
 
+import { NEW_INSIDE_KEYS, NEW_PAGE_KEYS } from "../core/addPage";
 import { KEYS_KEYS } from "../core/keys";
-import { NEW_INSIDE_KEYS, NEW_PAGE_KEYS } from "../sidebar/add";
 import { SIDEBAR_KEYS } from "../sidebar/collapse";
 
 /** One line: what it does, and its keys. More than one entry in `keys` is "either of these". */

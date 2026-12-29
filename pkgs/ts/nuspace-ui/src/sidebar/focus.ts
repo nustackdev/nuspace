@@ -1,7 +1,7 @@
 // The sidebar body's one tab stop.
 //
 // The body is one tab stop and the arrows move through every row in it, in
-// the order they are drawn: New page, then the Pages. A body with fifty rows is
+// the order they are drawn: New page, then the Cells. A body with fifty rows is
 // otherwise fifty tab stops. Section titles are not rows: the arrows pass them
 // by.
 //
@@ -29,7 +29,7 @@ export type SidebarFocus = RovingFocus & {
 	onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void;
 };
 
-/** `keys` is every row in render order; `selectedKey` the row of the Page on the stage. */
+/** `keys` is every row in render order; `selectedKey` the row of the Cell on the stage. */
 export function useSidebarFocus(keys: string[], selectedKey: string | null): SidebarFocus {
 	const roving = useRovingFocus(keys, selectedKey);
 	const { tabKey, setActiveKey, handleArrows } = roving;

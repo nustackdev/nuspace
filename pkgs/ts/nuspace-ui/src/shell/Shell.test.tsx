@@ -2,13 +2,23 @@
 // server (../testing/space.ts). What the keys and the menus do is here; what
 // CSS and the layout do is checked in a real browser.
 
-import { History, TooltipProvider } from "@nustackdev/ui-kit";
+import { History, ROVING_KEY, TooltipProvider } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import "../cell/Cell";
+import { closeAddPage } from "../core/addPage";
 import { register } from "../core/wire";
-import { closeAddPage } from "../sidebar/add";
-import { block, openSpace, page, RECIPES, type Space, type SpaceOptions } from "../testing/space";
+import {
+	block,
+	openSpace,
+	page,
+	plain,
+	RECIPES,
+	type Space,
+	type SpaceOptions,
+	STEP,
+} from "../testing/space";
 import { Shell } from "./Shell";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -54,14 +64,16 @@ const move = () => act(() => space.go(History.current().url));
 
 const sidebar = () => host.querySelector<HTMLElement>("aside") as HTMLElement;
 const stage = () => host.querySelector<HTMLElement>("main") as HTMLElement;
+const tree = () => sidebar().querySelector<HTMLElement>('[role="tree"][aria-label="Space"]');
 const rows = () =>
-	[...sidebar().querySelectorAll<HTMLElement>("[data-row-page]")].map(
-		(r) => `${"  ".repeat(Number(r.getAttribute("aria-level")) - 1)}${r.dataset.rowPage}`,
+	[...(tree()?.querySelectorAll<HTMLElement>("[aria-level]") ?? [])].map(
+		(r) => `${"  ".repeat(Number(r.getAttribute("aria-level")) - 1)}${r.getAttribute(ROVING_KEY)}`,
 	);
 const row = (id: string) =>
-	sidebar().querySelector<HTMLElement>(`[data-row-page="${id}"]`) as HTMLElement;
+	sidebar().querySelector<HTMLElement>(`[${ROVING_KEY}="${id}"]`) as HTMLElement;
 const selected = () =>
-	sidebar().querySelector<HTMLElement>('[aria-selected="true"]')?.dataset.rowPage ?? null;
+	sidebar().querySelector<HTMLElement>('[aria-selected="true"]')?.getAttribute(ROVING_KEY) ?? null;
+const dot = (at: HTMLElement) => at.querySelector<HTMLElement>('[data-slot="status-dot"]');
 const button = (at: HTMLElement, label: string) =>
 	at.querySelector<HTMLElement>(`button[aria-label="${label}"]`) as HTMLElement;
 const named = (at: ParentNode, selector: string, text: string) =>
@@ -133,6 +145,43 @@ describe("the stage", () => {
 	});
 });
 
+describe("a cell that is no page", () => {
+	const team = [plain("team"), plain("job", "team", { cls: ["nightly"], spec: "space.job" })];
+
+	it("shows as it is, with a way to those above and in it", () => {
+		window.history.replaceState(null, "", "/c/team/job");
+		open({ cells: [...CELLS, ...team, page("report", "job")] });
+		expect(stage().querySelector("h1")?.textContent).toBe("job");
+		expect(stage().querySelector("header")?.textContent).toBe("teamjob");
+		expect(button(stage(), "Page menu")).toBeNull();
+		expect(stage().textContent).toContain("nightly");
+		expect(stage().textContent).toContain("space.job 1");
+		expect(stage().textContent).toContain("Never ran");
+		act(() => space.ran("job", { state: "failed", ended: 2, error: "boom" }));
+		expect(stage().querySelector('[role="alert"]')?.textContent).toContain("boom");
+		expect(selected()).toBe("job");
+		click(named(stage().querySelector('[aria-label="Children"]') as HTMLElement, "a", "report"));
+		move();
+		expect(stage().querySelector('[data-testid="page"]')).not.toBeNull();
+		click(named(stage(), "header a", "job"));
+		move();
+		expect(stage().querySelector("h1")?.textContent).toBe("job");
+	});
+
+	it("becomes a page and stops being one in its place", () => {
+		window.history.replaceState(null, "", "/c/team/job");
+		open({ cells: [...CELLS, ...team] });
+		act(() => space.classify("job", ["page"]));
+		expect(stage().querySelector('[data-testid="page"]')).not.toBeNull();
+		expect(stage().querySelector("h1")).toBeNull();
+		expect(button(stage(), "Page menu")).not.toBeNull();
+		act(() => space.classify("job", []));
+		expect(stage().querySelector('[data-testid="page"]')).toBeNull();
+		expect(stage().querySelector("h1")?.textContent).toBe("job");
+		expect(window.location.pathname).toBe("/c/team/job");
+	});
+});
+
 describe("the sidebar", () => {
 	it("opens a page by its row, with the ones above it unfolded", () => {
 		open();
@@ -145,7 +194,7 @@ describe("the sidebar", () => {
 		expect(document.title).toBe("plan");
 
 		act(() => space.go("/c/@notes"));
-		expect(rows()).toEqual(["growth", "  release", "    notes", "plan"]);
+		expect(rows()).toEqual(["growth", "  release", "    notes", "  goals", "plan"]);
 		expect(selected()).toBe("notes");
 		const rail = host.querySelectorAll("aside")[1];
 		expect(rail.querySelector('[aria-current="page"]')?.getAttribute("href")).toBe("/c/@growth");
@@ -174,15 +223,64 @@ describe("the sidebar", () => {
 		expect(rows()).toEqual(["growth", "plan", "extra"]);
 	});
 
-	it("says so under a page with none inside, once it knows", () => {
-		open();
-		click(button(row("plan"), "Expand"));
-		expect(sidebar().textContent).not.toContain("No pages inside");
-		answer();
-		expect(sidebar().textContent).toContain("No pages inside");
+	it("shows every cell, and only a page has a menu and a plus", () => {
+		const table = { ...RECIPES[1], id: "nuspace.table", icon: "lucide:table" };
+		const cells = [
+			...CELLS,
+			block("numbers", "growth", { spec: "nuspace.table" }),
+			plain("team"),
+			plain("job", "team", { spec: "space.job" }),
+		];
+		open({ cells, recipes: [...RECIPES, table], unfolded: ["growth", "team"] });
+		expect(rows()).toEqual([
+			"growth",
+			"  release",
+			"  goals",
+			"  numbers",
+			"plan",
+			"team",
+			"  job",
+		]);
+		const buttons = (id: string) =>
+			[...row(id).querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
+		expect(buttons("growth")).toEqual(["Collapse", "Add page in growth", "Actions for growth"]);
+		expect(buttons("plan")).toEqual(["Add page in plan", "Actions for plan"]);
+		expect(buttons("team")).toEqual(["Collapse"]);
+		expect(buttons("job")).toEqual([]);
+		expect(row("growth").querySelector('[data-kind="gricon"]')).not.toBeNull();
+		const icon = (id: string) =>
+			row(id).querySelector('[data-kind="lucide"]')?.getAttribute("class");
+		expect(icon("team")).toContain("folder");
+		expect(icon("job")).toContain("box");
+		expect(icon("numbers")).toContain("table");
 		click(button(sidebar(), "Collapse all"));
 		answer();
-		expect(sidebar().textContent).not.toContain("No pages inside");
+		expect(rows()).toEqual(["growth", "plan", "team"]);
+	});
+
+	it("has the next children of a cell show when asked, by its last row", () => {
+		const many = Array.from({ length: 2 * STEP }, (_, i) => plain(`c${i}`, "team"));
+		open({ cells: [page("growth"), plain("team"), ...many, page("plan")], unfolded: ["team"] });
+		expect(rows().slice(-3)).toEqual([`  c${STEP - 1}`, "  +more/team", "plan"]);
+		expect(row("c0").getAttribute("aria-setsize")).toBe("-1");
+		press(row("+more/team"), "Enter");
+		expect(space.heard.at(-1)).toMatchObject({ event: "cell.more", cell: "team" });
+		answer();
+		expect(rows()).toHaveLength(2 * STEP + 3);
+		expect(row("+more/team")).toBeNull();
+	});
+
+	it("says by a dot how the last run of a cell does", () => {
+		open();
+		expect(dot(row("growth"))).toBeNull();
+		act(() => space.ran("growth", { began: 5 }));
+		expect(dot(row("growth"))?.dataset.tone).toBe("ok");
+		expect(dot(row("growth"))?.getAttribute("aria-label")).toMatch(/^Running since /);
+		act(() => space.ran("growth", { state: "failed", began: 5, ended: 6 }));
+		expect(dot(row("growth"))?.dataset.tone).toBe("danger");
+		expect(dot(row("growth"))?.title).toMatch(/^Failed at /);
+		act(() => space.ran("growth", { state: "ok", began: 7, ended: 8 }));
+		expect(dot(row("growth"))).toBeNull();
 	});
 
 	it("walks its rows with the arrows, one tab stop for all", () => {
@@ -194,9 +292,14 @@ describe("the sidebar", () => {
 		press(row("growth"), "ArrowRight");
 		expect(document.activeElement).toBe(row("release"));
 		press(row("release"), "ArrowDown");
+		expect(document.activeElement).toBe(row("goals"));
+		press(row("goals"), "ArrowDown");
 		expect(document.activeElement).toBe(row("plan"));
+		// Nothing is in it, so there is nothing to unfold.
+		press(row("plan"), "ArrowRight");
+		expect(rows()).toHaveLength(4);
 		press(row("plan"), "ArrowUp");
-		press(row("release"), "ArrowLeft");
+		press(row("goals"), "ArrowLeft");
 		expect(document.activeElement).toBe(row("growth"));
 		press(row("growth"), "ArrowLeft");
 		expect(rows()).toEqual(["growth", "plan"]);
@@ -211,7 +314,6 @@ describe("adding a page", () => {
 
 	it("starts in an empty space, and opens the page once it is there", () => {
 		open({ cells: [] });
-		expect(sidebar().textContent).toContain("Add a page");
 		click(named(stage(), "button", "Add a page"));
 		expect(items().map((i) => i.dataset.value)).toEqual(["nuspace.page"]);
 		click(items()[0]);

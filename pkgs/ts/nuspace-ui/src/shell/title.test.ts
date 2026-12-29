@@ -1,4 +1,4 @@
-// The favicon an emoji makes, and what of a Page's icon the window takes.
+// The favicon an emoji makes, and what of a Cell's icon the window takes.
 
 import { describe, expect, it } from "vitest";
 import { DEFAULT_TITLE, emojiFavicon, showTitle, titleOf } from "./title";

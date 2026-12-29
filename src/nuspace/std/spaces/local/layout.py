@@ -6,7 +6,7 @@
     ├── .nuspace/
     │   ├── meta.json       what made it
     │   ├── stores/         all that is kept
-    │   │   ├── store.db    the cells and their Runs
+    │   │   ├── store.db    the Cells and their Runs
     │   │   ├── state.db    what they keep
     │   │   └── blobs/      images, videos and other files, a file each
     │   └── infra/          what running it needs, nothing to keep

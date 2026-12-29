@@ -1,6 +1,6 @@
 """Pages and their Blocks, and what more of them are written with.
 
-A Page is a cell with the class ``page``, a Block is a child of it with the
+A Page is a Cell with the class ``page`` and the Spec of a kind, a Block is a child of it with the
 class ``block`` and any Spec.
 
 A kind of Page is a class line, built into a Spec::
@@ -22,6 +22,7 @@ A kind of Page is a class line, built into a Spec::
 - :mod:`.executors`: how they run.
 - :mod:`.recipe`: ``add``, and what the Recipes of Pages and Blocks are made with.
 - :mod:`.params`: ``params`` and ``on_params``, for a Block.
+- :mod:`.is_page`: ``is_page``, whether a Cell is one.
 - :mod:`.failing`: ``logged``, for what is asked of a program and may fail.
 
 Behind them:
@@ -35,6 +36,7 @@ Behind them:
 from . import arrangement, membership, viewport
 from .base import Page
 from .failing import logged
+from .is_page import is_page
 from .params import on_params, params
 from .recipe import add, made, put
 from .refs import PageRunRef
@@ -45,6 +47,7 @@ __all__ = [
     "PageRunRef",
     "add",
     "arrangement",
+    "is_page",
     "logged",
     "made",
     "membership",

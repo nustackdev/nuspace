@@ -1,4 +1,4 @@
-"""The Spec ``tab``: one window. Its cell keeps what is open, so the window comes back with it."""
+"""The Spec ``tab``: one window. Its Cell keeps what is open, so the window comes back with it."""
 
 from __future__ import annotations
 
@@ -8,13 +8,14 @@ import nu
 import nustd.kv as kv
 import nustd.ui as ui
 from nucell.cell import Cell
-from nucell.combiners import ancestors_by_class
 from nucell.recipe import list_recipes
 from nucell.run import Here, rules
 from nucell.spec import Spec
+from nucell.store import ROOT
 from nucell_std.orchestration import restart_child, supervise
 from nucell_std.state import state
 from nucell_std.state.refs import keys_of
+from nuspace.cell import branch, follow_runs, look, on_trail_change, show, show_more, trail
 from nuspace.page import logged
 from nuspace.page.follow import follow
 from nuspace.page.params import Opened
@@ -24,7 +25,8 @@ from nustd.ws_server import SessionId
 
 from .nav import go
 from .refs import Tab
-from .sidebar import look, sidebar
+from .shapes import TabState
+from .sidebar import sidebar
 
 
 __all__ = ["TAB", "tab"]
@@ -50,65 +52,63 @@ async def _Recipes() -> list[dict[str, str]]:  # noqa: N802
     return await asyncio.to_thread(_offered)
 
 
-def _crumb(cell: Cell) -> nu.Dict:
-    return nu.Dict.of(id=nu.Str(cell), **look(cell))
-
-
-def _above(cell: Cell) -> nu.List:
-    """The Pages above ``cell``, top first."""
-    return nu.List(ancestors_by_class(cell, ["page"]).map(_crumb).to_list()).reversed().to_list()
-
-
-def _moved(cell: Cell) -> nu.Nu:
-    """Tells that ``cell``, or one that is above it now, is moved or changed."""
-    trail = nu.List.of(nu.Str(cell)) + cell.ancestors().to_list()
-
-    def one(id: nu.Ref) -> nu.Nu:
-        return nu.OnAny(Cell.from_id(id).on_change(), Cell.from_id(id).on_entry_change())
-
-    return nu.OnAnyEach(trail, one)
-
-
 def tab() -> nu.Nu:
-    """The program of a window: it opens what the address says, runs those Pages, and draws around them.
+    """The program of a window: it opens what the address says, runs it when it is a Page, and draws around it.
 
     It needs the window, ``ui.Session``, and a
     :class:`~nuspace.session.SessionPipe` for the Pages to reach it. It never
     ends by itself.
     """
-    opened = state(Opened).pages
+    kept, opened = state(TabState), state(Opened).pages
     pages, change = kv.atomic(keys_of(opened)), kv.atomic(opened.on_children_change())
+    fills = nu.If(kept.solo.exists(), nu.List.of(kept.solo), [])
+    filled = kv.atomic(kept.solo.on_change())
+    # What fills the stage and is no open Page is shown as it is.
+    shown = nu.List(fills).iter().filter(lambda id: keys_of(opened).contains(id).not_()).to_list()
+    branches = nu.List.of(ROOT) + kept.unfolded.fallback([]) + shown
+    unfolded = kv.atomic(kept.unfolded.on_change())
     run_pages = supervise(cells=pages, change=change, again="never")
     drawn = nu.ParallelAsync(
         nu.Reconcile(Tab.nav.on_change(), logged(go())),
-        # The address follows a rename or a move, and says so when the Page is taken out.
+        # The address follows a rename or a move, and says so when the Cell is taken out.
+        # One that becomes a Page, or stops being one, changes its place.
         nu.ReconcileLatestEach(
-            pages,
-            change,
-            lambda id: nu.ReactEvery(_moved(Cell.from_id(id)), lambda _: logged(go())),
+            kv.atomic(fills),
+            filled,
+            lambda id: nu.ReactEvery(on_trail_change(Cell.from_id(id)), lambda _: logged(go())),
         ),
         rules(page_rules(SessionPipeRef().address(), SessionId.sid, Here.run), body=run_pages),
         follow(
             pages,
             change,
             lambda run: Tab.pages[run],
-            props=lambda cell: {**look(cell), "trail": _above(cell)},
-            props_change=_moved,
+            props=lambda cell: {**look(cell), "trail": trail(cell)},
+            props_change=on_trail_change,
+        ),
+        nu.ReconcileLatestEach(
+            kv.atomic(shown), nu.OnAny(filled, change), lambda id: show(id, Tab.cells, Tab.runs)
         ),
         sidebar(),
+        nu.ReactEvery(Tab.cells.on_more(), lambda asked: logged(show_more(asked["cell"]))),
+        # In the sidebar and on the stage, once for both.
+        nu.ReconcileLatestEach(
+            kv.atomic(branches),
+            nu.OnAny(unfolded, filled, change),
+            lambda id: branch(id, Tab.cells, Tab.runs),
+        ),
         nu.ReactEvery(
             Tab.pages.on_page_restart(), lambda asked: logged(restart_child(asked["page"]))
         ),
     )
-    shown = (
-        ui.boot(Tab.nav, Tab.menu, Tab.sidebar, Tab.solo, Tab.pages)
+    booted = (
+        ui.boot(Tab.nav, Tab.menu, Tab.sidebar, Tab.solo, Tab.cells, Tab.runs, Tab.pages)
         >> Tab.menu.show(_Recipes())
         # Before any Page runs, so none starts that the address closes.
         >> logged(go())
-        >> drawn
+        >> follow_runs(Tab.runs, drawn)
     )
     # A window that has gone is no failure: this is about to be cancelled.
-    return nu.TryCatch(shown, errors=ConnectionError, catch=nu.Park())
+    return nu.TryCatch(booted, errors=ConnectionError, catch=nu.Park())
 
 
 TAB = Spec("tab", "0.1.0", tab)

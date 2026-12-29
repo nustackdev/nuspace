@@ -1,16 +1,17 @@
 // Where a new Page goes, and the keys that ask for one.
 //
 // The header's `+`, the New page row, a row's `+`, the menu of a Page and the
-// empty stage all open one popup (./AddPage.tsx), and so do the keys, from
-// anywhere. So the request is a store of its own, not a prop.
+// empty stage all open one popup (../sidebar/AddPage.tsx), and so do the
+// keys, from anywhere. So the request is a store of its own, not a prop, and in
+// core, so that none of them imports another's folder for it.
 
 import { History, isMac } from "@nustackdev/ui-kit";
 import { useEffect, useSyncExternalStore } from "react";
-import { added, awaitAdded } from "../core/answers";
-import { soloPage } from "../core/solo";
-import { emitSidebar, PAGE_ADDED, pageHref, ROOT, register } from "../core/wire";
+import { added, awaitAdded } from "./answers";
+import { soloPage } from "./solo";
+import { cellHref, emitSidebar, PAGE_ADDED, ROOT, register, TYPES } from "./wire";
 
-register("Sidebar", { handlers: { [PAGE_ADDED]: added } });
+register(TYPES.sidebar, { handlers: { [PAGE_ADDED]: added } });
 
 /** The Page the new one goes in, or `ROOT`. Null while the popup is shut. */
 let parent: string | null = null;
@@ -49,7 +50,7 @@ export function useAddParent(): string | null {
 /** Make a Page of `recipe` in `parent`, and open it once it is there. */
 export function addPage(recipe: string, parent: string): void {
 	const token = awaitAdded((page) => {
-		if (page) History.push(pageHref(page));
+		if (page) History.push(cellHref(page));
 	});
 	emitSidebar("page.add", { token, recipe, parent });
 }
@@ -60,7 +61,7 @@ export const NEW_PAGE_KEYS = ["mod", "alt", "N"] as const;
 /** The same with shift: a new Page inside the one you are on. */
 export const NEW_INSIDE_KEYS = ["mod", "alt", "shift", "N"] as const;
 
-/** What a row carries: its Page, for what acts on the Page you are on. */
+/** What the row of a Page carries: its id, for what acts on the Page you are on. */
 export const PAGE_ATTR = "data-row-page";
 
 /** The Page you are on: of the row that holds the keyboard, else the one on the stage. */

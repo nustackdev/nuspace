@@ -1,4 +1,4 @@
-// The action row, "New page" and "Add a page": the one row (./SidebarRow.tsx)
+// The action row, "New page" and "Show more": the one row (./SidebarRow.tsx)
 // as a button, its icon, a `+` unless told otherwise, its label, and its shortcut
 // when it has one.
 
@@ -11,6 +11,7 @@ export function ActionRow({
 	label,
 	icon: Icon = Plus,
 	keys,
+	depth,
 	onClick,
 }: {
 	/** What the body's focus addresses it by. */
@@ -19,6 +20,8 @@ export function ActionRow({
 	icon?: LucideIcon;
 	/** Its shortcut by key name, shown at the row's end. */
 	keys?: readonly string[];
+	/** How deep it is in the tree, for one that is in it. */
+	depth?: number;
 	onClick: () => void;
 }) {
 	return (
@@ -26,6 +29,7 @@ export function ActionRow({
 			rowKey={rowKey}
 			icon={<Icon aria-hidden="true" className={sidebarIcon(false)} />}
 			label={label}
+			depth={depth}
 			trailing={keys ? { shortcut: keys } : undefined}
 			onClick={onClick}
 		/>

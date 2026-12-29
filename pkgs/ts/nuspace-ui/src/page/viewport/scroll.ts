@@ -17,6 +17,7 @@
 // ./virtualize.ts.
 
 import type { Path } from "@nustackdev/ui-core";
+import { pathKey } from "@nustackdev/ui-kit";
 import { type RefObject, useCallback, useEffect } from "react";
 import { emitPage, type ScrollCommand, type ScrollState, VIEWPORT } from "../../core/wire";
 import { keepScroll, markApplied, usePageApplied, usePageCommand } from "../ref";
@@ -34,7 +35,7 @@ function scrollTop(vp: HTMLElement, top: number, smooth: boolean): void {
 
 /**
  * Apply one command to the viewport. False when it cannot yet: the Block it
- * names is not drawn. Scrolls the viewport alone, never the strip around it.
+ * names is not drawn. Scrolls the viewport alone.
  */
 export const applyScroll: ApplyScroll = (vp, cmd) => {
 	if (cmd.to === "top") {
@@ -107,8 +108,9 @@ export function useScroll(
 	content: RefObject<HTMLElement | null>,
 	{ scroll, apply }: { scroll: boolean; apply?: ApplyScroll },
 ): void {
+	const key = pathKey(path);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
-	const onApplied = useCallback((seq: string) => markApplied(path, seq), [path.join("\0")]);
+	const onApplied = useCallback((seq: string) => markApplied(path, seq), [key]);
 	useScrollCommands({
 		viewport,
 		content,
@@ -118,7 +120,6 @@ export function useScroll(
 		apply,
 	});
 
-	const key = path.join("\0");
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
 	useEffect(() => {
 		const vp = viewport.current;

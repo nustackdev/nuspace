@@ -1,9 +1,9 @@
-"""The screen: ``/web`` serves it, and a cell of its own keeps what is open in each window.
+"""The screen: ``/web`` serves it, and a Cell of its own keeps what is open in each window.
 
 - :mod:`.server`: the Spec ``web``, and what the command line tells it.
 - :mod:`.tab`: the Spec ``tab``, the program of one window.
-- :mod:`.nav`: from an address to an open Page.
-- :mod:`.sidebar`: the Pages as far as they are unfolded, and adding one.
+- :mod:`.nav`: from an address to an open Cell.
+- :mod:`.sidebar`: which Cells are unfolded, and adding a Page.
 - :mod:`.shapes`: what a window keeps.
 - :mod:`.refs`: what it draws.
 - :mod:`.recipe`: the Recipe ``web``, which a space starts with.

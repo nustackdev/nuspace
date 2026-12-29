@@ -22,9 +22,9 @@
 import type { Path } from "@nustackdev/ui-core";
 import { cn, markdownAt, pathKey, SKELETON_DELAY_MS, useAfter } from "@nustackdev/ui-kit";
 import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useRecipes } from "../core/recipes";
 import { emitPage } from "../core/wire";
 import { docBoxSelect, docColumn, docRow, docTail } from "../design";
-import { useRecipes } from "../menu/recipes";
 import type { PageApi, PageModel } from "./api";
 import { BlockFrame, type BlockHands } from "./BlockFrame";
 import { useBlocks } from "./blocks";
@@ -69,7 +69,7 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 	const rootRef = useRef<HTMLDivElement | null>(null);
 	const elRefs = useRef(new Map<string, HTMLElement>());
 	const endGhost = useRef<HTMLInputElement | null>(null);
-	const plusGhost = useRef<HTMLInputElement | null>(null);
+	const summonedGhost = useRef<HTMLInputElement | null>(null);
 	const index = useCallback((id: string) => blocks.findIndex((b) => b.id === id), [blocks]);
 	const editorOf = useCallback(
 		(id: string) => {
@@ -103,7 +103,7 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 		elRefs,
 		reveal,
 		endGhost,
-		plusGhost,
+		summonedGhost,
 	};
 
 	const routing = useFocusRouting(model);
@@ -177,16 +177,16 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 	// A Block whose Run ended draws no editor any more: what waits for one is
 	// let go. Here when the request comes, by the Block itself when it ends.
 	useEffect(() => {
-		for (const { blockId } of editor.requests) {
-			if (blocks[index(blockId)]?.over && !editorOf(blockId)) abandon(blockId);
+		for (const { block } of editor.requests) {
+			if (blocks[index(block)]?.over && !editorOf(block)) abandon(block);
 		}
 	}, [editor.requests, blocks, index, editorOf, abandon]);
 
 	// A request for a Block not mounted: it comes into view, so it draws and
 	// takes what waits for it.
 	useEffect(() => {
-		for (const { blockId } of editor.requests) {
-			if (index(blockId) >= 0 && !elRefs.current.has(blockId)) reveal(blockId);
+		for (const { block } of editor.requests) {
+			if (index(block) >= 0 && !elRefs.current.has(block)) reveal(block);
 		}
 	}, [editor.requests, index, reveal]);
 
@@ -264,7 +264,7 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 								// Text on its way to it stays in sight where it is, in the line
 								// or in the Block it is cut from, and shows here in the render
 								// that readies the request.
-								fed={requests.some((r) => r.blockId === id && (r.line || r.markdown) && !r.ready)}
+								fed={requests.some((r) => r.block === id && (r.line || r.markdown) && !r.ready)}
 								selected={selected.includes(id)}
 								alone={selected.length === 1 && selected[0] === id}
 								frame={view.frame}

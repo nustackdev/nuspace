@@ -1,8 +1,8 @@
-// The title and the favicon of the window: the name of the Page on the stage,
+// The title and the favicon of the window: the name of the Cell on the stage,
 // and its icon when that is an emoji. A lucide icon, or none, keeps the nu
-// logo. With no Page, or an address that leads nowhere, the defaults
-// index.html ships. A Page still on its way changes nothing, so a move goes
-// from one Page straight to the next.
+// logo. With none, or an address that leads nowhere, the defaults
+// index.html ships. One still on its way changes nothing, so a move goes
+// from one Cell straight to the next.
 //
 // The emoji is an SVG data URL written onto fresh copies of the icon links
 // index.html declares, and each link keeps its original href on a data
@@ -20,7 +20,7 @@ export type Title = {
 
 export const DEFAULT_TITLE: Title = { title: "nuspace", emoji: null };
 
-/** What the window shows for a Page. */
+/** What the window shows for a Cell. */
 export function titleOf(name: string, icon: string): Title {
 	// Only an emoji paints the favicon: a glyph or a gricon keeps the logo.
 	const parsed = parseIcon(icon);
@@ -89,8 +89,8 @@ export function showTitle(next: Title): void {
 
 /** Keep the title in step with the stage. Used once, by the shell. */
 export function useTitle(): void {
-	const { booting, page, missing, name, icon } = useSolo();
-	const none = !page || missing !== "";
+	const { booting, cell, missing, name, icon } = useSolo();
+	const none = !cell || missing !== "";
 	useEffect(() => {
 		if (booting) return;
 		if (none) showTitle(DEFAULT_TITLE);

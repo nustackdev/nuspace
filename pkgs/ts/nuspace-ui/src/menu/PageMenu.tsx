@@ -1,5 +1,5 @@
 // The menu of a Page, the same wherever the Page is: a row of the sidebar
-// (../sidebar/PagesTree.tsx) and the header over it (../solo/PageHeader.tsx),
+// (../sidebar/CellsTree.tsx) and the header over it (../solo/PaneHeader.tsx),
 // each off its `...` and a right-click.
 //
 //   Copy link         its permalink, which survives renames and moves, with
@@ -19,11 +19,11 @@ import {
 } from "@nustackdev/ui-kit";
 import { Link, Plus, RotateCcw } from "lucide-react";
 import type * as React from "react";
+import { NEW_INSIDE_KEYS, openAddPage } from "../core/addPage";
 import { copyWithToast } from "../core/clipboard";
 import { soloPage } from "../core/solo";
-import { emitPages, pageHref } from "../core/wire";
+import { cellHref, emitPages } from "../core/wire";
 import { pageMenu } from "../design";
-import { NEW_INSIDE_KEYS, openAddPage } from "../sidebar/add";
 
 // A `...` opens a kit dropdown and a right-click a kit context menu. The two
 // take the same props, so the items are written once.
@@ -36,7 +36,7 @@ function Items({ page, parts }: { page: string; parts: typeof DROPDOWN | typeof 
 	const open = soloPage() === page;
 	const link = () => {
 		const { origin, search } = window.location;
-		return `${origin}${pageHref(page)}${open ? search : ""}`;
+		return `${origin}${cellHref(page)}${open ? search : ""}`;
 	};
 	return (
 		<>

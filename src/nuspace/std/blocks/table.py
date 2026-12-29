@@ -52,7 +52,7 @@ def table() -> nu.Nu:
     """The table, equal to what is kept, both ways."""
     sheet = state(Sheet)
     synced = sync(View.table, sheet.rows, sheet.order, sheet.columns, sort=sheet.sort)
-    # Its own brackets are on ``State`` alone, and ``state`` looks the cell up in ``Store``.
+    # Its own brackets are on ``State`` alone, and ``state`` looks the Cell up in ``Store``.
     return kv.atomic_steps(synced)
 
 

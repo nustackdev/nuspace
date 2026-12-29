@@ -1,15 +1,15 @@
 // Theme ownership for the shell.
 //
-// The kit ships both themes (palette.md §2 maps every semantic role twice) and
-// flips on a single `.dark` class on <html>. Nothing was flipping it: the
-// document hardcoded `class="dark"`, so light was implemented and unreachable.
+// The kit ships both themes (its palette.md maps every semantic role twice) and
+// flips on a single `.dark` class on <html>.
 //
 // This module is the one place the class is written. It applies the stored
 // preference at import time -- before React mounts, so there is no flash --
 // and notifies subscribers on every change.
 //
-// Not part of the nustd.ui bridge. Purely browser-side, same as the router.
+// Not part of the nustd.ui bridge. Purely browser-side.
 
+import { readStored, writeStored } from "@nustackdev/ui-kit";
 import { useSyncExternalStore } from "react";
 
 export type Theme = "dark" | "light";
@@ -20,13 +20,8 @@ const DEFAULT: Theme = "dark";
 const subscribers = new Set<() => void>();
 
 function stored(): Theme | null {
-	try {
-		const v = window.localStorage.getItem(KEY);
-		return v === "dark" || v === "light" ? v : null;
-	} catch {
-		// Private mode / storage disabled. The default is still reachable.
-		return null;
-	}
+	const v = readStored(KEY);
+	return v === "dark" || v === "light" ? v : null;
 }
 
 let current: Theme = stored() ?? DEFAULT;
@@ -49,11 +44,7 @@ export function setTheme(theme: Theme): void {
 	if (theme === current) return;
 	current = theme;
 	paint(theme);
-	try {
-		window.localStorage.setItem(KEY, theme);
-	} catch {
-		// Preference is not persisted; the session still honours it.
-	}
+	writeStored(KEY, theme);
 	for (const cb of subscribers) cb();
 }
 

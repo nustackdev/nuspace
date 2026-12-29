@@ -1,14 +1,14 @@
-// Pane class recipes: the header across a pane's top, its body, and the
-// settings menu off its `...`, a kit dropdown.
+// Pane class recipes: the header across a pane's top, and its body.
 //
-// The header is shell chrome, not document: it stays put while the page
-// under it scrolls in the body. About 34px, the page's trail on the left,
-// each crumb a page's icon and name, the actions on the right. No line under it: the header and the
-// page share one surface, the frame's top air keeps them apart.
+// The header is shell chrome, not document: it stays put while the
+// Cell under it scrolls in the body. About 34px, the Cell's trail on the left,
+// each crumb a Cell's icon and name, the actions on the right. No line under
+// it: the header and the body share one surface, the frame's top air keeps
+// them apart.
 //
 // Source docs (do not paraphrase without re-reading):
-//   go/projects/nustackdev/design/space-radius.md   §4 row heights
-//   go/projects/nustackdev/design/palette.md        §2.2 text tiers
+//   go/projects/nustackdev/design/systems/kit/space-radius.md   §4 row heights
+//   go/projects/nustackdev/design/systems/kit/palette.md        text
 
 import { cn } from "@nustackdev/ui-kit";
 import { chromeBar } from "./shell";
@@ -21,8 +21,8 @@ import { chromeBar } from "./shell";
 export const paneHeader = cn(chromeBar, "gap-1.5 pr-1 pl-2.5");
 
 /**
- * The header's trail: the pages above this one, then its own name, on the
- * kit's breadcrumb, each crumb led by its page's icon (the kit's icon slot,
+ * The header's trail: the Cells above this one, then its own name, on the
+ * kit's breadcrumb, each crumb led by its Cell's icon (the kit's icon slot,
  * 16px, never shrinking). One line, filling the header up to its actions.
  */
 export const paneCrumbs = "min-w-0 flex-1";
@@ -31,7 +31,7 @@ export const paneCrumbList = "min-w-0 flex-nowrap gap-1";
 
 /**
  * A parent's crumb, and the `...` for the ones collapsed. They give way
- * first when the pane is narrow, so the page's own title is the last to
+ * first when the pane is narrow, so the Cell's own name is the last to
  * truncate.
  */
 export const paneCrumbParent = "min-w-0 shrink-[8]";
@@ -41,21 +41,21 @@ export const paneCrumbLink = "block truncate text-sm text-text-muted hover:text-
 
 export const paneCrumbSep = "shrink-0";
 
-/** The page's own crumb, the last one: its icon, then its name. */
+/** The Cell's own crumb, the last one: its icon, then its name. */
 export const paneCrumbHere = "min-w-0";
 
-/** The page's own name: `ink-1` and a step heavier than the parents. */
+/** The Cell's own name: `ink-1` and a step heavier than the parents. */
 export const paneHeaderTitle =
 	"block min-w-0 select-none truncate text-sm font-medium text-text-primary";
 
 /**
- * The page's own name, on the kit's `BreadcrumbPage`: plain crumb text, not
+ * The Cell's own name, on the kit's `BreadcrumbPage`: plain crumb text, not
  * a control. Its face is
  * `paneHeaderTitle`'s; this only lets it truncate.
  */
 export const paneHeaderName = "flex min-w-0";
 
-/** The header's actions, always shown: one page fills the stage. */
+/** The header's actions, always shown: one Cell fills the stage. */
 export const paneHeaderActions = "flex shrink-0 items-center gap-0.5";
 
 /**

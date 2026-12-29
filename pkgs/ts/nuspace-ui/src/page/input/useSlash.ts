@@ -38,7 +38,7 @@ export function useSlash(
 			// Withdrawn before the line goes, so the replaced Block never flashes back.
 			const out = old && editorOf(old)?.blank() ? withdraw([old]) : null;
 			patch({ slash: null, ghost: null });
-			create({ after: slash.blockId }, recipe, undefined, undefined, (id) => {
+			create({ after: slash.after }, recipe, undefined, undefined, (id) => {
 				if (!out || !old) return;
 				if (id && editorOf(old)?.blank() !== false) out.remove();
 				else out.restore();

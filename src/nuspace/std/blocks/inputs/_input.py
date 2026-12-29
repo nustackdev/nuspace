@@ -40,7 +40,7 @@ def input_editor(
 
     Args:
         control: The control, a ref at :data:`~nuspace.std.blocks.editor.CONTROL`.
-        value: From the id of a cell to what is edited of it.
+        value: From the id of a Cell to what is edited of it.
         shown: From that to what the control is set to, also when nothing is kept.
         settings: What else there is in the Config.
     """

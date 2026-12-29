@@ -3,8 +3,8 @@
  *
  * This file adds NO colors. Every value below either points at a kit L2
  * semantic role (which already flips per theme) or is a geometry value picked
- * off the 4px grid in space-radius.md. The frame's own colors (pane, sidebar,
- * panes, the sidebar's fills) live in ./theme.css.
+ * off the 4px grid in space-radius.md. The one color of the frame, the fill
+ * of the pane, is in ./theme.css.
  *
  * Why this file exists at all: the kit is a compact, IDE-like kit for
  * devtools and dashboards, and it describes panels. A nuspace page is a
@@ -20,7 +20,7 @@
  * Source docs (do not paraphrase without re-reading):
  *   go/projects/nustackdev/design/language/color.md
  *   go/projects/nustackdev/design/systems/kit/palette.md
- *   go/projects/nustackdev/design/language/space-radius.md
+ *   go/projects/nustackdev/design/systems/kit/space-radius.md
  *   go/projects/nustackdev/design/language/typography.md
  *   go/projects/nustackdev/design/language/motion.md
  *   go/projects/nustackdev/design/language/a11y.md
@@ -28,16 +28,11 @@
 
 /* ============================== L2.5: document roles (light) ===============*/
 :root {
-	/* --- Interaction tiers -------------------------------------------------
-	 * The kit's interaction tier is neutral (bg-hover / bg-press) but
-	 * no NEUTRAL one. On tool chrome that is fine: a list row hovers in accent
-	 * and there is nothing else competing. On a document it is not - every
-	 * paragraph would flash purple on mouse-over, and hover would then be
-	 * indistinguishable from selection, which is the higher-signal state.
-	 *
-	 * So: hover / pressed are neutral, derived by alpha off --text-primary
-	 * (an existing L2 role, so it tracks the theme). A selected block shares hover.
-	 * Flagged upstream as a missing kit tier, see the task report.
+	/* --- Block fill --------------------------------------------------------
+	 * One quiet neutral fill, derived by alpha off --text-primary (an existing
+	 * L2 role, so it tracks the theme). The kit's own washes are made for a
+	 * row, and a block can be a whole paragraph. A block shows it while its
+	 * grip is hovered and while it is selected.
 	 * --------------------------------------------------------------------- */
 	--doc-hover: color-mix(in oklab, var(--text-primary) 4%, transparent);
 
@@ -46,7 +41,7 @@
 	--doc-box-line: var(--accent-line);
 
 	/* --- Page grid -------------------------------------------------------
-	 * Every row of a page (each block, a ghost, a draft) is a
+	 * Every row of a page (each block, each ghost) is a
 	 * grid on the same three tracks, and a row reads across as
 	 * a + b + a + c + a + b + a, with nothing else in it:
 	 *
@@ -82,7 +77,7 @@
 }
 
 /* ============================== L2.5: document roles (dark) ===============
- * Only the neutral interaction tiers and the drag box need a per-theme value: the
+ * Only the block fill and the drag box need a per-theme value: the
  * same alpha that reads on Dawn is invisible on Dusk. Everything else is an alias
  * onto a kit role that already flipped.
  * ==========================================================================*/
@@ -130,10 +125,6 @@
 	--container-doc-board: 64rem;
 
 	/* p-doc-*, w-doc-*, gap-doc-* */
-	--spacing-doc-gutter: var(--doc-gutter); /* 32  a gutter track's WIDTH:
-	                               * a + b + a, one 24px control (`--doc-slot`)
-	                               * with 4 of air either side (`--doc-air`).
-	                               * See "Page grid" in :root.              */
 	--spacing-doc-air: var(--doc-air); /* 4   a, the air around a slot      */
 	--spacing-doc-block: 0.25rem; /* 4    a block's pad, top and bottom, every
 	                               * kind. Vertical only: the gutter's inner
@@ -147,7 +138,7 @@
 	                               * between its lines.                     */
 	--spacing-doc-line: 0.5rem; /* 8       where a text block's first line
 	                               * starts: the block's 4 plus the prose
-	                               * box's own 4. A ghost and a draft pad to it so
+	                               * box's own 4. A ghost pads to it so
 	                               * their line is the block's line.         */
 	--spacing-doc-row: 1.875rem; /* 30  the shortest a block's row gets: the
 	                               * gutter's top pad and one 24px control,
@@ -164,10 +155,8 @@
 	                           * reading them hurts the neck, and nowhere to
 	                           * click to start writing. The pane's height,
 	                           * not the window's: the pane is a size
-	                           * container (`shellPane`), so a pane stacked at
-	                           * half height keeps a third of itself, not half.
-	                           * Clicking it lands in the end-of-page ghost
-	                           * -- see `docTail`.                          */
+	                           * container (`shellPane`). Clicking it lands in
+	                           * the end-of-page ghost, see `docTail`.      */
 	--spacing-doc-pad-y: 1.25rem; /* 20  the pane's frame at the top and
                                 * bottom. None at the sides: there the
                                 * gutter's outer a is the frame, and the

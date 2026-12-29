@@ -1,62 +1,64 @@
-// The rows of the Pages tree: what the server sent, flattened into the rows
-// the folds show. Off a flat list the rows are a `role="tree"` with one tab
-// stop and the usual four arrows.
+// The rows of the tree: what the server sent, flattened into the rows the
+// folds show. Off a flat list the rows are a `role="tree"` with one tab stop
+// and the usual four arrows.
 
 import type { Props } from "@nustackdev/ui-core";
-import { inProp, type Look, pageProp, ROOT } from "../core/wire";
+import { type Branch, cellProp, inProp, type ListedCell, ROOT } from "../core/wire";
 
-/** One visible row, in the order drawn. */
-export type VisibleRow = Look & {
+/** A Cell that shows. */
+export type CellRow = {
 	id: string;
+	look: ListedCell;
 	depth: number;
+	/** Whether its children show. Never for one that has none. */
 	open: boolean;
-	/** Whether Pages are in it. Only known of an open one, null until it is. */
-	hasKids: boolean | null;
 	/** The row it hangs under, null at the top. */
 	parent: string | null;
 	/** 1-based position among its siblings, which is what aria-posinset means. */
 	pos: number;
-	/** Number of siblings, for aria-setsize. */
+	/** Number of siblings, for aria-setsize: -1 while there are more than show. */
 	size: number;
 };
 
-/** The Pages directly in `id`, null for a branch that is not there: folded, or on its way. */
-export function branch(props: Props, id: string): string[] | null {
-	const ids = props[inProp(id)];
-	return Array.isArray(ids) ? ids : null;
+/** The row after the children of `more`, that has the next ones show too. */
+export type MoreRow = { more: string; depth: number };
+
+export type TreeRow = CellRow | MoreRow;
+
+/** The children of `id` that are there, null for a branch that is not: folded, or on its way. */
+export function branch(props: Props, id: string): Branch | null {
+	const held = props[inProp(id)] as Branch | null | undefined;
+	return Array.isArray(held?.cells) ? held : null;
 }
 
-/** How a listed Page looks, null when it is not listed. */
-export function lookOf(props: Props, id: string): Look | null {
-	return (props[pageProp(id)] as Look | undefined) ?? null;
+/** A listed Cell, null when it is not listed. */
+export function listed(props: Props, id: string): ListedCell | null {
+	return (props[cellProp(id)] as ListedCell | undefined) ?? null;
 }
 
-/** Every visible row, off the props of the sidebar node and the Pages that are open. */
-export function visibleRows(props: Props, open: ReadonlySet<string>): VisibleRow[] {
-	const out: VisibleRow[] = [];
-	// A Page that moves can be in two branches for a moment: its first place counts.
+/** What the body's focus addresses a row by. */
+export function rowKey(row: TreeRow): string {
+	return "more" in row ? `+more/${row.more}` : row.id;
+}
+
+/** Every row in the order drawn, off the props of the `cells` node and the Cells that are unfolded. */
+export function treeRows(props: Props, unfolded: ReadonlySet<string>): TreeRow[] {
+	const out: TreeRow[] = [];
+	// A Cell that moves can be in two branches for a moment: its first place counts.
 	const seen = new Set<string>();
 	const walk = (parent: string | null, depth: number) => {
-		const kids = (branch(props, parent ?? ROOT) ?? []).filter((id) => lookOf(props, id));
-		kids.forEach((id, i) => {
-			const look = lookOf(props, id);
+		const held = branch(props, parent ?? ROOT);
+		if (!held) return;
+		held.cells.forEach((id, i) => {
+			const look = listed(props, id);
 			if (!look || seen.has(id)) return;
 			seen.add(id);
-			const isOpen = open.has(id);
-			const inside = isOpen ? branch(props, id) : null;
-			out.push({
-				id,
-				name: look.name,
-				icon: look.icon,
-				depth,
-				open: isOpen,
-				hasKids: inside && inside.length > 0,
-				parent,
-				pos: i + 1,
-				size: kids.length,
-			});
-			if (isOpen) walk(id, depth + 1);
+			const open = look.inside && unfolded.has(id);
+			const size = held.more ? -1 : held.cells.length;
+			out.push({ id, look, depth, open, parent, pos: i + 1, size });
+			if (open) walk(id, depth + 1);
 		});
+		if (held.more) out.push({ more: parent ?? ROOT, depth });
 	};
 	walk(null, 0);
 	return out;

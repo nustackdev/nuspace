@@ -23,7 +23,7 @@ def _web() -> nu.Nu:
             add(ROOT, "web", spec="nuspace.web", version=WEB.version) >> add(web, "tabs"),
         )
     )
-    # Tickets are in ``State`` and cells in ``Store``, so it is a commit of its
+    # Tickets are in ``State`` and Cells in ``Store``, so it is a commit of its
     # own. One that has a ticket keeps it, so what was stopped stays so.
     asked = kv.atomic(nu.IfDo(ticket(web).exists().not_(), start(web, again="always")))
     return nu.let(lambda _: nu.List.of(nu.Str(web)), _=added >> asked)

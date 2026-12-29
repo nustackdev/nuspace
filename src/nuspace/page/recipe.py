@@ -26,7 +26,7 @@ def made(
     args: nu.StrArg = "",
     keep: Callable[[nu.Ref], nu.Nu] | None = None,
 ) -> nu.List[str]:
-    """Make one cell with content, a top, and yield its id in a list. The body of most Recipes.
+    """Make one Cell with content, a top, and yield its id in a list. The body of most Recipes.
 
     ::
 
@@ -65,7 +65,7 @@ def _FreeName(name: str, taken: list[str]) -> str:  # noqa: N802
 
 
 def put(ids: nu.ListArg[str], parent: nu.StrArg) -> nu.Nu:
-    """Put these cells into ``parent`` as its last children, each under a name that is free there. One commit."""
+    """Put these Cells into ``parent`` as its last children, each under a name that is free there. One commit."""
     into = Cell.from_id(parent)
     names = into.children().map(lambda child: child.name).to_list()
 
@@ -77,7 +77,7 @@ def put(ids: nu.ListArg[str], parent: nu.StrArg) -> nu.Nu:
 
 
 def add(recipe: nu.StrArg, parent: nu.StrArg, /, **args: object) -> nu.List[str]:
-    """Add what a Recipe makes to a Page, or to any other cell, and yield the ids.
+    """Add what a Recipe makes to a Page, or to any other Cell, and yield the ids.
 
     ::
 
@@ -87,12 +87,12 @@ def add(recipe: nu.StrArg, parent: nu.StrArg, /, **args: object) -> nu.List[str]
     last on its Page.
 
     Args:
-        recipe: The id of the Recipe, one whose cells can go anywhere.
-        parent: The cell to add to.
+        recipe: The id of the Recipe, one whose Cells can go anywhere.
+        parent: The Cell to add to.
         **args: What the Recipe takes.
 
     Raises:
-        Missing: No such Recipe or cell.
+        Missing: No such Recipe or Cell.
         Exception: What the Recipe raises. Then nothing is added to ``parent``.
     """
     return nu.List(

@@ -7,10 +7,9 @@ import { cn } from "@nustackdev/ui-kit";
 /**
  * A frame that has drawn nothing yet holds 50px; the hold goes once anything
  * draws and the block takes its content's height. Undrawn: its program with
- * nothing in it, its view's skeleton, or an empty view. An open source or
- * "No view" is drawn. Without
- * it a batch of undrawn blocks is a few px each, so hundreds mount at once.
- * Only direct parts are read, so a frame drawn inside a block's view never
+ * nothing in it, its view's skeleton, or an empty view. "No view" is drawn.
+ * Without it a batch of undrawn blocks is a few px each, so hundreds mount at
+ * once. Only direct parts are read, so a frame drawn inside a block's view never
  * holds the outer one.
  */
 export const blockFrameUndrawn =

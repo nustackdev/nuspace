@@ -58,11 +58,11 @@ export function useBoxSelect({ blocks, patch, rootRef, elRefs }: PageModel) {
 				const bottom = Math.max(y0, ev.clientY);
 				setBox({ left, top, width: right - left, height: bottom - top });
 				const hit = blocks
-					.filter((c) => {
-						const r = elRefs.current.get(c.id)?.getBoundingClientRect();
+					.filter((b) => {
+						const r = elRefs.current.get(b.id)?.getBoundingClientRect();
 						return r && r.left < right && r.right > left && r.top < bottom && r.bottom > top;
 					})
-					.map((c) => c.id);
+					.map((b) => b.id);
 				patch((ed) =>
 					ed.selected.join() === hit.join() ? {} : { selected: hit, anchor: hit[0] ?? null },
 				);
@@ -102,11 +102,11 @@ export function useBoxSelect({ blocks, patch, rootRef, elRefs }: PageModel) {
 				const top = Math.min(own.top, ev.clientY);
 				const bottom = Math.max(own.bottom, ev.clientY);
 				const hit = blocks
-					.filter((c) => {
-						const r = elRefs.current.get(c.id)?.getBoundingClientRect();
+					.filter((b) => {
+						const r = elRefs.current.get(b.id)?.getBoundingClientRect();
 						return r && r.top < bottom && r.bottom > top;
 					})
-					.map((c) => c.id);
+					.map((b) => b.id);
 				patch((ed) => (ed.selected.join() === hit.join() ? {} : { selected: hit, anchor: id }));
 			};
 			const up = () => {

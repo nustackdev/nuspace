@@ -22,11 +22,11 @@ import { useCallback, useRef } from "react";
 import type { Dir, FocusTarget, PageModel } from "../api";
 import type { FocusRouting } from "../focus/useFocusRouting";
 import type { InputIntent } from "../intents";
-import type { FocusReq, InputLine } from "../state";
+import type { InputLine, ParkedRequest } from "../state";
 import type { GhostProps } from "./Ghost";
 
 export function useGhosts(
-	{ blocks, editor, patch, index, rootRef, endGhost, plusGhost }: PageModel,
+	{ blocks, editor, patch, index, rootRef, endGhost, summonedGhost }: PageModel,
 	{
 		visit,
 		focus,
@@ -88,7 +88,7 @@ export function useGhosts(
 
 	/** The request line `line` feeds, changed by `f`. */
 	const feed = useCallback(
-		(line: InputLine, f: (r: FocusReq) => FocusReq) => amend((r) => r.line === line, f),
+		(line: InputLine, f: (r: ParkedRequest) => ParkedRequest) => amend((r) => r.line === line, f),
 		[amend],
 	);
 
@@ -111,7 +111,7 @@ export function useGhosts(
 
 	/** Arrow out of a ghost into whichever block is that way, offered to the
 	 *  sugar first (a summoned ghost goes once the sugar moves the caret, see
-	 *  `lineApi` in ../Page.tsx). With no block there the caret stays. */
+	 *  `line` in ../Page.tsx). With no block there the caret stays. */
 	const leaveGhost = useCallback(
 		(after: string | null, dir: Dir, transient: boolean) => {
 			if (route(after, { kind: "leave", dir }, transient ? "summoned" : "end")) return;
@@ -155,15 +155,13 @@ export function useGhosts(
 		const line: InputLine = transient ? "summoned" : "end";
 		const fed = editor.requests.find((r) => r.line === line);
 		return {
-			hostRef: transient ? plusGhost : endGhost,
+			hostRef: transient ? summonedGhost : endGhost,
 			autoFocus: transient,
 			openMenu: standing,
 			hint,
 			// The summoned ghost owns the menu over the end one sitting after the same block.
 			query:
-				editor.slash &&
-				editor.slash.blockId === after &&
-				(transient || editor.ghost?.after !== after)
+				editor.slash && editor.slash.after === after && (transient || editor.ghost?.after !== after)
 					? editor.slash.query
 					: null,
 			// The line shows the paragraph being typed: Enter starts another.
@@ -177,7 +175,7 @@ export function useGhosts(
 			},
 			onOpenSlash: (anchor, query) =>
 				patch({
-					slash: { blockId: after, query, anchor, index: 0 },
+					slash: { after, query, anchor, index: 0 },
 					selected: [],
 					anchor: null,
 				}),
@@ -185,7 +183,7 @@ export function useGhosts(
 				if (route(after, i, line)) return;
 				if (i.kind === "text") {
 					patch({
-						slash: { blockId: after, query: i.text, anchor: el, index: 0 },
+						slash: { after, query: i.text, anchor: el, index: 0 },
 						selected: [],
 						anchor: null,
 					});
