@@ -16,10 +16,10 @@ from nucell_std.orchestration import restart_child, supervise
 from nucell_std.state import state
 from nucell_std.state.refs import keys_of
 from nuspace.page import Opened, follow, logged, page_rules
+from nuspace.session import SessionPipeRef
 from nustd.ws_server import SessionId
 
 from .nav import go
-from .pipe import SessionPipe
 from .refs import Tab
 from .sidebar import look, sidebar
 
@@ -70,12 +70,11 @@ def tab() -> nu.Nu:
     """The program of a window: it opens what the address says, runs those Pages, and draws around them.
 
     It needs the window, ``ui.Session``, and a
-    :class:`~nuspace.web.pipe.SessionPipe` for the Pages to reach it. It never
+    :class:`~nuspace.session.SessionPipe` for the Pages to reach it. It never
     ends by itself.
     """
     opened = state(Opened).pages
     pages, change = kv.atomic(keys_of(opened)), kv.atomic(opened.on_children_change())
-    address = nu.GetAttr(nu.FabricRef(SessionPipe), "address")
     run_pages = supervise(cells=pages, change=change, again="never")
     drawn = nu.ParallelAsync(
         nu.Reconcile(Tab.nav.on_change(), logged(go())),
@@ -85,7 +84,7 @@ def tab() -> nu.Nu:
             change,
             lambda id: nu.ReactEvery(_moved(Cell.from_id(id)), lambda _: logged(go())),
         ),
-        rules(page_rules(address, SessionId.sid, Here.run), body=run_pages),
+        rules(page_rules(SessionPipeRef().address(), SessionId.sid, Here.run), body=run_pages),
         follow(
             pages,
             change,

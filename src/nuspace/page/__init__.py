@@ -10,7 +10,6 @@ is a child of it with the class ``block`` and any Spec.
 - :mod:`.place`: the rules that give a place to draw.
 - :mod:`.follow`: the nodes of Runs, with their state and error.
 - :mod:`.logged`: for what is asked of a program and may fail.
-- :mod:`.session`: a window, reached from another process.
 """
 
 from .follow import follow
@@ -19,7 +18,6 @@ from .place import page_rules
 from .program import PAGE
 from .recipe import add, made, put
 from .refs import BlockRunRef, Command, PageRunRef, PagesRef, here
-from .session import ConnectedSession
 from .shapes import Opened, PageState, on_params, params
 
 
@@ -27,7 +25,6 @@ __all__ = [
     "PAGE",
     "BlockRunRef",
     "Command",
-    "ConnectedSession",
     "Opened",
     "PageRunRef",
     "PageState",

@@ -10,10 +10,10 @@ import nustd.ui as ui
 from nucell.cell import Cell, add
 from nucell.run import Here, run
 from nucell.spec import Spec
+from nuspace.session import served_sessions
 from nustd.ui.core import WsSession
 from nustd.ws_server import listen, run_once, session_for, sessions_fold
 
-from .pipe import served_sessions
 from .tab import TAB
 
 

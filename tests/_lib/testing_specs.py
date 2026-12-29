@@ -14,7 +14,7 @@ from nucell_std.orchestration import restart_child, supervise
 from nucell_std.state import state
 from nucell_std.state.refs import keys_of
 from nuspace.page import Opened, PagesRef, follow, made, on_params, page_rules, params
-from nuspace.web.pipe import SessionPipe
+from nuspace.session import SessionPipeRef
 from nustd.ws_server import SessionId
 
 
@@ -26,10 +26,9 @@ def tab():
     """A window with nothing around its Pages, which are the ones in ``Opened``."""
     opened = state(Opened).pages
     cells, change = kv.atomic(keys_of(opened)), kv.atomic(opened.on_children_change())
-    address = nu.GetAttr(nu.FabricRef(SessionPipe), "address")
     return ui.boot(Screen.pages) >> nu.ParallelAsync(
         rules(
-            page_rules(address, SessionId.sid, Here.run),
+            page_rules(SessionPipeRef().address(), SessionId.sid, Here.run),
             body=supervise(cells=cells, change=change, again="never"),
         ),
         follow(cells, change, lambda run: Screen.pages[run]),
@@ -85,6 +84,11 @@ def pid():
     return says(nu.str(Pid())) >> nu.Park()
 
 
+def draws():
+    """Draws its process again and again, and never stops."""
+    return nu.ForeverDo(says(nu.str(Pid())))
+
+
 def runs(cell):
     """Runs another cell, which is none of its Page's."""
     return says("runs") >> nu.TryCatch(run(cell), catch=lambda error: says(nu.str(error)))
@@ -108,7 +112,7 @@ def broken():
 
 SPECS = tuple(
     Spec(body.__name__, "1", body)
-    for body in (tab, says, fails, unbuildable, boots, follows, yields, pid, runs)
+    for body in (tab, says, fails, unbuildable, boots, follows, yields, pid, draws, runs)
 )
 
 RECIPES = (Recipe("two", "Two Blocks.", two), Recipe("broken", "It never works.", broken))

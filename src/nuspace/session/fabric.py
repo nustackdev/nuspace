@@ -1,9 +1,4 @@
-"""The server's half of the session pipe: every window on one socket, for workers to draw on.
-
-:class:`SessionPipe` is a router on the server's loop between the workers' pipes
-and the server's book of windows. The wire it speaks, and the worker's half, are
-:mod:`nuspace.page.session`.
-"""
+"""``SessionPipe``: every window of the server on one socket, for other processes to draw on."""
 
 from __future__ import annotations
 
@@ -13,32 +8,33 @@ from contextlib import suppress
 from typing import TYPE_CHECKING, Any
 
 import nu
-from nuspace.page.session import (
-    _GONE,
-    _MAX_MESSAGE,
-    _NOTIFY,
-    _OPEN,
-    _READ,
-    _REPLY,
-    _SEND,
-    _SUB,
-    _UNSUB,
-    _pack,
-    _receive,
-    _split,
+from nustd.ui.core import decode
+
+from .wire import (
+    GONE,
+    MAX_MESSAGE,
+    NOTIFY,
+    OPEN,
+    READ,
+    REPLY,
+    SEND,
+    SUB,
+    UNSUB,
+    pack,
+    receive,
+    split,
 )
-from nustd.ui.core.protocol import decode
 
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
     from nu.lang.runtime import Context
-    from nustd.ui.core.session import Session, Subscription
+    from nustd.ui.core import Session, Subscription
     from nustd.ws_server import WebServer
 
 
-__all__ = ["SessionPipe", "served_sessions"]
+__all__ = ["SessionPipe"]
 
 _log = logging.getLogger(__name__)
 
@@ -53,7 +49,7 @@ class _Worker:
     def post(self, message: list[Any]) -> None:
         """Queue one message to the worker. Never waits, never blocks the loop.
 
-        A worker that leaves :data:`~nuspace.page.session._MAX_MESSAGE`
+        A worker that leaves :data:`~.wire.MAX_MESSAGE`
         unread is stuck for every tab it serves: its stream is cut, so its
         runs fail rather than the server's memory grow.
 
@@ -63,16 +59,16 @@ class _Worker:
         if self.writer.is_closing():
             msg = "worker pipe closed"
             raise ConnectionError(msg)
-        if self.writer.transport.get_write_buffer_size() > _MAX_MESSAGE:
+        if self.writer.transport.get_write_buffer_size() > MAX_MESSAGE:
             self.writer.close()
             msg = "worker pipe cut: it stopped reading"
             raise ConnectionError(msg)
-        self.writer.write(_pack(message))
+        self.writer.write(pack(message))
 
     def gone(self, sid: str) -> None:
         """Tell the worker connection ``sid`` is gone."""
         with suppress(ConnectionError):
-            self.post([_GONE, sid])
+            self.post([GONE, sid])
 
     def unsubscribe(self, sub_id: int) -> None:
         """Release one forwarded subscription: the server session hears the unbind and the close."""
@@ -88,7 +84,7 @@ class _Worker:
 
 
 class SessionPipe(nu.Fabric):
-    """The server's end: routes every worker's messages to the ws server's book.
+    """The server's end: routes the messages of every worker to the book of the web server.
 
     Runs on the loop the browser sockets live on and only ever reads and
     writes messages there, so a worker can never hold that loop up. Async
@@ -109,12 +105,12 @@ class SessionPipe(nu.Fabric):
 
     async def asetup(self, ctx: Context) -> None:
         """Take the server's book and start listening."""
-        # Here, not at the top: the process running this is the one that
-        # called ``listen``, so it is loaded already.
+        # Here, not at the top, as a worker imports this module too. Where this
+        # runs the server is loaded already.
         from nustd.ws_server import WebServer
 
         self._web = ctx.get(WebServer)
-        host, port = _split(self.address)
+        host, port = split(self.address)
         self._server = await asyncio.start_server(self._serve, host, port)
         self.address = "{}:{}".format(*self._server.sockets[0].getsockname()[:2])
 
@@ -139,7 +135,7 @@ class SessionPipe(nu.Fabric):
         worker = _Worker(writer)
         try:
             while True:
-                await self._handle(worker, await _receive(reader))
+                await self._handle(worker, await receive(reader))
         except (asyncio.IncompleteReadError, ConnectionError, OSError):
             pass  # the worker went away
         finally:
@@ -150,7 +146,7 @@ class SessionPipe(nu.Fabric):
 
     async def _handle(self, worker: _Worker, message: list[Any]) -> None:
         kind = message[0]
-        if kind == _SEND:
+        if kind == SEND:
             # Awaited in line: frames from one worker reach the socket in the
             # order they were sent, and a slow tab slows only its writers.
             sid = message[1]
@@ -161,7 +157,7 @@ class SessionPipe(nu.Fabric):
             try:
                 frame = decode(message[2])
             except Exception:  # one bad frame: dropped, the tab stays
-                _log.exception("nuspace web: a frame for %s could not be read", sid)
+                _log.exception("session pipe: a frame for %s could not be read", sid)
                 return
             try:
                 await session.send(frame)
@@ -172,20 +168,20 @@ class SessionPipe(nu.Fabric):
                 if self._session(sid) is not session:
                     worker.gone(sid)
                 else:
-                    _log.exception("nuspace web: a frame for %s could not be sent", sid)
-        elif kind == _SUB:
+                    _log.exception("session pipe: a frame for %s could not be sent", sid)
+        elif kind == SUB:
             self._subscribe(worker, message[1], message[2], tuple(message[3]), message[4])
-        elif kind == _UNSUB:
+        elif kind == UNSUB:
             worker.unsubscribe(message[1])
-        elif kind == _READ:
+        elif kind == READ:
             # Its own task: a read waits on the browser, and the stream does
             # not stop for it.
             asyncio.get_running_loop().create_task(
                 self._read(worker, message[1], message[2], tuple(message[3]), message[4])
             )
-        elif kind == _OPEN:
+        elif kind == OPEN:
             with suppress(ConnectionError):
-                worker.post([_REPLY, message[1], True, self._session(message[2]) is not None])
+                worker.post([REPLY, message[1], True, self._session(message[2]) is not None])
 
     def _subscribe(
         self, worker: _Worker, sub_id: int, sid: str, path: tuple[str, ...], event: str | None
@@ -198,7 +194,7 @@ class SessionPipe(nu.Fabric):
         sub = session.subscribe(path, event)
 
         def forward(payload: object) -> None:
-            worker.post([_NOTIFY, sub_id, payload])
+            worker.post([NOTIFY, sub_id, payload])
 
         sub.bind(forward)
         worker.subs[sub_id] = (sub, forward)
@@ -208,22 +204,11 @@ class SessionPipe(nu.Fabric):
     ) -> None:
         session = self._session(sid)
         if session is None:
-            reply = [_REPLY, rid, False, f"No live connection for {sid!r}"]
+            reply = [REPLY, rid, False, f"No live connection for {sid!r}"]
         else:
             try:
-                reply = [_REPLY, rid, True, await session.aread(path, field)]
+                reply = [REPLY, rid, True, await session.aread(path, field)]
             except Exception as exc:
-                reply = [_REPLY, rid, False, f"{type(exc).__name__}: {exc}"]
+                reply = [REPLY, rid, False, f"{type(exc).__name__}: {exc}"]
         with suppress(ConnectionError):
             worker.post(reply)
-
-
-def served_sessions(address: nu.StrArg) -> nu.With:
-    """Every window on one socket, so a worker can draw on one.
-
-    Goes inside the server bracket: the book it reads is the server's.
-
-    Args:
-        address: ``host:port`` to listen on.
-    """
-    return nu.With(nu.Bind(SessionPipe, kwargs={"address": address}))

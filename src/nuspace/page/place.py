@@ -13,9 +13,9 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.ui as ui
 from nucell.run import Here, Run, rules
+from nuspace.session import ConnectedSession
 
 from .refs import BlockRunRef, PageRunRef, PagesRef
-from .session import ConnectedSession
 
 
 if TYPE_CHECKING:
@@ -69,7 +69,7 @@ def page_rules(address: nu.StrArg, sid: nu.StrArg, tab: nu.StrArg) -> nu.List:
     """The rules a tab runs its Pages under.
 
     Args:
-        address: Where the :class:`~nuspace.web.pipe.SessionPipe` listens.
+        address: Where the :class:`~nuspace.session.SessionPipe` listens.
         sid: The id of the window's connection.
         tab: The Run that gives the places.
     """

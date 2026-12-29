@@ -17,14 +17,14 @@ import nuspace
 import nustd.kv as kv
 import nustd.redis.server as redis
 from nucell.cell import Cell, add
-from nucell.run import rules, run
+from nucell.run import Runs, rules, run
 from nucell.store import ROOT, Store, init_store
 from nucell_std.pool import pool
 from nucell_std.presets import presets
 from nucell_std.state import State, state
 from nuspace.page import Opened, PageState
+from nuspace.session import served_sessions
 from nuspace.std.blocks.markdown import Text
-from nuspace.web.pipe import served_sessions
 from nustd.ui.core import WsSession
 from nustd.ws_server import listen, run_once, session_for, sessions_fold
 
@@ -265,6 +265,54 @@ async def test_a_block_draws_in_its_own_place_and_nowhere_else(space):
         # What a Block runs has no place, so it says there is no window.
         path = window.run_of(runs, at)
         await until(lambda: "Session" in str(window.drawn(path).get("said")))
+
+
+async def test_a_block_in_a_process_of_its_own_draws_in_its_place(space):
+    own = await space.block("pid", cls=("block", "mp-proc"))
+    boots = await space.block("boots", cls=("block", "mp-proc"))
+    plain, beside = await space.block("pid"), await space.block("pid")
+    async with Window(space.port) as window:
+        at = await shown(window, space.page, own, boots, plain, beside)
+
+        async def pid(block):
+            path = await until(lambda: (p := window.run_of(block, at)) and window.drawn(p) and p)
+            return int(window.drawn(path)["said"])
+
+        mine = await pid(own)
+        assert mine not in (await pid(plain), os.getpid())
+        assert await pid(plain) == await pid(beside)
+        await drew(window, at, boots, second="b")
+        # It dies alone, and comes back when asked.
+        os.kill(mine, signal.SIGKILL)
+        path = window.run_of(own, at)
+        await until(lambda: window.tree.get(path, {}).get("state") == "failed")
+        await window.says(at, "block.restart", block=own)
+        await until(lambda: window.run_of(own, at) not in (path, None))
+        assert await pid(own) not in (mine, await pid(plain))
+
+
+async def test_a_window_that_goes_while_its_page_draws_is_no_failure(space):
+    blocks = [await space.block("draws"), await space.block("draws", cls=("block", "mp-proc"))]
+    async with Window(space.port) as other:
+        there = await shown(other, space.page, *blocks)
+        async with Window(space.port) as window:
+            at = await shown(window, space.page, *blocks)
+            for block in blocks:
+                await until(
+                    lambda b=block: (p := window.run_of(b, at)) and "said" in window.drawn(p)
+                )
+
+        async def ended():
+            return await space.run(Runs.by_state("cancelled").map(lambda run: run.cell).to_list())
+
+        while not {space.page, *blocks} <= set(await ended()):
+            await asyncio.sleep(0.05)
+        assert await space.run(Runs.by_state("failed").to_list()) == []
+        # The other one goes on.
+        for block in blocks:
+            seen = len(other.frames)
+            path = other.run_of(block, there)
+            await until(lambda p=path, n=seen: any(f.ref == (*p, "said") for f in other.frames[n:]))
 
 
 async def test_a_text_is_the_same_in_two_windows_and_the_params_are_followed(space):

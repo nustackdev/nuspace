@@ -6,7 +6,6 @@
 - :mod:`.sidebar`: the Pages as far as they are unfolded, and adding one.
 - :mod:`.shapes`: what a window keeps.
 - :mod:`.refs`: what it draws.
-- :mod:`.pipe`: windows for other processes to draw on.
 - :mod:`.recipe`: the Recipe ``web``, which a space starts with.
 """
 

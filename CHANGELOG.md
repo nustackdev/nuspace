@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Set drawing from another process apart from pages, so other programs can use it
 - Hold nuspace and its bundle to matching versions again
 - Say in the help what nuspace is now, and drop unused styles
 - A window copied over plain http gets a tab of its own
