@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Images, videos, sounds and files on pages, dropped or taken in place
 - More blocks: a table, seven inputs, a ticker, passwords and a unit converter
 - Packages can make kinds of pages of their own, from the same parts
 - A script works in a space that is stopped too

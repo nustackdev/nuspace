@@ -108,8 +108,8 @@ class Connection(nu.Fabric):
         finally:
             self._replies.pop(rid, None)
 
-    async def has_window(self, sid: str) -> bool:
-        """Whether the server has a connection ``sid``."""
+    async def window(self, sid: str) -> dict[str, Any] | None:
+        """What the server says of its connection ``sid``, as in :mod:`.wire`. ``None`` when it has none."""
         return await self.request(OPEN, sid)
 
     def live(self, sid: str) -> None:

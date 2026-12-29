@@ -65,6 +65,7 @@ class Window:
         async for raw in self._socket:
             frame = decode(raw)
             self.frames.append(frame)
+            self.heard(frame)
             if frame.op == "watch":
                 self.watched.add((frame.ref, frame.payload["event"]))
             elif frame.op == "read":
@@ -72,11 +73,12 @@ class Window:
                 asked = self.address if frame.ref == ("nav",) else self.tree[frame.ref]["value"]
                 answer = Frame("read", ref=frame.ref, payload=asked, id=frame.id)
                 await self._socket.send(encode(answer))
-            elif frame.op == "remove":
+            elif frame.op in ("remove", "remove_item"):
+                gone = frame.ref
+                if frame.op == "remove_item":
+                    gone = (*gone, frame.payload["key"])
                 self.tree = {
-                    path: node
-                    for path, node in self.tree.items()
-                    if path[: len(frame.ref)] != frame.ref
+                    path: node for path, node in self.tree.items() if path[: len(gone)] != gone
                 }
             else:
                 for depth, (_, kind, props) in enumerate(frame.chain, 1):
@@ -90,6 +92,9 @@ class Window:
                         await self._tell(("nav",), "change", value=self.address)
                 elif "." in frame.op:
                     self.commands.append({"op": frame.op, "ref": frame.ref, **frame.payload})
+
+    def heard(self, frame):
+        """For one that plays more of the browser: each frame as it comes, before the next."""
 
     async def go(self, address):
         """Go there, as a click on a link does."""

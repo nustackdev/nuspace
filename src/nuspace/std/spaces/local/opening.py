@@ -22,7 +22,7 @@ from nustd.pathlib import Path
 from nustd.sys import PROCESS
 
 from .binding import answers, mounted, quiet_stores, served, stores, stores_at
-from .layout import ENTRY_POINTS, LOCK, OWN_SPECS, SPACE, SPECS, STORE, STORES
+from .layout import ENTRY_POINTS, LOCK, OWN_SPECS, SPACE, SPECS, STORE, STORES, UPLOADS
 from .meta import SpaceRefused, check_meta, write_meta
 
 
@@ -92,7 +92,14 @@ def run(
         nu.ReactEvery(Runs.on_by_state_change("failed"), _said),
         keep(nucell.run.run(CTL), again="always"),
     )
-    serving = nu.let(Serving, going, host=host, port=port, open_browser=open_browser)
+    serving = nu.let(
+        Serving,
+        going,
+        host=host,
+        port=port,
+        open_browser=open_browser,
+        uploads=UPLOADS.where(),
+    )
     space = nu.With(
         served(),
         stores(),
@@ -102,9 +109,8 @@ def run(
         body=init_store() >> init_sys() >> use("nuspace.web") >> serving,
     )
     # The workers start with the pool, and look for Specs where this process does by then.
-    locked = fs.Lock(
-        LOCK, "space", body=write_meta() >> STORES.mkdir() >> _find_own_specs() >> space
-    )
+    ready = write_meta() >> STORES.mkdir() >> UPLOADS.remove(tree=True) >> _find_own_specs()
+    locked = fs.Lock(LOCK, "space", body=ready >> space)
     return nu.With(mounted(Path.of(root).expanduser(), create=True), body=check_meta() >> locked)
 
 

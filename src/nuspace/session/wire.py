@@ -7,7 +7,10 @@ Each is a msgpack array with its length in front. The first item is the kind:
 - server -> worker: ``reply(rid, ok, value)``, ``notify(id, payload)``,
   ``gone(sid)``
 
-``open`` asks whether the server has a connection ``sid``.
+``open`` asks for the connection ``sid``. The value is nil when the server has
+none, else ``{uploads}``: the directory where the server puts the files that its
+windows upload, or nil when it takes none. Both ends are on one machine, so the
+worker reads them there.
 
 ``gone`` says the server has no connection ``sid`` any more: answered to a
 ``send`` or a ``sub`` that names it. The worker closes its subscriptions on

@@ -17,7 +17,7 @@ dependencies = [
     "nustd[kv,ui,redis,mp]>=0.10.1",
     # The reflective system nuspace is an application on.
     "nucell>=0.1.0",
-    "nucell-std[all]>=0.1.0",
+    "nucell-std[blob]>=0.1.0",
     # The store's change notifications run over virtuals' redis backend.
     "virtuals-py[redis]>=0.3.0",
     # The compiled web bundle. A separate distribution only because PyPI caps
@@ -101,6 +101,8 @@ dev = [
     "pytest-xdist>=3.0.0",
     "pytest-timeout>=2.1.0",
     "pytest-asyncio>=1.3.0",
+    # Asks the server for blobs, and gives it uploads.
+    "httpx>=0.27",
     # A real browser for tests/e2e.
     "playwright>=1.48",
 ]

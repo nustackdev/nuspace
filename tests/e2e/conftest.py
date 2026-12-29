@@ -24,7 +24,11 @@ async def browser():
     expect.set_options(timeout=PATIENCE)
     errors = []
     async with async_playwright() as playwright:
-        chromium = await playwright.chromium.launch(executable_path=_chromium())
+        chromium = await playwright.chromium.launch(
+            executable_path=_chromium(),
+            # A camera and a microphone that are there, and allowed.
+            args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+        )
         context = await chromium.new_context(viewport={"width": 1280, "height": 800})
         context.set_default_timeout(PATIENCE)
         context.on("weberror", lambda error: errors.append(str(error.error)))

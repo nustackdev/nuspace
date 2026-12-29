@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Any
 import nu
 from nu.lang import UNSET, Unset
 from nustd.ui.core import Session
+from nustd.ui.uploads import UploadView
 
 from .connection import Connection, PipeSession
 from .fabric import SessionPipe
@@ -26,7 +27,8 @@ __all__ = ["ConnectedSession", "served_sessions"]
 def served_sessions(address: nu.StrArg, *, body: nu.Nu | Unset = UNSET) -> nu.Bind:
     """Every window of the server on one socket, for other processes to draw on.
 
-    Goes inside the bracket of the server. Where it listens is
+    Goes inside the bracket of the server, and inside that of its uploads when
+    it takes any: then those programs can read them too. Where it listens is
     ``SessionPipeRef().address()``.
 
     Args:
@@ -51,7 +53,7 @@ async def _connected(ctx: Context, address: str) -> AsyncIterator[Context]:
 
 
 class ConnectedSession(nu.Bracket):
-    """Bind window ``sid`` as the session, over the pipe at ``address``.
+    """Bind window ``sid`` as the session, over the pipe at ``address``, and what it uploads.
 
     The :class:`Connection` it opens is bound for the body, and a
     ``ConnectedSession`` in there draws through the same one. In another process
@@ -104,11 +106,15 @@ class ConnectedSession(nu.Bracket):
         place = tuple((segment, kind, props) for segment, kind, props in at)
         async with _connected(ctx, address) as inner:
             connection = inner.get(Connection, address)
-            if await connection.has_window(sid):
+            window = await connection.window(sid)
+            if window is not None:
+                bound = inner.bind(Session, PipeSession(connection, sid, place))
+                if window["uploads"] is not None:
+                    bound = bound.bind(UploadView, UploadView(window["uploads"], sid))
                 try:
-                    yield inner.bind(Session, PipeSession(connection, sid, place))
+                    yield bound
                     return
                 except ConnectionError:
-                    if await connection.has_window(sid):
+                    if await connection.window(sid) is not None:
                         raise
             await asyncio.Event().wait()

@@ -1,16 +1,18 @@
-"""The two stores of a space, and the Redis that tells its processes of each other's changes."""
+"""The stores of a space, and the Redis that tells its processes of each other's changes."""
 
 from __future__ import annotations
 
 import nu
+import nustd.blob as blob
 import nustd.fs as fs
 import nustd.kv as kv
 import nustd.redis.server as redis
 from nucell.store import Store
+from nucell_std.blob import Blobs
 from nucell_std.state import State
 from nustd.redis.server.resources import ping
 
-from .layout import REDIS, SPACE, STATE, STORE
+from .layout import BLOBS, REDIS, SPACE, STATE, STORE
 
 
 __all__ = ["answers", "mounted", "quiet_stores", "served", "stores", "stores_at"]
@@ -35,15 +37,16 @@ def answers() -> nu.Bool:
 
 
 def quiet_stores() -> nu.With:
-    """Both stores, telling no other process of changes."""
+    """All stores, telling no other process of changes."""
     return nu.With(
         kv.sqlite_navigator(STORE.where(), tags=(Store,)),
         kv.sqlite_navigator(STATE.where(), tags=(State,)),
+        blob.files(Blobs, BLOBS.where()),
     )
 
 
 def stores() -> nu.With:
-    """Both stores, telling all processes of the space of changes."""
+    """All stores, telling all processes of the space of changes. A blob is only found by its id, so none is told of."""
     url = redis.url_for(REDIS.where())
     return nu.With(
         kv.sqlite_navigator_redis(
@@ -52,9 +55,10 @@ def stores() -> nu.With:
         kv.sqlite_navigator_redis(
             STATE.where(), tags=(State,), redis_url=url, channel_prefix="nuspace.state"
         ),
+        blob.files(Blobs, BLOBS.where()),
     )
 
 
 def stores_at(root: str) -> nu.With:
-    """Both stores, for a process that has no mount yet, such as a worker."""
+    """All stores, for a process that has no mount yet, such as a worker."""
     return nu.With(mounted(root), stores())

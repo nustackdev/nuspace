@@ -7,10 +7,12 @@
     │   ├── meta.json       what made it
     │   ├── stores/         all that is kept
     │   │   ├── store.db    the cells and their Runs
-    │   │   └── state.db    what they keep
+    │   │   ├── state.db    what they keep
+    │   │   └── blobs/      images, videos and other files, a file each
     │   └── infra/          what running it needs, nothing to keep
     │       ├── space.lock  held by who runs it
-    │       └── redis/      tells other processes of changes
+    │       ├── redis/      tells other processes of changes
+    │       └── uploads/    files on their way from a window
     └── specs/              only if you make it
         ├── space.py        SPECS and RECIPES
         └── space-0.dist-info/entry_points.txt      written here
@@ -25,6 +27,7 @@ import nustd.fs as fs
 
 
 __all__ = [
+    "BLOBS",
     "DATA_DIR",
     "ENTRY_POINTS",
     "LOCK",
@@ -39,6 +42,7 @@ __all__ = [
     "STORE",
     "STORES",
     "STORE_FILE",
+    "UPLOADS",
 ]
 
 
@@ -58,8 +62,10 @@ META = SPACE / META_FILE
 STORES = SPACE / STORES_DIR
 STORE = SPACE / STORE_FILE
 STATE = SPACE / f"{STORES_DIR}/state.db"
+BLOBS = SPACE / f"{STORES_DIR}/blobs"
 LOCK = SPACE / f"{INFRA_DIR}/space.lock"
 REDIS = SPACE / f"{INFRA_DIR}/redis"
+UPLOADS = SPACE / f"{INFRA_DIR}/uploads"
 
 #: The directory with the Specs of the space, the module in it, and what makes it a package.
 SPECS = SPACE / "specs"

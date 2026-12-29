@@ -100,16 +100,19 @@ class SessionPipe(nu.Fabric):
     def __init__(self, address: str) -> None:
         self.address = address
         self._web: WebServer | None = None
+        self._uploads: str | None = None
         self._server: asyncio.Server | None = None
         self._workers: set[asyncio.Task[None]] = set()
 
     async def asetup(self, ctx: Context) -> None:
-        """Take the server's book and start listening."""
+        """Take the server's book, and where its uploads are, and start listening."""
         # Here, not at the top, as a worker imports this module too. Where this
         # runs the server is loaded already.
+        from nustd.ui.hosting.uploads import UploadArea
         from nustd.ws_server import WebServer
 
         self._web = ctx.get(WebServer)
+        self._uploads = str(ctx.get(UploadArea).root) if ctx.has(UploadArea) else None
         host, port = split(self.address)
         self._server = await asyncio.start_server(self._serve, host, port)
         self.address = "{}:{}".format(*self._server.sockets[0].getsockname()[:2])
@@ -180,8 +183,11 @@ class SessionPipe(nu.Fabric):
                 self._read(worker, message[1], message[2], tuple(message[3]), message[4])
             )
         elif kind == OPEN:
+            there = self._session(message[2]) is not None
             with suppress(ConnectionError):
-                worker.post([REPLY, message[1], True, self._session(message[2]) is not None])
+                worker.post(
+                    [REPLY, message[1], True, {"uploads": self._uploads} if there else None]
+                )
 
     def _subscribe(
         self, worker: _Worker, sub_id: int, sid: str, path: tuple[str, ...], event: str | None

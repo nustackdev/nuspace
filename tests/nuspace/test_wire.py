@@ -56,7 +56,8 @@ RECIPES = (
 
 #: The Blocks beside prose, in the order of the menu.
 BLOCKS = (
-    *("table", "text_input", "number_input", "slider", "switch", "checkbox", "select"),
+    *("table", "image", "video", "audio", "file", "gallery", "camera", "mic"),
+    *("text_input", "number_input", "slider", "switch", "checkbox", "select"),
     *("date_picker", "ticker", "password", "converter"),
 )
 

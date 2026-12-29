@@ -10,8 +10,10 @@ import nustd.ui as ui
 from nucell.cell import Cell, add
 from nucell.run import Here, run
 from nucell.spec import Spec
+from nucell_std.blob import blob_routes
 from nuspace.session import served_sessions
 from nustd.ui.core import WsSession
+from nustd.ui.hosting.uploads import uploads
 from nustd.ws_server import listen, run_once, session_for, sessions_fold
 
 from .tab import TAB
@@ -33,6 +35,8 @@ class Serving(nu.Shape):
     port = nu.IntRef.slot()
     #: Whether to open a browser once it is up.
     open_browser = nu.BoolRef.slot()
+    #: The directory for files on their way from a window. It is removed when the server stops.
+    uploads = nu.StrRef.slot()
 
 
 class Window(WsSession):
@@ -58,7 +62,7 @@ def web() -> nu.Nu:
     """The program of ``/web``: serve, and run the cell of each window for as long as it is open.
 
     The cell of a window that closes stays, under ``tabs`` beside it. It needs
-    :class:`Serving`, and never ends by itself.
+    :class:`Serving` and ``Blobs``, which it serves, and never ends by itself.
     """
     tabs = Cell.from_id(Here.cell) / "tabs"
 
@@ -68,9 +72,11 @@ def web() -> nu.Nu:
         return kv.atomic(nu.IfDo(cell.exists().not_(), new)) >> run(cell)
 
     named = nu.let(window, name=nu.GetAttr(nu.FabricRef(ui.Session), "tab"))
+    area, intake = uploads(Serving.uploads)
     served = listen(
         session_cls=Window,
         static="nuspace_ui",
+        routes=nu.List(intake) + blob_routes(),
         host=Serving.host,
         port=Serving.port,
         open_browser=Serving.open_browser,
@@ -78,6 +84,7 @@ def web() -> nu.Nu:
     )
     return nu.With(
         served,
+        area,
         served_sessions("127.0.0.1:0"),
         # A server that comes back finds its windows open already.
         body=Serving.open_browser.set(False)
