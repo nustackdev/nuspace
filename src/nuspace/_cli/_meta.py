@@ -24,7 +24,8 @@ from rich.console import Console
 
 import nu
 from nuspace._branding import header
-from nuspace.space import data_dir, nearest_space
+from nuspace.std.spaces.local import SpaceRefused
+from nuspace.std.spaces.local.layout import DATA_DIR, META_FILE, OLD, STORE_FILE
 from nustd.fs import FsLocked
 
 
@@ -68,6 +69,16 @@ def space_root(path: str | None) -> Path:
     return nearest_space(Path.cwd().resolve()) or Path.home()
 
 
+def nearest_space(start: Path) -> Path | None:
+    """The nearest space at or above ``start``."""
+    return next((root for root in (start, *start.parents) if is_space(root)), None)
+
+
+def is_space(root: Path) -> bool:
+    """Whether there is a space at ``root``, an old one too. Settings of the user alone make none."""
+    return any((root / name).exists() for name in (META_FILE, STORE_FILE, *OLD))
+
+
 def tilde(path: str | Path) -> str:
     """``path`` as a person reads it: absolute, home as ``~``."""
     root = Path(path).expanduser().resolve()
@@ -79,7 +90,7 @@ def tilde(path: str | Path) -> str:
 
 def announce(root: Path) -> None:
     """Say which space this is. The web server prints the URL and how to stop once it is up."""
-    where = f"Path: {tilde(data_dir(root))}"
+    where = f"Path: {tilde(root / DATA_DIR)}"
     console.print(
         header("sm", version=version_of("nuspace"), where=where), highlight=False, soft_wrap=True
     )
@@ -93,7 +104,8 @@ def hold(term: nu.Nu) -> None:
     leaves at once, status 130. A signal ignored when the command started (a
     run in the background, ``nohup``) stays ignored. A file, directory or port
     the space cannot use (any :class:`OSError`, its path and reason kept) is a
-    short error; any other error is ours and keeps its traceback.
+    short error, and so is a space that is refused; any other error is ours
+    and keeps its traceback.
     """
     try:
         asyncio.run(_held(term))
@@ -102,6 +114,8 @@ def hold(term: nu.Nu) -> None:
     except FsLocked as e:
         by = " on {host}, pid {pid}".format_map(e.holder) if e.holder else ""
         raise click.ClickException(f"This space is open already{by}.") from None
+    except SpaceRefused as e:
+        raise click.ClickException(str(e)) from None
     except OSError as e:  # the host's: a path it cannot use, a port taken, a full disk
         raise click.ClickException(str(e) or type(e).__name__) from None
 

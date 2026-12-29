@@ -1,1 +1,1 @@
-"""The Blocks and Pages that come with nuspace."""
+"""The Blocks, Pages and spaces that come with nuspace."""

@@ -12,7 +12,7 @@ import socket
 import rich_click as click
 
 from nuspace._cli._meta import announce, hold, path_argument, space_root
-from nuspace.space import OldSpace, open_space
+from nuspace.std.spaces import local
 
 
 __all__ = ["run"]
@@ -76,9 +76,6 @@ def _port(host: str, port: int | None) -> int:
 def run(path: str | None, host: str, port: int | None, no_browser: bool) -> None:
     """Run until Ctrl+C."""
     root = space_root(path)
-    try:
-        space = open_space(root, host=host, port=_port(host, port), open_browser=not no_browser)
-    except (OldSpace, OSError) as e:
-        raise click.ClickException(str(e)) from None
+    space = local.run(root, host=host, port=_port(host, port), open_browser=not no_browser)
     announce(root)
     hold(space)

@@ -11,7 +11,7 @@ import sys
 from window import free_port, until
 
 import nu
-from nuspace.space import stores
+from nuspace.std.spaces import local
 
 
 __all__ = ["OpenedSpace"]
@@ -66,5 +66,5 @@ class OpenedSpace:
         return self._process.pid
 
     async def run(self, term):
-        """Run a term as another process does, with stores of its own."""
-        return (await nu.arun(nu.With(stores(self.root), body=term)))[0]
+        """Run a term as another process does."""
+        return (await nu.arun(local.open(self.root, body=term)))[0]
