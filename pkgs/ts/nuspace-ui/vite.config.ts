@@ -59,7 +59,7 @@ export default defineConfig({
 		rollupOptions: {
 			output: {
 				// The markdown editor's engine. It cannot be lazy:
-				// a text cell is live the moment the tab paints, and the
+				// a text block is live the moment the tab paints, and the
 				// whole point of dropping the old textarea is that there is no
 				// second rendering to show while something loads. So it stays a
 				// static import, but in its own chunk -- it changes on a
@@ -79,15 +79,10 @@ export default defineConfig({
 				target: "ws://localhost:8080",
 				ws: true,
 			},
-			"/control": {
-				target: "http://localhost:8080",
-				changeOrigin: true,
-			},
 			// Same origin as far as the host can tell: no changeOrigin, so the
 			// upload routes' same origin checks see the page's own host.
-			"/blobs": { target: "http://localhost:8080" },
 			"/_nu": { target: "http://localhost:8080" },
-			"/api": { target: "http://localhost:8080" },
+			"/blobs": { target: "http://localhost:8080" },
 		},
 	},
 });

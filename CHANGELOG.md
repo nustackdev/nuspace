@@ -9,6 +9,48 @@ Below is the changelog for **nuspace** - the full commit stream. Newest first.
 The `nuspace-ui` wheel is the same source tree's vite output and is not tracked
 separately here.
 
+## Unreleased
+
+- Kinds of pages say how they look and scroll, and offer only what works
+- Images, videos, sounds and files on pages, dropped or taken in place
+- More blocks: a table, seven inputs, a ticker, passwords and a unit converter
+- Packages can make kinds of pages of their own, from the same parts
+- A script works in a space that is stopped too
+- A space says what made it, and a script gets in with its path
+- Set drawing from another process apart from pages, so other programs can use it
+- Hold nuspace and its bundle to matching versions again
+- Say in the help what nuspace is now, and drop unused styles
+- A window copied over plain http gets a tab of its own
+- Closing a window while its page opens is no failure any more
+- Say that nothing is there when a page has nothing to run
+- The page stays still as a new block takes over from the input line
+- Keep what is typed into a page the moment it opens
+- The README says what nuspace is now, and how to write a block
+- An example of a space with a block of its own, a counter
+- Test the sidebar in a real browser, by mouse and by keys
+- Escape closes the sidebar of a narrow window however it was opened
+- Test in a real browser what fails, and windows side by side
+- Say for as long as nuspace is away that nothing typed is kept
+- The address follows a page that is renamed or moved, old ones still work
+- Blocks don't fail on the params of their page as it closes
+- Test in a real browser that blocks can be written, split, joined and removed
+- Undo a delete of blocks, which come back where they were
+- Keep what was typed last on back, forward, reload and close
+- Keep the text of a block that is split off, as it opens
+- Test in a real browser that a space keeps what is written in it
+- A window says it is connected only once it takes what you type
+- Write pages again: blocks, the input line, the insert menu and selection
+- Show the pages in the sidebar and open one on the stage
+- Rebuild the browser side on pages and blocks, with a tab for each window
+- Tell the editor when a text is stored, so blocks can be split and joined
+- Keep a text the same in all windows, also when one is just opening
+- Open a space from the command line, with its own specs beside it
+- Windows with a sidebar and pages, that come back with what was open
+- Write prose in markdown blocks, on pages that start empty
+- Pages run in processes of their own, and give each block its place to draw
+- Clear out the old runtime, kernel and web, to build anew on nucell
+- Take nucell in, the reflective system the next nuspace is built on
+
 ## 0.9.2 - 2026-12-27
 
 - Release nuspace 0.9.2, nuspace-ui 0.9.2

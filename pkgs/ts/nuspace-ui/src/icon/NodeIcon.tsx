@@ -1,20 +1,19 @@
-// The one place a node's or a spec's icon is drawn: the kit's `Icon`, with
+// The one place a node's or a recipe's icon is drawn: the kit's `Icon`, with
 // the default of whose it is behind the stored value (./parse.ts).
 //
-// Give `id` for a node (a plane or a cell), `spec` for a spec. The stored
-// `icon` wins when it reads; otherwise a node's gricon, or a spec's document.
+// Give `id` for a node (a page or a block), `recipe` for a recipe. The stored
+// `icon` wins when it reads; otherwise a node's gricon, or a recipe's document.
 //
-// One sugar: the empty plane's spec (`nuverse.empty`) shuffles a gricon every
-// `SHUFFLE_MS`, since the plane it makes gets a gricon of its own, unknown
+// One sugar: the empty page's recipe (`nuspace.page`) shuffles a gricon every
+// `SHUFFLE_MS`, since the page it makes gets a gricon of its own, unknown
 // until made. With reduced motion it keeps its stored icon, still.
 
 import { Icon, type IconSize } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { useEffect, useState } from "react";
-import { EMPTY_SPEC } from "../sidebar/types";
-import { nodeGricon, SPEC_ICON, shuffleGricon } from "./parse";
+import { EMPTY_PAGE, nodeGricon, RECIPE_ICON, shuffleGricon } from "./parse";
 
-/** How often the empty plane's gricon changes, in ms. */
+/** How often the empty page's gricon changes, in ms. */
 export const SHUFFLE_MS = 500;
 
 export type NodeIconProps = {
@@ -25,7 +24,7 @@ export type NodeIconProps = {
 	/** What a screen reader calls it. Unset, it is decorative. */
 	label?: string;
 	ref?: React.Ref<HTMLElement & SVGSVGElement>;
-} & ({ id: string; spec?: undefined } | { spec: string; id?: undefined });
+} & ({ id: string; recipe?: undefined } | { recipe: string; id?: undefined });
 
 /** A count that steps every `SHUFFLE_MS` while `on` and motion is welcome; null otherwise. */
 function useShuffle(on: boolean): number | null {
@@ -42,9 +41,9 @@ function useShuffle(on: boolean): number | null {
 	return tick;
 }
 
-export function NodeIcon({ icon, id, spec, ...rest }: NodeIconProps) {
-	const tick = useShuffle(spec === EMPTY_SPEC);
+export function NodeIcon({ icon, id, recipe, ...rest }: NodeIconProps) {
+	const tick = useShuffle(recipe === EMPTY_PAGE);
 	const own = typeof icon === "string" ? icon : undefined;
-	const fallback = spec === undefined ? nodeGricon(id ?? "") : SPEC_ICON;
+	const fallback = recipe === undefined ? nodeGricon(id ?? "") : RECIPE_ICON;
 	return <Icon icon={tick === null ? own : shuffleGricon(tick)} fallback={fallback} {...rest} />;
 }

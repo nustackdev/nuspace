@@ -1,9 +1,9 @@
 // The sidebar body's one tab stop.
 //
 // The body is one tab stop and the arrows move through every row in it, in
-// the order they are drawn: the nav section (New desk, New plane last), the
-// desk folders, the Planes tree, the Specs. A body with fifty rows is otherwise
-// fifty tab stops. Section titles are not rows: the arrows pass them by.
+// the order they are drawn: New page, then the Pages. A body with fifty rows is
+// otherwise fifty tab stops. Section titles are not rows: the arrows pass them
+// by.
 //
 // The kit's roving focus (`useRovingFocus`), with what the sidebar adds on
 // top: `arrows` by row key, and the body's own click and keys. Mounted once,
@@ -29,7 +29,7 @@ export type SidebarFocus = RovingFocus & {
 	onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => void;
 };
 
-/** `keys` is every row in render order; `selectedKey` the row the focused pane has open. */
+/** `keys` is every row in render order; `selectedKey` the row of the Page on the stage. */
 export function useSidebarFocus(keys: string[], selectedKey: string | null): SidebarFocus {
 	const roving = useRovingFocus(keys, selectedKey);
 	const { tabKey, setActiveKey, handleArrows } = roving;
@@ -75,7 +75,3 @@ export function useSidebarNav(): SidebarFocus {
 	if (!nav) throw new Error("useSidebarNav outside the sidebar body");
 	return nav;
 }
-
-/** Row keys that are not a tree row's plane id, so no two rows share one. */
-export const navKey = (role: string) => `nav:${role}`;
-export const NEW_PLANE_KEY = "new-plane";

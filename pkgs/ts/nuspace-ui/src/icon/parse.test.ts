@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nodeGricon, SPEC_ICON, seedOf, shuffleGricon } from "./parse";
+import { nodeGricon, RECIPE_ICON, seedOf, shuffleGricon } from "./parse";
 
 describe("node gricon", () => {
 	it("seeds a node by its id's 6-char tail", () => {
@@ -9,11 +9,11 @@ describe("node gricon", () => {
 		expect(nodeGricon("init")).toBe("gricon:init");
 	});
 
-	it("gives a spec without an icon a document", () => {
-		expect(SPEC_ICON).toBe("lucide:file-text");
+	it("gives a recipe without an icon a document", () => {
+		expect(RECIPE_ICON).toBe("lucide:file-text");
 	});
 
-	it("shuffles the empty plane over a bounded set of seeds", () => {
+	it("shuffles the empty page over a bounded set of seeds", () => {
 		expect(shuffleGricon(3)).toBe("gricon:empty-3");
 		expect(shuffleGricon(67)).toBe(shuffleGricon(3));
 	});

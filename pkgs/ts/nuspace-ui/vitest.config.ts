@@ -64,8 +64,8 @@ export default defineConfig({
 				inline: [/zustand/, /prosemirror-/, /radix-ui/, /cmdk/, /vaul/],
 			},
 		},
-		// jsdom, because the cell-boundary keyboard is a DOM ordering claim
-		// (see plane/cell/Code.tsx) and there is no other way to check it.
+		// jsdom, because the keyboard between blocks is a DOM ordering claim
+		// and there is no other way to check it.
 		// It lays nothing out, so anything that needs real geometry --
 		// `endOfTextblock`, `coordsAtPos` -- is out of reach here and is
 		// covered by hand in a browser instead.

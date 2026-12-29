@@ -10,10 +10,7 @@ import rich_click as click
 from nuspace._branding import BLUE, PURPLE, TAGLINE
 
 from ._meta import version_of
-from .commands.init import init
 from .commands.run import run
-from .commands.telemetry import telemetry
-from .commands.verse import verse
 
 
 __all__ = ["cli", "main"]
@@ -54,10 +51,7 @@ def cli(ctx: click.Context) -> None:
         click.echo(ctx.get_help())
 
 
-cli.add_command(init)
 cli.add_command(run)
-cli.add_command(verse)
-cli.add_command(telemetry)
 
 
 def main() -> None:

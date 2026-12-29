@@ -1,117 +1,92 @@
-// Where an Add plane request goes.
+// Where a new Page goes, and the keys that ask for one.
 //
-// Five things open the same popup: the sidebar header's `+` and cmd/ctrl+alt+N
-// from anywhere (a Plane at the top), a row's hover `+` (a child of that row),
-// a pane's `...` menu (a child of that pane's Plane) and cmd/ctrl+alt+shift+N
-// from anywhere (a child of the Plane you are on, see `currentPlane`). The pane is in the Viewer, not the sidebar, so
-// the request is a module level store like the router rather than a prop, and
-// the one popup lives with the sidebar, which holds the registered list.
+// The header's `+`, the New page row, a row's `+`, the menu of a Page and the
+// empty stage all open one popup (./AddPage.tsx), and so do the keys, from
+// anywhere. So the request is a store of its own, not a prop.
 
-import { isMac } from "@nustackdev/ui-kit";
+import { History, isMac } from "@nustackdev/ui-kit";
 import { useEffect, useSyncExternalStore } from "react";
-import { focusedRoute } from "../core/router";
-import { createToken, onCreated } from "../space/create";
-import { send } from "../space/ref";
-import { type Registered, ROOT_ID } from "./types";
+import { added, awaitAdded } from "../core/answers";
+import { soloPage } from "../core/solo";
+import { emitSidebar, PAGE_ADDED, pageHref, ROOT, register } from "../core/wire";
 
-export type AddRequest = {
-	/** Where the new Plane hangs: a Plane id, or `ROOT_ID`. */
-	parent: string;
-	/** The pane it was asked from (its plane): the new plane opens there as a link would. Solo when left out. */
-	pane?: string;
-	/** That pane is a tray's: the new plane opens in that tray. */
-	tray?: boolean;
-	/** The desk it was asked from (an empty desk's slot): the new plane lands there as an item and opens. */
-	desk?: string;
-};
+register("Sidebar", { handlers: { [PAGE_ADDED]: added } });
 
-let request: AddRequest | null = null;
+/** The Page the new one goes in, or `ROOT`. Null while the popup is shut. */
+let parent: string | null = null;
 const subscribers = new Set<() => void>();
-
-function emit(): void {
-	for (const cb of subscribers) cb();
-}
 
 function subscribe(cb: () => void): () => void {
 	subscribers.add(cb);
 	return () => subscribers.delete(cb);
 }
 
-/** The shortcut for a new Plane at the top, by key name; the kit `Shortcut` spells it. */
-export const NEW_PLANE_KEYS = ["mod", "alt", "N"] as const;
+function set(next: string | null): void {
+	if (next === parent) return;
+	parent = next;
+	for (const cb of subscribers) cb();
+}
 
-/** The same with shift, one level down: a new Plane inside the one you are on. */
+/** Open the popup for a Page in `parent`, at the top when left out. */
+export function openAddPage(parent: string = ROOT): void {
+	set(parent);
+}
+
+/** Close it without making anything. */
+export function closeAddPage(): void {
+	set(null);
+}
+
+/** Where the Page asked for goes, null while the popup is shut. */
+export function useAddParent(): string | null {
+	return useSyncExternalStore(
+		subscribe,
+		() => parent,
+		() => parent,
+	);
+}
+
+/** Make a Page of `recipe` in `parent`, and open it once it is there. */
+export function addPage(recipe: string, parent: string): void {
+	const token = awaitAdded((page) => {
+		if (page) History.push(pageHref(page));
+	});
+	emitSidebar("page.add", { token, recipe, parent });
+}
+
+/** A new Page at the top, by key name; the kit `Shortcut` spells it. */
+export const NEW_PAGE_KEYS = ["mod", "alt", "N"] as const;
+
+/** The same with shift: a new Page inside the one you are on. */
 export const NEW_INSIDE_KEYS = ["mod", "alt", "shift", "N"] as const;
 
+/** What a row carries: its Page, for what acts on the Page you are on. */
+export const PAGE_ATTR = "data-row-page";
+
+/** The Page you are on: of the row that holds the keyboard, else the one on the stage. */
+function currentPage(): string {
+	const row = document.activeElement?.closest(`[${PAGE_ATTR}]`);
+	return row?.getAttribute(PAGE_ATTR) || soloPage() || ROOT;
+}
+
 /**
- * Cmd/ctrl+alt+N opens the popup for a Plane at the top, from anywhere, and
- * with shift for one inside the Plane you are on (`currentPlane`). Read
- * off `code`, not `key`: Option+N on a Mac types a dead key, not an N. Off a
- * Mac, not with AltGr held, where ctrl+alt is how a layout types a letter. On
- * a Mac there is no AltGr, and Firefox reports Option as one, so the check
- * would refuse every press there. Mount it once.
+ * Cmd/ctrl+alt+N opens the popup for a Page at the top, with shift for one
+ * inside the Page you are on. Read off `code`, not `key`: Option+N on a Mac
+ * types a dead key, not an N. Off a Mac, not with AltGr held, where ctrl+alt
+ * is how a layout types a letter. On a Mac there is no AltGr, and Firefox
+ * reports Option as one. Mount it once.
  */
-export function useNewPlaneShortcut(): void {
+export function useNewPageShortcut(): void {
 	useEffect(() => {
 		const onKey = (e: KeyboardEvent) => {
 			if (e.code !== "KeyN" || !(e.metaKey || e.ctrlKey) || !e.altKey) return;
 			if (!isMac() && e.getModifierState("AltGraph")) return;
 			e.preventDefault();
-			// With shift, inside the Plane you are on. With none, the top.
-			const parent = e.shiftKey ? currentPlane() : "";
-			openAddPlane({ parent: parent || ROOT_ID });
+			openAddPage(e.shiftKey ? currentPage() : ROOT);
 		};
-		// Capture: a cell's editor stops the keys it answers, and this one has
-		// to work from inside it too.
+		// Capture: an editor stops the keys it answers, and this one has to
+		// work from inside it too.
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
 	}, []);
-}
-
-/**
- * The Plane you are on: the sidebar row or tab holding the keyboard (each
- * carries `data-plane-id`, and a click puts the keyboard there), else the
- * focused pane's. "" with neither. What "Add plane inside" means everywhere it
- * shows this shortcut: a row's `+`, a row's menu, a tab's menu.
- */
-export function currentPlane(): string {
-	const held = document.activeElement?.closest<HTMLElement>("[data-plane-id]");
-	return held?.dataset.planeId || focusedRoute();
-}
-
-/** Open the popup for `req`. */
-export function openAddPlane(req: AddRequest): void {
-	request = req;
-	emit();
-}
-
-/** Close it without making anything. */
-export function closeAddPlane(): void {
-	if (!request) return;
-	request = null;
-	emit();
-}
-
-/** The open request, null while the popup is shut. */
-export function useAddRequest(): AddRequest | null {
-	return useSyncExternalStore(
-		subscribe,
-		() => request,
-		() => request,
-	);
-}
-
-/**
- * Make a Plane from `entry` under `parent`; `then` gets its id once the
- * server made it, to route there. It goes with no title: the server names
- * it.
- */
-export function createPlane(
-	entry: Registered,
-	parent: string = ROOT_ID,
-	then: (id: string) => void = () => {},
-): void {
-	const token = createToken();
-	onCreated(token, then);
-	send("create", { token, parent: parent || ROOT_ID, kind: "plane", spec: entry.name });
 }

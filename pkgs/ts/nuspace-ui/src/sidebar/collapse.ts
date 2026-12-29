@@ -14,8 +14,8 @@
 // ## Narrow
 //
 // A window narrower than `SIDEBAR_NARROW_PX` has no room for the sidebar
-// beside the desk. There the sidebar is always its rail, and opening it lays
-// the sidebar over the desk instead (the overlay), closed again by the same
+// beside the stage. There the sidebar is always its rail, and opening it lays
+// the sidebar over the stage instead (the overlay), closed again by the same
 // toggles, Escape, a click beside it or a navigation. The split is left alone
 // the whole time: nothing narrow folds, unfolds or saves it, so the width
 // and the fold it holds are exactly what a wide window gets back. Every
@@ -55,7 +55,7 @@ export function bindSidebar(ref: React.RefObject<ResizablePanelGroupHandle | nul
 // -- Narrow and the overlay ---------------------------------------------------
 
 /**
- * Below this window width the sidebar is the rail, and opens over the desk:
+ * Below this window width the sidebar is the rail, and opens over the stage:
  * the usual phone line, Tailwind's `sm` (640), the reading measure as well.
  */
 export const SIDEBAR_NARROW_PX = 640;
@@ -101,11 +101,6 @@ export function setSidebarNarrow(next: boolean): void {
 	narrow = next;
 	if (!narrow) overlay = false;
 	emit();
-}
-
-/** Whether the window is narrow: the sidebar is the rail and opens as the overlay. */
-export function isSidebarNarrow(): boolean {
-	return narrow;
 }
 
 /** Whether the overlay is open. */
@@ -169,8 +164,9 @@ export function useSidebarShortcut(): void {
 			e.preventDefault();
 			toggleSidebar();
 		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
+		// Capture: a line you write in stops the keys it hears.
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
 	}, []);
 }
 

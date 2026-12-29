@@ -82,7 +82,7 @@ export const sidebarBody = "flex flex-col gap-2.5 px-2 py-1 outline-hidden";
 const sidebarBarPad = "gap-0.5 pr-2 pl-3";
 
 /**
- * The fixed top bar, lined up with the panes' headers: the desk is flat and
+ * The fixed top bar, lined up with the panes' headers: the stage is flat and
  * starts at the window's top, so the bar is a header's 34px, and its buttons
  * sit on the headers' center line.
  */
@@ -101,7 +101,7 @@ export const sidebarWordmarkNu = "text-accent-text";
 
 /**
  * The fixed bottom bar: links on the left, the window's own state on the
- * right. No rule, on the window's bottom edge like the flat desk.
+ * right. No rule, on the window's bottom edge like the flat stage.
  */
 export const sidebarFooter = cn(chromeBar, sidebarBarPad);
 
@@ -134,14 +134,11 @@ export const sidebarRail = "flex w-12 shrink-0 flex-col";
 /** The rail's top bar: just the toggle, on the header's line (`sidebarHeader`). */
 export const sidebarRailHead = cn(chromeBar, "justify-center");
 
-/** The rail's scroller, down to the window's bottom edge like the flat desk. */
+/** The rail's scroller, down to the window's bottom edge like the flat stage. */
 export const sidebarRailScroll = "min-h-0 flex-1";
 
 /** The icons, one column, a hairline apart like the sidebar's rows. */
 export const sidebarRailBody = "flex flex-col items-center gap-px py-1";
-
-/** Between the groups (nav, desks, planes): a short hairline, 8px of room each side. */
-export const sidebarRailDivider = "my-2 h-px w-5 shrink-0 border-0 bg-border-subtle";
 
 /** One icon: a row's look squeezed to its icon, the same selected fill. */
 export function sidebarRailItem(selected: boolean): string {
@@ -152,9 +149,6 @@ export function sidebarRailItem(selected: boolean): string {
 			: "hover:bg-bg-hover active:bg-bg-press",
 	);
 }
-
-/** A desk's first letter, where a plane has its icon. */
-export const sidebarRailMonogram = "select-none text-sm font-medium leading-none";
 
 /* ============================== Section ================================== */
 
@@ -197,9 +191,6 @@ export function sidebarSectionChevron(open: boolean): string {
 	);
 }
 
-/** The count after the title. */
-export const sidebarSectionCount = "shrink-0 select-none text-sm text-text-muted tabular-nums";
-
 /**
  * The right actions, on the rows' right edge, each shown while the title line
  * is hovered, one of them has keyboard focus or a menu open. Hidden, they
@@ -221,13 +212,6 @@ export const sidebarSectionAction = sidebarControlWash;
 
 /** Rows a hairline apart, so two fills never merge. */
 export const sidebarRows = "flex flex-col gap-px";
-
-/**
- * The box a drop zone wraps its rows in (the Planes tree's, a desk folder's
- * body): laid out as the rows are, so the 1px gaps between rows are its own
- * and the pointer crossing one never leaves the zone.
- */
-export const sidebarDropZone = sidebarRows;
 
 /* ============================== Row ====================================== */
 
@@ -264,8 +248,7 @@ export const sidebarLane = cn(
 
 /*
  * The swap, in CSS only: at rest a tree row shows its icon; hovered, or with
- * it or its chevron keyboard focused, the chevron instead. Off while a drag
- * is in flight, so no row sits in its hover look under a dragged plane.
+ * it or its chevron keyboard focused, the chevron instead.
  */
 const ICON_OUT =
 	"group-hover/row:opacity-0 group-focus-visible/row:opacity-0 group-has-focus-visible/lane:opacity-0";
@@ -285,27 +268,11 @@ export function sidebarIcon(swap: boolean): string {
 }
 
 /** The fold chevron as a control, on a kit `IconButton ghost xs`, hidden at rest. */
-export function sidebarTwisty(swap: boolean): string {
-	return cn(
-		sidebarControlWash,
-		"opacity-0 transition-[opacity,background-color,color] duration-fast ease-out",
-		swap && CHEVRON_IN,
-	);
-}
-
-/** The fold chevron as a glyph, for a row that is one button (a spec group): the controls' 12px. */
-/** The Specs title's reload chip glyph: it turns while a rescan is out. */
-export function sidebarReloadIcon(busy: boolean): string {
-	return cn(busy && "animate-spin motion-reduce:animate-none");
-}
-
-export function sidebarLaneChevron(open: boolean): string {
-	return cn(
-		"size-3 text-text-muted opacity-0 transition-[opacity,transform] duration-fast ease-out",
-		CHEVRON_IN,
-		open && "rotate-90",
-	);
-}
+export const sidebarTwisty = cn(
+	sidebarControlWash,
+	"opacity-0 transition-[opacity,background-color,color] duration-fast ease-out",
+	CHEVRON_IN,
+);
 
 /** The chevron glyph: right when folded, down when open. */
 export function sidebarChevron(open: boolean): string {
@@ -330,13 +297,8 @@ export const sidebarLabel = "flex h-full min-w-0 flex-1 cursor-default select-no
 
 export const sidebarTitle = "min-w-0 flex-1 truncate";
 
-/** Placeholder for a row with no name yet: one tier back. */
-export const sidebarTitleEmpty = cn(sidebarTitle, "text-text-muted");
-
 /** A trailing shortcut or count: always shown, at the row's end. */
 export const sidebarTrailing = "ml-2 shrink-0";
-
-export const sidebarCount = cn(sidebarTrailing, "select-none text-sm text-text-muted tabular-nums");
 
 /**
  * The trailing hover actions (one or a few buttons). No width at rest, so a
@@ -360,137 +322,14 @@ export const sidebarHoverAction = cn(
  */
 export const sidebarRowAction = sidebarControlWash;
 
-/**
- * The original plane's icon on a navigated desk row, as a control on a kit
- * `IconButton ghost xs` in the icon lane: a click resets the row. The glyph
- * is the plane's icon, so it keeps an icon's 16px, not the kit's xs 12px.
- */
-export const sidebarResetIcon = cn(sidebarControlWash, "rounded-sm [&_svg]:size-4");
-
-/** The slash between a navigated row's original icon and its recent title. */
-export const sidebarCrumbSlash = "mr-1.5 shrink-0 select-none text-text-muted";
-
-/** A tooltip holding a sentence (a spec's description): wraps rather than runs on. */
-export const sidebarTooltipWide = "max-w-64 text-pretty";
-
-/* ============================== Rename =================================== */
-
-/** Rename in place, on a kit `Input` shrunk to the row. */
-export const sidebarInput = "h-6 min-w-0 flex-1 px-1 py-0 text-lg";
-
 /* ============================== Tree ===================================== */
 
 /**
- * What an open plane with no planes inside shows under itself: the kit's
+ * What an open page with no pages inside shows under itself: the kit's
  * `EmptyState`, one row tall, at the child's indent. Pair with
  * `sidebarIndent(depth + 1)`.
  */
-export const sidebarNoPlanes = "h-7 items-start py-0";
-
-/** Wrapper around a drop row: what its drop hint positions against. */
-export const sidebarRowWrap = "relative";
-
-/*
- * Where a drag would land, in the desk's drop language (shell.ts
- * `deskDropRegion`): a light Afterglow wash in a 1.5px Afterglow line, and
- * what the drop does said in it, a glyph and a word, no chip around them.
- *
- *   the line   a drop between rows: the 2px Afterglow line on the gap, from
- *              the depth the row lands at, the hint on its end. Nothing
- *              moves: the rows stay where the pointer reads them
- *   the ring   a drop onto or into a row: the row washed, the hint at its end
- *
- * A refused drop rings its row neutral and dashed, the reason muted.
- */
-
-/**
- * A ringed row or title, and the rows either side of a line, hide their
- * hover actions (`data-row-action`): the hint sits where they would.
- */
-export const sidebarDropQuiet = "[&_[data-row-action]]:hidden";
-
-/** A row the drop lands onto or into. */
-export const sidebarDropInto = cn(
-	"bg-doc-drop ring-[1.5px] ring-doc-drop-line ring-inset",
-	sidebarDropQuiet,
-);
-
-/** A row that refuses the drop, saying why. */
-export const sidebarDropRefused = cn(
-	"bg-bg-hover outline-1 -outline-offset-1 outline-dashed outline-text-muted",
-	sidebarDropQuiet,
-);
-
-/** The line on the gap a drop between rows lands in, above or under its row's box. */
-export function sidebarDropGap(edge: "before" | "after"): string {
-	return cn(sidebarDropLine(edge), "z-10");
-}
-
-/** The line's left end, at the icon lane of a row at `depth`: where the row lands. */
-export function sidebarDropGapIndent(depth: number): { left: string } {
-	return { left: `calc(0.5rem + ${depth} * 1.25rem)` };
-}
-
-/**
- * The line's hint, on its right end, centered on it: over the rows' ends on
- * the sidebar's own ground, faded in from the left so a long title runs out
- * under it.
- */
-export const sidebarDropGapHint = cn(
-	"absolute top-1/2 right-0 -translate-y-1/2 rounded-sm py-0.5 pr-2 pl-4",
-	"[background:linear-gradient(to_right,transparent,var(--bg-sunken)_0.75rem)]",
-);
-
-/** What a drop does: a glyph and a word, Afterglow; a refusal muted. */
-export function sidebarDropHint(refused: boolean): string {
-	return cn(
-		"pointer-events-none inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap",
-		"text-xs font-medium [&_svg]:size-3.5 [&_svg]:shrink-0",
-		refused ? "text-text-muted" : "text-accent-text",
-	);
-}
-
-/**
- * A ringed row's hint, at the row's end, inside its ring. It covers the
- * title under it: the sidebar's ground with the row's own wash on top (the
- * drop wash, or for a refusal the neutral one), faded in from the left so a
- * long title runs out under it rather than through it.
- */
-export function sidebarDropHintAt(refused: boolean): string {
-	return cn(
-		"absolute inset-y-[1.5px] right-[1.5px] rounded-r-md pr-[calc(0.5rem-1.5px)] pl-4",
-		refused
-			? "[background:linear-gradient(to_right,transparent,var(--bg-hover)_0.75rem),linear-gradient(to_right,transparent,var(--bg-sunken)_0.75rem)]"
-			: "[background:linear-gradient(to_right,transparent,var(--doc-drop)_0.75rem),linear-gradient(to_right,transparent,var(--bg-sunken)_0.75rem)]",
-	);
-}
-
-/**
- * The accent line above or under a box: where a desk dragged by its title
- * would land among the folders, and under a drop between rows (`sidebarDropGap`).
- */
-export function sidebarDropLine(edge: "before" | "after"): string {
-	return cn(
-		"pointer-events-none absolute right-0 h-0.5 rounded-full bg-accent",
-		edge === "before" ? "-top-px" : "-bottom-px",
-	);
-}
-
-/**
- * An empty desk's body: a row's box (full width, 28px, its radius), its
- * outline dashed and drawn inside so it takes no room, a small muted line of
- * text, and a drop target for the first item. Ringed like a row while a drag
- * aims at it.
- */
-/** The row being dragged, dimmed while it travels. */
-export const sidebarDragging = "opacity-50";
-
-/**
- * The space under the last tree row: a drop here moves the row to the top
- * level, last. It lies over the gap to the next section and takes no room of
- * its own, so every section ends at its last row and the gaps stay even.
- */
-export const sidebarDropTail = "relative -mt-px -mb-2.5 h-2.5 shrink-0";
+export const sidebarNoPages = "h-7 items-start py-0";
 
 /* ============================== Loading ================================== */
 

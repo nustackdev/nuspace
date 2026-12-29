@@ -2,7 +2,7 @@
 // opens it. What it lists is ../shell/keys.ts.
 //
 // Opened from the sidebar's footer or with cmd/ctrl+/, from anywhere, so its
-// state is a module level store like ./confirm.ts, and the one dialog that
+// state is a module level store, and the one dialog that
 // draws it (../shell/KeysDialog.tsx) is mounted once, at the root.
 //
 // In core, under the sidebar that opens the sheet and the shell that lists
@@ -47,7 +47,8 @@ export function useKeysShortcut(): void {
 			e.preventDefault();
 			setKeysOpen(!open);
 		};
-		window.addEventListener("keydown", onKey);
-		return () => window.removeEventListener("keydown", onKey);
+		// Capture: a line you write in stops the keys it hears.
+		window.addEventListener("keydown", onKey, true);
+		return () => window.removeEventListener("keydown", onKey, true);
 	}, []);
 }

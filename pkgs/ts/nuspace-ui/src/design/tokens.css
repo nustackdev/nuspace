@@ -7,15 +7,15 @@
  * panes, the sidebar's fills) live in ./theme.css.
  *
  * Why this file exists at all: the kit is a compact, IDE-like kit for
- * devtools and dashboards, and it describes panels. A nuspace plane is a
+ * devtools and dashboards, and it describes panels. A nuspace page is a
  * document you write in, and a document surface has vocabulary the kit has
- * never had to name - a cell gutter, a drag handle, whole-cell selection, a
+ * never had to name - a block gutter, a grip, whole-block selection, a
  * slash menu, and a reading measure instead of a panel width. Those are the
  * tokens here.
  *
  * Layers, mirroring the kit:
  *   L2.5  :root / .dark   document roles, aliased onto kit L2 roles
- *   L3    @theme inline   exposed as Tailwind utility names (doc-*, cell-*)
+ *   L3    @theme inline   exposed as Tailwind utility names (doc-*)
  *
  * Source docs (do not paraphrase without re-reading):
  *   go/projects/nustackdev/design/language/color.md
@@ -36,27 +36,17 @@
 	 * indistinguishable from selection, which is the higher-signal state.
 	 *
 	 * So: hover / pressed are neutral, derived by alpha off --text-primary
-	 * (an existing L2 role, so it tracks the theme). A selected cell shares hover.
+	 * (an existing L2 role, so it tracks the theme). A selected block shares hover.
 	 * Flagged upstream as a missing kit tier, see the task report.
 	 * --------------------------------------------------------------------- */
 	--doc-hover: color-mix(in oklab, var(--text-primary) 4%, transparent);
-	--doc-active: color-mix(in oklab, var(--text-primary) 7%, transparent);
 
 	/* The box a drag on the page draws: a light wash of the primary, Afterglow */
 	--doc-box: color-mix(in oklab, var(--accent) 8%, transparent);
 	--doc-box-line: var(--accent-line);
 
-	/* Drag + drop. The handles themselves are kit IconButtons and bring their
-	 * own text and hover tiers; only the drop line and the stage's drop
-	 * region (a light wash of the primary inside that line) are ours. */
-	--doc-drop-line: var(--accent);
-	--doc-drop: color-mix(in oklab, var(--accent) 10%, transparent);
-
-	/* The caret's cell: no fill, just a hairline rail in the gutter */
-	--doc-focus-rail: var(--border-strong);
-
-	/* --- Plane grid -------------------------------------------------------
-	 * Every row of a plane (each cell, a ghost, a draft, a drop line) is a
+	/* --- Page grid -------------------------------------------------------
+	 * Every row of a page (each block, a ghost, a draft) is a
 	 * grid on the same three tracks, and a row reads across as
 	 * a + b + a + c + a + b + a, with nothing else in it:
 	 *
@@ -67,20 +57,19 @@
 	 * the content. A gutter is a + b + a: one control, centred, held 4 off
 	 * the content and 4 off the pane's edge. The slot is kept whether its
 	 * control shows or not, so nothing moves when it does. The pane has no
-	 * side pad and a cell no side pad of its own: the outer a is the frame,
+	 * side pad and a block no side pad of its own: the outer a is the frame,
 	 * the inner a is the air between a control and the text.
 	 *
-	 * The left gutter holds a cell's grip on its row, the right one its +,
+	 * The left gutter holds a block's grip on its row, the right one its +,
 	 * which opens a line below it. Both are kit `IconButton`s at sm. The gutters are fixed and the content track
 	 * takes the rest (`minmax(0, 1fr)`), so one template serves every width:
-	 * the plane caps its own width at `--doc-grid-width` and the content
-	 * stops at the measure, full width drops the cap and it grows, a narrow
-	 * pane squeezes it and the gutters stay put.
+	 * the page caps its own width at `--doc-grid-width` and the content
+	 * stops at the measure, a narrow pane squeezes it and the gutters stay put.
 	 *
 	 * Here in :root and not only in @theme because the template is a raw
 	 * value (`grid-cols-(--doc-grid)`), not a theme scale.
 	 *
-	 * The measure is the cells' box, 592: the 640 reading measure less the
+	 * The measure is the blocks' box, 592: the 640 reading measure less the
 	 * 24 side pad the column used to carry, so the text keeps the width it
 	 * was set at.
 	 * --------------------------------------------------------------------- */
@@ -90,163 +79,77 @@
 	--doc-measure: 37rem; /* 592 the content track at its widest            */
 	--doc-grid-width: calc(var(--doc-measure) + 2 * var(--doc-gutter)); /* 656 */
 	--doc-grid: [gutter-l] var(--doc-gutter) [content] minmax(0, 1fr) [gutter-r] var(--doc-gutter);
-	/* A board plane's grid at its widest (max-w-doc-board), and the
-	 * narrowest the tray's side panel squeezes a plane to before it covers
-	 * it instead (./document.ts docPlaneWidth): the form width. In :root,
-	 * as the plane's width reads them in raw values. */
-	--plane-board: 64rem; /* 1024 */
-	--plane-floor: 30rem; /* 480 */
-
-	/* --- Cell status ----------------------------------------------------
-	 * A nuspace cell is a live program. Six states, all pointing at existing
-	 * status roles. No new hues.
-	 *
-	 *   invalid   warn      Source never compiled. Author's problem, lint
-	 *                       register. Yellow, deliberately NOT red.
-	 *   idle      muted     Never started. Quietest thing on the plane.
-	 *   starting  info      Transient, pairs with a spinner.
-	 *   running   ok        Live.
-	 *   stopped   secondary Ran and finished cleanly. One text tier above
-	 *                       idle so "has run" reads more present than
-	 *                       "never ran", without earning a hue.
-	 *   failed    danger    Ran and died. Red.
-	 *
-	 * invalid vs failed is the distinction that matters to a person: one
-	 * never ran, one ran and died. Yellow vs red carries that without a
-	 * legend. Color is never the only cue - every state also ships a label
-	 * and a distinct dot shape (a11y.md §7).
-	 * --------------------------------------------------------------------- */
-	--cell-invalid: var(--status-warn);
-	--cell-invalid-wash: var(--status-warn-wash);
-	--cell-invalid-line: var(--status-warn-line);
-
-	--cell-idle: var(--text-muted);
-	--cell-idle-wash: transparent;
-	--cell-idle-line: var(--border-default);
-
-	--cell-starting: var(--status-info);
-	--cell-starting-wash: var(--status-info-wash);
-	--cell-starting-line: var(--status-info-line);
-
-	--cell-running: var(--status-ok);
-	--cell-running-wash: var(--status-ok-wash);
-	--cell-running-line: var(--status-ok-line);
-
-	--cell-stopped: var(--text-secondary);
-	--cell-stopped-wash: transparent;
-	--cell-stopped-line: var(--border-strong);
-
-	--cell-failed: var(--status-danger);
-	--cell-failed-wash: var(--status-danger-wash);
-	--cell-failed-line: var(--status-danger-line);
 }
 
 /* ============================== L2.5: document roles (dark) ===============
- * Only the neutral interaction tiers, the drag box and the drop region need a per-theme value: the same alpha
- * that reads on Dawn is invisible on Dusk. Everything else is an alias
+ * Only the neutral interaction tiers and the drag box need a per-theme value: the
+ * same alpha that reads on Dawn is invisible on Dusk. Everything else is an alias
  * onto a kit role that already flipped.
  * ==========================================================================*/
 .dark {
 	--doc-hover: color-mix(in oklab, var(--text-primary) 6%, transparent);
-	--doc-active: color-mix(in oklab, var(--text-primary) 10%, transparent);
 	--doc-box: color-mix(in oklab, var(--accent) 14%, transparent);
-	--doc-drop: color-mix(in oklab, var(--accent) 16%, transparent);
 }
 
 /* ============================== L3: Tailwind v4 ===========================*/
 @theme inline {
 	/* --- Document colors --> bg-doc-hover, bg-doc-box, ... ---------- */
 	--color-doc-hover: var(--doc-hover);
-	--color-doc-active: var(--doc-active);
 	--color-doc-box: var(--doc-box);
 	--color-doc-box-line: var(--doc-box-line);
-	--color-doc-drop-line: var(--doc-drop-line);
-	--color-doc-drop: var(--doc-drop);
-	--color-doc-focus-rail: var(--doc-focus-rail);
-
-	/* --- Cell status --> text-cell-running, bg-cell-failed-wash --*/
-	--color-cell-invalid: var(--cell-invalid);
-	--color-cell-invalid-wash: var(--cell-invalid-wash);
-	--color-cell-invalid-line: var(--cell-invalid-line);
-
-	--color-cell-idle: var(--cell-idle);
-	--color-cell-idle-wash: var(--cell-idle-wash);
-	--color-cell-idle-line: var(--cell-idle-line);
-
-	--color-cell-starting: var(--cell-starting);
-	--color-cell-starting-wash: var(--cell-starting-wash);
-	--color-cell-starting-line: var(--cell-starting-line);
-
-	--color-cell-running: var(--cell-running);
-	--color-cell-running-wash: var(--cell-running-wash);
-	--color-cell-running-line: var(--cell-running-line);
-
-	--color-cell-stopped: var(--cell-stopped);
-	--color-cell-stopped-wash: var(--cell-stopped-wash);
-	--color-cell-stopped-line: var(--cell-stopped-line);
-
-	--color-cell-failed: var(--cell-failed);
-	--color-cell-failed-wash: var(--cell-failed-wash);
-	--color-cell-failed-line: var(--cell-failed-line);
 
 	/* --- Document geometry -------------------------------------------------
 	 * On the 4px grid. These are step PICKS, not a new scale - same move
 	 * space-radius.md §1 makes with its density-override table.
 	 *
 	 * Density rule for a document surface, stated once: horizontally it is
-	 * the kit's density (a cell's inner chrome is panel chrome and uses the
+	 * the kit's density (a block's inner chrome is panel chrome and uses the
 	 * kit's 32px rows). Vertically it is looser than a panel, because reading
-	 * rhythm is set by line-height, not by padding. So a cell is a near-plain
-	 * box: one tiny pad top and bottom for every kind of cell, enough that a
+	 * rhythm is set by line-height, not by padding. So a block is a near-plain
+	 * box: one tiny pad top and bottom for every kind of block, enough that a
 	 * bare control never touches its neighbour, and the air comes from what
-	 * the cell holds (the 14px/1.45 prose line box, a widget's own chrome). A
+	 * the block holds (the 14px/1.45 prose line box, a widget's own chrome). A
 	 * document is not a place to spend spacing tokens.
 	 * --------------------------------------------------------------------- */
 
 	/* h-chrome: the one height every strip of window chrome shares - the
-	 * sidebar's header and footer, the rail's head, the desk header, every
+	 * sidebar's header and footer, the rail's head, every
 	 * pane header (./shell.ts chromeBar).
 	 * One token so the rules across the top of the window line up by
 	 * construction, not by files happening to agree. 34px, off the 4px grid
 	 * on purpose: a 28px chrome button with 3px of air above and below. */
 	--spacing-chrome: 2.125rem;
 
-	/* max-w-doc / max-w-doc-wide */
-	--container-doc: 40rem; /* 640, == kit container-prose  */
-	--container-doc-wide: 60rem; /* 960, == kit container-panel, for program
-	                              * cells that opt out of the measure */
+	/* max-w-doc-page: the page's grid at its widest, both gutters and the
+	 * measure. See "Page grid" in :root above. */
+	--container-doc-page: var(--doc-grid-width);
 
-	/* max-w-doc-plane: the plane's grid at its widest, both gutters and the
-	 * measure. See "Plane grid" in :root above. */
-	--container-doc-plane: var(--doc-grid-width);
-
-	/* max-w-doc-board: a board plane's grid at its widest, gutters included.
+	/* max-w-doc-board: a board page's grid at its widest, gutters included.
 	 * A dashboard's width: 1024, the common breakpoint a grid of charts and
 	 * tables is laid out for. */
-	--container-doc-board: var(--plane-board); /* 1024 */
+	--container-doc-board: 64rem;
 
 	/* p-doc-*, w-doc-*, gap-doc-* */
 	--spacing-doc-gutter: var(--doc-gutter); /* 32  a gutter track's WIDTH:
 	                               * a + b + a, one 24px control (`--doc-slot`)
 	                               * with 4 of air either side (`--doc-air`).
-	                               * See "Plane grid" in :root.              */
+	                               * See "Page grid" in :root.              */
 	--spacing-doc-air: var(--doc-air); /* 4   a, the air around a slot      */
-	--spacing-doc-slot: var(--doc-slot); /* 24  b, one control's slot       */
-	--spacing-doc-cell: 0.25rem; /* 4    a cell's pad, top and bottom, every
+	--spacing-doc-block: 0.25rem; /* 4    a block's pad, top and bottom, every
 	                               * kind. Vertical only: the gutter's inner
 	                               * a is the air at the sides. Content
 	                               * brings its own air, so the box only
 	                               * keeps it off the wash edge and off the
-	                               * next cell.                             */
-	--spacing-doc-cell-gap: 0.25rem; /* 4  air between cells: one grid
-	                               * step, enough that two cells never
+	                               * next block.                             */
+	--spacing-doc-block-gap: 0.25rem; /* 4  air between blocks: one grid
+	                               * step, enough that two blocks never
 	                               * touch, no more than a document wants
 	                               * between its lines.                     */
-	--spacing-doc-line: 0.5rem; /* 8       where a text cell's first line
-	                               * starts: the cell's 4 plus the prose
+	--spacing-doc-line: 0.5rem; /* 8       where a text block's first line
+	                               * starts: the block's 4 plus the prose
 	                               * box's own 4. A ghost and a draft pad to it so
-	                               * their line is the cell's line.         */
-	--spacing-doc-row: 1.875rem; /* 30  the shortest a cell's row gets: the
+	                               * their line is the block's line.         */
+	--spacing-doc-row: 1.875rem; /* 30  the shortest a block's row gets: the
 	                               * gutter's top pad and one 24px control,
 	                               * so a row's control always fits inside
 	                               * it.                                     */
@@ -254,23 +157,21 @@
 	                               * control centred on the ~20px (14px/1.45)
 	                               * first line, which starts at 8
 	                               * (`--spacing-doc-line`): 8 + 10 - 12.   */
-	--spacing-doc-tail: 30cqh; /* The air under the last cell, a third of
-	                           * the pane's height, whatever the plane. A
-	                           * plane that ends at the pane's bottom has its
-	                           * last cells at the bottom of the screen, where
+	--spacing-doc-tail: 30cqh; /* The air under the last block, a third of
+	                           * the pane's height, whatever the page. A
+	                           * page that ends at the pane's bottom has its
+	                           * last blocks at the bottom of the screen, where
 	                           * reading them hurts the neck, and nowhere to
 	                           * click to start writing. The pane's height,
 	                           * not the window's: the pane is a size
 	                           * container (`shellPane`), so a pane stacked at
 	                           * half height keeps a third of itself, not half.
-	                           * Clicking it lands in the end-of-plane ghost
+	                           * Clicking it lands in the end-of-page ghost
 	                           * -- see `docTail`.                          */
-	--spacing-doc-dot: 0.5rem; /* 8               status dot                */
-	--spacing-doc-rail: 0.125rem; /* 2            drop line thickness       */
 	--spacing-doc-pad-y: 1.25rem; /* 20  the pane's frame at the top and
                                 * bottom. None at the sides: there the
                                 * gutter's outer a is the frame, and the
                                 * text starts 28 in from the pane's edge.
-                                * 20 on top keeps the first cell clear of
-                                * the header, which names the plane.     */
+                                * 20 on top keeps the first block clear of
+                                * the header, which names the page.     */
 }

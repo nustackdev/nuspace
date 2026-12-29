@@ -1,131 +1,63 @@
-// The section: the one piece every group of the sidebar is.
-//
-// Everything optional: a title, a count after it, a fold, right actions on
-// the rows' right edge. The body is rows, a
-// tree, or anything custom. With no title it is just the body (the nav
-// section).
-//
-// The title folds and unfolds the body, the chevron after it saying which.
-// It can take drops (`head`, a desk folder's), and while `rename` is set it
-// is the kit's `InlineEdit` instead.
+// The section: a title line over rows, or with no title just the rows. The
+// title folds and unfolds them, the chevron after it saying which, and has its
+// actions at its right end.
 //
 // The fold is controlled, because the body's one tab stop (./focus.ts) has to
-// know which rows are drawn: `useSectionFold` keeps it, per section, across
-// reloads.
+// know which rows are drawn: `useSectionFold` keeps it across reloads, for this
+// browser.
 
-import { cn, IconButton, InlineEdit, readStored, writeStored } from "@nustackdev/ui-kit";
+import { cn, IconButton, readStored, writeStored } from "@nustackdev/ui-kit";
 import { ChevronRight } from "lucide-react";
 import type * as React from "react";
 import { useCallback, useState } from "react";
 import {
-	sidebarInput,
 	sidebarRows,
 	sidebarSection,
 	sidebarSectionAction,
 	sidebarSectionActions,
 	sidebarSectionChevron,
-	sidebarSectionCount,
 	sidebarSectionHead,
 	sidebarSectionLabel,
 	sidebarSectionTitle,
 	sidebarSectionTitleButton,
 } from "../design";
 
-/** A rename in place of the title: a desk folder's. */
-export type RowRename = {
-	/** The input's accessible name. */
-	label: string;
-	onCommit: (value: string) => void;
-	onCancel: () => void;
-};
-
-export type SidebarSectionProps = {
-	/** Names the section for what it stores (fold, height). Unique in the sidebar. */
-	id: string;
-	title?: string;
-	/** The body's accessible name when there is no title. */
-	label?: string;
-	count?: number;
-	/** Controlled fold: the title folds and unfolds the body. Leave both off for a section that never folds. */
-	folded?: boolean;
-	onFoldedChange?: (folded: boolean) => void;
-	/** Buttons on the title line's right end, shown while it is hovered. */
-	actions?: React.ReactNode;
-	/** Handlers and attributes on the title line (drops onto the title). */
-	head?: React.HTMLAttributes<HTMLDivElement>;
-	/** A class on the title line on top of its own (a drop mark). */
-	headClassName?: string;
-	/** Drawn inside the title line, last (a drop line above or under it). */
-	headMark?: React.ReactNode;
-	/** Rename in place: the title becomes an input while set. */
-	rename?: RowRename | null;
-	children?: React.ReactNode;
-};
-
 export function SidebarSection({
-	id,
-	title,
 	label,
-	count,
-	folded = false,
-	onFoldedChange,
-	actions,
-	head,
-	headClassName,
-	headMark,
-	rename,
+	title,
 	children,
-}: SidebarSectionProps) {
-	const foldable = !!onFoldedChange;
-	const open = !foldable || !folded;
-	const body = (
-		<div role="tree" aria-label={title ?? label} className={sidebarRows}>
-			{children}
-		</div>
-	);
+}: {
+	/** Its accessible name. */
+	label: string;
+	title?: {
+		folded: boolean;
+		onFoldedChange: (folded: boolean) => void;
+		/** Buttons on the right end, shown while the line is hovered. */
+		actions: React.ReactNode;
+	};
+	children: React.ReactNode;
+}) {
 	return (
-		<section aria-label={title ?? label} className={sidebarSection} data-section={id}>
+		<section aria-label={label} className={sidebarSection}>
 			{title ? (
-				<div {...head} className={cn(sidebarSectionHead, headClassName)}>
-					{rename ? (
-						<span className={sidebarSectionTitle}>
-							<InlineEdit
-								initial={title}
-								label={rename.label}
-								onCommit={(value) => rename.onCommit(value)}
-								onCancel={rename.onCancel}
-								className={sidebarInput}
-							/>
-						</span>
-					) : foldable ? (
-						<button
-							type="button"
-							aria-expanded={open}
-							onClick={() => onFoldedChange?.(!folded)}
-							className={cn(sidebarSectionTitle, sidebarSectionTitleButton)}
-						>
-							<span data-drag-title className={sidebarSectionLabel}>
-								{title}
-							</span>
-							<ChevronRight aria-hidden="true" className={sidebarSectionChevron(open)} />
-						</button>
-					) : (
-						<span className={sidebarSectionTitle}>
-							<span data-drag-title className={sidebarSectionLabel}>
-								{title}
-							</span>
-						</span>
-					)}
-					{count !== undefined ? <span className={sidebarSectionCount}>{count}</span> : null}
-					{actions ? (
-						<div data-row-action="" className={sidebarSectionActions}>
-							{actions}
-						</div>
-					) : null}
-					{headMark}
+				<div className={sidebarSectionHead}>
+					<button
+						type="button"
+						aria-expanded={!title.folded}
+						onClick={() => title.onFoldedChange(!title.folded)}
+						className={cn(sidebarSectionTitle, sidebarSectionTitleButton)}
+					>
+						<span className={sidebarSectionLabel}>{label}</span>
+						<ChevronRight aria-hidden="true" className={sidebarSectionChevron(!title.folded)} />
+					</button>
+					<div className={sidebarSectionActions}>{title.actions}</div>
 				</div>
 			) : null}
-			{open ? body : null}
+			{title?.folded ? null : (
+				<div role="tree" aria-label={label} className={sidebarRows}>
+					{children}
+				</div>
+			)}
 		</section>
 	);
 }
@@ -147,13 +79,10 @@ export function useSectionFold(id: string): [boolean, (folded: boolean) => void]
 /** A section title's action: the section buttons' look, with its tooltip. */
 export function SectionAction({
 	label,
-	tip,
 	onClick,
 	children,
 }: {
-	/** The accessible name. */
 	label: string;
-	tip: React.ReactNode;
 	onClick: () => void;
 	children: React.ReactNode;
 }) {
@@ -163,7 +92,7 @@ export function SectionAction({
 			size="xs"
 			ring="inset"
 			aria-label={label}
-			tip={tip}
+			tip={label}
 			onClick={onClick}
 			className={sidebarSectionAction}
 		>

@@ -1,34 +1,38 @@
-// Solo: one plane fills the stage, outside any desk. The orchestrator for a
-// plane url (../core/router.ts). It has no header of its own beyond its
-// pane's, and nothing to close.
+// The stage: one Page fills it, or why there is none.
 //
-// It takes a drop anywhere on its pane, which makes a new desk of the two
-// (../desk/dnd.ts `dropOnSolo`), but in its middle, which opens the dropped
-// plane full (../stage/drop.tsx), drawn as the region the drop makes.
+// The PageRun of the Page (../page/PageRun.tsx) draws its Blocks. Here is the
+// pane around it, its header, its scroller, and what stands in while it can't
+// be drawn: the skeleton until its Run has drawn its rows, the error once it
+// failed.
 
-import { type ReactNode, useRef } from "react";
-import { stageArea, stageOne } from "../design";
-import { DropRegion } from "../stage/DropRegion";
-import type { StageDrop } from "../stage/drop";
+import { NodeView, ScrollArea } from "@nustackdev/ui-kit";
+import { type SoloPage, useSolo } from "../core/solo";
+import { paneBody, paneBodyScroll, paneBodyViewport, shellPane } from "../design";
+import { Booting, Failed, Missing, NoPages } from "./Fallback";
+import { PageHeader } from "./PageHeader";
+import { PageSkeleton } from "./PageSkeleton";
 
-export function Solo({
-	plane,
-	pane,
-	drop,
-}: {
-	plane: string;
-	/** The pane showing a plane, as the stage draws one. */
-	pane: (plane: string) => ReactNode;
-	drop: StageDrop;
-}) {
-	// What the drop region measures against: the solo pane's box.
-	const host = useRef<HTMLDivElement | null>(null);
+export function Solo() {
+	const solo = useSolo();
+	const open = solo.page !== "" && !solo.missing;
 	return (
-		<div className={stageArea}>
-			<div ref={host} className={stageOne} {...drop.props}>
-				{pane(plane)}
-				<DropRegion aim={drop.aim} refused={drop.refused} host={host} />
-			</div>
-		</div>
+		<section className={shellPane} aria-label={open ? solo.name : undefined}>
+			{open ? <PageHeader solo={solo} /> : null}
+			{/* By Page: another one starts at its top. */}
+			<ScrollArea key={solo.page} className={paneBodyScroll} viewportClassName={paneBodyViewport}>
+				<div className={paneBody}>
+					<Body {...solo} />
+				</div>
+			</ScrollArea>
+		</section>
 	);
+}
+
+function Body({ booting, missing, page, path, state, error, drawn }: SoloPage) {
+	if (booting) return <Booting />;
+	if (missing) return <Missing />;
+	if (!page) return <NoPages />;
+	if (state === "failed") return <Failed page={page} error={error} />;
+	if (!path || (state === "going" && !drawn)) return <PageSkeleton />;
+	return <NodeView path={path} />;
 }

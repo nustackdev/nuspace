@@ -1,33 +1,17 @@
-// The row: the one line every section draws, and the action row built on it.
+// The row: the one line everything in the sidebar is. An icon lane, a label,
+// and one optional trailing thing, a shortcut or hover actions (`RowAction`).
 //
-// An icon lane, a label (after an optional `lead`), and one optional
-// trailing thing: a shortcut, a count or a hover action (`RowAction`). A
-// tree row is the same row with a `depth`. One selected state for all
-// (design/sidebar.ts).
-//
-// A row with an `href` is a link: its label is a real anchor (the kit's
-// `NavLink`), so the sidebar's anchor catcher takes its click (./links.ts: a
-// plain one is the app's, Cmd to the browser), and Enter or Space on the row
-// clicks it the same way. A row with no `href` is one button: `onClick`,
-// Enter and Space.
+// A row with a `place` is a Page in the tree: its label is a real anchor, so
+// the shell's anchor catcher takes a plain click and a Cmd click stays the
+// browser's, and Enter or Space on the row clicks it the same way. A
+// right-click opens the menu of the Page. A row without one is a button.
 //
 // The row, not the anchor, is the focusable item: one tab stop for the whole
 // body (./focus.ts), the anchor out of the tab order.
 
-import {
-	ContextMenu,
-	ContextMenuContent,
-	ContextMenuTrigger,
-	cn,
-	IconButton,
-	NavLink,
-	ROVING_KEY,
-	Shortcut,
-} from "@nustackdev/ui-kit";
+import { IconButton, NavLink, ROVING_KEY, Shortcut } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import {
-	planeMenu,
-	sidebarCount,
 	sidebarHoverAction,
 	sidebarIndent,
 	sidebarLabel,
@@ -36,82 +20,56 @@ import {
 	sidebarRow,
 	sidebarRowAction,
 	sidebarTitle,
-	sidebarTitleEmpty,
 	sidebarTrailing,
 } from "../design";
+import { PageContextMenu } from "../menu/PageMenu";
+import { PAGE_ATTR } from "./add";
 import { useSidebarNav } from "./focus";
 
 /** The one thing a row may carry at its end. */
 export type Trailing =
 	/** Keys by name, always shown; the kit `Shortcut` spells them. */
 	| { shortcut: readonly string[] }
-	| { count: number }
 	/** A control shown on hover, on keyboard focus and while its menu is open. */
 	| { action: React.ReactNode };
 
-export type SidebarRowProps = Omit<
-	React.HTMLAttributes<HTMLDivElement>,
-	"onClick" | "onKeyDown" | "onDoubleClick"
-> & {
+/** Where a row is in the tree. */
+export type TreePlace = {
+	page: string;
+	/** Where its link goes. */
+	href: string;
+	depth: number;
+	/** 1-based, and the number of its siblings. */
+	pos: number;
+	size: number;
+	open: boolean;
+};
+
+export type SidebarRowProps = {
 	/** What the body's focus addresses this row by. Unique in the sidebar. */
 	rowKey: string;
 	/** The icon lane: a glyph, or for a tree row the icon and the chevron that swaps in. */
 	icon: React.ReactNode;
 	label: string;
-	/** Drawn between the icon lane and the label (a navigated desk row's slash). */
-	lead?: React.ReactNode;
-	/** Draw the label a tier back (a row with no name yet). */
-	muted?: boolean;
-	/** Where the row goes: a plane or desk url. Leave it off for a button row. */
-	href?: string;
+	/** For a tree row, which is a link. Left out, the row is a button. */
+	place?: TreePlace;
 	selected?: boolean;
-	/** Tree depth. A flat row leaves it off. */
-	depth?: number;
 	trailing?: Trailing;
-	/** The row's plane, for what acts on the plane you are on (./add.ts). */
-	planeId?: string;
-	/** Items for the right-click menu. */
-	menu?: React.ReactNode;
-	/** Drag handlers (./drag.ts). */
-	drag?: React.HTMLAttributes<HTMLDivElement> & { draggable?: boolean };
-	/** A button row's press: a click, Enter or Space. A link row's click, after the link's own. */
+	/** A button row's press: a click, Enter or Space. */
 	onClick?: () => void;
-	onDoubleClick?: () => void;
 	/** Keys on top of the body's arrows. `preventDefault` to keep Enter and Space from the row. */
 	onKeyDown?: (e: React.KeyboardEvent<HTMLDivElement>) => void;
-	/** aria-level, 1 based, for a tree row. */
-	level?: number;
-	posinset?: number;
-	setsize?: number;
-	/** Whether the row is unfolded. Leave it off for a row that never folds. */
-	expanded?: boolean;
-	/** What a kit trigger (a tooltip's) hands the row it wraps. */
-	ref?: React.Ref<HTMLDivElement>;
 };
 
 export function SidebarRow({
 	rowKey,
 	icon,
 	label,
-	lead,
-	muted = false,
-	href,
+	place,
 	selected = false,
-	depth,
 	trailing,
-	planeId,
-	menu,
-	drag,
 	onClick,
-	onDoubleClick,
 	onKeyDown,
-	level,
-	posinset,
-	setsize,
-	expanded,
-	className,
-	ref,
-	...rest
 }: SidebarRowProps) {
 	const { tabKey, setActiveKey, arrows } = useSidebarNav();
 
@@ -121,74 +79,50 @@ export function SidebarRow({
 		if (e.defaultPrevented || e.target !== e.currentTarget) return;
 		if (e.key !== "Enter" && e.key !== " ") return;
 		e.preventDefault();
-		if (href) {
-			// The link's own click, so the anchor catcher reads it.
-			e.currentTarget
-				.querySelector("a")
-				?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
-		} else onClick?.();
+		// The link's own click, so the anchor catcher reads it.
+		if (place) e.currentTarget.querySelector("a")?.click();
+		else onClick?.();
 	};
 
-	const body = (
+	const row = (
 		<div
-			{...rest}
-			ref={ref}
-			className={cn(sidebarRow(selected, depth === undefined), className)}
-			style={depth === undefined ? undefined : sidebarIndent(depth)}
+			className={sidebarRow(selected, !place)}
+			style={place && sidebarIndent(place.depth)}
 			role="treeitem"
 			tabIndex={tabKey === rowKey ? 0 : -1}
-			{...{ [ROVING_KEY]: rowKey }}
-			data-plane-id={planeId}
+			{...{ [ROVING_KEY]: rowKey, [PAGE_ATTR]: place?.page }}
 			aria-selected={selected}
-			aria-expanded={expanded}
-			aria-level={level}
-			aria-posinset={posinset}
-			aria-setsize={setsize}
+			aria-expanded={place?.open}
+			aria-level={place && place.depth + 1}
+			aria-posinset={place?.pos}
+			aria-setsize={place?.size}
 			onFocus={(e) => {
 				if (e.target === e.currentTarget) setActiveKey(rowKey);
 			}}
 			onKeyDown={keyDown}
-			onClick={href ? undefined : onClick}
-			onDoubleClick={href ? undefined : onDoubleClick}
-			{...drag}
+			onClick={onClick}
 		>
-			<span data-drag-icon className={sidebarLane}>
-				{icon}
-			</span>
-			{lead}
-			{href ? (
+			<span className={sidebarLane}>{icon}</span>
+			{place ? (
 				<NavLink
 					size="sm"
 					active={selected}
-					href={href}
+					href={place.href}
 					tabIndex={-1}
-					onClick={onClick}
-					onDoubleClick={onDoubleClick}
 					className={sidebarLink}
 				>
-					<span data-drag-title className={muted ? sidebarTitleEmpty : sidebarTitle}>
-						{label}
-					</span>
+					<span className={sidebarTitle}>{label}</span>
 				</NavLink>
 			) : (
 				<span className={sidebarLabel}>
-					<span data-drag-title className={muted ? sidebarTitleEmpty : sidebarTitle}>
-						{label}
-					</span>
+					<span className={sidebarTitle}>{label}</span>
 				</span>
 			)}
 			{trailing ? <TrailingThing trailing={trailing} /> : null}
 		</div>
 	);
 
-	if (!menu) return body;
-
-	return (
-		<ContextMenu>
-			<ContextMenuTrigger asChild>{body}</ContextMenuTrigger>
-			<ContextMenuContent className={planeMenu}>{menu}</ContextMenuContent>
-		</ContextMenu>
-	);
+	return place ? <PageContextMenu page={place.page}>{row}</PageContextMenu> : row;
 }
 
 function TrailingThing({ trailing }: { trailing: Trailing }) {
@@ -202,12 +136,7 @@ function TrailingThing({ trailing }: { trailing: Trailing }) {
 				aria-hidden="true"
 			/>
 		);
-	if ("count" in trailing) return <span className={sidebarCount}>{trailing.count}</span>;
-	return (
-		<div data-row-action="" className={sidebarHoverAction}>
-			{trailing.action}
-		</div>
-	);
+	return <div className={sidebarHoverAction}>{trailing.action}</div>;
 }
 
 /**
