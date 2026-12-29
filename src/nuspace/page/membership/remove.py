@@ -24,6 +24,11 @@ class Remove:
     """Blocks are taken out of the space, with all they keep, so they can come back where they were."""
 
     @classmethod
+    def props(cls) -> dict[str, object]:
+        """Has the browser offer it."""
+        return {"membership.remove.enabled": True}
+
+    @classmethod
     def reactions(cls: type[Arrangement], ref: PageRunRef) -> list[nu.Nu]:
         """Does what is asked. What isn't there, or never went, is left alone."""
 

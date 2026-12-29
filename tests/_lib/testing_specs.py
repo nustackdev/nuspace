@@ -13,7 +13,7 @@ from nucell.spec import Spec
 from nucell_std.orchestration import restart_child, supervise
 from nucell_std.state import state
 from nucell_std.state.refs import keys_of
-from nuspace.page import Page, arrangement, made, membership, on_params, params
+from nuspace.page import Page, arrangement, logged, made, membership, on_params, params, viewport
 from nuspace.page.blocks import blocks, on_blocks_change
 from nuspace.page.follow import follow
 from nuspace.page.params import Opened
@@ -129,12 +129,67 @@ class Failing(Notes):
         ]
 
 
-def new_notes():
-    return made("notes", cls=["page", "mp-proc"], spec="testing.notes", version="1")
+class Seen(nu.Shape):
+    """What a :class:`Report` keeps of its viewport, and where it is told to go."""
+
+    scrolled = kv.PrimitiveDictRef.slot()
+    scroll = kv.PrimitiveDictRef.slot()
+    size = kv.PrimitiveDictRef.slot()
+    #: ``top``, ``bottom``, ``follow``, ``stay`` or a Block.
+    way = kv.StrRef.slot()
 
 
-def new_failing():
-    return made("failing", cls=["page", "mp-proc"], spec="testing.failing", version="1")
+class Report(Page, arrangement.Layout, viewport.Scroll, viewport.Screen):
+    """Nobody adds or removes anything there. It says where it is on the screen, and goes where it is told."""
+
+    width = "board"
+    gutter = False
+
+    @classmethod
+    def reactions(cls, ref):
+        seen, view = state(Seen), ref.viewport
+
+        def scrolled(said):
+            heard = nu.Dict.of(top=said["top"], height=said["height"], max=said["max"])
+            keep = seen.scroll.set(view.scroll()) >> seen.scrolled.set(heard)
+            return logged(kv.atomic(keep))
+
+        ways = {
+            "top": view.to_top(),
+            "bottom": view.to_bottom(smooth=True),
+            "follow": view.follow(),
+            "stay": view.follow("none"),
+        }
+        go = nu.let(
+            lambda to: nu.SwitchDo(to, ways, view.to_block(to)), to=kv.atomic(nu.Str(seen.way))
+        )
+        return [
+            nu.ReactEvery(view.on_scrolled(), scrolled),
+            nu.ReactEvery(
+                view.on_resized(), lambda _: logged(kv.atomic(seen.size.set(view.size())))
+            ),
+            nu.ReactEvery(kv.atomic(seen.way.on_change()), lambda _: logged(go)),
+        ]
+
+
+class Log(Page, arrangement.Layout, membership.Remove, viewport.Follow):
+    """It stays at its end, and nobody adds to it by hand."""
+
+    width = "full"
+    frame = "bare"
+
+
+class LongLog(Log, viewport.Virtualize):
+    """One for very many Blocks."""
+
+
+def new_page(name):
+    """The body of the Recipe of a kind of Page."""
+
+    def new():
+        return made(name, cls=["page", "mp-proc"], spec=f"testing.{name}", version="1")
+
+    return new
 
 
 def two():
@@ -153,17 +208,23 @@ def broken():
     return nu.raise_(KeyError, "out of flour")
 
 
+PAGES = {
+    "notes": Notes,
+    "failing": Failing,
+    "report": Report,
+    "log": Log,
+    "longlog": LongLog,
+}
+
 BODIES = (tab, says, fails, unbuildable, boots, follows, yields, pid, draws, runs)
 
 SPECS = (
     *(Spec(body.__name__, "1", body) for body in BODIES),
-    Notes.spec("notes", "1"),
-    Failing.spec("failing", "1"),
+    *(kind.spec(name, "1") for name, kind in PAGES.items()),
 )
 
 RECIPES = (
     Recipe("two", "Two Blocks.", two),
     Recipe("broken", "It never works.", broken),
-    Recipe("notes", "A Page of its own kind.", new_notes),
-    Recipe("failing", "A Page with parts that fail.", new_failing),
+    *(Recipe(name, str(kind.__doc__), new_page(name)) for name, kind in PAGES.items()),
 )

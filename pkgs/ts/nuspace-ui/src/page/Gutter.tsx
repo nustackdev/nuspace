@@ -38,12 +38,13 @@ export function LeftGutter({
 	onSelect,
 }: {
 	id: string;
-	/** Open a line below the Block. */
-	onPlus: () => void;
-	/** Open a line above it. */
-	onPlusAbove: () => void;
+	/** Open a line below the Block. None where nothing can be added. */
+	onPlus?: () => void;
+	/** Open a line above it, as `onPlus`. */
+	onPlusAbove?: () => void;
 	onRestart: () => void;
-	onDelete: () => void;
+	/** None where nothing can be removed. */
+	onDelete?: () => void;
 	/** Select the Block and hand the Page the keyboard. */
 	onSelect: () => void;
 }) {
@@ -104,24 +105,32 @@ export function LeftGutter({
 							<DropdownMenuShortcut>{copy.copied ? "Copied" : "Copy ID"}</DropdownMenuShortcut>
 						</DropdownMenuItem>
 						<DropdownMenuSeparator />
-						<DropdownMenuItem onSelect={sends(onPlusAbove)}>
-							<ArrowUp />
-							Insert above
-						</DropdownMenuItem>
-						<DropdownMenuItem onSelect={sends(onPlus)}>
-							<ArrowDown />
-							Insert below
-						</DropdownMenuItem>
-						<DropdownMenuSeparator />
+						{onPlus && onPlusAbove ? (
+							<>
+								<DropdownMenuItem onSelect={sends(onPlusAbove)}>
+									<ArrowUp />
+									Insert above
+								</DropdownMenuItem>
+								<DropdownMenuItem onSelect={sends(onPlus)}>
+									<ArrowDown />
+									Insert below
+								</DropdownMenuItem>
+								<DropdownMenuSeparator />
+							</>
+						) : null}
 						<DropdownMenuItem onSelect={onRestart}>
 							<RotateCw />
 							Restart
 						</DropdownMenuItem>
-						<DropdownMenuSeparator />
-						<DropdownMenuItem variant="danger" onSelect={sends(onDelete)}>
-							<Trash2 />
-							Delete
-						</DropdownMenuItem>
+						{onDelete ? (
+							<>
+								<DropdownMenuSeparator />
+								<DropdownMenuItem variant="danger" onSelect={sends(onDelete)}>
+									<Trash2 />
+									Delete
+								</DropdownMenuItem>
+							</>
+						) : null}
 					</DropdownMenuContent>
 				</DropdownMenu>
 			</div>

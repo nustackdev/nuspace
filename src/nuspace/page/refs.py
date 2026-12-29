@@ -16,6 +16,7 @@ from nustd.ui.core import Changed, Emits
 
 from .arrangement import ArrangementRef
 from .membership import MembershipRef
+from .viewport import ViewportRef
 
 
 __all__ = [
@@ -51,6 +52,11 @@ class PageRunRef(Emits, ui.DictCollectionRef):
     def membership(self) -> MembershipRef:
         """Which Blocks it holds."""
         return MembershipRef(self)
+
+    @property
+    def viewport(self) -> ViewportRef:
+        """How far it is scrolled, and how big it is on the screen."""
+        return ViewportRef(self)
 
     def on_block_restart(self) -> Changed:
         """A Block is to run again: ``{block}``."""

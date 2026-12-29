@@ -40,7 +40,7 @@ function copyBlocks(ids: string[], blocks: Block[], elRefs: PageModel["elRefs"])
 }
 
 export function useBlockKeys(
-	{ blocks, editor, patch, elRefs }: PageModel,
+	{ blocks, can, editor, patch, elRefs }: PageModel,
 	{ visit, enterBlock, release }: Pick<FocusRouting, "visit" | "enterBlock" | "release">,
 	/** Remove them, with an Undo (`discard`, ../structure/useStructure.ts). */
 	remove: (ids: string[]) => void,
@@ -90,7 +90,7 @@ export function useBlockKeys(
 			}
 			if (e.key === "Backspace" || e.key === "Delete") {
 				e.preventDefault();
-				remove(sel);
+				if (can.remove) remove(sel);
 				return;
 			}
 			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
@@ -120,6 +120,17 @@ export function useBlockKeys(
 				return;
 			}
 		},
-		[blocks, editor.anchor, editor.selected, elRefs, enterBlock, patch, release, remove, visit],
+		[
+			blocks,
+			can,
+			editor.anchor,
+			editor.selected,
+			elRefs,
+			enterBlock,
+			patch,
+			release,
+			remove,
+			visit,
+		],
 	);
 }

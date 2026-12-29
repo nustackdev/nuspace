@@ -24,7 +24,7 @@ import type { FocusTarget, PageModel } from "../api";
 import { SUGARS } from "../sugar";
 
 export function useCaret(
-	{ blocks, read, editorOf, rootRef }: PageModel,
+	{ blocks, can, read, editorOf, rootRef }: PageModel,
 	focus: (target: FocusTarget) => void,
 ) {
 	/** The Block the caret is in, null when it is in none. */
@@ -39,14 +39,16 @@ export function useCaret(
 	const caret = useCallback(
 		(id: string, where: "ui" | "row" | null, nowhere: boolean) => {
 			const classes = blocks.find((b) => b.id === id)?.classes ?? [];
-			const hint = where === "ui" && SUGARS.find((s) => classes.includes(s.class))?.editorHint;
+			// They say how to go on writing in another Block.
+			const hints = where === "ui" && can.add;
+			const hint = hints && SUGARS.find((s) => classes.includes(s.class))?.editorHint;
 			const doc = editorOf(id);
 			doc?.hint(hint ? hint.blank : null, "blank");
 			doc?.hint(hint ? hint.tail : null, "tail");
 			if (where) at.current = id;
 			else if (at.current === id && !nowhere) at.current = null;
 		},
-		[blocks, editorOf],
+		[blocks, can, editorOf],
 	);
 
 	useEffect(() => {

@@ -22,6 +22,11 @@ class Add:
     """New Blocks, each from a Recipe, below the one it was asked for at."""
 
     @classmethod
+    def props(cls) -> dict[str, object]:
+        """Has the browser offer it."""
+        return {"membership.add.enabled": True}
+
+    @classmethod
     def reactions(cls: type[Arrangement], ref: PageRunRef) -> list[nu.Nu]:
         """Does what is asked, and answers each with the new Block or why there is none."""
 

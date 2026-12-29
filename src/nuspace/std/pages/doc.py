@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from nucell.recipe import Recipe
-from nuspace.page import Page, arrangement, made, membership
+from nuspace.page import Page, arrangement, made, membership, viewport
 
 
 if TYPE_CHECKING:
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 __all__ = ["DOC", "DOC_RECIPE", "Doc"]
 
 
-class Doc(Page, arrangement.Layout, membership.Add, membership.Remove):
+class Doc(Page, arrangement.Layout, membership.Add, membership.Remove, viewport.Scroll):
     """A document."""
 
 

@@ -5,9 +5,9 @@ class ``block`` and any Spec.
 
 A kind of Page is a class line, built into a Spec::
 
-    from nuspace.page import Page, arrangement, made, membership
+    from nuspace.page import Page, arrangement, made, membership, viewport
 
-    class Doc(Page, arrangement.Layout, membership.Add, membership.Remove):
+    class Doc(Page, arrangement.Layout, membership.Add, membership.Remove, viewport.Scroll):
         pass
 
     DOC = Doc.spec("doc", "0.1.0")
@@ -18,6 +18,7 @@ A kind of Page is a class line, built into a Spec::
 - :mod:`.base`: ``Page``, and how a line becomes a program.
 - :mod:`.arrangement`: where the Blocks sit.
 - :mod:`.membership`: which Blocks there are.
+- :mod:`.viewport`: how far it is scrolled, and how big it is on the screen.
 - :mod:`.executors`: how they run.
 - :mod:`.recipe`: ``add``, and what the Recipes of Pages and Blocks are made with.
 - :mod:`.params`: ``params`` and ``on_params``, for a Block.
@@ -31,7 +32,7 @@ Behind them:
 - :mod:`.blocks`: the Blocks of the Page a program is in.
 """
 
-from . import arrangement, membership
+from . import arrangement, membership, viewport
 from .base import Page
 from .failing import logged
 from .params import on_params, params
@@ -50,4 +51,5 @@ __all__ = [
     "on_params",
     "params",
     "put",
+    "viewport",
 ]

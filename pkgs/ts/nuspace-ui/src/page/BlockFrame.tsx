@@ -8,6 +8,10 @@
 //
 // The frame holds 50px while nothing is drawn (`blockFrameUndrawn`).
 //
+// What the kind of the Page leaves out is not there: no `+` and no inserts in
+// the menu without `adds`, no Delete without `removes`, and with a `bare`
+// frame no gutters at all, what it draws taking the whole width.
+//
 // Memoized on what it shows, and it reads its own Run: a write about a Block
 // renders that Block, never the Page. Its callbacks reach the Page through
 // `hands` at event time.
@@ -32,8 +36,9 @@ import {
 	useSkeletonDelay,
 } from "@nustackdev/ui-kit";
 import { memo, type PointerEvent, type RefObject, useEffect } from "react";
-import type { RunProps } from "../core/wire";
+import type { Frame, RunProps } from "../core/wire";
 import {
+	blockFrameBare,
 	blockFrameUndrawn,
 	docBlock,
 	docBlockRow,
@@ -78,6 +83,9 @@ export const BlockFrame = memo(
 		fed,
 		selected,
 		alone,
+		frame,
+		adds,
+		removes,
 		hands,
 	}: {
 		id: string;
@@ -90,6 +98,11 @@ export const BlockFrame = memo(
 		selected: boolean;
 		/** The one selected Block, which shows its controls. */
 		alone: boolean;
+		frame: Frame;
+		/** Blocks can be added beside it. */
+		adds: boolean;
+		/** It can be removed. */
+		removes: boolean;
 		hands: RefObject<BlockHands>;
 	}) {
 		const { state, error } = useNodeSelect(
@@ -103,6 +116,7 @@ export const BlockFrame = memo(
 		);
 		const draws = useChildCount(path) > 0;
 		const over = state !== "going";
+		const bare = frame === "bare";
 		const key = pathKey(path);
 
 		// After everything inside has mounted, so an editor in it is known.
@@ -119,7 +133,7 @@ export const BlockFrame = memo(
 				data-block={id}
 				hidden={hidden || (fed && state !== "failed")}
 				data-selected={alone ? "" : undefined}
-				className={docBlockRow}
+				className={bare ? undefined : docBlockRow}
 				onPointerDown={(e) => {
 					if ((e.target as Element).closest(UI)) hands.current.drag(e, id);
 				}}
@@ -133,15 +147,23 @@ export const BlockFrame = memo(
 					if (!e.currentTarget.contains(to)) hands.current.caret(id, null, to === null);
 				}}
 			>
-				<LeftGutter
-					id={id}
-					onPlus={() => hands.current.plus(id)}
-					onPlusAbove={() => hands.current.plusAbove(id)}
-					onRestart={() => hands.current.restart(id)}
-					onDelete={() => hands.current.remove(id)}
-					onSelect={() => hands.current.select(id)}
-				/>
-				<div className={cn(docBlock({ selected }), blockFrameUndrawn)} data-block-body="">
+				{bare ? null : (
+					<LeftGutter
+						id={id}
+						onPlus={adds ? () => hands.current.plus(id) : undefined}
+						onPlusAbove={adds ? () => hands.current.plusAbove(id) : undefined}
+						onRestart={() => hands.current.restart(id)}
+						onDelete={removes ? () => hands.current.remove(id) : undefined}
+						onSelect={() => hands.current.select(id)}
+					/>
+				)}
+				<div
+					className={cn(
+						bare ? blockFrameBare(selected) : docBlock({ selected }),
+						blockFrameUndrawn,
+					)}
+					data-block-body=""
+				>
 					<div className={docProgram} data-block-program="">
 						{state === "failed" ? (
 							<Failed error={error} />
@@ -156,7 +178,7 @@ export const BlockFrame = memo(
 						)}
 					</div>
 				</div>
-				<RightGutter onPlus={() => hands.current.plus(id)} />
+				{adds && !bare ? <RightGutter onPlus={() => hands.current.plus(id)} /> : null}
 			</div>
 		);
 	},

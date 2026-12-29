@@ -7,6 +7,7 @@ import os
 import signal
 import subprocess
 import sys
+from pathlib import Path
 
 from window import free_port, until
 
@@ -18,7 +19,10 @@ __all__ = ["OpenedSpace"]
 
 
 class OpenedSpace:
-    """``nuspace run`` on ``root``, up while the bracket is open. ``specs`` is its ``specs/space.py``."""
+    """``nuspace run`` on ``root``, up while the bracket is open. ``specs`` is its ``specs/space.py``.
+
+    It has the package ``testing`` too, as the tests have.
+    """
 
     def __init__(self, root, specs=""):
         self.root = root
@@ -32,13 +36,16 @@ class OpenedSpace:
         home = self.root / "home"
         home.mkdir(exist_ok=True)
         self.said = self.root / "said.log"
+        path = os.pathsep.join(
+            filter(None, [str(Path(__file__).parent), os.environ.get("PYTHONPATH")])
+        )
         with self.said.open("w") as said:
             self._process = subprocess.Popen(  # noqa: S603
                 [
                     *(sys.executable, "-m", "nuspace._cli", "run", str(self.root)),
                     *("--port", str(self.port), "--no-browser"),
                 ],
-                env={**os.environ, "HOME": str(home), "NUSPACE_TELEMETRY": "0"},
+                env={**os.environ, "HOME": str(home), "NUSPACE_TELEMETRY": "0", "PYTHONPATH": path},
                 stdin=subprocess.DEVNULL,
                 stdout=said,
                 stderr=subprocess.STDOUT,

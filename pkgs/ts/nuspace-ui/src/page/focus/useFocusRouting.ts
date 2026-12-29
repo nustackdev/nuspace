@@ -40,6 +40,7 @@ export function useFocusRouting({
 	editorOf,
 	rootRef,
 	elRefs,
+	reveal,
 	endGhost,
 	plusGhost,
 }: PageModel) {
@@ -209,9 +210,9 @@ export function useFocusRouting({
 	const visit = useCallback(
 		(id: string) => {
 			select([id]);
-			elRefs.current.get(id)?.scrollIntoView({ block: "nearest" });
+			reveal(id);
 		},
-		[elRefs, select],
+		[reveal, select],
 	);
 
 	/** Whether the summoned line sits right above (`up`) or below the Block at `i`. */
@@ -232,10 +233,10 @@ export function useFocusRouting({
 			const { leaving } = read();
 			const rest = dir === "up" ? blocks.slice(0, i).reverse() : blocks.slice(i + 1);
 			const block = rest.find((b) => !leaving.includes(b.id))?.id ?? null;
-			const end = dir === "down" && block === null;
+			const end = dir === "down" && block === null && endGhost.current !== null;
 			return { block, line: lineBy(i, dir) || end };
 		},
-		[blocks, index, lineBy, read],
+		[blocks, endGhost, index, lineBy, read],
 	);
 
 	/** Leave Block `id` that way and land wherever is next. False when there is nowhere: the top one, going up. */

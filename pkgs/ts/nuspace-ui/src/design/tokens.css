@@ -124,6 +124,11 @@
 	 * measure. See "Page grid" in :root above. */
 	--container-doc-page: var(--doc-grid-width);
 
+	/* max-w-doc-board: a board page's grid at its widest, gutters included.
+	 * A dashboard's width: 1024, the common breakpoint a grid of charts and
+	 * tables is laid out for. */
+	--container-doc-board: 64rem;
+
 	/* p-doc-*, w-doc-*, gap-doc-* */
 	--spacing-doc-gutter: var(--doc-gutter); /* 32  a gutter track's WIDTH:
 	                               * a + b + a, one 24px control (`--doc-slot`)

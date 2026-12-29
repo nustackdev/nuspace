@@ -15,7 +15,7 @@ const BLOCKS = [["w-full", "w-11/12", "w-2/3"], ["w-1/3"], ["w-full", "w-3/4"]];
 export function PageSkeleton() {
 	return (
 		<div className={docSkeleton} aria-busy="true" data-page-skeleton="">
-			<div className={docColumn}>
+			<div className={docColumn()}>
 				{BLOCKS.map((lines, i) => (
 					// biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
 					<div key={i} className={docRow}>

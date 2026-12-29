@@ -19,8 +19,8 @@ import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRuns } from "../core/runs";
-import { PAGES } from "../core/wire";
-import { block, openSpace, page, type Space } from "../testing/space";
+import { type KindProps, MEMBERSHIP, PAGES, ROOT, VIEW } from "../core/wire";
+import { block, DOC, openSpace, page, type Space } from "../testing/space";
 import "./PageRun";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -104,8 +104,11 @@ const prose = (id: string, text = id) => {
 	});
 };
 
-function open(...blocks: ReturnType<typeof block>[]) {
-	space = openSpace({ cells: [page("p"), ...blocks] });
+const open = (...blocks: ReturnType<typeof block>[]) => openKind({}, ...blocks);
+
+/** A Page that is a document but for what `kind` says. */
+function openKind(kind: KindProps, ...blocks: ReturnType<typeof block>[]) {
+	space = openSpace({ cells: [page("p", ROOT, { kind: { ...DOC, ...kind } }), ...blocks] });
 	act(() =>
 		root.render(
 			<TooltipProvider>
@@ -345,5 +348,67 @@ describe("prose", () => {
 		expect(lines()).toHaveLength(2);
 		press(lines()[0], "Escape");
 		expect(focused).toHaveBeenLastCalledWith("a", "kept");
+	});
+});
+
+describe("the kind of a Page", () => {
+	const NO_ADD = { [MEMBERSHIP.addEnabled]: undefined };
+	const NO_REMOVE = { [MEMBERSHIP.removeEnabled]: undefined };
+	const items = () =>
+		[...document.querySelectorAll("[role='menuitem']")].map((i) => i.textContent?.trim());
+	const openMenu = (id: string) =>
+		press(row(id).querySelector("[data-block-grip]") as Element, "Enter");
+	const column = () => pageEl().firstElementChild as HTMLElement;
+
+	it("offers nothing to add with where nothing is added", () => {
+		openKind(NO_ADD, prose("a"), prose("b", ""));
+		expect(lines()).toEqual([]);
+		expect(host.querySelector("[data-block-add]")).toBeNull();
+		for (const at of ["end", "mid"] as const) expect(say("a", { kind: "break", at })).toBe(false);
+		expect(say("b", { kind: "slash" })).toBe(false);
+		// Down from the last Block there is nowhere to go.
+		expect(say("b", { kind: "leave", dir: "down", extend: false, x: 0 })).toBe(false);
+		openMenu("a");
+		expect(items()).toEqual(["aCopy ID", "Restart", "Delete"]);
+		const tail = $("[data-page-tail]");
+		expect(tail.className).not.toContain("cursor-text");
+		act(() => tail.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+		expect(space.heard).toEqual([]);
+	});
+
+	it("offers nothing to remove with where nothing is removed", () => {
+		openKind(NO_REMOVE, prose("a"), prose("b", ""));
+		expect(say("b", { kind: "erase", dir: "back" })).toBe(false);
+		expect(say("b", { kind: "slash" })).toBe(false);
+		press(endLine(), "Escape");
+		expect(selected()).toEqual(["b"]);
+		for (const key of ["Backspace", "Delete"]) press(pageEl(), key);
+		expect(shown()).toEqual(["a", "b"]);
+		openMenu("a");
+		expect(items()).toEqual(["aCopy ID", "Insert above", "Insert below", "Restart"]);
+		expect(space.heard).toEqual([]);
+	});
+
+	it("draws a bare Block alone, which is still selected and removed by key", () => {
+		openKind({ [VIEW.frame]: "bare" }, block("a", "p"), block("b", "p"));
+		expect(host.querySelector("[data-block-gutter]")).toBeNull();
+		expect(shown()).toEqual(["a", "b"]);
+		press(endLine(), "Escape");
+		expect(selected()).toEqual(["b"]);
+		press(pageEl(), "Backspace");
+		expect(last()).toMatchObject({ event: "membership.remove", blocks: ["b"] });
+	});
+
+	it("is as wide as it says, with space under it or none", () => {
+		openKind({ [VIEW.width]: "board", [VIEW.gutter]: false }, block("a", "p"));
+		expect(column().className).toContain("max-w-doc-board");
+		expect($("[data-page-tail]")).toBeNull();
+	});
+
+	it("is a document where it says nothing", () => {
+		openKind({ [VIEW.width]: undefined, [VIEW.gutter]: undefined }, block("a", "p"));
+		expect(column().className).toContain("max-w-doc-page");
+		expect($("[data-page-tail]").className).toContain("cursor-text");
+		expect(host.querySelector("[data-block-gutter]")).not.toBeNull();
 	});
 });

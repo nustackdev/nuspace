@@ -22,6 +22,8 @@ import {
 	type BlockRunProps,
 	type Crumb,
 	inProp,
+	type KindProps,
+	MEMBERSHIP,
 	MENU,
 	NAV,
 	PAGE_ADDED,
@@ -35,6 +37,8 @@ import {
 	SIDEBAR,
 	SOLO,
 	TYPES,
+	VIEW,
+	VIEWPORT,
 } from "../core/wire";
 
 /** A Page or a Block, as the space keeps it. The order in the list is the order in its parent. */
@@ -52,13 +56,25 @@ export type Cell = {
 	starting: boolean;
 	/** What a Block draws: nodes of the kit, by name. */
 	draws: Record<string, [type: string, props: Record<string, unknown>]>;
+	/** What a Page says of its kind before its rows. */
+	kind: KindProps;
 };
 
 type More = Partial<Omit<Cell, "id" | "parent">>;
 
-/** A Page named as its id. */
+/** The kind of Page nuspace brings, a document. */
+export const DOC: KindProps = {
+	[VIEW.width]: "doc",
+	[VIEW.frame]: "full",
+	[VIEW.gutter]: true,
+	[MEMBERSHIP.addEnabled]: true,
+	[MEMBERSHIP.removeEnabled]: true,
+	[VIEWPORT.scrollEnabled]: true,
+};
+
+/** A Page named as its id, a document unless it says its `kind`. */
 export function page(id: string, parent: string = ROOT, more: More = {}): Cell {
-	return cell(id, parent, ["page", "mp-proc"], more);
+	return cell(id, parent, ["page", "mp-proc"], { kind: DOC, ...more });
 }
 
 /** A Block named as its id, that draws its name. */
@@ -69,7 +85,7 @@ export function block(id: string, parent: string, more: More = {}): Cell {
 
 function cell(id: string, parent: string, cls: string[], more: More): Cell {
 	const run = { state: "going", error: "", starting: false } as const;
-	return { id, name: id, icon: "", parent, cls, ...run, draws: {}, ...more };
+	return { id, name: id, icon: "", parent, cls, ...run, draws: {}, kind: {}, ...more };
 }
 
 /** The Recipes nuspace brings. */
@@ -243,6 +259,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 		drawPage();
 		const c = find(id);
 		if (!c || c.starting || c.state === "failed") return;
+		send(at(id) as Path, TYPES.pageRun, c.kind);
 		watch(at(id) as Path, ...PAGE_EVENTS);
 		drawRows();
 		for (const b of inside(id, "block")) beginBlock(b.id);

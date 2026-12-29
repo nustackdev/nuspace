@@ -10,7 +10,7 @@ from contextlib import suppress
 
 import pytest
 import pytest_asyncio
-from testing_specs import Noted
+from testing_specs import Noted, Seen
 from window import Window, free_port, until
 
 import nu
@@ -274,6 +274,102 @@ async def test_a_page_of_its_own_kind_does_what_its_line_says(space):
         assert (at, "membership.remove") not in window.watched
 
 
+def kind_of(window, at):
+    """What the Page says of its kind, once it has shown its rows."""
+    names = ("view.", "viewport.", "membership.")
+    return {name: value for name, value in window.tree[at].items() if name.startswith(names)}
+
+
+DOC = {
+    "view.width": "doc",
+    "view.frame": "full",
+    "view.gutter": True,
+    "membership.add.enabled": True,
+    "membership.remove.enabled": True,
+    "viewport.scroll.enabled": True,
+}
+REPORT = {
+    "view.width": "board",
+    "view.frame": "full",
+    "view.gutter": False,
+    "viewport.scroll.enabled": True,
+    "viewport.screen.enabled": True,
+}
+LONG_LOG = {
+    "view.width": "full",
+    "view.frame": "bare",
+    "view.gutter": True,
+    "membership.remove.enabled": True,
+    "viewport.follow": "bottom",
+    "viewport.virtualize.enabled": True,
+}
+
+
+async def test_a_page_says_its_kind_once_before_its_blocks(space):
+    async with Window(space.port) as window:
+        for recipe, kind in (
+            (None, DOC),
+            ("testing.report", REPORT),
+            ("testing.longlog", LONG_LOG),
+        ):
+            if recipe:
+                await space.open(recipe)
+            block = await space.block("yields")
+            at = await shown(window, space.page, block)
+            assert kind_of(window, at) == kind
+            sent = [
+                nr
+                for nr, frame in enumerate(window.frames)
+                if frame.op == "write" and frame.ref == at and "view.width" in frame.payload
+            ]
+            assert len(sent) == 1
+            assert sent[0] < rows_sent(window, at)[0][0]
+            asks = {"add", "remove"} & {
+                event.removeprefix("membership.") for ref, event in window.watched if ref == at
+            }
+            assert asks == {
+                name for name in ("add", "remove") if f"membership.{name}.enabled" in kind
+            }
+
+
+async def test_a_program_reads_its_viewport_and_drives_it(space):
+    await space.open("testing.report")
+    seen = state(Seen, space.page)
+
+    async def kept(ref, value):
+        while await space.run(kv.atomic(nu.If(ref.exists(), ref.extract(), None))) != value:
+            await asyncio.sleep(0.05)
+
+    async def told(to):
+        """The command that comes when it is told to go there."""
+        nr = len(window.commands)
+        await space.run(kv.atomic(seen.way.set(to)))
+        return (await until(lambda: window.commands[nr:]))[0]
+
+    async with Window(space.port) as window:
+        at = await shown(window, space.page)
+        window.fields["viewport.size"] = {"w": 800, "h": 600}
+        await window.says(at, "viewport.resized", w=1, h=1)
+        await kept(seen.size, {"w": 800, "h": 600})
+        window.fields["viewport.scroll"] = {"top": 5, "height": 600, "max": 900}
+        await window.says(at, "viewport.scrolled", top=4.5, height=600, max=900)
+        await kept(seen.scrolled, {"top": 4.5, "height": 600, "max": 900})
+        await kept(seen.scroll, {"top": 5, "height": 600, "max": 900})
+
+        said = [await told(to) for to in ("top", "bottom", "some-block", "top")]
+        assert {one["op"] for one in said} == {"viewport.scroll_to"}
+        assert [(one["to"], one["block"], one["smooth"]) for one in said] == [
+            ("top", "", False),
+            ("bottom", "", True),
+            ("block", "some-block", False),
+            ("top", "", False),
+        ]
+        # Each is done once, so each has a name of its own.
+        assert len({one["seq"] for one in said}) == 4
+        assert await told("follow") == {"op": "viewport.follow", "ref": at, "mode": "bottom"}
+        assert await told("stay") == {"op": "viewport.follow", "ref": at, "mode": "none"}
+
+
 async def test_a_part_that_fails_ends_neither_the_page_nor_its_blocks(space):
     await space.open("testing.failing")
     draws = await space.block("draws")
@@ -327,6 +423,29 @@ def test_a_kind_of_page_has_one_arrangement():
     with pytest.raises(TypeError, match="Both has Layout, Stack"):
         Both.spec("both", "1")
     assert Fine.spec("fine", "1").name == "fine"
+
+
+def test_a_page_looks_in_a_way_there_is():
+    class Wide(Page, arrangement.Layout):
+        width = "wide"
+
+    class Boxed(Page, arrangement.Layout):
+        frame = "boxed"
+
+    with pytest.raises(ValueError, match="Wide has 'wide', which is none of doc, board, full"):
+        Wide.spec("wide", "1")
+    with pytest.raises(ValueError, match="Boxed has 'boxed'"):
+        Boxed.spec("boxed", "1")
+
+
+async def test_a_viewport_goes_only_where_there_is():
+    from nuspace.page.refs import here
+
+    view = here().viewport
+    with pytest.raises(ValueError, match="one of top, bottom, block, not middle"):
+        await nu.arun(view.scroll_to("middle"))
+    with pytest.raises(ValueError, match="one of bottom, none, not top"):
+        await nu.arun(view.follow("top"))
 
 
 async def test_a_failed_block_says_why_and_runs_again_when_asked(space):

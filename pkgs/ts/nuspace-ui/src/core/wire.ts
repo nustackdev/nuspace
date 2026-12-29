@@ -111,11 +111,61 @@ export type Crumb = Look & { id: string };
 /** One row of a Page. */
 export type Row = { kind: "block"; block: string };
 
-/** The one prop a Page writes on its own node, the whole list each time. */
+/** The rows of a Page, the whole list each time. */
 export const ROWS = "arrangement.rows";
 
+/** What a person can do with the Blocks, by the kind of the Page. */
+export const MEMBERSHIP = {
+	addEnabled: "membership.add.enabled",
+	removeEnabled: "membership.remove.enabled",
+} as const;
+
+/** How a Page looks, by its kind. */
+export const VIEW = {
+	width: "view.width",
+	frame: "view.frame",
+	gutter: "view.gutter",
+} as const;
+
+/** The most a Page takes: `doc` to read, `board` for a dashboard, `full` for all there is. */
+export type Width = "doc" | "board" | "full";
+/** What is around a Block: its menu and its `+`, or nothing. */
+export type Frame = "full" | "bare";
+
+/** The scroll and the size of a Page on the screen: its props, events, commands and reads. */
+export const VIEWPORT = {
+	scrollEnabled: "viewport.scroll.enabled",
+	screenEnabled: "viewport.screen.enabled",
+	virtualizeEnabled: "viewport.virtualize.enabled",
+	scrolled: "viewport.scrolled",
+	resized: "viewport.resized",
+	scrollTo: "viewport.scroll_to",
+	follow: "viewport.follow",
+	scroll: "viewport.scroll",
+	size: "viewport.size",
+} as const;
+
+/** What the kind of a Page says once, before its first rows. A switch that isn't there is off. */
+export type KindProps = {
+	[MEMBERSHIP.addEnabled]?: boolean;
+	[MEMBERSHIP.removeEnabled]?: boolean;
+	[VIEW.width]?: Width;
+	[VIEW.frame]?: Frame;
+	/** Empty space under the last Block. */
+	[VIEW.gutter]?: boolean;
+	/** It hears `viewport.scrolled`, and reads `viewport.scroll`. */
+	[VIEWPORT.scrollEnabled]?: boolean;
+	/** It hears `viewport.resized`, and reads `viewport.size`. */
+	[VIEWPORT.screenEnabled]?: boolean;
+	/** Only the Blocks near the view are drawn. */
+	[VIEWPORT.virtualizeEnabled]?: boolean;
+	/** How it begins. The command of that name changes it. */
+	[VIEWPORT.follow]?: Follow;
+};
+
 export type PageRunProps = RunProps &
-	Look & {
+	Look &
+	KindProps & {
 		/** The Pages above, top first. */
 		trail: Crumb[];
 		/** Not there until the Page has drawn. */
@@ -128,6 +178,21 @@ export const PROSE = "prose";
 export type BlockRunProps = RunProps & {
 	/** The class of the Cell. */
 	cls: string[];
+};
+
+// -- The viewport of a Page ------------------------------------------------------
+
+/** Where it is scrolled to, in px: `top` goes from 0 to `max`, `height` is in view. */
+export type ScrollState = { top: number; height: number; max: number };
+export type SizeState = { w: number; h: number };
+/** `bottom` keeps the end in view as the Page grows, until the person scrolls up. */
+export type Follow = "none" | "bottom";
+/** The command `viewport.scroll_to`, applied once for each `seq`. `block` is for `to: "block"`. */
+export type ScrollCommand = {
+	to: "top" | "bottom" | "block";
+	block: string;
+	smooth: boolean;
+	seq: string;
 };
 
 // -- Events -------------------------------------------------------------------
@@ -149,6 +214,10 @@ export type Events = {
 		/** The Undo of a remove: each comes back where it was. */
 		"membership.restore": { blocks: string[] };
 		"block.restart": { block: string };
+		/** Not for each pixel: ./page/viewport/scroll.ts. */
+		"viewport.scrolled": ScrollState;
+		/** As it opens, and with every other size. */
+		"viewport.resized": SizeState;
 	};
 };
 
@@ -183,6 +252,11 @@ export function emitPage<E extends keyof Events["PageRun"]>(
 export const PAGE_ADDED = "page.added";
 /** On a PageRun, the answer to `membership.add`, before the rows that hold the Block. */
 export const BLOCK_ADDED = "membership.added";
+
+// And on a PageRun `VIEWPORT.scrollTo` with a `ScrollCommand`, and
+// `VIEWPORT.follow` with `{mode: Follow}`. The program reads `VIEWPORT.scroll`
+// and `VIEWPORT.size` as fields of the node: a `ScrollState` and a
+// `SizeState`, null before the first event.
 
 /** One of `page` and `error` is "". */
 export type PageAdded = { token: string; page: string; error: string };

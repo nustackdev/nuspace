@@ -19,11 +19,21 @@ import { cn, commandSurfaceClasses } from "@nustackdev/ui-kit";
 /* ============================== Page + column ============================ */
 
 /**
- * A page's width: its grid at the reading measure, never wider than its pane,
- * centred in it. The gutters keep their width, the content track takes the
- * rest.
+ * A page's width: its grid at its widest, never wider than its pane, centred
+ * in it. `doc` is the reading measure, `board` a dashboard's, `full` the whole
+ * pane. The gutters keep their width, the content track takes the rest.
  */
-export const docPageWidth = "mx-auto w-full max-w-doc-page";
+export type PageWidth = "doc" | "board" | "full";
+
+const PAGE_CAP: Record<PageWidth, string> = {
+	doc: "max-w-doc-page",
+	board: "max-w-doc-board",
+	full: "",
+};
+
+export function docPageWidth(width: PageWidth = "doc"): string {
+	return cn("mx-auto w-full", PAGE_CAP[width]);
+}
 
 /**
  * One row of a page: the three tracks every row shares, left gutter,
@@ -44,14 +54,16 @@ export const docContentTrack = "col-[content] row-start-1 min-w-0";
  * (`paneBody`), the page's name being the header's. Under the last block
  * the tail is the air.
  */
-export const docColumn = cn("relative", docPageWidth, "flex flex-col gap-doc-block-gap");
+export function docColumn(width: PageWidth = "doc"): string {
+	return cn("relative", docPageWidth(width), "flex flex-col gap-doc-block-gap");
+}
 
 /**
  * A pane with no page to draw: there is none by that id, or it runs without
  * a view. The kit's `EmptyState` in the document grid's content track,
  * centred in the pane's height, with its one way out under it.
  */
-export const docPageAbsent = cn(docRow, docPageWidth, "flex-1 content-center");
+export const docPageAbsent = cn(docRow, docPageWidth(), "flex-1 content-center");
 
 /**
  * A ghost input: the line where a block will be, before there is one.
@@ -88,9 +100,12 @@ export const docGhost = (hinted: boolean) =>
  * large, obvious place to click to start writing, which is what every
  * document surface people already use does. `cursor-text` is the promise;
  * `docGhost` below the last block is what the click lands in. It takes all
- * the room the pane has left.
+ * the room the pane has left. A page that nothing is added to has no line to
+ * land in, so it makes no promise: the plain arrow.
  */
-export const docTail = "min-h-doc-tail w-full flex-1 cursor-text";
+export function docTail(adds: boolean): string {
+	return cn("min-h-doc-tail w-full flex-1", adds && "cursor-text");
+}
 
 /* ============================== Block ==================================== */
 

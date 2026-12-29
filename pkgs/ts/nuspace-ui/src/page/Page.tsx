@@ -7,6 +7,11 @@
 //   focus/       focus requests, navigation, the Blocks' markdown editors
 //   input/       the input lines and the `/` menu
 //   sugar/       the sets of rules bound to a class, the only class-aware code
+//   viewport/    its scroll and size, for its program, and how it follows its end
+//
+// What the kind of the Page says (./ref.ts) decides what is there at all: with
+// no `can.add` no input line, no `+` and no menu, with no `can.remove` nothing
+// that deletes.
 //
 // The core is kind-blind and works with no sugar at all: the input line opens
 // the menu, Blocks are made, selected and removed. A markdown editor is found
@@ -33,6 +38,7 @@ import { useGhosts } from "./input/useGhosts";
 import { useSlash } from "./input/useSlash";
 import { type InputIntent, inputHint, type Router, router, writerOf } from "./intents";
 import { List } from "./List";
+import { usePageKind } from "./ref";
 import { useBlockKeys } from "./selection/useBlockKeys";
 import { useBoxSelect } from "./selection/useBoxSelect";
 import {
@@ -45,11 +51,14 @@ import {
 } from "./state";
 import { useStructure } from "./structure/useStructure";
 import { SUGARS } from "./sugar";
+import { useViewport } from "./viewport/useViewport";
 
 export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 	const recipes = useRecipes("block");
 	const blocks = useBlocks(path, ids);
 	const editor = useEditorState(path);
+	const { can, view, viewport } = usePageKind(path);
+	const onPane = useViewport(path, ids, viewport);
 	const key = pathKey(path);
 	// The end line's hint at rest, once the Page has stayed empty a moment, so
 	// Blocks landing just after it opens never flash it.
@@ -73,8 +82,18 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 	const patch = useCallback((p: EditorPatch) => patchEditor(path, p), [key]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
 	const read = useCallback(() => readEditor(path), [key]);
+	const { handle } = onPane;
+	const reveal = useCallback(
+		(id: string) => {
+			const el = elRefs.current.get(id);
+			if (el) el.scrollIntoView({ block: "nearest" });
+			else handle.current?.scrollToKey(id, { align: "nearest" });
+		},
+		[handle],
+	);
 	const model: PageModel = {
 		blocks,
+		can,
 		editor,
 		patch,
 		read,
@@ -82,6 +101,7 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 		editorOf,
 		rootRef,
 		elRefs,
+		reveal,
 		endGhost,
 		plusGhost,
 	};
@@ -110,6 +130,7 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 		hint: inputHint(SUGARS, recipes),
 	});
 	const api: PageApi = {
+		can,
 		blocks,
 		index,
 		editor: editorOf,
@@ -160,6 +181,14 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 			if (blocks[index(blockId)]?.over && !editorOf(blockId)) abandon(blockId);
 		}
 	}, [editor.requests, blocks, index, editorOf, abandon]);
+
+	// A request for a Block not mounted: it comes into view, so it draws and
+	// takes what waits for it.
+	useEffect(() => {
+		for (const { blockId } of editor.requests) {
+			if (index(blockId) >= 0 && !elRefs.current.has(blockId)) reveal(blockId);
+		}
+	}, [editor.requests, index, reveal]);
 
 	// An empty Page opens with the caret in its end line, so a new one is typed
 	// into at once. A dialog or a field being typed in keeps the keyboard.
@@ -223,9 +252,9 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 			}}
 			className="-my-doc-pad-y flex flex-1 flex-col py-doc-pad-y outline-none"
 		>
-			<div className={cn(docColumn, "flex-1")}>
+			<div className={cn(docColumn(view.width), "flex-1")}>
 				{summoned(null)}
-				<List ids={ids}>
+				<List ids={ids} {...onPane}>
 					{(id) => (
 						<>
 							<BlockFrame
@@ -238,6 +267,9 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 								fed={requests.some((r) => r.blockId === id && (r.line || r.markdown) && !r.ready)}
 								selected={selected.includes(id)}
 								alone={selected.length === 1 && selected[0] === id}
+								frame={view.frame}
+								adds={can.add}
+								removes={can.remove}
 								hands={hands}
 							/>
 							{summoned(id)}
@@ -245,24 +277,26 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 					)}
 				</List>
 				{/* Not while a stand-in holds the last Block's place: one line there, not two. */}
-				{last && ghost?.replace === last ? null : (
+				{!can.add || (last && ghost?.replace === last) ? null : (
 					<div className={docRow}>
 						<Ghost {...ghostProps(last, false)} hinted={hinted} />
 					</div>
 				)}
 				{/* The run-off under the last Block: a click on it aims at the end line. */}
-				{/* biome-ignore lint/a11y/noStaticElementInteractions: a click target, not a control: the keyboard reaches the same line by arrowing down */}
-				<div
-					className={docTail}
-					data-page-tail=""
-					onMouseDown={(e) => {
-						// mousedown and not click, and preventDefault: the caret has to
-						// land in the line, not in the empty div that was clicked.
-						if (e.button !== 0) return;
-						e.preventDefault();
-						endGhost.current?.focus();
-					}}
-				/>
+				{view.gutter ? (
+					// biome-ignore lint/a11y/noStaticElementInteractions: a click target, not a control: the keyboard reaches the same line by arrowing down
+					<div
+						className={docTail(can.add)}
+						data-page-tail=""
+						onMouseDown={(e) => {
+							// mousedown and not click, and preventDefault: the caret has to
+							// land in the line, not in the empty div that was clicked.
+							if (!can.add || e.button !== 0) return;
+							e.preventDefault();
+							endGhost.current?.focus();
+						}}
+					/>
+				) : null}
 			</div>
 			{box ? <div className={docBoxSelect} style={box} /> : null}
 			{slash ? (

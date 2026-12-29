@@ -16,6 +16,7 @@
 import type { FocusAt, MarkdownHandle } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import type { Block } from "./blocks";
+import type { Can } from "./ref";
 import type { EditorPatch, EditorState } from "./state";
 
 /** Which way the caret goes over the edge of a Block or a line. */
@@ -58,6 +59,8 @@ export type FocusRequest = {
 
 export interface PageApi {
 	// -- read
+	/** What the kind of the Page lets a person do. A sugar declines what is off. */
+	readonly can: Can;
 	/** The Blocks in order, each with its classes. */
 	readonly blocks: readonly Pick<Block, "id" | "classes">[];
 	/** A Block's position, -1 when it is not there. */
@@ -111,6 +114,7 @@ export interface PageApi {
 export type PageModel = {
 	/** In the order drawn: what the keyboard walks. */
 	blocks: Block[];
+	can: Can;
 	editor: EditorState;
 	/** Patch the editor state. Stable per Page. */
 	patch: (p: EditorPatch) => void;
@@ -122,8 +126,10 @@ export type PageModel = {
 	rootRef: React.RefObject<HTMLDivElement | null>;
 	/** Every Block's row element, by id. */
 	elRefs: React.RefObject<Map<string, HTMLElement>>;
+	/** Brings a Block into view, mounted or not. */
+	reveal: (id: string) => void;
 	/** The two input lines, for vertical travel to aim at. `plusGhost` is the
-	 *  summoned one, and is null far more often than not. */
+	 *  summoned one, and is null far more often than not. Both are without `can.add`. */
 	endGhost: React.RefObject<HTMLInputElement | null>;
 	plusGhost: React.RefObject<HTMLInputElement | null>;
 };

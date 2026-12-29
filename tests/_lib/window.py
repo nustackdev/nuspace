@@ -49,6 +49,8 @@ class Window:
         self.tree, self.watched = {}, set()
         #: The answers of the server, and the paths it read.
         self.commands, self.read = [], []
+        #: What it answers a read of a field with, by its name. ``None`` for one that isn't here.
+        self.fields = {}
         #: Every frame so far.
         self.frames = []
 
@@ -70,7 +72,7 @@ class Window:
                 self.watched.add((frame.ref, frame.payload["event"]))
             elif frame.op == "read":
                 self.read.append(frame.ref)
-                asked = self.address if frame.ref == ("nav",) else self.tree[frame.ref]["value"]
+                asked = self._asked(frame)
                 answer = Frame("read", ref=frame.ref, payload=asked, id=frame.id)
                 await self._socket.send(encode(answer))
             elif frame.op in ("remove", "remove_item"):
@@ -92,6 +94,11 @@ class Window:
                         await self._tell(("nav",), "change", value=self.address)
                 elif "." in frame.op:
                     self.commands.append({"op": frame.op, "ref": frame.ref, **frame.payload})
+
+    def _asked(self, frame):
+        if frame.payload:
+            return self.fields.get(frame.payload["field"])
+        return self.address if frame.ref == ("nav",) else self.tree[frame.ref]["value"]
 
     def heard(self, frame):
         """For one that plays more of the browser: each frame as it comes, before the next."""

@@ -3,14 +3,17 @@
 // pane around it, and says so while the Page starts and when it failed.
 
 import type { Path } from "@nustackdev/ui-core";
-import { added } from "../core/answers";
-import { BLOCK_ADDED, register, TYPES } from "../core/wire";
+import { memo } from "react";
+import { register, TYPES } from "../core/wire";
 import { Page } from "./Page";
-import { usePageRows } from "./ref";
+import { pageEntry, usePageRows } from "./ref";
+
+// Not again for each scroll that is kept on the node.
+const Editor = memo(Page);
 
 function PageRun({ path }: { path: Path }) {
 	const ids = usePageRows(path);
-	return ids ? <Page path={path} ids={ids} /> : null;
+	return ids ? <Editor path={path} ids={ids} /> : null;
 }
 
-register(TYPES.pageRun, { component: PageRun, handlers: { [BLOCK_ADDED]: added } });
+register(TYPES.pageRun, pageEntry(PageRun));
