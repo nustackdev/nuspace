@@ -21,7 +21,7 @@ from nuspace.web import Serving
 from nustd.pathlib import Path
 from nustd.sys import PROCESS
 
-from .binding import mounted, served, stores, stores_at
+from .binding import answers, mounted, quiet_stores, served, stores, stores_at
 from .layout import ENTRY_POINTS, LOCK, OWN_SPECS, SPACE, SPECS, STORE, STORES
 from .meta import SpaceRefused, check_meta, write_meta
 
@@ -109,21 +109,22 @@ def run(
 
 
 def open(root: PathLikeArg, *, body: nu.Nu) -> nu.Nu:
-    """``body`` inside the space at ``root``, which is running, and what it yields.
+    """``body`` inside the space at ``root``, running or not, and what it yields.
 
     ::
 
         local.open("my-space", body=nuspace.add("nuspace.markdown", page, text="hi"))
 
-    It has the stores, and none of the workers and rules. All who watch hear
-    what it changes.
+    It has the stores, and none of the workers and rules. When the space runs,
+    all who watch hear what it changes. When it doesn't, nobody is told, and the
+    space finds it the next time it starts. It takes no lock and starts nothing.
 
     Args:
         root: Its directory. ``~`` is the home of the user.
         body: Any program.
 
     Raises:
-        SpaceRefused: There is no space, it isn't running, or :func:`run` would refuse it.
+        SpaceRefused: There is no space, or :func:`run` would refuse it.
     """
     path = Path.of(root).expanduser()
     where = SPACE.where()
@@ -133,13 +134,10 @@ def open(root: PathLikeArg, *, body: nu.Nu) -> nu.Nu:
         errors=(FileNotFoundError, NotADirectoryError),
         catch=nowhere,
     )
-    checks = (
-        check_meta()
-        >> nu.Ensure(STORE.exists(), "There is no space at ", where, ".", exc_cls=SpaceRefused)
-        >> nu.Reject(
-            nu.Is(LOCK.held(), None),
-            *("The space at ", where, " is not running. Start it first."),
-            exc_cls=SpaceRefused,
-        )
+    checks = check_meta() >> nu.Ensure(
+        STORE.exists(), "There is no space at ", where, ".", exc_cls=SpaceRefused
     )
-    return nu.With(mounted(there), body=nu.let(lambda _: nu.With(stores(), body=body), _=checks))
+    told, quiet = (nu.With(kept, body=body) for kept in (stores(), quiet_stores()))
+    # Picked as a term and then run, as no conditional takes both a body that yields and one that only does.
+    inside = nu.mrun(nu.If(answers(), nu.Literal(told), nu.Literal(quiet)))
+    return nu.With(mounted(there), body=nu.let(lambda _: inside, _=checks))

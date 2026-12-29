@@ -94,15 +94,13 @@ def test_what_is_not_ours_to_open_is_refused_and_not_changed(tmp_path, name, ter
     assert sys.path == paths
 
 
-def test_open_makes_no_space_and_starts_none(tmp_path):
-    file, stopped = tmp_path / "file", filled(tmp_path / "it", {"stores/store.db": ""})
+def test_open_makes_no_space(tmp_path):
+    file = tmp_path / "file"
     file.touch()
     before = everything(tmp_path)
     for root in (tmp_path / "none", file, tmp_path):
         with pytest.raises(local.SpaceRefused, match=f"There is no space at {root}"):
             nu.run_in_loop(opened(root))
-    with pytest.raises(local.SpaceRefused, match="is not running"):
-        nu.run_in_loop(opened(stopped))
     assert everything(tmp_path) == before
 
 
@@ -136,6 +134,20 @@ async def test_a_space_says_what_made_it_and_takes_programs_while_it_runs(tmp_pa
     async with space:
         assert json.loads(file.read_text())["assembly"] == "nuspace.local"
         assert await space.run(nu.Str(Cell.from_id(page).path())) == "/page"
+
+
+async def test_a_program_works_in_a_space_that_is_stopped_and_starts_nothing(tmp_path):
+    space = OpenedSpace(tmp_path / "it")
+    async with space:
+        pass
+    infra = everything(space.root / ".nuspace/infra")
+    (page,) = await space.run(nuspace.add("nuspace.page", ROOT))
+    await space.run(nuspace.add("nuspace.markdown", page, text="hi"))
+    await space.run(Cell.from_id(page).set_name("plan"))
+    assert everything(space.root / ".nuspace/infra") == infra
+    async with space:
+        assert await space.run(nu.Str(Cell.from_id(page).path())) == "/plan"
+        assert await space.run(Cell.from_id(page).children().count()) == 1
 
 
 @pytest.mark.parametrize("below", ["", "notes/2026"])

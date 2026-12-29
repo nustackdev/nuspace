@@ -114,7 +114,7 @@ Add a page and type `/counter`. After you change `space.py`, start the space aga
 
 ## From a script
 
-A script, or an agent, adds pages and blocks as the menus do. The space has to be running:
+A script, or an agent, adds pages and blocks as the menus do. The space may be running or not:
 
 ```python
 import nu
@@ -132,7 +132,7 @@ program = nu.let(write, ids=nuspace.add("nuspace.page", ROOT))
 nu.run_in_loop(local.open("my-space", body=program))
 ```
 
-The page shows up in every window at once. `nuspace.list_recipes()` has all there is to add. For the blocks of your own space, like `space.counter`, run the script with `PYTHONPATH=my-space/specs`.
+If the space is running, the page shows up in every window at once. `nuspace.list_recipes()` has all there is to add. For the blocks of your own space, like `space.counter`, run the script with `PYTHONPATH=my-space/specs`.
 
 ## The stack
 

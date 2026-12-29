@@ -8,11 +8,12 @@ import nustd.kv as kv
 import nustd.redis.server as redis
 from nucell.store import Store
 from nucell_std.state import State
+from nustd.redis.server.resources import ping
 
 from .layout import REDIS, SPACE, STATE, STORE
 
 
-__all__ = ["mounted", "served", "stores", "stores_at"]
+__all__ = ["answers", "mounted", "quiet_stores", "served", "stores", "stores_at"]
 
 
 def mounted(root: nu.StrArg, *, create: nu.BoolArg = False) -> nu.Bind:
@@ -25,8 +26,24 @@ def served() -> nu.Bind:
     return redis.server(REDIS.where())
 
 
+_Answers = nu.host(ping, name="Answers")
+
+
+def answers() -> nu.Bool:
+    """Whether the Redis of the space is there now, so whether somebody runs the space."""
+    return nu.Bool(_Answers(redis.socket_path_for(REDIS.where())))
+
+
+def quiet_stores() -> nu.With:
+    """Both stores, telling no other process of changes."""
+    return nu.With(
+        kv.sqlite_navigator(STORE.where(), tags=(Store,)),
+        kv.sqlite_navigator(STATE.where(), tags=(State,)),
+    )
+
+
 def stores() -> nu.With:
-    """Both stores."""
+    """Both stores, telling all processes of the space of changes."""
     url = redis.url_for(REDIS.where())
     return nu.With(
         kv.sqlite_navigator_redis(

@@ -1,7 +1,7 @@
 """A space on this machine: files in a directory, and a process for each Page.
 
 - :func:`run`: the space itself, made if missing, kept going.
-- :func:`open`: a program inside a space that is running, from any process.
+- :func:`open`: a program inside a space, running or not, from any process.
 
 Both are terms. Building one touches nothing, all is done and checked as it runs.
 
