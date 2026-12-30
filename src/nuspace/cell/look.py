@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import nu
-from nucell.cell import Cell
+import nustd.kv as kv
+from nucell.cell import Cell, Cells
 from nucell.store import ROOT
 from nuspace.page import is_page
 
 from .move import is_fixed
 
 
-__all__ = ["look", "on_row_change", "on_trail_change", "row", "trail"]
+__all__ = ["follow_looks", "look", "on_row_change", "row", "trail"]
 
 
 def _kind(cell: Cell) -> nu.Str:
@@ -51,12 +52,26 @@ def trail(cell: Cell) -> nu.List:
     return nu.List(crumbs.to_list()).reversed().to_list()
 
 
-def on_trail_change(cell: Cell) -> nu.Nu:
-    """Tells that :func:`look` or :func:`trail` may say something else, as ``cell`` or one above it is changed or moved."""
-    line = nu.List.of(cell.id) + cell.ancestors().to_list()
+def follow_looks(cells: nu.ListArg[str], body: nu.Nu, *changes: nu.Nu) -> nu.Nu:
+    """Run ``body`` now, and again when :func:`look` or :func:`trail` may say something else of one of ``cells``.
+
+    So as it or one above it is changed or moved, and on each of ``changes`` too. As a move puts
+    others above it, all is listened to anew after one. It never ends by itself.
+
+    Args:
+        cells: The ids of the Cells. One that there isn't is passed over.
+        body: What reads them.
+        changes: What else to listen to, opened anew with the rest.
+    """
+    there = Cells.of(cells)
+    line = nu.List(kv.atomic(there.union(there.ancestors()).to_list()))
 
     def one(id: nu.Ref) -> nu.Nu:
         at = Cell.from_id(id)
         return nu.OnAny(at.on_change(), at.on_content_change(), at.on_entry_change())
 
-    return nu.OnAnyEach(line, one)
+    def listen(held: nu.Ref) -> nu.Nu:
+        change = nu.OnAny(kv.atomic(nu.OnAnyEach(Cells.of(held).to_list(), one)), *changes)
+        return nu.ReconcileWhile(change, line == held, body)
+
+    return nu.ForeverDo(nu.let(listen, held=line))

@@ -14,7 +14,7 @@ from nucell.store import ROOT
 from nucell_std.orchestration import restart_child, supervise
 from nucell_std.state import state
 from nucell_std.state.refs import keys_of
-from nuspace.cell import branch, follow_runs, look, on_trail_change, show, show_more, trail
+from nuspace.cell import branch, follow_looks, follow_runs, look, show, show_more, trail
 from nuspace.page import logged
 from nuspace.page.follow import follow
 from nuspace.page.params import Opened
@@ -80,7 +80,7 @@ def tab() -> nu.Nu:
             change,
             lambda run: Tab.pages[run],
             props=lambda cell: {**look(cell), "trail": trail(cell)},
-            props_change=on_trail_change,
+            props_follow=lambda cell, body, change: follow_looks(nu.List.of(cell), body, change),
         ),
         sidebar(),
         desks(),

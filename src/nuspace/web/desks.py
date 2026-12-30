@@ -9,11 +9,11 @@ from __future__ import annotations
 
 import nu
 import nustd.kv as kv
-from nucell.cell import Cell
+from nucell.cell import Cell, Cells
 from nucell_std.state import state
 from nucell_std.state.refs import keys_of
-from nuspace.cell import on_trail_change
-from nuspace.cell.look import on_row_change, row
+from nuspace.cell import follow_looks
+from nuspace.cell.look import row
 from nuspace.cell.runs import last_runs
 from nuspace.page import logged
 
@@ -131,10 +131,11 @@ def _list(id: nu.Ref) -> nu.Nu:
     """Say how a Cell that is on a desk looks, for as long as this runs. ``None`` while it isn't in the space."""
     cell = Cell.from_id(id)
     said = nu.If(cell.path().is_null(), None, row(cell))
-    follows = nu.Reconcile(
-        nu.OnAny(on_row_change(cell), on_trail_change(cell)),
-        Tab.cells.show_row(id, kv.atomic(said)),
+    # Not of one that is deleted by now.
+    inside = nu.OnAnyEach(
+        Cells.of(id).to_list(), lambda one: Cell.from_id(one).on_children_change()
     )
+    follows = follow_looks(nu.List.of(id), Tab.cells.show_row(id, kv.atomic(said)), inside)
     there = Tab.runs.tell(last_runs(nu.List.of(id))) >> follows
     return nu.IfDo(cell.exists(), there, Tab.cells.show_row(id, None))
 

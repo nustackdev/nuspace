@@ -9,7 +9,7 @@
 """
 
 from .branch import STEP, branch, show_more
-from .look import look, on_trail_change, trail
+from .look import follow_looks, look, trail
 from .move import move
 from .refs import CellRef, CellsRef, RunsRef
 from .runs import follow_runs
@@ -22,10 +22,10 @@ __all__ = [
     "CellsRef",
     "RunsRef",
     "branch",
+    "follow_looks",
     "follow_runs",
     "look",
     "move",
-    "on_trail_change",
     "show",
     "show_more",
     "trail",

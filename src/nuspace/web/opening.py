@@ -17,7 +17,7 @@ from nucell.cell import Cell
 from nucell.store import ROOT
 from nucell_std.state import state
 from nucell_std.state.refs import keys_of
-from nuspace.cell import STEP, on_trail_change
+from nuspace.cell import STEP, follow_looks
 from nuspace.page import is_page, logged
 from nuspace.page.params import Opened
 
@@ -111,12 +111,8 @@ def _open(asked: nu.ListArg[dict]) -> nu.Nu:
 def _keep_open(asked: nu.ListArg[dict]) -> nu.Nu:
     """:func:`_open`, again as one of them is renamed, moved, taken out, or turns into a Page or out of one."""
     ids = nu.List(asked).iter().map(lambda one: nu.Dict(one)["cell"]).to_list()
-    cells = nu.List(kv.atomic(ids.iter().filter(lambda id: Cell.from_id(id).exists()).to_list()))
     missing = kv.atomic(ids.iter().filter(lambda id: _in_space(id).not_()).to_list())
-    return nu.Reconcile(
-        nu.OnAnyEach(cells, lambda id: on_trail_change(Cell.from_id(id))),
-        logged(_open(asked) >> Tab.viewers.show_missing(missing)),
-    )
+    return follow_looks(ids, logged(_open(asked) >> Tab.viewers.show_missing(missing)))
 
 
 def opening() -> nu.Nu:

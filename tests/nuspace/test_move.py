@@ -95,3 +95,48 @@ async def test_a_cell_moves_with_all_inside_it_and_its_page_goes_on(tmp_path):
         assert window.tree[CELLS][f"cell/{sys}"]["fixed"] is True
         assert window.tree[CELLS][f"cell/{plan}"]["fixed"] is False
     assert space.said.read_text().count("could not do it") == 14
+
+
+async def test_what_is_open_hears_of_those_above_it_after_a_move(tmp_path):
+    async with OpenedSpace(tmp_path / "it") as space, Window(space.port) as window:
+
+        async def made(into, name):
+            await space.run(add(into, name))
+            return await space.run(nu.Str(Cell.from_id(into) / name))
+
+        team, plan = await made(ROOT, "team"), await made(ROOT, "plan")
+        lead = await made(team, "lead")
+        (page,) = await space.run(nuspace.add("nuspace.page", ROOT))
+        await window.opens(page, plan)
+        at = await until(lambda: window.run_of(page))
+
+        async def said(*names):
+            for place in (at, (*CELLS, plan)):
+
+                def trail(place=place):
+                    return [one["name"] for one in window.tree.get(place, {}).get("trail", ())]
+
+                await until(lambda trail=trail: trail() == list(names), f"{names}, not {trail()}")
+
+        await said()
+        for cell in (page, plan):
+            await window.says(("sidebar",), "cell.move", cell=cell, into=lead, before="")
+        await said("team", "lead")
+        # Of the one it went into, of one further up, and of what goes with it.
+        await space.run(Cell.from_id(lead).set_name("chief"))
+        await said("team", "chief")
+        await space.run(Cell.from_id(team).set_name("crew"))
+        await said("crew", "chief")
+        await window.says(("sidebar",), "cell.move", cell=lead, into=ROOT, before="")
+        await said("chief")
+        # The address it has now leads to it.
+        await window.says(("viewers",), "address.find", address="/c/chief/page")
+        await until(lambda: [one["cell"] for one in window.commands if "cell" in one] == [page])
+        assert window.run_of(page) == at
+        # Its new place is known too once it is gone from there.
+        await space.run(Cell.from_id(lead).set_name("lead"))
+        await said("lead")
+        window.commands.clear()
+        await window.says(("viewers",), "address.find", address="/c/chief/page")
+        await until(lambda: [one["cell"] for one in window.commands if "cell" in one] == [page])
+    assert "could not do it" not in space.said.read_text()

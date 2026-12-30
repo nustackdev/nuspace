@@ -104,6 +104,14 @@ async def test_cells_are_dragged_in_the_tree(tmp_path, browser):
         await unfold("plan", other)
         await shows("growth", ".release", ".plan", "..markdown", "team", on=other)
 
+        # It is there now, so it goes by the name of the one around it, in both.
+        await space.run(Cell.from_id(growth).set_name("sales"))
+        for one in (window, other):
+            await expect(one).to_have_url(f"{at}/c/sales/plan")
+            await expect(one.locator("main header")).to_contain_text("sales")
+        await space.run(Cell.from_id(growth).set_name("growth"))
+        await expect(window).to_have_url(f"{at}/c/growth/plan")
+
         # Between others: before one, after one, and out of its parent by going left.
         await drag("plan", "release", 0.1, says="Move here")
         await shows("growth", ".plan", "..markdown", ".release", "team")
