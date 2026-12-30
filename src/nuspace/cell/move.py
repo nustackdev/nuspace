@@ -54,6 +54,5 @@ def move(id: nu.StrArg, into: nu.StrArg, before: nu.StrArg = "") -> nu.Nu:
         return nu.Ensure(may, "nothing moves from or to ", one, exc_cls=Refused)
 
     is_there = nu.And(next_one.id != cell.id, next_one.parent().fallback("") == inside.id)
-    # Out first, so that it is in the way of no name, its own too.
-    placed = cell.detach() >> put(nu.List.of(id), into)
-    return kv.atomic(check(id) >> check(into) >> placed >> nu.IfDo(is_there, next_one.before(cell)))
+    placed = put(nu.List.of(id), into) >> nu.IfDo(is_there, next_one.before(cell))
+    return kv.atomic(check(id) >> check(into) >> placed)

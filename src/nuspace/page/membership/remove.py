@@ -46,9 +46,8 @@ class Remove:
         def move(asked: nu.Ref) -> nu.Nu:
             block, page = Cell.from_id(asked["block"]), Cell.from_id(asked["page"])
             may = nu.And(blocks().to_list().contains(block.id), page.id != Here.cell, is_page(page))
-            # Out first, so its name is in the way of no other. It is in no row there, so it comes last.
-            moved = kv.atomic(block.detach() >> put(nu.List.of(block.id), page.id))
-            return logged(nu.IfDo(kv.atomic(may), moved))
+            # It is in no row there, so it comes last.
+            return logged(nu.IfDo(kv.atomic(may), put(nu.List.of(block.id), page.id)))
 
         return [
             nu.ReactEvery(ref.membership.on_remove(), remove),

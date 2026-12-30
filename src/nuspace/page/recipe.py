@@ -79,12 +79,16 @@ def _free_name(parent: Cell, name: nu.Str) -> nu.Str:
 
 
 def put(ids: nu.ListArg[str], parent: nu.StrArg) -> nu.Nu:
-    """Put these Cells into ``parent`` as its last children, each under a name that is free there. One commit."""
+    """Put these Cells into ``parent`` as its last children, each under a name that is free there. One commit.
+
+    They leave where they were, if they were anywhere.
+    """
     into = Cell.from_id(parent)
 
     def one(id: nu.Ref) -> nu.Nu:
         cell = Cell.from_id(id)
-        return cell.set_name(_free_name(into, cell.name)) >> into.append(id)
+        # Out first, so that it is in the way of no name, its own too.
+        return cell.detach() >> cell.set_name(_free_name(into, cell.name)) >> into.append(id)
 
     return kv.atomic(nu.ForEachDo(ids, one))
 
