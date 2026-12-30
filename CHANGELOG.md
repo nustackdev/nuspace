@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Dragging between the sidebar, desks, panes and the tray is tested in a browser
 - A drop that can't be says why, and one that changes nothing isn't offered
 - Drag a pane, header or tray window into the tree to move its cell
 - Drag cells into the tray, onto its windows, and along its bar
