@@ -97,6 +97,9 @@ class Person:
         said = self.window.locator(SAID)
         same = 0
         for nudge in range(200):
+            # A desk may still be scrolling to what it shows.
+            if box != (box := await onto.bounding_box()):
+                at, same = (box["x"] + box["width"] * x, box["y"] + box["height"] * y), 0
             await self.mouse.move(at[0] + nudge % 2, at[1])
             await self.window.wait_for_timeout(20)
             there = await said.count() and (says is None or await said.first.inner_text() == says)

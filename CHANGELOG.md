@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A quick drop lands, also on a page that has only just loaded
 - A Block stays where it is when what it is dropped into is gone
 - Any cell can be moved into any other, and a page added inside it
 - A page added from a pane or tray window opens there, not in full

@@ -55,6 +55,7 @@ import {
 	shellStageSlot,
 } from "../design";
 import { useDragScroll } from "../drag/autoscroll";
+import { useDragEnter } from "../drag/payload";
 import {
 	bindSidebar,
 	focusSidebarToggle,
@@ -98,6 +99,7 @@ export function Shell() {
 	useAddress();
 	useOpenList();
 	useDragScroll();
+	useDragEnter();
 	useAnchorCatcher(root, follow);
 	useEffect(() => History.subscribe(() => setSidebarOverlay(false)), []);
 

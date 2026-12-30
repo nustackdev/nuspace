@@ -4,7 +4,7 @@
 // know before it drops. A drag of another window can be read as it drops.
 
 import type * as React from "react";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { Link } from "../core/wire";
 import { type ChipMarks, setDragChip } from "./chip";
 
@@ -79,4 +79,20 @@ export function dragSource(payload: () => Payload, marks?: ChipMarks) {
 		},
 		onDragEnd: end,
 	};
+}
+
+/**
+ * Mount once, at the shell: a drag may drop on what it has just come onto. The
+ * browser asks there by `dragenter` first, and one that lets go before the first
+ * `dragover` drops nothing if nobody has said yes. Where it lands, and whether it
+ * may, is up to who takes the drop.
+ */
+export function useDragEnter(): void {
+	useEffect(() => {
+		const enter = (e: DragEvent) => {
+			if (e.dataTransfer && dragKind(e.dataTransfer.types)) e.preventDefault();
+		};
+		window.addEventListener("dragenter", enter);
+		return () => window.removeEventListener("dragenter", enter);
+	}, []);
 }
