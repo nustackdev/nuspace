@@ -32,7 +32,7 @@ register("PageRun", {
 		<div data-testid="page">
 			{path.join("/")}
 			{["growth", "release", "plan", "team"].map((id) => (
-				<a key={id} href={`/c/@${id}?by=link`}>
+				<a key={id} href={`/id/${id}?by=link`}>
 					{id}
 				</a>
 			))}
@@ -84,7 +84,7 @@ const names = () =>
 	[...bar().querySelectorAll('[data-slot="tray-title"]')].map((el) => el.textContent);
 const stage = () => host.querySelector("main") as HTMLElement;
 const onIt = () => linksOf(currentRoute()).map((link) => link.cell);
-const linkIn = (at: HTMLElement, cell: string) => at.querySelector(`a[href^="/c/@${cell}?"]`);
+const linkIn = (at: HTMLElement, cell: string) => at.querySelector(`a[href^="/id/${cell}?"]`);
 const lists = () =>
 	space.heard
 		.filter((ev) => ev.event === "viewers.open")
@@ -101,7 +101,7 @@ const pick = (el: Element | null | undefined, label: string) =>
 	click(menuOf(el).find((row) => row.textContent?.includes(label)));
 
 beforeEach(() => {
-	window.history.replaceState(null, "", "/c/@plan");
+	window.history.replaceState(null, "", "/id/plan");
 	resetRouter();
 	host = document.createElement("div");
 	document.body.append(host);
@@ -201,7 +201,7 @@ describe("what is open", () => {
 
 describe("one place for a cell", () => {
 	it("leaves the tray as the stage comes to show it, by Back too", async () => {
-		go("/c/@release?q=1");
+		go("/id/release?q=1");
 		pick(stage().querySelector("header"), "Open in tray");
 		expect(trayLink("release").params).toEqual({ q: "1" });
 		expect(onIt()).toEqual(["growth"]);
@@ -222,13 +222,13 @@ describe("one place for a cell", () => {
 
 	it("stays while the stage shows the one above it", () => {
 		put("release");
-		go("/c/@growth");
+		go("/id/growth");
 		expect(getTrays()).toMatchObject({ order: ["release"], open: ["release"] });
 	});
 
 	it("goes to the stage with its params, by its menu and by its row", () => {
 		for (const way of ["menu", "row"]) {
-			go("/c/@plan");
+			go("/id/plan");
 			put("release", { q: "1" });
 			const menu = document.querySelector('[data-slot="tray-menu"]')?.closest("[data-tray-item]");
 			expect(labels(menuOf(menu))).toEqual([
@@ -240,7 +240,7 @@ describe("one place for a cell", () => {
 				"Restart",
 			]);
 			if (way === "menu") pick(menu, "Open in full");
-			else click(host.querySelector('aside a[href="/c/@release"]'));
+			else click(host.querySelector('aside a[href="/id/release"]'));
 			expect(linksOf(currentRoute())).toEqual([{ cell: "release", params: { q: "1" } }]);
 			expect(getTrays().order).toEqual([]);
 		}
@@ -265,7 +265,7 @@ describe("one place for a cell", () => {
 	});
 
 	it("keeps home on the stage, as there is nowhere to go", () => {
-		go("/c/@growth");
+		go("/id/growth");
 		expect(labels(menuOf(stage().querySelector("header")))).not.toContain("Open in tray");
 	});
 });
@@ -286,7 +286,7 @@ describe("a page added inside", () => {
 		const made = add(document.querySelector('[data-tray-item="release"]'), "release");
 		expect(getTrays().order).toEqual([made]);
 		expect(onIt()).toEqual(["plan"]);
-		const other = add(host.querySelector('aside a[href="/c/@growth"]'), "growth");
+		const other = add(host.querySelector('aside a[href="/id/growth"]'), "growth");
 		expect(onIt()).toEqual([other]);
 		expect(getTrays().order).toEqual([made]);
 	});
@@ -359,7 +359,7 @@ describe("drag and drop", () => {
 	};
 	const label = (at: HTMLElement) => at.querySelector('[data-slot="tray-drop-label"]')?.textContent;
 	const row = (cell: string) =>
-		host.querySelector(`aside a[href="/c/@${cell}"]`)?.closest("[role=treeitem]");
+		host.querySelector(`aside a[href="/id/${cell}"]`)?.closest("[role=treeitem]");
 
 	beforeEach(() => {
 		for (const mime of Object.keys(data)) delete data[mime];
@@ -381,7 +381,7 @@ describe("drag and drop", () => {
 	});
 
 	it("takes what the stage shows by its header, but not home", () => {
-		go("/c/@release?q=1");
+		go("/id/release?q=1");
 		fire(stage().querySelector("header"), "dragstart");
 		expect(carried()).toEqual({ kind: "link", link: { cell: "release", params: { q: "1" } } });
 		fire(bar(), "dragover");

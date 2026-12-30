@@ -18,6 +18,3 @@ class TabState(nu.Shape):
 
     #: The Cells that are unfolded in the sidebar.
     unfolded = kv.PrimitiveListRef.slot()
-    #: The Cells it was at, by the path each had then. So an address from before
-    #: a rename or a move leads to its Cell still.
-    known = kv.DictRef.slot(str)

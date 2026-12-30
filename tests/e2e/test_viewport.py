@@ -31,7 +31,7 @@ async def _open(space, window, recipe, blocks):
     """A new Page of this kind in the window, with that many Blocks, by their ids."""
     (page,) = await space.run(nuspace.add(recipe, ROOT))
     ids = [await _add(space, page, nr) for nr in range(blocks)]
-    await window.goto(f"http://127.0.0.1:{space.port}/c/@{page}")
+    await window.goto(f"http://127.0.0.1:{space.port}/id/{page}")
     return page, ids
 
 

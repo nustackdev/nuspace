@@ -113,8 +113,8 @@ class Window:
     async def go(self, address):
         """Go there, as a click on a link does: the Cell that it names is all that shows."""
         self.address, at = address, urlsplit(address)
-        if at.path.startswith("/c/@"):
-            await self.opens(at.path.removeprefix("/c/@"))
+        if at.path.startswith("/id/"):
+            await self.opens(at.path.removeprefix("/id/"))
         else:
             self._asked_for = at.path
             await self.says(VIEWERS, "address.find", address=at.path)

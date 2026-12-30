@@ -47,14 +47,14 @@ export type Params = Record<string, string>;
 /** A Cell, and the params it shows with. */
 export type Link = { cell: string; params: Params };
 
-export function withQuery(address: string, params: Params): string {
+function withQuery(address: string, params: Params): string {
 	const query = serializeQuery(params);
 	return query ? `${address}?${query}` : address;
 }
 
-/** The address of a Cell by its id, which survives renames and moves. The router says it by its path once it shows. */
+/** The address of a Cell by its id. The router rewrites it to its path once it shows. */
 export function cellHref(cell: string, params: Params = {}): string {
-	return withQuery(`/c/@${encodeURIComponent(cell)}`, params);
+	return withQuery(`/id/${encodeURIComponent(cell)}`, params);
 }
 
 // -- Types --------------------------------------------------------------------

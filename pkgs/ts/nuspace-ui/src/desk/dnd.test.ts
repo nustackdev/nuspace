@@ -440,7 +440,7 @@ describe("a drop in a window", () => {
 });
 
 describe("a drop beside a cell that shows by itself", () => {
-	beforeEach(() => openAt("/c/@solo?k=v"));
+	beforeEach(() => openAt("/id/solo?k=v"));
 
 	it("makes a desk of the two and goes there, the new one with the focus", () => {
 		dropOnSolo(link("n"), L("solo", { k: "v" }), "right");
@@ -518,7 +518,7 @@ describe("a drop on the tray", () => {
 	});
 
 	it("takes what shows by itself, and the stage goes home", () => {
-		openAt("/c/@solo?k=v");
+		openAt("/id/solo?k=v");
 		dropInTray(link("solo"), null);
 		expect(tray()).toEqual(["solo"]);
 		expect(getTrays().params.solo).toEqual({ k: "v" });
@@ -526,7 +526,7 @@ describe("a drop on the tray", () => {
 	});
 
 	it("says why it takes no strip, nor home, and offers nothing that changes nothing", () => {
-		openAt("/c/@home");
+		openAt("/id/home");
 		expect(whyNotInTray(link("home"))).toBe(NO_HOME_IN_TRAY);
 		const strip = { kind: "item", desk: DESK, item: "ssssss" } as const;
 		expect(whyNotInTray(strip)).toBe(NO_STRIP_IN_TRAY);

@@ -56,7 +56,7 @@ class Seen(Window):
     """A window on that Page."""
 
     def __init__(self, page, tab):
-        super().__init__(page.space.port, tab, f"/c/@{page.id}")
+        super().__init__(page.space.port, tab, f"/id/{page.id}")
         self.page = page
 
     async def at(self, block, *names):

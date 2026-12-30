@@ -2,18 +2,16 @@
 // it shows. Only the browser changes the address, so a click moves the stage
 // at once, before the server hears of it.
 //
-//   /c/@<id>?<params>            a Cell by its id. What every link in the app
-//                                is, as neither a rename nor a move breaks it
-//   /c/<name>/<name>?<params>    a Cell by its path, as the address says it
-//                                once the Cell is on the screen. Names are the
-//                                server's, so it says which one that is
-//                                (`address.find`), and until then it is pending
-//   /d/<desk>/<item>             an item of a desk. /d/<desk> is its first one
-//   /                            the Cell this window showed last by itself,
-//                                else what the server says: the first Page
+//   /c/<path>?<params>     the Cell at that path. Names are the server's, so it
+//                          says which one that is (`address.find`), and until
+//                          then it is pending
+//   /id/<id>?<params>      the Cell with that id. What every link in the app is.
+//                          Once it shows, the address is rewritten to its path,
+//                          and again when it is renamed or moved
+//   /d/<desk>/<item>       an item of a desk. /d/<desk> is its first one
 //
-// Anything else is missing, and says so where it is. What the server has
-// answered is kept, so Back and a link to a path don't ask again.
+// "/" is the start: the first Page, as the server says it. Anything else is
+// missing, and says so where it is.
 //
 // A link that is followed in a pane of a desk changes the desk and not the
 // address (`navigate`). Which pane of a strip has the focus is of this window
@@ -27,7 +25,7 @@ import { useSyncExternalStore } from "react";
 import * as M from "../desk/model";
 import { revealViewer } from "../viewer/reveal";
 import { changeDesk, type Desks, knownDesks, onDesks } from "./desks";
-import { cellHref, type Item, type Link, type Params, withQuery } from "./wire";
+import { cellHref, type Item, type Link, type Params } from "./wire";
 
 /** What the stage shows. */
 export type Route =
@@ -69,9 +67,15 @@ export function shapeOf(pathname: string): Shape {
 	const names = parts.slice(1) as string[];
 	if (parts[0] === "d" && (names.length === 1 || names.length === 2))
 		return { kind: "desk", desk: names[0], item: names[1] ?? "" };
-	if (parts[0] !== "c") return { kind: "none" };
-	if (names.length === 1 && /^@./.test(names[0])) return { kind: "cell", cell: names[0].slice(1) };
-	return { kind: "path", address: pathHref(names) };
+	if (parts[0] === "id" && names.length === 1) return { kind: "cell", cell: names[0] };
+	if (parts[0] === "c") return { kind: "path", address: pathHref(names) };
+	return { kind: "none" };
+}
+
+/** What the server is asked about at `pathname`, "" for nothing. */
+export function askedAt(pathname: string): string {
+	const shape = shapeOf(pathname);
+	return "address" in shape ? shape.address : "";
 }
 
 /** The address of a Cell by its path: its names from the top, none for the root. */
@@ -85,65 +89,35 @@ export function deskHref(desk: string, item = ""): string {
 
 // -- What it knows --------------------------------------------------------------
 
-/** By address, the Cell the server says it names, "" for none. */
-const found = new Map<string, string>();
+/** The address that shows, and the Cell the server says it names, "" for none. */
+let named: { address: string; cell: string } | null = null;
 
-const LAST = "nuspace.last";
+/** The link that waits for the server to say which Cell it names. */
+let waiting: { address: string; then: (cell: string) => void } | null = null;
 
 /** By item, the Cell of the pane that had the focus last. */
 const focusOf = new Map<string, string>();
 
 const itemKey = (desk: string, item: string) => deskHref(desk, item);
 
-/** The Cell that the stage showed last by itself in this window, also after a reload. */
-let last: Link | null = readLast();
-
-function readLast(): Link | null {
-	try {
-		return JSON.parse(window.sessionStorage.getItem(LAST) ?? "null");
-	} catch {
-		return null;
-	}
-}
-
-function setLast(next: Link | null): void {
-	last = next;
-	try {
-		window.sessionStorage.setItem(LAST, JSON.stringify(next));
-	} catch {
-		// Storage is off: it lasts as long as the page.
-	}
-}
-
 /** The server's answer: the Cell that `address` names, "" for none. */
 export function setFound(address: string, cell: string): void {
-	// What "/" is may be another one the next time.
-	if (address === "/" && shapeOf(History.current().path).kind !== "root") return;
-	// One that is taken out may come back, so it stays what it was.
-	if (found.get(address) === cell || (!cell && found.get(address))) return;
-	found.set(address, cell);
-	changed();
-}
-
-/** Ask again for what led nowhere: another server may know it. */
-export function forgetNowhere(): void {
-	for (const [address, cell] of found) if (!cell) found.delete(address);
-	changed();
-}
-
-/** A Cell that isn't in the space any more is nothing to come back to. */
-export function forgetLast(cell: string): void {
-	if (last?.cell !== cell) return;
-	setLast(null);
+	if (waiting?.address === address) {
+		const { then } = waiting;
+		waiting = null;
+		then(cell);
+	}
+	// The window may have gone on.
+	if (askedAt(History.current().path) !== address) return;
+	named = { address, cell };
 	changed();
 }
 
 // -- The route --------------------------------------------------------------------
 
 function byAddress(address: string, params: Params): Route {
-	const cell = found.get(address);
-	if (cell === undefined) return { kind: "pending" };
-	return cell ? { kind: "solo", cell, params } : { kind: "missing", address };
+	if (named?.address !== address) return { kind: "pending" };
+	return named.cell ? { kind: "solo", cell: named.cell, params } : { kind: "missing", address };
 }
 
 function onDesk(desk: string, id: string, address: string): Route {
@@ -164,12 +138,11 @@ export function resolve({ path, query }: Pick<Entry, "path" | "query">): Route {
 	switch (shape.kind) {
 		case "cell":
 			return { kind: "solo", cell: shape.cell, params: query };
+		case "root":
 		case "path":
 			return byAddress(shape.address, query);
 		case "desk":
 			return onDesk(shape.desk, shape.item, path);
-		case "root":
-			return last ? { kind: "solo", ...last } : byAddress("/", query);
 		default:
 			return { kind: "missing", address: path };
 	}
@@ -221,7 +194,7 @@ function changed(): void {
 }
 
 History.subscribe(({ entry }) => {
-	if (shapeOf(entry.path).kind !== "root") found.delete("/");
+	if (askedAt(entry.path) !== named?.address) named = null;
 	changed();
 });
 
@@ -257,34 +230,22 @@ export function useFocusedCell(): string {
 // -- Moving -------------------------------------------------------------------------
 
 /**
- * `cell` is on the stage, at the path `names`: the address says so, and it is
- * what "/" comes back to. Again when it is renamed or moved. An address that it
- * had before is asked for the next time, as it may name another one by then.
+ * `cell` is on the stage, at the path `names`: the address says so. Again when
+ * it is renamed or moved.
  */
 export function showPath(cell: string, names: readonly string[]): void {
 	const route = currentRoute();
 	if (route.kind !== "solo" || route.cell !== cell) return;
 	const address = pathHref(names);
-	for (const [was, id] of found) if (id === cell && was !== address) found.delete(was);
-	found.set(address, cell);
-	const { path, url, hash } = History.current();
-	const shape = shapeOf(path);
-	if (shape.kind === "root") History.replace(withQuery(address, route.params) + hash);
-	else if (shape.kind !== "path" || shape.address !== address)
-		History.replace(address + url.slice(path.length));
-	setLast({ cell, params: route.params });
+	named = { address, cell };
+	const { path, url } = History.current();
+	if (path !== address) History.replace(address + url.slice(path.length));
 }
 
 /** One Cell by itself. Nothing when it shows so already. */
 export function openSolo(link: Link): void {
 	if (!same(currentRoute(), { kind: "solo", ...link }))
 		History.push(cellHref(link.cell, link.params));
-}
-
-/** Leave what the stage shows for the first Page: "/", which doesn't come back to it. */
-export function openHome(): void {
-	setLast(null);
-	History.push("/");
 }
 
 /** An item of a desk. Nothing when it shows already. */
@@ -332,22 +293,15 @@ export function navigate(link: Link, from: string): void {
 	else landOn(route.desk, route.item.id, M.navigate(desk, route.item.id, link, from));
 }
 
-/** `then`, once it is known which Cell `address` names, "" for none. */
+/** `then`, once the server says which Cell `address` names, "" for none. */
 export function whenFound(address: string, then: (cell: string) => void): void {
-	const now = () => {
-		const cell = found.get(address);
-		if (cell === undefined) return;
-		readers.delete(now);
-		then(cell);
-	};
-	readers.add(now);
-	now();
+	waiting = { address, then };
 }
 
 /** Forget all of it, as a new window does. For tests. */
 export function resetRouter(): void {
-	found.clear();
+	named = null;
+	waiting = null;
 	focusOf.clear();
-	setLast(null);
 	changed();
 }

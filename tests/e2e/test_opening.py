@@ -53,7 +53,7 @@ async def test_the_stage_follows_clicks_the_address_and_its_cell(tmp_path, brows
             """async (cells) => {
                 const shown = [];
                 for (const cell of cells) {
-                    document.querySelector(`[role=treeitem] a[href="/c/@${cell}"]`).click();
+                    document.querySelector(`[role=treeitem] a[href="/id/${cell}"]`).click();
                     await Promise.resolve();
                     shown.push(document.querySelector("main header").textContent);
                 }

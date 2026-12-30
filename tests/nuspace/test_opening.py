@@ -112,7 +112,7 @@ async def test_nothing_runs_that_the_first_list_closes(space):
     first, second = await pages(space, 2)
     async with Window(space.port) as window:
         await places_of(window, first)
-    async with Window(space.port, address=f"/c/@{second}") as window:
+    async with Window(space.port, address=f"/id/{second}") as window:
         await places_of(window, second)
         await ran_only(space, first)
 

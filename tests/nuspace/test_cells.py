@@ -115,7 +115,7 @@ async def test_any_cell_opens_as_what_it_is_and_becomes_a_page_in_its_place(tmp_
         await until(lambda: branch(window, plain) == ([gone, page], False))
 
         # Nobody has its Spec, and nobody has to.
-        await window.go(f"/c/@{gone}")
+        await window.go(f"/id/{gone}")
         said = await itself(window, gone)
         assert (said["spec"], said["version"], said["kind"]) == ("gone.away", "7", "cell")
         assert said["args"].startswith("args = {}")
@@ -125,7 +125,7 @@ async def test_any_cell_opens_as_what_it_is_and_becomes_a_page_in_its_place(tmp_
         await until(lambda: said["trail"][0]["name"] == "fancy")
         assert await space.run(Runs.by_cell(gone).count()) == 0
 
-        await window.go(f"/c/@{page}")
+        await window.go(f"/id/{page}")
         await as_page(window, page)
         assert not [at for at in window.tree if at[:-1] == CELLS]
         for path in ("/c/web", "/c/sys/ctl"):
@@ -133,18 +133,18 @@ async def test_any_cell_opens_as_what_it_is_and_becomes_a_page_in_its_place(tmp_
             id = await space.run(nu.Str(Cell.from_path(path[2:])))
             assert (await itself(window, id))["name"] == path.split("/")[-1]
             await until(lambda id=id: last(window, id) == "going")
-        await window.go(f"/c/@{ROOT}")
+        await window.go(f"/id/{ROOT}")
         await itself(window, ROOT)
 
         # The class says how it opens, also while it is open, both ways.
-        await window.go(f"/c/@{page}")
+        await window.go(f"/id/{page}")
         await as_page(window, page)
         await space.run(Cell.from_id(page).remove_class("page"))
         assert (await itself(window, page))["kind"] == "mp-proc"
         await space.run(Cell.from_id(page).add_class("page"))
         await as_page(window, page)
         # With nothing to run it is no Page, until it gets something.
-        await window.go(f"/c/@{plain}")
+        await window.go(f"/id/{plain}")
         await space.run(Cell.from_id(plain).set_class(["page"]))
         said = await itself(window, plain)
         await until(lambda: said["kind"] == "folder")

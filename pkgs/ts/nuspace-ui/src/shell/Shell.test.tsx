@@ -211,22 +211,33 @@ describe("what is open", () => {
 		const before = window.history.length;
 		act(() => space.close());
 		open();
-		// It knows the address by now.
+		// It knows the Cell by now.
 		expect(space.heard.map((ev) => ev.event)).toEqual(["viewers.open"]);
 		expect(window.history.length).toBe(before);
 	});
 
-	it("comes back by Back, and at / to what showed last, but not to one that is gone", async () => {
+	it("asks a server that comes back again for what led nowhere", () => {
+		window.history.replaceState(null, "", "/c/late");
 		open();
-		go("/c/@plan?team=a");
+		expect(stage().textContent).toContain("Nothing is at this address");
+		act(() => space.close());
+		open({ cells: [...CELLS, page("late")] });
+		expect(selected()).toBe("late");
+	});
+
+	it("comes back by Back, and is at the first page at /, also from one that is gone", async () => {
+		open();
+		go("/id/plan?team=a");
 		expect(window.location.search).toBe("?team=a");
 		await back();
 		expect(selected()).toBe("growth");
 		expect(window.location.pathname).toBe("/c/growth");
-		go("/c/@plan?team=a");
-		go("/");
+		go("/id/plan?team=a");
 		expect(History.current().url).toBe("/c/plan?team=a");
-		expect(lists().at(-1)).toEqual(["plan"]);
+		go("/");
+		expect(History.current().url).toBe("/c/growth");
+		expect(lists().at(-1)).toEqual(["growth"]);
+		go("/id/plan");
 		act(() => space.detach("plan"));
 		expect(stage().textContent).toContain("Nothing is at this address");
 		expect(document.title).toBe("nuspace");
@@ -236,18 +247,20 @@ describe("what is open", () => {
 		expect(selected()).toBe("growth");
 	});
 
-	it("has the address follow a rename, and an old one still leads there", () => {
+	it("has the address follow a rename, and nothing is at the old one", () => {
 		open();
 		act(() => space.look("growth", { name: "plans" }));
 		expect(window.location.pathname).toBe("/c/plans");
-		go("/c/growth/");
+		go("/c/growth");
+		expect(stage().textContent).toContain("Nothing is at this address");
+		go("/c/plans/");
 		expect(selected()).toBe("growth");
 		expect(window.location.pathname).toBe("/c/plans");
 	});
 
 	it("shows one again that comes back to the space", () => {
 		open();
-		go("/c/@plan");
+		go("/id/plan");
 		act(() => space.detach("plan"));
 		settle();
 		expect(stage().querySelector('[data-testid="page"]')).toBeNull();
@@ -298,16 +311,16 @@ describe("the sidebar", () => {
 		expect(rows()).toEqual(["growth", "plan"]);
 		expect(selected()).toBe("growth");
 		click(row("plan").querySelector("a") as HTMLElement);
-		expect(window.location.pathname).toBe("/c/@plan");
+		expect(window.location.pathname).toBe("/id/plan");
 		settle();
 		expect(selected()).toBe("plan");
 		expect(document.title).toBe("plan");
 
-		go("/c/@notes");
+		go("/id/notes");
 		expect(rows()).toEqual(["growth", "  release", "    notes", "  goals", "plan"]);
 		expect(selected()).toBe("notes");
 		const rail = host.querySelectorAll("aside")[1];
-		expect(rail.querySelector('[aria-current="page"]')?.getAttribute("href")).toBe("/c/@growth");
+		expect(rail.querySelector('[aria-current="page"]')?.getAttribute("href")).toBe("/id/growth");
 	});
 
 	it("does not move for the row of the page it is on", () => {
@@ -513,7 +526,7 @@ describe("the sidebar", () => {
 		expect(rows()).toEqual(["growth", "plan"]);
 		press(row("growth"), "ArrowDown");
 		press(row("plan"), "Enter");
-		expect(window.location.pathname).toBe("/c/@plan");
+		expect(window.location.pathname).toBe("/id/plan");
 	});
 });
 
@@ -533,7 +546,7 @@ describe("adding a page", () => {
 		});
 		expect(window.location.pathname).toBe("/");
 		answer();
-		expect(window.location.pathname).toMatch(/^\/c\/@new-page-/);
+		expect(window.location.pathname).toMatch(/^\/id\/new-page-/);
 		settle();
 		expect(rows()).toHaveLength(1);
 		expect(selected()).not.toBeNull();

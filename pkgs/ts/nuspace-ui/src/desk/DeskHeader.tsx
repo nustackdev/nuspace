@@ -5,7 +5,7 @@
 // one place to switch, drag, reset and close it (../sidebar/DeskRows.tsx), and
 // to rename and delete the desk (../sidebar/DeskFolder.tsx).
 //
-// Close leaves the desk and keeps it: on to what this window showed before.
+// Close leaves the desk and keeps it: on to the first Page.
 
 import { History, IconButton, Tooltip, TooltipContent, TooltipTrigger } from "@nustackdev/ui-kit";
 import { X } from "lucide-react";

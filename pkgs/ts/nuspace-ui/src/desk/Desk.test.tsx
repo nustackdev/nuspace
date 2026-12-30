@@ -154,12 +154,12 @@ it("says that a cell isn't in the space, and can be closed", () => {
 	expect(viewer("plan").textContent).toContain(space.at("plan")?.join("/"));
 });
 
-it("leaves the desk by its close, which keeps it, and comes back", () => {
-	go("/c/@notes");
+it("leaves the desk by its close, which keeps it, for the first page", () => {
+	go("/id/notes");
 	go("/d/empty");
 	expect(stage().textContent).toContain("This desk is empty");
 	click(button(stage(), "Close Empty"));
-	expect(window.location.pathname).toBe("/c/notes");
+	expect(window.location.pathname).toBe("/c/growth");
 	expect(Object.keys(knownDesks() ?? {})).toEqual(["work", "empty"]);
 	go("/d/work");
 	expect(window.location.pathname).toBe("/d/work/s");

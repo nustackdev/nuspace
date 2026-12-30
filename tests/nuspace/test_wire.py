@@ -118,7 +118,7 @@ async def test_a_new_space_fills_up_and_is_there_again(tmp_path):
                 *((f"nuspace.{name}", "block", "") for name in BLOCKS),
             ]
             page = await add_page(window)
-            await window.go(f"/c/@{page}")
+            await window.go(f"/id/{page}")
             at = await shown(window, page)
             text = await ask(window, at, "membership.add", recipe="nuspace.markdown", after=None)
             path = await until(lambda: window.run_of(text["block"], at))
@@ -165,10 +165,12 @@ async def test_an_address_opens_its_page_and_the_branches_above(tmp_path):
             none = {"op": "address.found", "ref": VIEWERS, "address": "/c/plan/Nope!", "cell": ""}
             await until(lambda: none in window.commands)
             await until(lambda: at not in window.tree)
-            # One from before the rename leads there still.
-            await window.go("/c/page/q3/page")
-            await shown(window, deep)
-            await window.go(f"/c/@{top}?team=b")
+            # Nor is anything at a path from before the rename, or at an id with an @.
+            for nowhere in ("/c/page/q3/page", f"/c/@{top}"):
+                await window.go(nowhere)
+                none = {"op": "address.found", "ref": VIEWERS, "address": nowhere, "cell": ""}
+                await until(lambda none=none: none in window.commands)
+            await window.go(f"/id/{top}?team=b")
             await shown(window, top)
 
             # What is folded stays so when the window comes back to its Page.
@@ -219,7 +221,7 @@ async def test_the_sidebar_follows_the_space(tmp_path):
 async def test_its_own_specs_run_in_the_process_of_the_page_and_again_when_asked(tmp_path):
     async with OpenedSpace(tmp_path / "it", SPECS) as space, Window(space.port) as window:
         page = await add_page(window)
-        await window.go(f"/c/@{page}")
+        await window.go(f"/id/{page}")
         at = await shown(window, page)
         assert "space.pid" in [recipe["id"] for recipe in window.tree[("menu",)]["recipes"]]
         block = (await ask(window, at, "membership.add", recipe="space.pid", after=None))["block"]

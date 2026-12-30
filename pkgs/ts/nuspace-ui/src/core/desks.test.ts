@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as M from "../desk/model";
 import { openSpace, type Space } from "../testing/space";
 import { changeDesk, deleteDesk, itemsWrite, knownDesks, moveDesk, writeDesks } from "./desks";
-import { currentRoute, focusPane, openDesk, openPane, resetRouter, showPath } from "./router";
+import { currentRoute, focusPane, openDesk, openPane, resetRouter } from "./router";
 import type { Desk, Item, Link } from "./wire";
 
 const L = (cell: string): Link => ({ cell, params: {} });
@@ -92,14 +92,11 @@ describe("the stage", () => {
 	});
 
 	it("goes on to what is left when what it shows is gone, here or in another window", () => {
-		History.push("/c/@m");
-		showPath("m", ["m"]);
 		openDesk("a");
 		changeDesk("a", (d) => M.closeItem(d, "1"));
 		expect(url()).toBe("/d/a");
 		expect(currentRoute()).toMatchObject({ kind: "item", item: { id: "s" } });
 		space.desk({ b: desk("B") });
 		expect(url()).toBe("/");
-		expect(currentRoute()).toMatchObject({ kind: "solo", cell: "m" });
 	});
 });

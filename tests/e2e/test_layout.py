@@ -32,7 +32,7 @@ async def _open(space, window, *texts, recipe="nuspace.page"):
     """A new Page in the window, with a Block of each text, by their ids."""
     (page,) = await space.run(nuspace.add(recipe, ROOT))
     ids = [(await space.run(nuspace.add("nuspace.markdown", page, text=it)))[0] for it in texts]
-    await window.goto(f"http://127.0.0.1:{space.port}/c/@{page}")
+    await window.goto(f"http://127.0.0.1:{space.port}/id/{page}")
     await expect(window.locator("[data-block] .ProseMirror")).to_have_count(len(texts))
     return page, ids
 
@@ -83,7 +83,7 @@ async def test_blocks_are_dragged_side_by_side_and_made_wider(tmp_path, browser)
     window, other = await browser.new_page(), await browser.new_page()
     async with space:
         page, _ = await _open(space, window, "a", "b", "c", "d")
-        await other.goto(f"http://127.0.0.1:{space.port}/c/@{page}")
+        await other.goto(f"http://127.0.0.1:{space.port}/id/{page}")
 
         # Beside one that is alone, it says so, and both windows have it.
         await _drag(window, "c", "a", across=0.9)
@@ -227,7 +227,7 @@ async def test_a_block_is_dragged_to_a_page_in_the_sidebar(tmp_path, browser):
         await expect(rows.nth(2).locator("..")).to_contain_text("Move here")
         await window.mouse.up()
         await _shows(window, "b")
-        await window.goto(f"http://127.0.0.1:{space.port}/c/@{there}")
+        await window.goto(f"http://127.0.0.1:{space.port}/id/{there}")
         await _shows(window, "one", "a")
     assert "failed" not in space.said.read_text()
 
@@ -246,7 +246,7 @@ async def test_a_long_page_reaches_what_is_deep_in_a_strip(tmp_path, browser):
         alone = [{"kind": "block", "block": id} for id in ids[:15]]
         rows = [*alone, {"kind": "strip", "columns": columns}]
         await space.run(kv.atomic(state(LayoutState, page).rows.set(rows)))
-        await window.goto(f"http://127.0.0.1:{space.port}/c/@{page}")
+        await window.goto(f"http://127.0.0.1:{space.port}/id/{page}")
 
         def nr(at):
             return window.locator(f'[data-block="{ids[at]}"]')

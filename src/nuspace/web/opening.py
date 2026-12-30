@@ -38,15 +38,13 @@ def _PathOf(address: str) -> str:  # noqa: N802
 def _find(address: nu.StrArg) -> nu.Nu:
     """The id of the Cell that an address names, ``""`` for none.
 
-    When none is there, the one this window knew there. ``/`` is the first Page among the first
-    Cells of the space.
+    ``/`` is the first Page among the first Cells of the space.
     """
 
     def at(path: nu.Ref) -> nu.Nu:
-        known = state(TabState).known[path].fallback("")
         # What can't be a path is one that leads nowhere.
         named = nu.TryCatch(
-            nu.Str(Cell.from_path(path)).fallback(known), errors=ValueError, catch=nu.Literal("")
+            nu.Str(Cell.from_path(path)).fallback(""), errors=ValueError, catch=nu.Literal("")
         )
         page = Cell.from_id(ROOT).children().take(STEP).filter(is_page).first()
         return nu.If(nu.Str(path) != "", named, page.id.fallback(""))
@@ -80,15 +78,10 @@ def _open(asked: nu.ListArg[dict]) -> nu.Nu:
 
     def one(asked: nu.Ref, was: nu.Ref) -> nu.Nu:
         id, params = nu.Dict(asked)["cell"], nu.Dict(asked)["params"]
-        known = kept.known[Cell.from_id(id).path()]
         had = nu.Object(nu.Fallback(pages[id], None))
         run = nu.IfDo(nu.And(is_page(Cell.from_id(id)), had != params), pages[id].set(params))
-        return (
-            run
-            >> nu.IfDo(known.fallback("") != id, known.set(id))
-            # Only on the way in, so what is folded later stays so.
-            >> nu.IfDo(nu.List(was).contains(id).not_(), unfold(id))
-        )
+        # Only on the way in, so what is folded later stays so.
+        return run >> nu.IfDo(nu.List(was).contains(id).not_(), unfold(id))
 
     def write(there: nu.Ref, was: nu.Ref) -> nu.Nu:
         def runs(one: nu.Ref) -> nu.Bool:

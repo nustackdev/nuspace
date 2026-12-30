@@ -6,15 +6,7 @@ import { History, useEntry } from "@nustackdev/ui-kit";
 import { useEffect } from "react";
 import { useListening } from "./openList";
 import { usePlace } from "./place";
-import {
-	deskHref,
-	forgetLast,
-	forgetNowhere,
-	setFound,
-	shapeOf,
-	showPath,
-	useRoute,
-} from "./router";
+import { askedAt, deskHref, setFound, showPath, useRoute } from "./router";
 import { ADDRESS_FOUND, type AddressFound, emitViewers, ROOT, register, TYPES } from "./wire";
 
 register(TYPES.viewers, {
@@ -34,13 +26,11 @@ export function useAddress(): void {
 	const cell = route.kind === "solo" ? route.cell : "";
 	const place = usePlace(cell);
 
-	// Also for a Cell that is gone: another one may be there by now.
-	const shape = shapeOf(path);
-	const unsure = route.kind === "pending" || place.missing;
-	const address = unsure && "address" in shape ? shape.address : "";
+	// What led nowhere is asked again of a server that comes back.
+	const unsure = route.kind === "pending" || route.kind === "missing";
+	const address = unsure ? askedAt(path) : "";
 	useEffect(() => {
-		if (!listening) forgetNowhere();
-		else if (address) emitViewers("address.find", { address });
+		if (listening && address) emitViewers("address.find", { address });
 	}, [listening, address]);
 
 	// That of a desk is that of its first item.
@@ -49,10 +39,6 @@ export function useAddress(): void {
 	useEffect(() => {
 		if (item) History.replace(item);
 	}, [item, url]);
-
-	useEffect(() => {
-		if (place.missing) forgetLast(cell);
-	}, [place.missing, cell]);
 
 	// The root has no name, and nothing is above it.
 	const names = cell === ROOT ? [] : [...place.trail.map((above) => above.name), place.name];

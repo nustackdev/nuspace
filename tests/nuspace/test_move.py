@@ -44,7 +44,7 @@ async def test_a_cell_moves_with_all_inside_it_and_its_page_goes_on(tmp_path):
         (page,) = await space.run(nuspace.add("nuspace.page", ROOT))
         (text,) = await space.run(nuspace.add("nuspace.markdown", page, text="hi"))
         sys, web = [await space.run(nu.Str(Cell.from_path(path))) for path in ("/sys", "/web")]
-        await window.go(f"/c/@{page}")
+        await window.go(f"/id/{page}")
         at = await until(lambda: window.run_of(page))
         await window.says(("sidebar",), "cell.fold", cell=team, open=True)
 
@@ -140,10 +140,10 @@ async def test_what_is_open_hears_of_those_above_it_after_a_move(tmp_path):
         await window.says(("viewers",), "address.find", address="/c/chief/page")
         await until(lambda: [one["cell"] for one in window.commands if "cell" in one] == [page])
         assert window.run_of(page) == at
-        # Its new place is known too once it is gone from there.
+        # And no more once it is gone from there.
         await space.run(Cell.from_id(lead).set_name("lead"))
         await said("lead")
         window.commands.clear()
         await window.says(("viewers",), "address.find", address="/c/chief/page")
-        await until(lambda: [one["cell"] for one in window.commands if "cell" in one] == [page])
+        await until(lambda: [one["cell"] for one in window.commands if "cell" in one] == [""])
     assert "could not do it" not in space.said.read_text()

@@ -244,7 +244,6 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	/** The Runs of the open Pages and of the Blocks on them, by Cell. */
 	const runs = new Map<string, string>();
 	/** By path, the Cell that was there. */
-	const known = new Map<string, string>();
 	const heard: Heard[] = [];
 	let waiting: Heard[] = [];
 	let count = 0;
@@ -450,7 +449,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	/** The Cell that an address names, "" for none. */
 	const named = (address: string): string => {
 		if (address === "/") return inside(ROOT).find(isPage)?.id ?? "";
-		return cells.find((c) => pathOf(c.id) === address)?.id ?? known.get(address) ?? "";
+		return cells.find((c) => pathOf(c.id) === address)?.id ?? "";
 	};
 
 	/** Have these open: what is a Page runs, the others are shown as they are. */
@@ -467,10 +466,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 		shown = plain;
 		drawSidebar();
 		for (const id of plain) drawCell(id);
-		for (const id of there) {
-			known.set(pathOf(id), id);
-			if (isPage(find(id)) && !runs.has(id)) beginPage(id);
-		}
+		for (const id of there) if (isPage(find(id)) && !runs.has(id)) beginPage(id);
 		send(VIEWERS, TYPES.viewers, { missing: next.filter((id) => !find(id)) });
 	};
 

@@ -2,7 +2,7 @@
 //
 // A click on the title folds it, opens nothing, and it is never selected. On
 // hover it has Rename, in its place, and Delete, with an Undo. A window that
-// shows the desk goes on to what it showed before. The title drags the desk
+// shows the desk goes on to the first Page. The title drags the desk
 // above or under another, and takes a drop: at the end of the desk, or at the
 // top from its bottom edge, once rested on.
 //

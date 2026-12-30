@@ -20,7 +20,13 @@
 // (./router.ts `navigate`), and a window of the tray stays where it is. A link
 // outside of any, as a row of the sidebar is, opens in full.
 
-import { type AnchorRule, defaultAnchorRule, nodeAt, parseQuery } from "@nustackdev/ui-kit";
+import {
+	type AnchorRule,
+	defaultAnchorRule,
+	History,
+	nodeAt,
+	parseQuery,
+} from "@nustackdev/ui-kit";
 import * as M from "../desk/model";
 import { closeTrayWindow, inTray, openTrayWindow, retargetTray, trayLink } from "../tray/store";
 import { cellAround, revealViewer } from "../viewer/reveal";
@@ -31,7 +37,6 @@ import {
 	linksOf,
 	navigate,
 	openDesk,
-	openHome,
 	openItem,
 	openPane,
 	openSolo,
@@ -97,7 +102,7 @@ function goTo(cell: string, where: Where): void {
 
 /** Take a Cell away from where it shows. */
 function takeAway(cell: string, where: Where): void {
-	if (where.kind === "full") openHome();
+	if (where.kind === "full") History.push("/");
 	else if (where.kind === "tray") closeTrayWindow(cell);
 	else if (where.kind === "desk") {
 		const { id, kind } = where.item;
@@ -196,11 +201,11 @@ export const openRule: AnchorRule = (href, gesture, anchor, event) => {
 		["desk", "tray"].includes(whereIs(from).kind)
 	) {
 		// Which Cell it is decides whether the pane or the window shows it.
-		emitViewers("address.find", { address: shape.address });
 		whenFound(shape.address, (cell) => {
 			if (cell) follow({ cell, params }, from);
 			else defaultAnchorRule(href, gesture, anchor, event);
 		});
+		emitViewers("address.find", { address: shape.address });
 	} else return defaultAnchorRule(href, gesture, anchor, event);
 	return true;
 };

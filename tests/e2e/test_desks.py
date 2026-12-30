@@ -101,13 +101,13 @@ async def test_a_desk_is_made_by_dropping_and_is_in_all_windows(tmp_path, browse
         await here.drag(here.row("team", "Favorites"), plan, 0.9, 0.5, "Open to the side")
         await there.lists("Favorites", "Strip", ".plan", ".team", "notes")
 
-        # Deleted in one window, the other goes on to what it showed before, and Undo has it back.
+        # Deleted in one window, the other goes on to the first Page, and Undo has it back.
         await expect(second).to_have_url(address)
         await here.desk("Untitled").get_by_text("Untitled").hover()
         await here.desk("Untitled").get_by_label("Delete Untitled").click()
         await expect(there.desk("Untitled")).to_have_count(0)
-        await expect(second).to_have_url(f"{at}/c/notes")
-        await expect(window).to_have_url(f"{at}/c/notes")
+        await expect(second).to_have_url(f"{at}/c/growth")
+        await expect(window).to_have_url(f"{at}/c/growth")
         await window.get_by_role("button", name="Undo").click()
         await there.lists("Untitled", "growth")
 
@@ -207,6 +207,6 @@ async def test_a_pane_follows_links_and_keeps_its_size(tmp_path, browser):
         await here.lists("Work", "Strip", ".Column", "..growth", "..web")
         # Closed by its header, the desk is there still.
         await main.get_by_label("Close Work").click()
-        await expect(window).to_have_url(f"{at}/c/growth/release")
+        await expect(window).to_have_url(f"{at}/c/growth")
         await here.lists("Work", "Strip", ".Column", "..growth", "..web")
     assert "could not do it" not in space.said.read_text()

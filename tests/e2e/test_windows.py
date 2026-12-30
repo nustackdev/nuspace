@@ -94,13 +94,12 @@ async def test_windows_share_the_text_and_keep_their_own_page(tmp_path, browser)
             await expect(each).to_have_url(f"{at}/c/{own}")
         await shows(window, "Hi there, you", "a")
         await shows(other, "Next")
-        # Each knows its own Page without an address, and what it was opened with.
-        await window.goto(at)
+        # The start is the first Page, whatever a window showed before.
         await other.goto(at)
-        await expect(window).to_have_url(f"{at}/c/growth?team=a")
-        await expect(other).to_have_url(f"{at}/c/next")
-        # An address from before the rename leads there still.
+        await expect(other).to_have_url(f"{at}/c/growth")
+        await shows(other, "Hi there, you", "all")
+        # Nothing is at an address from before the rename.
         await other.goto(f"{at}/c/plan")
-        await shows(other, "Next")
-        await expect(other).to_have_url(f"{at}/c/next")
+        await expect(other.get_by_text("Nothing is at this address")).to_be_visible()
+        await expect(other).to_have_url(f"{at}/c/plan")
     assert "failed" not in space.said.read_text()

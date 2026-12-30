@@ -40,28 +40,28 @@ afterEach(() => space.close());
 
 describe("a link by itself", () => {
 	it("is a move, but for one to what shows already", () => {
-		History.push("/c/@m");
+		History.push("/id/m");
 		showPath("m", ["m"]);
 		const before = window.history.length;
-		for (const href of ["/c/@m", "/c/m", "/"]) expect(follow(href)).toBe(true);
+		for (const href of ["/id/m", "/c/m"]) expect(follow(href)).toBe(true);
 		expect(window.history.length).toBe(before);
-		expect(follow("/c/@m?id=1")).toBe(true);
-		expect(History.current().url).toBe("/c/@m?id=1");
+		expect(follow("/id/m?id=1")).toBe(true);
+		expect(History.current().url).toBe("/id/m?id=1");
 		expect(follow("/c/notes")).toBe(true);
 		expect(currentRoute()).toEqual({ kind: "pending" });
-		expect(follow("/c/@m", "", "alt")).toBe(false);
+		expect(follow("/id/m", "", "alt")).toBe(false);
 	});
 
 	it("shows its cell with its own params, and without any as it is on the desk", () => {
-		History.push("/c/@m?id=1");
-		follow("/c/@m");
-		expect(url()).toBe("/c/@m");
-		follow("/c/@m?id=2", "m");
-		expect(url()).toBe("/c/@m?id=2");
+		History.push("/id/m?id=1");
+		follow("/id/m");
+		expect(url()).toBe("/id/m");
+		follow("/id/m?id=2", "m");
+		expect(url()).toBe("/id/m?id=2");
 		History.push("/d/work/s");
-		follow("/c/@x?tab=1", "a");
-		follow("/c/@x");
-		expect(url()).toBe("/c/@x?tab=1");
+		follow("/id/x?tab=1", "a");
+		follow("/id/x");
+		expect(url()).toBe("/id/x?tab=1");
 	});
 });
 
@@ -69,7 +69,7 @@ describe("a link in a pane of a desk", () => {
 	beforeEach(() => void History.push("/d/work/s"));
 
 	it("shows in its place, and the desk keeps the one it had", () => {
-		expect(follow("/c/@x?tab=1", "b")).toBe(true);
+		expect(follow("/id/x?tab=1", "b")).toBe(true);
 		expect(url()).toBe("/d/work/s");
 		expect(focusedCell()).toBe("x");
 		expect(items("work")?.[0]).toMatchObject({
@@ -85,9 +85,9 @@ describe("a link in a pane of a desk", () => {
 	});
 
 	it("goes to its cell where that shows already, also on another item of the desk", () => {
-		follow("/c/@a", "b");
+		follow("/id/a", "b");
 		expect(focusedCell()).toBe("a");
-		follow("/c/@c", "a");
+		follow("/id/c", "a");
 		expect(url()).toBe("/d/work/c");
 		expect(items("work")).toEqual(WORK.items);
 	});
@@ -105,7 +105,7 @@ describe("a link in a pane of a desk", () => {
 	});
 
 	it("opens by itself from outside of any, and the desk is there still", () => {
-		follow("/c/@a");
+		follow("/id/a");
 		expect(currentRoute()).toEqual({ kind: "solo", cell: "a", params: {} });
 		expect(items("work")).toEqual(WORK.items);
 	});
