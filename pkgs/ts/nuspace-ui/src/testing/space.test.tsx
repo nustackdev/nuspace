@@ -1,7 +1,7 @@
 // The contract, from the played server through the tree and back: what the
 // window and the Pages are built on.
 
-import { History, nodeAt, tree } from "@nustackdev/ui-kit";
+import { nodeAt, tree } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -14,6 +14,7 @@ import {
 	emitPage,
 	emitPages,
 	emitSidebar,
+	emitViewers,
 	PAGE_ADDED,
 	PAGES,
 	ROOT,
@@ -21,8 +22,8 @@ import {
 	RUNS,
 	register,
 	SIDEBAR,
-	SOLO,
 	TYPES,
+	VIEWERS,
 } from "../core/wire";
 import { block, openSpace, page, type Space } from "./space";
 
@@ -34,11 +35,11 @@ register(TYPES.pageRun, { handlers: { [BLOCK_ADDED]: added } });
 let space: Space;
 
 const props = (path: string[]) => nodeAt(path)?.props ?? {};
+const link = (cell: string) => ({ cell, params: {} });
 const at = (id: string) => space.at(id) as string[];
 const rows = () => (props(at("growth"))[ROWS] as { block: string }[]).map((r) => r.block);
 
 beforeEach(() => {
-	window.history.replaceState(null, "", "/");
 	space = openSpace({
 		cells: [
 			page("growth"),
@@ -47,31 +48,35 @@ beforeEach(() => {
 			block("goals", "growth"),
 			block("signups", "growth"),
 		],
+		opens: ["growth"],
 	});
 });
 
 afterEach(() => space.close());
 
 describe("the tab", () => {
-	it("opens the first page, and the one an address names with those above it unfolded", () => {
-		expect(props(SOLO)).toEqual({ cell: "growth", missing: "" });
-		expect(History.current().url).toBe("/c/growth");
-
-		space.go("/c/@release?a=1");
-		expect(props(SOLO).cell).toBe("release");
-		expect(History.current().url).toBe("/c/growth/release?a=1");
+	it("has open what the browser says, with those above it unfolded", () => {
+		emitViewers("viewers.open", { cells: ["release", "plan", "nope"].map(link) });
+		expect(at("growth")).not.toBeNull();
+		space.answer();
+		expect(space.at("growth")).toBeNull();
+		expect(space.at("goals")).toBeNull();
+		expect(props(VIEWERS)).toEqual({ missing: ["nope"] });
 		expect(props(SIDEBAR)).toEqual({ unfolded: ["growth"] });
 		expect(props(CELLS)["in/growth"]).toEqual({
 			cells: ["release", "goals", "signups"],
 			more: false,
 		});
-		expect(space.at("goals")).toBeNull();
 		expect(props(at("release")).trail).toEqual([
 			{ id: "growth", name: "growth", icon: "", kind: "page", spec: "nuspace.page" },
 		]);
 
-		space.go("/c/nowhere");
-		expect(props(SOLO)).toEqual({ cell: "", missing: "/c/nowhere" });
+		// Another order, and one more: those that were there go on.
+		const before = [at("release"), at("plan")];
+		emitViewers("viewers.open", { cells: ["plan", "growth", "release"].map(link) });
+		space.answer();
+		expect([at("release"), at("plan")]).toEqual(before);
+		expect(props(at("growth"))[ROWS]).toHaveLength(2);
 	});
 
 	it("folds only once it answers", () => {

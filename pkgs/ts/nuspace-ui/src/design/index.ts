@@ -10,12 +10,15 @@
 // menu, and the density rule for a document surface.
 //
 //   tokens.css         document tokens, both themes
-//   shell.ts           the frame: sidebar beside the stage, and the pane on it
-//   pane.ts            one pane: its header and body
+//   shell.ts           the frame: sidebar beside the stage
+//   desk.ts            a desk on the stage: its header, columns, panes, and drops there
+//   viewer.ts          a Viewer: its frame, its header and its body
 //   document.ts        class recipes for the document surface
 //   cell.ts            a Cell shown as it is
+//   tray.ts            the tray: where it sits, its windows, a drop on it
 //   sidebar.ts         the sidebar: header, footer, section, row, action row
-//   menu.ts            a page's menu, and the rows of the menus of Recipes: the / menu, Add page
+//   menu.ts            the menu of a Cell, and the rows of the menus of Recipes: the / menu, Add page
+//   drag.ts             what rides under the pointer in a drag
 //   blockframe.ts       the BlockFrame around every shown block
 //
 // Two rules hold this directory together:
@@ -30,8 +33,11 @@
 
 export * from "./blockframe";
 export * from "./cell";
+export * from "./desk";
 export * from "./document";
+export * from "./drag";
 export * from "./menu";
-export * from "./pane";
 export * from "./shell";
 export * from "./sidebar";
+export * from "./tray";
+export * from "./viewer";

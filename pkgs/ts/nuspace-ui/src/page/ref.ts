@@ -3,7 +3,7 @@
 // ../core/wire.ts, and what the browser tells the Page goes out through
 // `emitPage` there.
 //
-//   the rows      the Blocks, in order
+//   the rows      where the Blocks sit, from top to bottom
 //   the kind      what a person can do (`can`), how the Page looks (`view`),
 //                 and what the program hears of the viewport. Said once,
 //                 before the first rows
@@ -31,16 +31,12 @@ import {
 
 // -- The rows -----------------------------------------------------------------
 
-/** The Blocks a wire list of rows names, each once. */
-function blocksOf(rows: unknown): string[] | null {
-	if (!Array.isArray(rows)) return null;
-	const named = (rows as Row[]).filter((r) => r?.kind === "block" && r.block);
-	return [...new Set(named.map((r) => r.block))];
-}
-
-/** The ids of the Blocks on the Page at `path`, in order. Null until it has drawn. A new list only when they move. */
-export function usePageRows(path: Path): readonly string[] | null {
-	return useNodeSelect(path, (n) => blocksOf(n?.props[ROWS]), "node", shallowEqual);
+/** The rows of the Page at `path`. Null until it has drawn. */
+export function usePageRows(path: Path): readonly Row[] | null {
+	return useNodeSelect(path, (n) => {
+		const rows = n?.props[ROWS];
+		return Array.isArray(rows) ? (rows as Row[]) : null;
+	});
 }
 
 // -- The kind -----------------------------------------------------------------

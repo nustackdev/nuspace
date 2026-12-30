@@ -6,17 +6,20 @@ import asyncio
 import random
 import socket
 import time
+from urllib.parse import parse_qsl, urlsplit
 
 import websockets
 
 from nustd.ui.core.protocol import Frame, decode, encode
 
 
-__all__ = ["PATIENCE", "Window", "free_port", "until"]
+__all__ = ["PATIENCE", "VIEWERS", "Window", "free_port", "until"]
 
 
 #: Seconds a step may take on a very busy machine. Reached only when something is broken.
 PATIENCE = 20
+
+VIEWERS = ("viewers",)
 
 
 def free_port():
@@ -40,12 +43,13 @@ async def until(said, what="it"):
 class Window:
     """One window. ``tree`` has the props of each node by its path, and its type under ``_``.
 
-    ``address`` is what the address bar says.
+    In a window of nuspace it opens ``address``, and what :meth:`go` and :meth:`opens` say.
     """
 
     def __init__(self, port, tab="testing1", address="/"):
         self.url = f"ws://127.0.0.1:{port}/ws?tab={tab}"
         self.address = address
+        self._asked_for = self._links = None
         self.tree, self.watched = {}, set()
         #: The answers of the server, and the paths it read.
         self.commands, self.read = [], []
@@ -88,25 +92,40 @@ class Window:
                 if frame.op == "write":
                     said = frame.payload
                     said = said if isinstance(said, dict) else {"value": said}
+                    first = frame.ref == VIEWERS and "missing" not in self.tree[VIEWERS]
                     self.tree[frame.ref].update(said)
-                    if frame.chain[-1][1] == "History":
-                        self.address = said["uri"]
-                        await self._tell(("nav",), "change", value=self.address)
+                    # A test may have said already what shows.
+                    if first and self._links is None:
+                        await self.go(self.address)
                 elif "." in frame.op:
                     self.commands.append({"op": frame.op, "ref": frame.ref, **frame.payload})
+                    if frame.op == "address.found" and frame.payload["address"] == self._asked_for:
+                        await self.opens(*filter(None, [frame.payload["cell"]]))
 
     def _asked(self, frame):
         if frame.payload:
             return self.fields.get(frame.payload["field"])
-        return self.address if frame.ref == ("nav",) else self.tree[frame.ref]["value"]
+        return self.tree[frame.ref]["value"]
 
     def heard(self, frame):
         """For one that plays more of the browser: each frame as it comes, before the next."""
 
     async def go(self, address):
-        """Go there, as a click on a link does."""
-        self.address = address
-        await self.says(("nav",), "change", value=address)
+        """Go there, as a click on a link does: the Cell that it names is all that shows."""
+        self.address, at = address, urlsplit(address)
+        if at.path.startswith("/c/@"):
+            await self.opens(at.path.removeprefix("/c/@"))
+        else:
+            self._asked_for = at.path
+            await self.says(VIEWERS, "address.find", address=at.path)
+
+    async def opens(self, *cells):
+        """Say that these show and no others: ids, or ``(id, params)``. An id alone has the params of ``address``."""
+        self._asked_for = None
+        params = dict(parse_qsl(urlsplit(self.address).query))
+        links = [one if isinstance(one, tuple) else (one, params) for one in cells]
+        self._links = [{"cell": cell, "params": params} for cell, params in links]
+        await self.says(VIEWERS, "viewers.open", cells=self._links)
 
     async def says(self, path, event, **fields):
         """Send an event, once somebody listens for it."""

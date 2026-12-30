@@ -3,32 +3,32 @@
 //
 // One tree per window:
 //
-//   nav                        History, of the kit
+//   viewers                    what the window shows, wherever that is
+//   desks                      the desks of the space, the same in all windows
 //   menu                       the Recipes that `+` and `/` offer
 //   sidebar                    which Cells are unfolded
-//   solo                       which Cell fills the stage
 //   cells                      the Cells that are listed, wherever that is
-//   cells/<cell>               the Cell on the stage, when it is shown as it is
+//   cells/<cell>               a Cell that is open, when it is shown as it is
 //   runs                       how the last Run of each Cell does
 //   pages/<run>                a Run of a Page
 //   pages/<run>/<run>          a Run of a Block, and in it whatever it draws
 //
-// Whether a Cell opens as a Page or as itself is the server's to say: a link
-// names the Cell, and the stage draws the place it gets, a `pages/<run>` or a
-// `cells/<cell>`. All ids are ids of Cells, but the two `<run>`. A run node
+// Whether a Cell opens as a Page or as itself is the server's to say: the
+// window names the Cell, and its Viewer draws the place it gets, a `pages/<run>`
+// or a `cells/<cell>`. All ids are ids of Cells, but the two `<run>`. A run node
 // without the prop `cell` is not drawn: a late frame of an ended Run can bring
 // back an empty one. Props come off the wire as they are, so read them with
 // the hooks of the kit, which coerce.
 
 import type { Path } from "@nustackdev/ui-core";
-import { emit, register as kitRegister, type NodeEntry } from "@nustackdev/ui-kit";
+import { emit, register as kitRegister, type NodeEntry, serializeQuery } from "@nustackdev/ui-kit";
 
 // -- Addresses ----------------------------------------------------------------
 
-export const NAV: Path = ["nav"];
+export const VIEWERS: Path = ["viewers"];
+export const DESKS: Path = ["desks"];
 export const MENU: Path = ["menu"];
 export const SIDEBAR: Path = ["sidebar"];
-export const SOLO: Path = ["solo"];
 export const CELLS: Path = ["cells"];
 export const RUNS: Path = ["runs"];
 export const PAGES: Path = ["pages"];
@@ -41,18 +41,30 @@ export function nameOf(cell: string, name: string): string {
 	return cell === ROOT ? "/" : name;
 }
 
-/** The address of a Cell: a permalink, which the server replaces by its path. */
-export function cellHref(cell: string): string {
-	return `/c/@${encodeURIComponent(cell)}`;
+/** What a Page is opened with, as in `?team=a`. */
+export type Params = Record<string, string>;
+
+/** A Cell, and the params it shows with. */
+export type Link = { cell: string; params: Params };
+
+export function withQuery(address: string, params: Params): string {
+	const query = serializeQuery(params);
+	return query ? `${address}?${query}` : address;
+}
+
+/** The address of a Cell by its id, which survives renames and moves. The router says it by its path once it shows. */
+export function cellHref(cell: string, params: Params = {}): string {
+	return withQuery(`/c/@${encodeURIComponent(cell)}`, params);
 }
 
 // -- Types --------------------------------------------------------------------
 
 /** The node types of nuspace, as `_wire_type` spells them in Python. */
 export const TYPES = {
+	viewers: "Viewers",
+	desks: "Desks",
 	menu: "Menu",
 	sidebar: "Sidebar",
-	solo: "Solo",
 	cells: "Cells",
 	cell: "Cell",
 	runs: "Runs",
@@ -105,25 +117,60 @@ export type SidebarProps = {
 
 /** The first children of a Cell, in order, and whether there are more. */
 export type Branch = { cells: string[]; more: boolean };
-/** A Cell in a list, and whether it has children. */
+/** A Cell in a list: `inside` is whether it has children. */
 export type ListedCell = Look & { inside: boolean };
 
-/** `in/<id>`: the `Branch` of a Cell that is unfolded or on the stage, and of `ROOT`. Null once it is neither. */
+/** `in/<id>`: the `Branch` of a Cell that is unfolded or open as it is, and of `ROOT`. Null once it is neither. */
 export const inProp = (id: string) => `in/${id}` as const;
-/** `cell/<id>`: a `ListedCell`, for each in a branch. */
+/** `cell/<id>`: a `ListedCell`, for each in a branch or on a desk. */
 export const cellProp = (id: string) => `cell/${id}` as const;
 
 export type CellsProps = {
 	[branch: `in/${string}`]: Branch | null;
-	[cell: `cell/${string}`]: ListedCell;
+	/** Null for one on a desk that isn't in the space. */
+	[cell: `cell/${string}`]: ListedCell | null;
 };
 
-/** Neither prop yet: booting. Both "": a space with no Pages, and nowhere it was before. */
-export type SoloProps = {
-	/** The Cell that fills the stage, "" for none. Its place says how. */
-	cell: string;
-	/** The address that leads nowhere, "" for none. */
-	missing: string;
+/** Not there yet: the server doesn't listen, as the window is starting. */
+export type ViewersProps = {
+	/** Of the Cells that are open, those that aren't in the space. */
+	missing: string[];
+};
+
+/**
+ * What a Cell on a desk is held by: the link that was put there, and the one
+ * that was followed in it since, which is what shows (web/items.py).
+ */
+export type Links = { original: Link; recent?: Link };
+/** `share` is the part of the height it takes. Those of a column add up to 1. */
+export type Pane = Links & { share: number };
+/** Panes on top of each other. `width` is in px, the default one without. */
+export type Column = { width?: number; panes: Pane[] };
+/** One Cell on a desk, alone. */
+export type CellItem = Links & { id: string; kind: "cell" };
+/** Columns side by side: two panes or more, and each Cell once. */
+export type Strip = { id: string; kind: "strip"; columns: Column[] };
+export type Item = CellItem | Strip;
+/** Its items from top to bottom. */
+export type Desk = { name: string; items: Item[] };
+
+/** `desk/<id>`: a `Desk`, null once it is deleted. */
+export const deskProp = (id: string) => `desk/${id}` as const;
+
+export type DesksProps = {
+	/** The desks as the sidebar has them. Not there until the server says it. */
+	order?: string[];
+	[desk: `desk/${string}`]: Desk | null;
+};
+
+/** An item without its id, which is what it is kept by. */
+export type KeptItem = Omit<CellItem, "id"> | Omit<Strip, "id">;
+/** What changes on one desk: items set or new, ids gone, and all ids in their order. */
+export type ItemsWrite = {
+	desk: string;
+	sets: Record<string, KeptItem>;
+	deletes: string[];
+	order: string[];
 };
 
 /** How a Run is doing. */
@@ -152,12 +199,15 @@ export type CellProps = Look & {
 	args: string;
 };
 
+/** Blocks on top of each other, in a strip. `share` is the part of the width it takes. */
+export type BlockColumn = { blocks: string[]; share: number };
+
 /**
- * One row of a Page. Python also has rows of kind `strip`, columns side by
- * side (page/arrangement/rows.py), and hears `arrangement.reorder {rows}`.
- * Nothing here makes or sends either, and ../page/ref.ts leaves a strip out.
+ * One row of a Page (page/arrangement/rows.py): a Block alone, or a strip of
+ * columns side by side, whose shares add up to 1. The Page sends each of its
+ * Blocks once, no column without one, and no strip with only one.
  */
-export type Row = { kind: "block"; block: string };
+export type Row = { kind: "block"; block: string } | { kind: "strip"; columns: BlockColumn[] };
 
 /** The rows of a Page, the whole list each time. */
 export const ROWS = "arrangement.rows";
@@ -251,10 +301,28 @@ export type ScrollCommand = {
 
 /** What each node type tells the server, by event. */
 export type Events = {
+	Viewers: {
+		/** All that the window shows, each Cell once: when the server listens, and when it is another list. */
+		"viewers.open": { cells: Link[] };
+		/** Which Cell an address names: a path, or "/". Answered by the command `address.found`. */
+		"address.find": { address: string };
+	};
+	Desks: {
+		/** Last. The ids are made here. */
+		"desk.create": { desk: string } & Desk;
+		"desk.rename": { desk: string; name: string };
+		/** Right before the desk `before`, "" for last. */
+		"desk.move": { desk: string; before: string };
+		"desk.delete": { desk: string };
+		/** On one desk or on some at once: all of it, or nothing. */
+		"items.write": { writes: ItemsWrite[] };
+	};
 	Sidebar: {
 		"cell.fold": { cell: string; open: boolean };
 		/** Answered by the command `page.added`. */
 		"page.add": { token: string; recipe: string; parent: string };
+		/** Into `into`, right before its child `before`, "" for last. */
+		"cell.move": { cell: string; into: string; before: string };
 	};
 	Cells: {
 		/** The next children of a Cell are to show too. */
@@ -264,11 +332,15 @@ export type Events = {
 		"page.restart": { page: string };
 	};
 	PageRun: {
+		/** The Blocks sit otherwise: all the rows. */
+		"arrangement.reorder": { rows: Row[] };
 		/** After a Block, null for the top. Answered by the command `membership.added`. */
 		"membership.add": { token: string; recipe: string; after: string | null };
 		"membership.remove": { blocks: string[] };
 		/** The Undo of a remove: each comes back where it was. */
 		"membership.restore": { blocks: string[] };
+		/** A Block goes into another Cell, as its last. */
+		"membership.move": { block: string; into: string };
 		"block.restart": { block: string };
 		/** Not for each pixel: ../page/viewport/scroll.ts. */
 		"viewport.scrolled": ScrollState;
@@ -276,6 +348,22 @@ export type Events = {
 		"viewport.resized": SizeState;
 	};
 };
+
+/** Send an event about what the window shows. */
+export function emitViewers<E extends keyof Events["Viewers"]>(
+	event: E,
+	fields: Events["Viewers"][E],
+): void {
+	emit(VIEWERS, event, fields);
+}
+
+/** Send an event about the desks. */
+export function emitDesks<E extends keyof Events["Desks"]>(
+	event: E,
+	fields: Events["Desks"][E],
+): void {
+	emit(DESKS, event, fields);
+}
 
 /** Send an event of the sidebar. */
 export function emitSidebar<E extends keyof Events["Sidebar"]>(
@@ -312,6 +400,8 @@ export function emitPage<E extends keyof Events["PageRun"]>(
 
 // -- Commands -----------------------------------------------------------------
 
+/** On the Viewers, the answer to `address.find`. Its handler is in ./address.ts. */
+export const ADDRESS_FOUND = "address.found";
 /** On the Sidebar, the answer to `page.add`. Its handler is `added`, ./answers.ts. */
 export const PAGE_ADDED = "page.added";
 /** On a PageRun, the answer to `membership.add`, before the rows that hold the Block. */
@@ -325,6 +415,8 @@ export const RUNS_RAN = "runs.ran";
 // and `VIEWPORT.size` as fields of the node: a `ScrollState` and a
 // `SizeState`, null before the first event.
 
+/** `cell` is "" for an address that names none. */
+export type AddressFound = { address: string; cell: string };
 /** One of `page` and `error` is "". */
 export type PageAdded = { token: string; page: string; error: string };
 /** One of `block` and `error` is "". */

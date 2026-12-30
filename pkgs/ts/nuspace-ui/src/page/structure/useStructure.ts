@@ -1,4 +1,4 @@
-// The structural writes: create and remove, each an event the Page hears.
+// The structural writes: create, remove and move, each an event the Page hears.
 //
 // A create that asks for focus parks its request at once under the token of
 // the add (../focus), which then names the made Block, whose markdown editor
@@ -19,11 +19,12 @@ import { awaitAdded } from "../../core/answers";
 import { emitPage } from "../../core/wire";
 import type { FocusRequest, FocusTarget, PageModel, Place, Withdrawal } from "../api";
 import type { FocusRouting } from "../focus/useFocusRouting";
+import { stepRows } from "../layout/model";
 import type { InputLine } from "../state";
 
 export function useStructure(
 	page: Path,
-	{ blocks, patch, rootRef, index }: PageModel,
+	{ blocks, layout, patch, read, rootRef, index }: PageModel,
 	{ request, rekey, drop, abandon, focus, select, visit }: FocusRouting,
 ) {
 	/** A Block made with nothing asked for, landed on once it is there. */
@@ -139,7 +140,17 @@ export function useStructure(
 		[key, remove, select],
 	);
 
-	return { create, remove, discard, withdraw };
+	/** The rows that hold the selected Blocks one up or down, together. */
+	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
+	const step = useCallback(
+		(dir: -1 | 1) => {
+			const rows = stepRows(layout, read().selected, dir);
+			if (rows) emitPage(page, "arrangement.reorder", { rows });
+		},
+		[key, layout, read],
+	);
+
+	return { create, remove, discard, withdraw, step };
 }
 
 export type Structure = ReturnType<typeof useStructure>;

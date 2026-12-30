@@ -6,11 +6,12 @@
 // know which rows are drawn: `useSectionFold` keeps it across reloads, for this
 // browser.
 
-import { cn, IconButton, readStored, writeStored } from "@nustackdev/ui-kit";
+import { cn, IconButton, InlineEdit, readStored, writeStored } from "@nustackdev/ui-kit";
 import { ChevronRight } from "lucide-react";
 import type * as React from "react";
 import { useCallback, useState } from "react";
 import {
+	sidebarInput,
 	sidebarRows,
 	sidebarSection,
 	sidebarSectionAction,
@@ -34,23 +35,45 @@ export function SidebarSection({
 		onFoldedChange: (folded: boolean) => void;
 		/** Buttons on the right end, shown while the line is hovered. */
 		actions: React.ReactNode;
+		/** What makes the line one that is dragged and dropped on, and its look then. */
+		line?: React.HTMLAttributes<HTMLDivElement>;
+		/** Drawn over the line: where a drop lands. */
+		mark?: React.ReactNode;
+		/** A field in place of the name while it is given. */
+		rename?: { onCommit: (name: string) => void; onCancel: () => void } | null;
 	};
 	children: React.ReactNode;
 }) {
 	return (
 		<section aria-label={label} className={sidebarSection}>
 			{title ? (
-				<div className={sidebarSectionHead}>
-					<button
-						type="button"
-						aria-expanded={!title.folded}
-						onClick={() => title.onFoldedChange(!title.folded)}
-						className={cn(sidebarSectionTitle, sidebarSectionTitleButton)}
-					>
-						<span className={sidebarSectionLabel}>{label}</span>
-						<ChevronRight aria-hidden="true" className={sidebarSectionChevron(!title.folded)} />
-					</button>
-					<div className={sidebarSectionActions}>{title.actions}</div>
+				<div {...title.line} className={cn(sidebarSectionHead, title.line?.className)}>
+					{title.rename ? (
+						<span className={sidebarSectionTitle}>
+							<InlineEdit
+								initial={label}
+								label={`Rename ${label}`}
+								className={sidebarInput}
+								{...title.rename}
+							/>
+						</span>
+					) : (
+						<button
+							type="button"
+							aria-expanded={!title.folded}
+							onClick={() => title.onFoldedChange(!title.folded)}
+							className={cn(sidebarSectionTitle, sidebarSectionTitleButton)}
+						>
+							<span data-drag-title className={sidebarSectionLabel}>
+								{label}
+							</span>
+							<ChevronRight aria-hidden="true" className={sidebarSectionChevron(!title.folded)} />
+						</button>
+					)}
+					<div data-row-action="" className={sidebarSectionActions}>
+						{title.actions}
+					</div>
+					{title.mark}
 				</div>
 			) : null}
 			{title?.folded ? null : (
@@ -79,10 +102,13 @@ export function useSectionFold(id: string): [boolean, (folded: boolean) => void]
 /** A section title's action: the section buttons' look, with its tooltip. */
 export function SectionAction({
 	label,
+	tip = label,
 	onClick,
 	children,
 }: {
 	label: string;
+	/** What it says while hovered, when that is less than the label. */
+	tip?: string;
 	onClick: () => void;
 	children: React.ReactNode;
 }) {
@@ -92,7 +118,7 @@ export function SectionAction({
 			size="xs"
 			ring="inset"
 			aria-label={label}
-			tip={label}
+			tip={tip}
 			onClick={onClick}
 			className={sidebarSectionAction}
 		>

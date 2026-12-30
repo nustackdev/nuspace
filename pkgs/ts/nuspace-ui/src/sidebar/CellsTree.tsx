@@ -7,15 +7,21 @@
 //     is hovered (the swap is CSS, design/sidebar.ts). A Cell with nothing in
 //     it has none.
 //
-// The row of a Page has hover actions, `+` for a Page inside and its `...`, the
-// menu of the Page (../menu/PageMenu.tsx), also on a right-click.
+// A row has hover actions: a `+` for a Page inside, and its `...`, the menu of
+// the Cell (../menu/CellMenu.tsx), also on a right-click.
 //
 // A branch shows its first children, and a row after them has more show.
+//
+// A row drags its Cell (./drag.ts), and the box around the rows takes the drop.
+// A Block that is dragged off its Page lands on any row
+// (../page/layout/drag.ts). Either way the row rings and says what the drop does.
 //
 // The rows are flat siblings, never nested in each other's DOM, so a row's
 // `group/row` hover is its own.
 
+import type { Props } from "@nustackdev/ui-core";
 import {
+	cn,
 	DropdownMenu,
 	DropdownMenuTrigger,
 	IconButton,
@@ -25,19 +31,30 @@ import {
 	TooltipTrigger,
 } from "@nustackdev/ui-kit";
 import { ChevronDown, ChevronRight, Ellipsis, Plus } from "lucide-react";
+import type * as React from "react";
 import { useCallback, useRef, useState } from "react";
 import { NEW_INSIDE_KEYS, openAddPage } from "../core/addPage";
 import { emitCells } from "../core/wire";
 import {
 	sidebarChevron,
+	sidebarDragging,
+	sidebarDropInto,
+	sidebarDropQuiet,
+	sidebarDropRefused,
+	sidebarDropTail,
+	sidebarDropZone,
 	sidebarIcon,
 	sidebarRowAction,
+	sidebarRowWrap,
 	sidebarTooltipHint,
 	sidebarTwisty,
 } from "../design";
 import { CellIcon } from "../icon/CellIcon";
-import { PageDropdownContent } from "../menu/PageMenu";
+import { CellDropdownContent } from "../menu/CellMenu";
+import { useSidebarAim } from "../page/layout/drag";
 import { ActionRow } from "./ActionRow";
+import { DropHint, DropLine } from "./DropMarks";
+import { blockHint, DROP_ROW, DROP_TAIL, type Hint, useTreeDrag } from "./drag";
 import { useSidebarNav } from "./focus";
 import { RowAction, SidebarRow } from "./SidebarRow";
 import { type CellRow, rowKey, type TreeRow } from "./tree";
@@ -45,16 +62,28 @@ import { type CellRow, rowKey, type TreeRow } from "./tree";
 type Fold = (cell: string, open: boolean) => void;
 
 export function CellsTree({
+	cells,
 	rows,
 	selected,
 	fold,
 }: {
+	/** The props of the `cells` node, which `rows` are of. */
+	cells: Props;
 	rows: TreeRow[];
 	/** The Cell on the stage. */
 	selected: string;
 	fold: Fold;
 }) {
-	return rows.map((row, i) => {
+	const { dragged, aim, rowProps, zoneProps } = useTreeDrag({ cells, rows, unfold: fold });
+	const mark = aim?.mark;
+	const block = useSidebarAim();
+	const ring: { cell: string; hint: Hint } | null = block
+		? { cell: block.into, hint: blockHint(block.refused) }
+		: aim && "ring" in aim.mark
+			? { cell: aim.mark.ring, hint: aim.hint }
+			: null;
+
+	const items = rows.map((row, i) => {
 		const key = rowKey(row);
 		if ("more" in row)
 			return (
@@ -67,10 +96,40 @@ export function CellsTree({
 					onClick={() => emitCells("cell.more", { cell: row.more })}
 				/>
 			);
+		const hint = ring?.cell === row.id ? ring.hint : null;
+		const line = mark && "line" in mark && mark.line === row.id ? mark : null;
 		return (
-			<OneCell key={key} row={row} next={rows[i + 1]} selected={row.id === selected} fold={fold} />
+			<div
+				key={key}
+				role="none"
+				className={cn(sidebarRowWrap, line && sidebarDropQuiet)}
+				{...{ [DROP_ROW]: row.id }}
+			>
+				<OneCell
+					row={row}
+					next={rows[i + 1]}
+					selected={row.id === selected}
+					fold={fold}
+					drag={rowProps(row.id)}
+					dragging={dragged !== null}
+					className={cn(
+						hint && (hint.icon === "refused" ? sidebarDropRefused : sidebarDropInto),
+						dragged === row.id && sidebarDragging,
+					)}
+				/>
+				{hint ? <DropHint hint={hint} at /> : null}
+				{line && aim ? <DropLine edge={line.edge} depth={line.depth} hint={aim.hint} /> : null}
+			</div>
 		);
 	});
+
+	return (
+		<div role="none" className={sidebarDropZone} {...zoneProps}>
+			{items}
+			{/* Under the last row: a drop here goes to the top level, last. */}
+			<div className={sidebarDropTail} {...{ [DROP_TAIL]: "" }} />
+		</div>
+	);
 }
 
 function OneCell({
@@ -78,17 +137,23 @@ function OneCell({
 	next,
 	selected,
 	fold,
+	drag,
+	dragging,
+	className,
 }: {
 	row: CellRow;
 	/** The row under it, where ArrowRight steps into an open row. */
 	next: TreeRow | undefined;
 	selected: boolean;
 	fold: Fold;
+	drag: React.HTMLAttributes<HTMLDivElement> | undefined;
+	/** Some row is being dragged, so no row takes its hover look. */
+	dragging: boolean;
+	className: string;
 }) {
 	const { focusKey, tabKey } = useSidebarNav();
 	const { id, look, depth, open, parent, pos, size } = row;
 	const { name, inside } = look;
-	const page = look.kind === "page";
 	const tabbable = tabKey === id;
 
 	return (
@@ -97,7 +162,9 @@ function OneCell({
 			label={name}
 			selected={selected}
 			depth={depth}
-			place={{ cell: id, page, pos, size, open: inside ? open : undefined }}
+			drag={drag}
+			className={className}
+			place={{ cell: id, page: look.kind === "page", pos, size, open: inside ? open : undefined }}
 			onKeyDown={(e) => {
 				if (e.target !== e.currentTarget) return;
 				if (e.key === "ArrowRight") {
@@ -115,7 +182,7 @@ function OneCell({
 			}}
 			icon={
 				<>
-					<CellIcon look={look} id={id} className={sidebarIcon(inside)} />
+					<CellIcon look={look} id={id} className={sidebarIcon(inside && !dragging)} />
 					{inside ? (
 						<IconButton
 							variant="ghost"
@@ -132,36 +199,32 @@ function OneCell({
 							onKeyDown={(e) => {
 								if (e.key === "Enter" || e.key === " ") e.stopPropagation();
 							}}
-							className={sidebarTwisty}
+							className={sidebarTwisty(!dragging)}
 						>
 							<ChevronRight className={sidebarChevron(open)} />
 						</IconButton>
 					) : null}
 				</>
 			}
-			trailing={
-				page
-					? {
-							action: (
+			trailing={{
+				action: (
+					<>
+						<RowAction
+							label={`Add page in ${name}`}
+							tip={
 								<>
-									<RowAction
-										label={`Add page in ${name}`}
-										tip={
-											<>
-												Add page inside
-												<Shortcut keys={NEW_INSIDE_KEYS} size="sm" className={sidebarTooltipHint} />
-											</>
-										}
-										onClick={() => openAddPage(id)}
-									>
-										<Plus />
-									</RowAction>
-									<MoreMenu page={id} name={name} tabbable={tabbable} />
+									Add page inside
+									<Shortcut keys={NEW_INSIDE_KEYS} size="sm" className={sidebarTooltipHint} />
 								</>
-							),
-						}
-					: undefined
-			}
+							}
+							onClick={() => openAddPage(id)}
+						>
+							<Plus />
+						</RowAction>
+						<MoreMenu cell={id} name={name} tabbable={tabbable} dragging={dragging} />
+					</>
+				),
+			}}
 		/>
 	);
 }
@@ -173,14 +236,17 @@ function OneCell({
  * `canOpen`).
  */
 function MoreMenu({
-	page,
+	cell,
 	name,
 	tabbable,
+	dragging,
 }: {
-	page: string;
+	cell: string;
 	name: string;
 	/** Its row is the body's tab stop, so Tab reaches it from there. */
 	tabbable: boolean;
+	/** Some row is being dragged, so no tooltip shows. */
+	dragging: boolean;
 }) {
 	const [menu, setMenu] = useState(false);
 	const handedBack = useRef(false);
@@ -190,7 +256,7 @@ function MoreMenu({
 		if (!next) handedBack.current = true;
 	}, []);
 
-	const canTip = useCallback(() => !menu && !handedBack.current, [menu]);
+	const canTip = useCallback(() => !menu && !dragging && !handedBack.current, [menu, dragging]);
 
 	return (
 		<DropdownMenu open={menu} onOpenChange={onMenu}>
@@ -220,7 +286,7 @@ function MoreMenu({
 				</DropdownMenuTrigger>
 				<TooltipContent side="bottom">More</TooltipContent>
 			</Tooltip>
-			<PageDropdownContent page={page} align="start" />
+			<CellDropdownContent cell={cell} align="start" />
 		</DropdownMenu>
 	);
 }

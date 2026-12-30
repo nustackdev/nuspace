@@ -1,38 +1,22 @@
-// The stage: one Cell fills it, or why there is none.
-//
-// It draws the place the Cell has: a PageRun (../page/PageRun.tsx) with its
-// Blocks, or the Cell itself (../cell/Cell.tsx). Here is the pane around
-// it, its header, its scroller, and what stands in while it can't be drawn: the
-// skeleton until a Page has drawn its rows, the error once it failed.
+// Solo: one Cell fills the stage. It has nothing to close, as the stage always
+// shows something. What is dropped beside it makes a desk of the two. What the
+// tray covers at its right is the Page's to keep clear of.
 
-import { NodeView, ScrollArea } from "@nustackdev/ui-kit";
-import { type SoloCell, useSolo } from "../core/solo";
-import { paneBody, paneBodyScroll, paneBodyViewport, shellPane } from "../design";
-import { Booting, Failed, Missing, NoPages } from "./Fallback";
-import { PageSkeleton } from "./PageSkeleton";
-import { PaneHeader } from "./PaneHeader";
+import { paramsOf } from "../core/router";
+import { stageFill } from "../design";
+import { dragSource } from "../drag/payload";
+import type { Shown } from "../stage/aim";
+import { DropRegion } from "../stage/DropRegion";
+import { Viewer } from "../viewer/Viewer";
 
-export function Solo() {
-	const solo = useSolo();
-	const open = solo.cell !== "" && !solo.missing;
+export function Solo({ route }: { route: Extract<Shown, { kind: "solo" }> }) {
+	const { cell } = route;
+	const drag = dragSource(() => ({ kind: "link", link: { cell, params: paramsOf(cell) } }));
 	return (
-		<section className={shellPane} aria-label={open ? solo.name : undefined}>
-			{open ? <PaneHeader solo={solo} /> : null}
-			{/* By Cell: another one starts at its top. */}
-			<ScrollArea key={solo.cell} className={paneBodyScroll} viewportClassName={paneBodyViewport}>
-				<div className={paneBody}>
-					<Body {...solo} />
-				</div>
-			</ScrollArea>
-		</section>
+		<DropRegion shown={route}>
+			<div className={stageFill}>
+				<Viewer key={cell} cell={cell} header drag={drag} />
+			</div>
+		</DropRegion>
 	);
-}
-
-function Body({ booting, missing, cell, path, state, error, drawn }: SoloCell) {
-	if (booting) return <Booting />;
-	if (missing) return <Missing />;
-	if (!cell) return <NoPages />;
-	if (state === "failed") return <Failed page={cell} error={error} />;
-	if (!path || (state === "going" && !drawn)) return <PageSkeleton />;
-	return <NodeView path={path} />;
 }

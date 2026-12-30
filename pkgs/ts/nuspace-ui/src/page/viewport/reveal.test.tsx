@@ -76,12 +76,15 @@ const frame = () =>
 		await new Promise<void>((r) => requestAnimationFrame(() => r()));
 	});
 
-/** A Page of `ids`, windowed or not, on the pane. */
+/** A Page of `ids`, windowed or not, on the Viewer. */
 async function paint(ids: string[], virtualize = true) {
 	box.height = ids.length * ITEM;
 	const kind = { ...DOC, [VIEWPORT.virtualizeEnabled]: virtualize };
 	await act(async () => {
-		space = openSpace({ cells: [page("p", ROOT, { kind }), ...ids.map((id) => block(id, "p"))] });
+		space = openSpace({
+			cells: [page("p", ROOT, { kind }), ...ids.map((id) => block(id, "p"))],
+			opens: ["p"],
+		});
 		root.render(
 			<TooltipProvider>
 				<NodeView path={space.at("p") as Path} />

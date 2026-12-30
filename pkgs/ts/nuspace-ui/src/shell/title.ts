@@ -1,5 +1,6 @@
 // The title and the favicon of the window: the name of the Cell on the stage,
-// and its icon when that is an emoji. A lucide icon, or none, keeps the nu
+// with that of the desk after it when it is on one, and its icon when that is
+// an emoji. A lucide icon, or none, keeps the nu
 // logo. With none, or an address that leads nowhere, the defaults
 // index.html ships. One still on its way changes nothing, so a move goes
 // from one Cell straight to the next.
@@ -10,7 +11,11 @@
 
 import { parseIcon } from "@nustackdev/ui-kit";
 import { useEffect } from "react";
-import { useSolo } from "../core/solo";
+import { useDesks } from "../core/desks";
+import { useListening } from "../core/openList";
+import { usePlace } from "../core/place";
+import { useFocusedCell, useRoute } from "../core/router";
+import { deskLabel } from "../desk/model";
 
 export type Title = {
 	title: string;
@@ -20,11 +25,14 @@ export type Title = {
 
 export const DEFAULT_TITLE: Title = { title: "nuspace", emoji: null };
 
-/** What the window shows for a Cell. */
-export function titleOf(name: string, icon: string): Title {
+/** What the window shows for a Cell, on the desk of that name, "" for none. */
+export function titleOf(name: string, icon: string, desk = ""): Title {
 	// Only an emoji paints the favicon: a glyph or a gricon keeps the logo.
 	const parsed = parseIcon(icon);
-	return { title: name, emoji: parsed?.kind === "emoji" ? parsed.char : null };
+	return {
+		title: desk ? `${name} · ${desk}` : name,
+		emoji: parsed?.kind === "emoji" ? parsed.char : null,
+	};
 }
 
 function escapeXml(text: string): string {
@@ -89,11 +97,15 @@ export function showTitle(next: Title): void {
 
 /** Keep the title in step with the stage. Used once, by the shell. */
 export function useTitle(): void {
-	const { booting, cell, missing, name, icon } = useSolo();
-	const none = !cell || missing !== "";
+	const listening = useListening();
+	const route = useRoute();
+	const desk = useDesks()?.[route.kind === "item" || route.kind === "desk" ? route.desk : ""];
+	const on = desk ? deskLabel(desk.name) : "";
+	const { name, icon, missing } = usePlace(useFocusedCell());
+	const none = route.kind === "missing" || route.kind === "desk" || missing;
 	useEffect(() => {
-		if (booting) return;
-		if (none) showTitle(DEFAULT_TITLE);
-		else if (name) showTitle(titleOf(name, icon));
-	}, [booting, none, name, icon]);
+		if (!listening) return;
+		if (none) showTitle(on ? { title: on, emoji: null } : DEFAULT_TITLE);
+		else if (name) showTitle(titleOf(name, icon, on));
+	}, [listening, none, name, icon, on]);
 }

@@ -15,6 +15,7 @@
 
 import type { FocusAt, MarkdownHandle } from "@nustackdev/ui-kit";
 import type * as React from "react";
+import type { Row } from "../core/wire";
 import type { Block } from "./blocks";
 import type { Can } from "./ref";
 import type { EditorPatch, EditorState } from "./state";
@@ -112,8 +113,10 @@ export interface PageApi {
  * (./state.ts), the refs are the Page's DOM.
  */
 export type PageModel = {
-	/** In the order drawn: what the keyboard walks. */
+	/** In the order drawn, a strip column by column: what the keyboard walks. */
 	blocks: Block[];
+	/** The rows they sit in. */
+	layout: readonly Row[];
 	can: Can;
 	editor: EditorState;
 	/** Patch the editor state. Stable per Page. */

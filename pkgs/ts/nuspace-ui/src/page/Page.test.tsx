@@ -19,8 +19,8 @@ import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useRuns } from "../core/runs";
-import { type KindProps, MEMBERSHIP, PAGES, ROOT, VIEW } from "../core/wire";
-import { block, DOC, openSpace, page, type Space } from "../testing/space";
+import { type KindProps, MEMBERSHIP, PAGES, ROOT, type Row, VIEW } from "../core/wire";
+import { block, type Cell, DOC, openSpace, page, type Space } from "../testing/space";
 import "./PageRun";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -108,7 +108,11 @@ const open = (...blocks: ReturnType<typeof block>[]) => openKind({}, ...blocks);
 
 /** A Page that is a document but for what `kind` says. */
 function openKind(kind: KindProps, ...blocks: ReturnType<typeof block>[]) {
-	space = openSpace({ cells: [page("p", ROOT, { kind: { ...DOC, ...kind } }), ...blocks] });
+	openCells(page("p", ROOT, { kind: { ...DOC, ...kind } }), ...blocks);
+}
+
+function openCells(...cells: Cell[]) {
+	space = openSpace({ cells, opens: ["p"] });
 	act(() =>
 		root.render(
 			<TooltipProvider>
@@ -193,7 +197,7 @@ describe("a Block", () => {
 		press(lines()[0], "/");
 		press(lines()[0], "Enter");
 		answer();
-		expect(shown()).toEqual(["a", blocks()[1], "b"]);
+		expect(shown()).toEqual(["a", blocks().at(-1), "b"]);
 	});
 });
 
@@ -245,7 +249,7 @@ describe("the menu", () => {
 		expect(last()).toMatchObject({ recipe: "nuspace.markdown", after: "a" });
 		answer();
 		expect(shown()).toHaveLength(3);
-		expect(focused).toHaveBeenCalledWith(blocks()[1], "end");
+		expect(focused).toHaveBeenCalledWith(blocks().at(-1), "end");
 	});
 
 	it("stands in for a blank Block, which a pick replaces and Escape brings back", () => {
@@ -262,7 +266,7 @@ describe("the menu", () => {
 		answer();
 		expect(blocks()).toHaveLength(2);
 		expect(blocks()).not.toContain("a");
-		expect(shown()).toEqual(blocks());
+		expect(shown()).toEqual([blocks().at(-1), "b"]);
 	});
 });
 
@@ -295,6 +299,125 @@ describe("selected Blocks", () => {
 		act(() => space.detach("b"));
 		press(pageEl(), "Backspace");
 		expect(space.heard).toEqual([]);
+	});
+});
+
+describe("Blocks side by side", () => {
+	/** a, then b over c beside d, then e. */
+	const rows: Row[] = [
+		{ kind: "block", block: "a" },
+		{
+			kind: "strip",
+			columns: [
+				{ blocks: ["b", "c"], share: 0.4 },
+				{ blocks: ["d"], share: 0.6 },
+			],
+		},
+		{ kind: "block", block: "e" },
+	];
+	const side = (of = rows) =>
+		openCells(page("p", ROOT, { kind: DOC, rows: of }), ...[..."abcde"].map((id) => prose(id)));
+	const columns = () =>
+		[...host.querySelectorAll("[data-layout-column]")].map((c) =>
+			[...c.querySelectorAll<HTMLElement>("[data-block]")].map((r) => r.dataset.block),
+		);
+
+	it("are walked column by column, by the caret and by the arrows", () => {
+		side();
+		expect(columns()).toEqual([["b", "c"], ["d"]]);
+		say("c", { kind: "leave", dir: "down", extend: false, x: 7 });
+		expect(focused).toHaveBeenLastCalledWith("d", { x: 7, edge: "first" });
+		say("d", { kind: "leave", dir: "up", extend: false, x: 7 });
+		expect(focused).toHaveBeenLastCalledWith("c", { x: 7, edge: "last" });
+		say("c", { kind: "leave", dir: "down", extend: true, x: 7 });
+		expect(selected()).toEqual(["c", "d"]);
+		press(pageEl(), "ArrowDown", { shiftKey: true });
+		expect(selected()).toEqual(["c", "d", "e"]);
+	});
+
+	it("get a new one in their column, and a line above only where there is a place for it", () => {
+		side();
+		plus("b");
+		expect(lines()[0].closest("[data-layout-column]")).not.toBeNull();
+		type(lines()[0], "x");
+		answer();
+		expect(columns()).toEqual([["b", expect.stringContaining("new-"), "c"], ["d"]]);
+		const offers = (id: string) => {
+			press(row(id).querySelector("[data-block-grip]") as Element, "Enter");
+			const all = [...document.querySelectorAll("[role='menuitem']")].map((i) => i.textContent);
+			press(document.querySelector("[role='menu']") as Element, "Escape");
+			return all.includes("Insert above");
+		};
+		expect(["a", "b", "c", "d", "e"].map(offers)).toEqual([true, false, true, false, false]);
+	});
+
+	it("keep their editors as others in the strip go", () => {
+		side();
+		const [d, c] = [row("d"), row("c")];
+		texts.set("b", "");
+		say("b", { kind: "erase", dir: "back" });
+		answer();
+		expect(columns()).toEqual([["c"], ["d"]]);
+		act(() => space.detach("c"));
+		expect(columns()).toEqual([["d"]]);
+		expect(row("d")).toBe(d);
+		expect(c.isConnected).toBe(false);
+		// It has the row to itself now.
+		expect(d.getAttribute("data-layout-row")).toBe("d");
+	});
+
+	it("join the one above in their column, and split into it", () => {
+		side();
+		say("c", { kind: "erase", dir: "back" });
+		expect(texts.get("b")).toBe("bc");
+		answer();
+		expect(columns()).toEqual([["b"], ["d"]]);
+		after = "c";
+		say("b", { kind: "break", at: "mid" });
+		answer();
+		answer();
+		expect(columns()[0]).toHaveLength(2);
+		expect(texts.get("b")).toBe("b");
+	});
+
+	it("move as one row with the arrows and Cmd, and not over an end", () => {
+		side();
+		say("b", { kind: "leave", dir: "down", extend: true, x: 0 });
+		press(pageEl(), "ArrowUp", { metaKey: true });
+		expect(last()).toMatchObject({
+			event: "arrangement.reorder",
+			rows: [rows[1], rows[0], rows[2]],
+		});
+		answer();
+		expect(selected()).toEqual(["b", "c"]);
+		const heard = space.heard.length;
+		press(pageEl(), "ArrowUp", { ctrlKey: true });
+		expect(space.heard).toHaveLength(heard);
+	});
+
+	it("are wider and narrower with the handle between them, or as another window says", () => {
+		side();
+		const shares = () =>
+			[...host.querySelectorAll<HTMLElement>("[data-layout-column]")].map((c) =>
+				Number.parseFloat(c.style.flex),
+			);
+		expect(shares()).toEqual([40, 60]);
+		press($("[data-slot='resizable-handle']"), "ArrowRight");
+		const [b, d] = [0.45, 0.55].map((n) => expect.closeTo(n));
+		expect(last()).toMatchObject({
+			event: "arrangement.reorder",
+			rows: [rows[0], { columns: [{ share: b }, { share: d }] }, rows[2]],
+		});
+		answer();
+		const heard = space.heard.length;
+		const other = [
+			{ blocks: ["b", "c"], share: 0.1 },
+			{ blocks: ["d"], share: 0.9 },
+		];
+		act(() => space.arrange("p", [rows[0], { kind: "strip", columns: other }, rows[2]]));
+		// Never narrower than a column can be dragged to, and that isn't sent.
+		expect(shares()[0]).toBeGreaterThan(10);
+		expect(space.heard).toHaveLength(heard);
 	});
 });
 
@@ -401,13 +524,13 @@ describe("the kind of a Page", () => {
 
 	it("is as wide as it says, with space under it or none", () => {
 		openKind({ [VIEW.width]: "board", [VIEW.gutter]: false }, block("a", "p"));
-		expect(column().className).toContain("max-w-doc-board");
+		expect(column().className).toContain("--page-cap:var(--page-board)");
 		expect($("[data-page-tail]")).toBeNull();
 	});
 
 	it("is a document where it says nothing", () => {
 		openKind({ [VIEW.width]: undefined, [VIEW.gutter]: undefined }, block("a", "p"));
-		expect(column().className).toContain("max-w-doc-page");
+		expect(column().className).toContain("--page-cap:var(--doc-grid-width)");
 		expect($("[data-page-tail]").className).toContain("cursor-text");
 		expect(host.querySelector("[data-block-gutter]")).not.toBeNull();
 	});

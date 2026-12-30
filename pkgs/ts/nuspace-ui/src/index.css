@@ -4,7 +4,7 @@
  * L1 hexes, L2 semantic roles for both themes, every class kit components
  * use, and the L3 Tailwind theme with the `dark` variant, so nuspace's own
  * classes resolve the kit names. Then ./design/theme.css colors the frame
- * nuspace draws itself (stage, sidebar, panes), and ./design/tokens.css
+ * nuspace draws itself (stage, sidebar, Viewers), and ./design/tokens.css
  * adds the L2.5 document-surface roles, aliases onto the kit's roles.
  *
  * Kit components keep the kit's look: the theme never reassigns a kit role.
@@ -21,7 +21,7 @@
  * no type; the kit's own look arrives with the kit stylesheet above. */
 @import "prosemirror-view/style/prosemirror.css";
 
-/* A pane scrolls by itself, which needs a full-height chain to size against. */
+/* A Viewer scrolls by itself, which needs a full-height chain to size against. */
 html,
 body,
 #root {

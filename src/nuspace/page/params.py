@@ -12,10 +12,12 @@ __all__ = ["Opened", "on_params", "params"]
 
 
 class Opened(nu.Shape):
-    """What a tab keeps of the Pages in it, in ``State``."""
+    """What a tab keeps of what is open in it, in ``State``."""
 
     #: The open Pages by id, each with the params it was opened with.
     pages = kv.DictRef.slot(kv.PrimitiveDictRef)
+    #: The other Cells that are open, by id.
+    cells = kv.PrimitiveListRef.slot()
 
 
 def _kept() -> kv.PrimitiveDictRef:

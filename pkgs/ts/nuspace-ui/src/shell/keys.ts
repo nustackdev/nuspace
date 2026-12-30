@@ -46,6 +46,13 @@ export const BINDINGS: BindingGroup[] = [
 	{
 		title: "Selected blocks",
 		bindings: [
+			{
+				does: "Move up and down the page",
+				keys: [
+					["mod", "up"],
+					["mod", "down"],
+				],
+			},
 			{ does: "Copy", keys: [["mod", "C"]] },
 			{ does: "Delete", keys: [["backspace"]] },
 			{ does: "Clear the selection", keys: [["esc"]] },

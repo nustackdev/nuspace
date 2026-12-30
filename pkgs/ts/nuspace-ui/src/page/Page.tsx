@@ -2,7 +2,8 @@
 // builds the Page's one api (./api.ts) out of the concern folders, draws each
 // Block in its frame, and routes intents (./intents.ts):
 //
-//   structure/   create, and the one way to remove
+//   structure/   create, the one way to remove, and moving rows by key
+//   layout/      the rows and strips, resizing them, and dragging Blocks
 //   selection/   the keyboard of selected Blocks, box and range select
 //   focus/       focus requests, navigation, the Blocks' markdown editors
 //   input/       the input lines and the `/` menu
@@ -20,11 +21,18 @@
 // outside.
 
 import type { Path } from "@nustackdev/ui-core";
-import { cn, markdownAt, pathKey, SKELETON_DELAY_MS, useAfter } from "@nustackdev/ui-kit";
+import { cn, markdownAt, nodeAt, pathKey, SKELETON_DELAY_MS, useAfter } from "@nustackdev/ui-kit";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useRecipes } from "../core/recipes";
-import { emitPage } from "../core/wire";
-import { docBoxSelect, docColumn, docRow, docTail } from "../design";
+import { emitPage, type Row } from "../core/wire";
+import {
+	docBoxSelect,
+	docColumn,
+	docContentTrack,
+	docDropIndicator,
+	docRow,
+	docTail,
+} from "../design";
 import type { PageApi, PageModel } from "./api";
 import { BlockFrame, type BlockHands } from "./BlockFrame";
 import { useBlocks } from "./blocks";
@@ -38,6 +46,16 @@ import { useGhosts } from "./input/useGhosts";
 import { useSlash } from "./input/useSlash";
 import { type InputIntent, inputHint, type Router, router, writerOf } from "./intents";
 import { List } from "./List";
+import { type Mark, startDrag, useDragged, useDragMark } from "./layout/drag";
+import {
+	type DrawnRow,
+	drawnRows,
+	linesAbove,
+	readingOrder,
+	resized,
+	rowKey,
+} from "./layout/model";
+import { Strip } from "./layout/Strip";
 import { usePageKind } from "./ref";
 import { useBlockKeys } from "./selection/useBlockKeys";
 import { useBoxSelect } from "./selection/useBoxSelect";
@@ -52,13 +70,21 @@ import {
 import { useStructure } from "./structure/useStructure";
 import { SUGARS } from "./sugar";
 import { useViewport } from "./viewport/useViewport";
+import { toBlock } from "./viewport/virtualize";
 
-export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
+export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
+	const ids = useMemo(() => readingOrder(layout), [layout]);
+	// Each row keeps the key it was drawn with.
+	const drawn = useRef<DrawnRow[]>([]);
+	const drawnNow = useMemo(() => {
+		drawn.current = drawnRows(layout, drawn.current);
+		return drawn.current;
+	}, [layout]);
 	const recipes = useRecipes("block");
 	const blocks = useBlocks(path, ids);
 	const editor = useEditorState(path);
 	const { can, view, viewport } = usePageKind(path);
-	const onPane = useViewport(path, ids, viewport);
+	const onScroller = useViewport(path, drawnNow, viewport);
 	const key = pathKey(path);
 	// The end line's hint at rest, once the Page has stayed empty a moment, so
 	// Blocks landing just after it opens never flash it.
@@ -82,17 +108,19 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 	const patch = useCallback((p: EditorPatch) => patchEditor(path, p), [key]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
 	const read = useCallback(() => readEditor(path), [key]);
-	const { handle } = onPane;
+	const { handle, viewport: scroller } = onScroller;
 	const reveal = useCallback(
 		(id: string) => {
-			const el = elRefs.current.get(id);
-			if (el) el.scrollIntoView({ block: "nearest" });
-			else handle.current?.scrollToKey(id, { align: "nearest" });
+			const show = () => elRefs.current.get(id)?.scrollIntoView({ block: "nearest" });
+			if (elRefs.current.has(id)) show();
+			else if (scroller.current)
+				toBlock(handle.current, drawn.current, scroller.current, id, { align: "nearest" }, show);
 		},
-		[handle],
+		[handle, scroller],
 	);
 	const model: PageModel = {
 		blocks,
+		layout,
 		can,
 		editor,
 		patch,
@@ -110,7 +138,7 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 	const { abandon, beside, focus, registered, release, select, step } = routing;
 	const structure = useStructure(path, model, routing);
 	const { create, remove, discard, withdraw } = structure;
-	const onBlockKeys = useBlockKeys(model, routing, discard);
+	const onBlockKeys = useBlockKeys(model, routing, structure);
 	const { box, startBox, startRange } = useBoxSelect(model);
 	const caret = useCaret(model, focus);
 	const { rows, pickSlash, slashKey, moveSlash } = useSlash(model, recipes, structure);
@@ -197,8 +225,18 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 		if (ids.length === 0 && !keyboardBusy()) endGhost.current?.focus();
 	}, []);
 
+	// -- Dragging
+
+	const cell = String(nodeAt(path)?.props.cell ?? "");
+	const mark = useDragMark(cell);
+	const dragged = useDragged();
+	const reorder = (rows: Row[]) => emitPage(path, "arrangement.reorder", { rows });
+	const now = useRef(layout);
+	now.current = layout;
+
 	// -- Drawing
 
+	const above = useMemo(() => linesAbove(layout), [layout]);
 	const hands = useRef<BlockHands>(null as unknown as BlockHands);
 	hands.current = {
 		setEl: (id, el) => {
@@ -206,9 +244,24 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 			else elRefs.current.delete(id);
 		},
 		pressed: () => patch((e) => (e.selected.length ? { selected: [], anchor: null } : {})),
-		drag: (e, id) => {
+		range: (e, id) => {
 			if (editorOf(id)) startRange(e, id);
 		},
+		grip: (e, id, onClick) =>
+			startDrag(
+				e,
+				{ page: cell, block: id },
+				{
+					root: rootRef.current,
+					layout: () => now.current,
+					moves: can.remove,
+					onArrange: reorder,
+					onMove: (into) => emitPage(path, "membership.move", { block: id, into }),
+					// The one that is dragged is the one selected. The caret leaves, so what was typed is saved.
+					onStart: () => select([id]),
+					onClick,
+				},
+			),
 		caret,
 		// No editor there, open for editing or not: none is coming.
 		drawn: (id) => {
@@ -219,7 +272,7 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 			if (!editorOf(id)) abandon(id);
 		},
 		plus: (id) => openInput(id),
-		plusAbove: (id) => openInput(blocks[index(id) - 1]?.id ?? null),
+		plusAbove: (id) => openInput(above.get(id) ?? null),
 		restart: (id) => emitPage(path, "block.restart", { block: id }),
 		remove: (id) => discard([id]),
 		select: (id) => select([id]),
@@ -235,8 +288,34 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 			</div>
 		) : null;
 
+	/** A Block, and the input line under it when one is open there. */
+	const renderBlock = (id: string, ownRow: boolean) => (
+		<>
+			<BlockFrame
+				id={id}
+				path={byId.get(id)?.path ?? path}
+				hidden={ghost?.replace === id || leaving.includes(id)}
+				// Text on its way to it stays in sight where it is, in the line
+				// or in the Block it is cut from, and shows here in the render
+				// that readies the request.
+				fed={requests.some((r) => r.block === id && (r.line || r.markdown) && !r.ready)}
+				selected={selected.includes(id)}
+				alone={selected.length === 1 && selected[0] === id}
+				ownRow={ownRow}
+				mark={markOn(mark, id)}
+				dragged={dragged === id}
+				frame={view.frame}
+				adds={can.add}
+				addsAbove={can.add && above.has(id)}
+				removes={can.remove}
+				hands={hands}
+			/>
+			{summoned(id)}
+		</>
+	);
+
 	return (
-		// The whole pane, its frame at the top and bottom too: a press off the
+		// The whole Viewer, its frame at the top and bottom too: a press off the
 		// Blocks starts a box selection anywhere in it.
 		// biome-ignore lint/a11y/noStaticElementInteractions: the Page is the keyboard owner while Blocks are selected
 		<div
@@ -254,28 +333,31 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 		>
 			<div className={cn(docColumn(view.width), "flex-1")}>
 				{summoned(null)}
-				<List ids={ids} {...onPane}>
-					{(id) => (
-						<>
-							<BlockFrame
-								id={id}
-								path={byId.get(id)?.path ?? path}
-								hidden={ghost?.replace === id || leaving.includes(id)}
-								// Text on its way to it stays in sight where it is, in the line
-								// or in the Block it is cut from, and shows here in the render
-								// that readies the request.
-								fed={requests.some((r) => r.block === id && (r.line || r.markdown) && !r.ready)}
-								selected={selected.includes(id)}
-								alone={selected.length === 1 && selected[0] === id}
-								frame={view.frame}
-								adds={can.add}
-								removes={can.remove}
-								hands={hands}
+				<List rows={drawnNow} {...onScroller}>
+					{(drawn) => {
+						const { row, strip } = drawn;
+						if (row.kind === "block" && !strip) return renderBlock(row.block, true);
+						return (
+							<Strip
+								drawn={drawn}
+								bare={view.frame === "bare"}
+								dropAbove={mark?.kind === "strip" && mark.row === rowKey(row)}
+								renderBlock={(id) => renderBlock(id, row.kind === "block")}
+								onResize={(shares) => {
+									const rows = resized(layout, rowKey(row), shares);
+									if (rows) reorder(rows);
+								}}
 							/>
-							{summoned(id)}
-						</>
-					)}
+						);
+					}}
 				</List>
+				{mark?.kind === "end" ? (
+					<div className={docRow}>
+						<div className={cn(docContentTrack, "relative h-0")}>
+							<span className={docDropIndicator} />
+						</div>
+					</div>
+				) : null}
 				{/* Not while a stand-in holds the last Block's place: one line there, not two. */}
 				{!can.add || (last && ghost?.replace === last) ? null : (
 					<div className={docRow}>
@@ -311,4 +393,9 @@ export function Page({ path, ids }: { path: Path; ids: readonly string[] }) {
 			) : null}
 		</div>
 	);
+}
+
+/** The part of a drag's mark that is drawn on Block `id`, null for none. */
+function markOn(mark: Mark | null, id: string): Mark | null {
+	return mark && "block" in mark && mark.block === id ? mark : null;
 }

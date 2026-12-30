@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from opened import OpenedSpace
 from playwright.async_api import expect
@@ -18,7 +20,10 @@ async def test_the_sidebar_by_mouse_by_keys_and_as_others_change_it(tmp_path, br
     space = OpenedSpace(tmp_path / "it")
     at = f"http://127.0.0.1:{space.port}"
     window = await browser.new_page()
-    keys, rows = window.keyboard, window.locator("[data-row-page]:visible")
+    keys = window.keyboard
+    # Of the Pages alone.
+    other = re.compile(r"^(sys|web|markdown)$")
+    rows = window.locator("[data-row-cell]:visible").filter(has_not_text=other)
 
     async def page(name, parent=ROOT):
         (id,) = await space.run(nuspace.add("nuspace.page", parent))
@@ -91,11 +96,11 @@ async def test_the_sidebar_by_mouse_by_keys_and_as_others_change_it(tmp_path, br
         await expect(window).to_have_url(f"{at}/c/growth/team/page")
         await shows("growth", "team", "page", "plan")
 
-        # Folded to the rail, which has the Pages at the top.
+        # Folded to the rail, which has the desks and the Pages at the top.
         rail = window.locator("aside:visible").get_by_role("link")
         await keys.press("Control+Backslash")
         await expect(rows).to_have_count(0)
-        await expect(rail).to_have_count(2)
+        await expect(rail).to_have_count(3)
         await rail.last.click()
         await expect(window).to_have_url(f"{at}/c/plan")
         await keys.press("Control+Backslash")

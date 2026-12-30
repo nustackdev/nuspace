@@ -1,5 +1,5 @@
 // The List over the real kit: WindowedList and useScrollAnchor as they ship,
-// nothing mocked but jsdom's missing layout. The pane's scroller is VIEWPORT
+// nothing mocked but jsdom's missing layout. The Viewer's scroller is VIEWPORT
 // tall and scrolled where a test puts it; a mounted item box is ITEM tall (the
 // Block estimate); the content under the scroller is `height` tall. What is
 // checked is the composition: what mounts plainly and windowed, which element
@@ -10,6 +10,7 @@ import { act, createRef, type RefObject, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { List } from "./List";
+import { drawnRows } from "./layout/model";
 import { BLOCK_ESTIMATE } from "./viewport/virtualize";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -72,14 +73,18 @@ const viewport = {
 
 function Page({ ids, virtualize }: { ids: readonly string[]; virtualize: boolean }) {
 	const content = useRef<HTMLDivElement | null>(null);
+	const rows = drawnRows(
+		ids.map((block) => ({ kind: "block", block })),
+		[],
+	);
 	return (
-		<List ids={ids} viewport={viewport} content={content} virtualize={virtualize} handle={handle}>
-			{(id) => <span data-block={id}>{id}</span>}
+		<List rows={rows} viewport={viewport} content={content} virtualize={virtualize} handle={handle}>
+			{({ key }) => <span data-block={key}>{key}</span>}
 		</List>
 	);
 }
 
-/** Draw `ids` on the pane, ITEM tall each. */
+/** Draw `ids` on the scroller, ITEM tall each. */
 async function draw(ids: readonly string[], virtualize: boolean) {
 	box.height = ids.length * ITEM;
 	await act(async () => root.render(<Page ids={ids} virtualize={virtualize} />));

@@ -1,5 +1,5 @@
-// What the stage shows in place of a Page: never a blank one. Each says why
-// and has the way on.
+// What shows in place of a Cell, never just nothing. Each says why and has the
+// way on.
 
 import { Button, EmptyState, Spinner, useAfter } from "@nustackdev/ui-kit";
 import type * as React from "react";
@@ -38,14 +38,20 @@ function Line({ children, action }: { children: string; action: React.ReactNode 
 	);
 }
 
-/** An address that leads nowhere. */
-export function Missing() {
+/** An address that leads nowhere, or a Cell that isn't in the space. Where it can be closed, that is the way on. */
+export function Missing({ onClose }: { onClose?: () => void }) {
 	return (
 		<Line
 			action={
-				<Button asChild variant="ghost" size="sm">
-					<a href="/">Go home</a>
-				</Button>
+				onClose ? (
+					<Button variant="ghost" size="sm" onClick={onClose}>
+						Close
+					</Button>
+				) : (
+					<Button asChild variant="ghost" size="sm">
+						<a href="/">Go home</a>
+					</Button>
+				)
 			}
 		>
 			Nothing is at this address

@@ -1,6 +1,6 @@
-// Viewport's scroll: the program drives the pane's scroller and reads where it
+// Viewport's scroll: the program drives the Viewer's scroller and reads where it
 // is. The browser's half of the category (../ref.ts, names in
-// ../../core/wire.ts); the viewport is the pane's (../../solo/Solo.tsx).
+// ../../core/wire.ts); the viewport is the Viewer's (../../viewer/Viewer.tsx).
 //
 //   viewport.scroll_to  command {to: top|bottom|block, block?, smooth, seq}:
 //                       one shot, applied once per new seq; the seq applied
@@ -33,6 +33,10 @@ function scrollTop(vp: HTMLElement, top: number, smooth: boolean): void {
 	else vp.scrollTop = top;
 }
 
+/** The row of Block `id` in `vp`, null when it is not drawn. The ids of Cells sit in a selector as they are. */
+export const blockIn = (vp: HTMLElement, id: string): HTMLElement | null =>
+	vp.querySelector(`[data-block="${id}"]`);
+
 /**
  * Apply one command to the viewport. False when it cannot yet: the Block it
  * names is not drawn. Scrolls the viewport alone.
@@ -46,8 +50,7 @@ export const applyScroll: ApplyScroll = (vp, cmd) => {
 		scrollTop(vp, vp.scrollHeight, cmd.smooth);
 		return true;
 	}
-	// The ids of Cells sit in a selector as they are.
-	const el = vp.querySelector<HTMLElement>(`[data-block="${cmd.block}"]`);
+	const el = blockIn(vp, cmd.block);
 	if (!el) return false;
 	const top = el.getBoundingClientRect().top - vp.getBoundingClientRect().top + vp.scrollTop;
 	scrollTop(vp, top, cmd.smooth);

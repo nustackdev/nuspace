@@ -2,7 +2,7 @@
 //
 // The shell is the frame the two regions hang inside: the sidebar on the left,
 // the stage claiming the rest, both on one ground. It owns only the frame:
-// how the window splits, the gaps, and the frame around each pane.
+// how the window splits, and the gaps. The frame around a Viewer is ./viewer.ts.
 //
 // The window has no chrome of its own. The connection dot and the theme flip
 // sit in the sidebar footer. Folded, the sidebar is its rail (./sidebar.ts).
@@ -102,6 +102,18 @@ export const shellSplitHandleNarrow = "pointer-events-none";
 export const shellStage = "relative flex min-h-0 min-w-0 flex-1";
 
 /**
+ * What the tray covers of the stage: from the right, the window at the side,
+ * and from the bottom, those at the bottom. Each surface says what it does with
+ * the first (`stageFill`, ./desk.ts `deskColumns`), and the body of every Viewer ends above the second.
+ */
+export function shellStageInset(right: number, bottom: number): Record<string, string> {
+	return { "--tray-inset": `${right}px`, "--tray-bottom": `${bottom}px` };
+}
+
+/** Around a Viewer that fills the stage, drawing nothing: its Page keeps clear of the tray's side. */
+export const stageFill = "contents [--page-inset:var(--tray-inset,0px)]";
+
+/**
  * The stage's split panel: positioned, and its own stacking layer, so what
  * stacks inside the stage stays inside it.
  */
@@ -111,10 +123,10 @@ export const shellStageSlot = cn(shellSlot, "relative isolate");
 
 /**
  * Every strip of window chrome: the sidebar's header and footer, the rail's
- * head, the pane's header. One height (`h-chrome`), so the
+ * head, the Viewer's header. One height (`h-chrome`), so the
  * bars across the top line up by construction. Each bar adds its own gap and
  * side pads; the pads put its first and last glyph on the region's own lines
- * (the sidebar's icon lane and shortcut column, a pane's 10px title inset).
+ * (the sidebar's icon lane and shortcut column, a Viewer's 10px title inset).
  */
 export const chromeBar = "flex h-chrome shrink-0 items-center";
 
@@ -123,19 +135,6 @@ export const chromeBar = "flex h-chrome shrink-0 items-center";
  * glyph, so its glyph sits 6px in from the button's edge.
  */
 export const chromeButton = "size-7 [&_svg]:size-4";
-
-/* ========================= The stage ========================= */
-
-/**
- * A pane: flat, no border and no radius, the `ground-raised` fill.
- *
- * A size container, both ways: the air under a page's last block is a third
- * of the pane's height (tokens.css `--spacing-doc-tail`).
- */
-export const shellPane = cn(
-	"[container-type:size] relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
-	"bg-nuspace-pane",
-);
 
 /* ========================== Keyboard shortcuts ========================== */
 

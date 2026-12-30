@@ -1,4 +1,4 @@
-// The shell: the sidebar beside the stage (../solo/Solo.tsx), on one ground.
+// The shell: the sidebar beside the stage (../stage/Stage.tsx), on one ground.
 // It is there from the first frame, both drawing placeholders until the tree
 // lands, so the window has its layout at once.
 //
@@ -11,9 +11,12 @@
 // Every way to fold goes through the one split (../sidebar/collapse.ts).
 //
 // Every link is an ordinary anchor whose href is where it goes. The kit's
-// catcher on the shell's root turns a plain click into a move of the page,
-// which `nav` tells the server. Cmd, Shift and middle clicks, and addresses
-// outside the app, are the browser's.
+// catcher on the shell's root turns a plain click into a move of the page
+// (../core/open.ts), and the stage or a window of the tray follows it. Cmd,
+// Shift and middle clicks, and addresses outside the app, are the browser's.
+//
+// Over both and outside of them is the tray (../tray/TrayLayer.tsx). What it
+// covers of the stage is told to the stage in CSS (`shellStageInset`).
 //
 // A narrow window (`SIDEBAR_NARROW_PX`) keeps the split mounted and untouched,
 // and only draws it differently: the panel held at the rail's width, the
@@ -23,7 +26,6 @@
 
 import {
 	type AnchorRule,
-	defaultAnchorRule,
 	History,
 	ResizableHandle,
 	ResizablePanel,
@@ -32,10 +34,11 @@ import {
 	SIDEBAR_WIDTH,
 	useAnchorCatcher,
 } from "@nustackdev/ui-kit";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNewPageShortcut } from "../core/addPage";
-import { soloCell } from "../core/solo";
-import { cellHref } from "../core/wire";
+import { useAddress } from "../core/address";
+import { openRule } from "../core/open";
+import { useOpenList } from "../core/openList";
 import {
 	SIDEBAR_RAIL_PX,
 	shellRoot,
@@ -48,8 +51,11 @@ import {
 	shellSideSlot,
 	shellSplitHandleNarrow,
 	shellStage,
+	shellStageInset,
 	shellStageSlot,
 } from "../design";
+import { useDragScroll } from "../drag/autoscroll";
+import { useDragEnter } from "../drag/payload";
 import {
 	bindSidebar,
 	focusSidebarToggle,
@@ -62,16 +68,14 @@ import {
 } from "../sidebar/collapse";
 import { Sidebar } from "../sidebar/Sidebar";
 import { SidebarRail } from "../sidebar/SidebarRail";
-import { Solo } from "../solo/Solo";
+import { Stage } from "../stage/Stage";
+import { TrayLayer } from "../tray/TrayLayer";
 import { useTitle } from "./title";
 
-/** A move, but for a link to where the page is: the server would only replace a second entry. */
+/** Also a link to what shows already closes it, which is no move. */
 const follow: AnchorRule = (href, gesture, anchor, event) => {
-	if (gesture === "plain" && href === cellHref(soloCell()) && !window.location.search) {
-		setSidebarOverlay(false);
-		return true;
-	}
-	return defaultAnchorRule(href, gesture, anchor, event);
+	if (gesture === "plain") setSidebarOverlay(false);
+	return openRule(href, gesture, anchor, event);
 };
 
 function closeOverlay(): void {
@@ -85,9 +89,17 @@ export function Shell() {
 	const narrow = useSidebarNarrow();
 	const overlay = useSidebarOverlay() && narrow;
 
+	const [main, setMain] = useState<HTMLElement | null>(null);
+	const [trayInset, setTrayInset] = useState(0);
+	const [trayBottom, setTrayBottom] = useState(0);
+
 	useSidebarShortcut();
 	useNewPageShortcut();
 	useTitle();
+	useAddress();
+	useOpenList();
+	useDragScroll();
+	useDragEnter();
 	useAnchorCatcher(root, follow);
 	useEffect(() => History.subscribe(() => setSidebarOverlay(false)), []);
 
@@ -146,11 +158,22 @@ export function Shell() {
 					{...(narrow ? { tabIndex: -1, "aria-hidden": true } : {})}
 				/>
 				<ResizablePanel id="shell-main" className={shellStageSlot}>
-					<main className={shellStage} inert={overlay}>
-						<Solo />
+					<main
+						ref={setMain}
+						className={shellStage}
+						style={shellStageInset(trayInset, trayBottom)}
+						inert={overlay}
+					>
+						<Stage />
 					</main>
 				</ResizablePanel>
 			</ResizablePanelGroup>
+			<TrayLayer
+				stage={main}
+				inert={overlay}
+				onInset={setTrayInset}
+				onBottomInset={setTrayBottom}
+			/>
 			{overlay ? <div aria-hidden="true" className={shellScrim} onClick={closeOverlay} /> : null}
 		</div>
 	);

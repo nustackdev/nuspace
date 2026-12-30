@@ -19,20 +19,38 @@ import { cn, commandSurfaceClasses } from "@nustackdev/ui-kit";
 /* ============================== Page + column ============================ */
 
 /**
- * A page's width: its grid at its widest, never wider than its pane, centred
+ * A page's width: its grid at its widest, never wider than its Viewer, centred
  * in it. `doc` is the reading measure, `board` a dashboard's, `full` the whole
- * pane. The gutters keep their width, the content track takes the rest.
+ * Viewer. The gutters keep their width, the content track takes the rest.
+ *
+ * Where something covers the right of the Viewer (`--page-inset`, 0 elsewhere)
+ * the page moves only as much as it has to: not at all when it is clear of it,
+ * else to the left, then, at the left edge, it gets narrower down to a floor
+ * (`--page-floor`, 480). Below that its right is covered. It is all CSS, so it
+ * follows a drag of that edge without jumps.
+ *
+ *   n  natural width  min(cap, viewer)
+ *   a  room left      viewer - inset
+ *   w  width          max(min(n, a), min(n, floor))
+ *   l  left           max(0, min((viewer - n) / 2, a - w))
  */
 export type PageWidth = "doc" | "board" | "full";
 
 const PAGE_CAP: Record<PageWidth, string> = {
-	doc: "max-w-doc-page",
-	board: "max-w-doc-board",
-	full: "",
+	doc: "[--page-cap:var(--doc-grid-width)]",
+	board: "[--page-cap:var(--page-board)]",
+	full: "[--page-cap:100%]",
 };
 
 export function docPageWidth(width: PageWidth = "doc"): string {
-	return cn("mx-auto w-full", PAGE_CAP[width]);
+	return cn(
+		PAGE_CAP[width],
+		"[--page-n:min(var(--page-cap),100%)]",
+		"[--page-a:calc(100%_-_var(--page-inset,0px))]",
+		"[--page-w:max(min(var(--page-n),var(--page-a)),min(var(--page-n),var(--page-floor)))]",
+		"w-(--page-w) max-w-full",
+		"ml-[max(0px,min(calc((100%_-_var(--page-n))_/_2),calc(var(--page-a)_-_var(--page-w))))]",
+	);
 }
 
 /**
@@ -51,8 +69,8 @@ export const docContentTrack = "col-[content] row-start-1 min-w-0";
  * The column of blocks. Each child is a `docRow`, and the ones that are not
  * (the tail, the slash menu) span it or sit over it.
  *
- * No pad of its own: above the first block the pane's top frame is the air
- * (`paneBody`), the page's name being the header's. Under the last block
+ * No pad of its own: above the first block the Viewer's top frame is the air
+ * (`viewerBody`), the page's name being the header's. Under the last block
  * the tail is the air.
  */
 export function docColumn(width: PageWidth = "doc"): string {
@@ -60,9 +78,9 @@ export function docColumn(width: PageWidth = "doc"): string {
 }
 
 /**
- * What stands in the pane when there is no Page to draw: it failed, the
+ * What stands in the Viewer when there is no Page to draw: it failed, the
  * address leads nowhere, or the space has none. In the document grid's content
- * track, centred in the pane's height, with its one way out under it.
+ * track, centred in the Viewer's height, with its one way out under it.
  */
 export const docPageAbsent = cn(docRow, docPageWidth(), "flex-1 content-center");
 
@@ -101,7 +119,7 @@ export const docGhost = (hinted: boolean) =>
  * large, obvious place to click to start writing, which is what every
  * document surface people already use does. `cursor-text` is the promise;
  * `docGhost` below the last block is what the click lands in. It takes all
- * the room the pane has left. A page that nothing is added to has no line to
+ * the room the Viewer has left. A page that nothing is added to has no line to
  * land in, so it makes no promise: the plain arrow.
  */
 export function docTail(adds: boolean): string {
@@ -187,9 +205,72 @@ export function docGutterLane(side: "left" | "right"): string {
  */
 export const docGutterControls = "sticky top-2 flex";
 
+/** The grip, on a kit `IconButton ghost sm`: only the cursor is ours. */
+export const docDragHandle = "cursor-grab active:cursor-grabbing";
+
+/** The row of the block that is dragged. */
+export const docBlockDragged = "opacity-40";
+
+/**
+ * Where a drag would drop, between two blocks: a 2px accent line across the
+ * content track, on the top of the block it would land above, or in a row of
+ * no height after the last one.
+ */
+export const docDropIndicator = cn(
+	"pointer-events-none absolute inset-x-0 z-10 h-0.5 -translate-y-1/2 rounded-full bg-accent",
+);
+
+/** The same line under a block: the last of a strip's column, dropped under. */
+export const docDropBelow = cn(docDropIndicator, "top-full");
+
+/** The same line upright, down one side of a block's box: a drop there puts the block beside it. */
+export function docDropSide(side: "left" | "right"): string {
+	return cn(
+		"pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 rounded-full bg-accent",
+		side === "left" ? "left-0" : "left-full",
+	);
+}
+
+/** What a side drop says (a kit `Badge`), in the block's top corner on that side. */
+export function docDropSideHint(side: "left" | "right"): string {
+	return cn("pointer-events-none absolute top-1 z-10", side === "left" ? "left-2" : "right-2");
+}
+
+/* ============================== Strips =================================== */
+//
+// A strip is one item of the column whose own columns sit side by side at their
+// shares, each a stack of ordinary rows. Every block keeps its three tracks, so
+// it keeps its gutters and controls. The strip spans the whole row.
+
+/** A strip: one item of the page's column. */
+export const docStrip = "relative w-full";
+
+/** The kit's resizable group its columns sit in: as tall as the tallest. A `bare` one has no gutters to part them. */
+export function docStripGroup(bare: boolean): string {
+	return cn(
+		"h-auto items-stretch overflow-visible data-stacked:gap-doc-block-gap",
+		bare && "gap-2",
+	);
+}
+
+/** One column of a strip: its blocks stacked, as far apart as anywhere. */
+export const docStripColumn = "flex min-w-0 flex-col gap-doc-block-gap overflow-visible";
+
+/**
+ * The kit's resize handle between two columns. No hairline at rest: the
+ * gutters already part the columns. The kit's accent line shows on hover and
+ * while it drags.
+ */
+export const docStripHandle = "bg-transparent";
+
+/** The drop line above a strip, across its content. */
+export function docStripDrop(bare: boolean): string {
+	return cn(docDropIndicator, "top-0", !bare && "left-(--doc-gutter) right-(--doc-gutter)");
+}
+
 /**
  * The box a press off the blocks drags out to select them. The selection's
- * Afterglow wash and line, sharp, over everything in the pane and in the way of
+ * Afterglow wash and line, sharp, over everything in the Viewer and in the way of
  * nothing. Placed in viewport coordinates by the page.
  */
 export const docBoxSelect = cn(
@@ -235,11 +316,11 @@ export const docProgramLoadingLineShort = "w-1/3";
 
 /* ============================== Page skeleton =========================== */
 
-// What a pane shows while its page is on the way, at boot and on a switch
+// What a Viewer shows while its page is on the way, at boot and on a switch
 // alike: a few blocks, as kit `Skeleton` bars on the same grid the real page
 // uses, so nothing moves sideways when it lands.
 
-/** The whole placeholder, filling the pane's scroll surface. */
+/** The whole placeholder, filling the Viewer's scroll surface. */
 export const docSkeleton = "flex min-w-0 flex-1 flex-col";
 
 /** One block's worth: text lines in the content track, at the block's pad. */

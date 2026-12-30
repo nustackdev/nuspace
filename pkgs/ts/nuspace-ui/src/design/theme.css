@@ -7,11 +7,11 @@
  *                    keep the kit's own L2 roles, untouched. Nothing here
  *                    reassigns a kit role.
  *   nuspace frame    the shell around them. One role, the fill of the
- *                    pane, and only the pane reads it.
+ *                    Viewer, and only the Viewer reads it.
  *
  * The look is the nustack color language: Dusk in dark, Dawn in
  * light (go/projects/nustackdev/design/language/color.md). One ground,
- * `ground-deep`, behind the sidebar and the stage alike; the pane is
+ * `ground-deep`, behind the sidebar and the stage alike; the Viewer is
  * flat on it, filled with `ground-raised`, without a border.
  *
  * `ground-raised` has no kit role yet (kit palette.md), so the role reads the
@@ -22,16 +22,16 @@
  *
  * Layers:
  *   :root            frame roles, both themes
- *   @theme inline    exposed as Tailwind utility names (bg-nuspace-pane, ...)
+ *   @theme inline    exposed as Tailwind utility names (bg-nuspace-viewer, ...)
  * ==========================================================================*/
 
 /* ============================== light ====================================*/
 :root {
 	/* --- Grounds --------------------------------------------------------- */
-	--nuspace-pane: var(--ground-raised); /* ground-raised: a pane              */
+	--nuspace-viewer: var(--ground-raised); /* ground-raised: a Viewer          */
 }
 
 /* ============================== Tailwind v4 ==============================*/
 @theme inline {
-	--color-nuspace-pane: var(--nuspace-pane);
+	--color-nuspace-viewer: var(--nuspace-viewer);
 }

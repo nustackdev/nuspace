@@ -12,38 +12,47 @@
 //   act(() => space.answer());
 //
 // Everything that sends frames goes in `act`, once something is rendered.
-// Moving the page is `History.push`, and a mounted `nav` (../App.tsx) reports
-// it: `go` is for tests that mount none.
+// What is open is what the browser says it shows. A test that mounts no shell
+// to say it has `opens`, or `open` later on.
 
 import { type ChainLevel, decode, encode, type Frame, OPS, type Path } from "@nustackdev/ui-core";
-import { History, tree } from "@nustackdev/ui-kit";
+import { tree } from "@nustackdev/ui-kit";
 import {
+	ADDRESS_FOUND,
 	BLOCK_ADDED,
 	type BlockRunProps,
 	CELLS,
 	type CellProps,
 	type Crumb,
 	cellProp,
+	DESKS,
+	type Desk,
+	deskProp,
+	type Item,
+	type ItemsWrite,
 	inProp,
 	type KindProps,
 	type LastRun,
+	type Link,
+	type Links,
+	type ListedCell,
 	type Look,
 	MEMBERSHIP,
 	MENU,
-	NAV,
 	PAGE_ADDED,
 	PAGES,
 	type PageRunProps,
 	type Recipe,
 	ROOT,
 	ROWS,
+	type Row,
 	RUNS,
 	RUNS_RAN,
 	type RunState,
 	SIDEBAR,
-	SOLO,
 	TYPES,
 	VIEW,
+	VIEWERS,
 	VIEWPORT,
 } from "../core/wire";
 
@@ -66,6 +75,8 @@ export type Cell = {
 	draws: Record<string, [type: string, props: Record<string, unknown>]>;
 	/** What a Page says of its kind before its rows. */
 	kind: KindProps;
+	/** How the Blocks of a Page sit. Those in none come last, each in a row of its own. */
+	rows: Row[];
 };
 
 type More = Partial<Omit<Cell, "id" | "parent">>;
@@ -98,7 +109,56 @@ export function plain(id: string, parent: string = ROOT, more: More = {}): Cell 
 
 function cell(id: string, parent: string, cls: string[], more: More): Cell {
 	const run = { state: "going", error: "", starting: false } as const;
-	return { id, name: id, icon: "", parent, cls, spec: "", ...run, draws: {}, kind: {}, ...more };
+	return {
+		id,
+		name: id,
+		icon: "",
+		parent,
+		cls,
+		spec: "",
+		...run,
+		draws: {},
+		kind: {},
+		rows: [],
+		...more,
+	};
+}
+
+/** `rows` with each of `ids` once and no other, as page/arrangement/rows.py does it. */
+function shownRows(rows: Row[], ids: string[]): Row[] {
+	const left = new Set(ids);
+	const take = (held: string[]) => held.filter((id) => left.delete(id));
+	const alone = (held: Iterable<string>): Row[] =>
+		[...held].map((block) => ({ kind: "block", block }));
+	const kept = rows.flatMap((row): Row[] => {
+		if (row.kind === "block") return alone(take([row.block]));
+		const columns = row.columns
+			.map((c) => ({ ...c, blocks: take(c.blocks) }))
+			.filter((c) => c.blocks.length);
+		const held = columns.flatMap((c) => c.blocks);
+		if (held.length < 2) return alone(held);
+		const total = columns.reduce((sum, c) => sum + c.share, 0);
+		return [{ kind: "strip", columns: columns.map((c) => ({ ...c, share: c.share / total })) }];
+	});
+	return [...kept, ...alone(left)];
+}
+
+/** `rows` with `id` below `after`: in its column when that is in a strip, but for the last of all. */
+function placedBelow(rows: Row[], id: string, after: string | null): Row[] {
+	const one: Row = { kind: "block", block: id };
+	if (after === null) return [one, ...rows];
+	const last = rows.flatMap((r) =>
+		r.kind === "block" ? r.block : r.columns.flatMap((c) => c.blocks),
+	);
+	return rows.flatMap((row): Row[] => {
+		if (row.kind === "block") return row.block === after ? [row, one] : [row];
+		if (!row.columns.some((c) => c.blocks.includes(after))) return [row];
+		if (last.at(-1) === after) return [row, one];
+		const below = (b: string) => (b === after ? [b, id] : [b]);
+		return [
+			{ ...row, columns: row.columns.map((c) => ({ ...c, blocks: c.blocks.flatMap(below) })) },
+		];
+	});
 }
 
 /** How many children a branch has at first, and more each time. Fewer than a real one. */
@@ -134,8 +194,8 @@ export type Space = {
 	readonly heard: readonly Heard[];
 	/** Do what the events not answered yet ask for. */
 	answer: () => void;
-	/** Open an address, as the tab does when the page moves there. */
-	go: (uri: string) => void;
+	/** Have these open and no others, as when the browser says so. */
+	open: (...cells: string[]) => void;
 	/** Another window or an agent adds a Cell. */
 	add: (cell: Cell) => void;
 	/** A Cell is detached. */
@@ -144,6 +204,10 @@ export type Space = {
 	look: (id: string, look: { name?: string; icon?: string }) => void;
 	/** A Cell gets another class. */
 	classify: (id: string, cls: string[]) => void;
+	/** Another window puts the Blocks of the open Page into these rows. */
+	arrange: (id: string, rows: Row[]) => void;
+	/** Another window changes the desks: all of them, in order. */
+	desk: (desks: Record<string, Desk>) => void;
 	/** Tell how the last Run of a Cell does. */
 	ran: (id: string, run: Partial<LastRun>) => void;
 	/** The Run of a Cell moves on: it failed, ended well, or goes on. */
@@ -159,24 +223,32 @@ export type SpaceOptions = {
 	recipes?: Recipe[];
 	/** The Cells that are unfolded in the sidebar. */
 	unfolded?: string[];
+	/** The desks of the space, in order. */
+	desks?: Record<string, Desk>;
+	/** The Cells that are open from the start. */
+	opens?: string[];
 	/** Leave the window booting: the nodes are there and nothing is in them. */
 	booting?: boolean;
 };
 
-/** Open a window on a space, at the address the page is on. */
+/** Open a window on a space. */
 export function openSpace(options: SpaceOptions = {}): Space {
 	const { recipes = RECIPES, booting = false } = options;
 	let cells = (options.cells ?? []).map((c) => ({ ...c }));
 	let unfolded = [...(options.unfolded ?? [])];
 	/** By Cell, how many of its children show, when not the first ones. */
 	const limits = new Map<string, number>();
-	/** The Page that is open and the Runs on it, by Cell. */
-	let open: string | null = null;
+	/** What the browser shows, and of that what is shown as it is. */
+	let asked: string[] = [];
+	let shown: string[] = [];
+	/** The Runs of the open Pages and of the Blocks on them, by Cell. */
 	const runs = new Map<string, string>();
-	let solo = "";
+	/** By path, the Cell that was there. */
+	const known = new Map<string, string>();
 	const heard: Heard[] = [];
 	let waiting: Heard[] = [];
 	let count = 0;
+	let desks: Record<string, Desk> = { ...options.desks };
 
 	// -- Reading the Cells
 
@@ -195,6 +267,8 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	};
 	const pathOf = (id: string) =>
 		`/c/${[...above(id), find(id) as Cell].map((c) => encodeURIComponent(c.name)).join("/")}`;
+	/** Whether `id` is a Page that is open. */
+	const runsHere = (id: string) => runs.has(id) && !find(id)?.cls.includes("block");
 
 	// -- Sending frames
 
@@ -222,21 +296,37 @@ export function openSpace(options: SpaceOptions = {}): Space {
 
 	// -- A Page
 
-	const PAGE_EVENTS = ["membership.add", "membership.remove", "block.restart"];
+	const PAGE_EVENTS = [
+		"arrangement.reorder",
+		"membership.add",
+		"membership.remove",
+		"membership.move",
+		"block.restart",
+	];
 
 	const at = (id: string): Path | null => {
 		const run = runs.get(id);
-		if (!run || !open) return null;
-		return id === open ? [...PAGES, run] : [...PAGES, runs.get(open) as string, run];
+		if (!run) return null;
+		const c = find(id);
+		return c?.cls.includes("block")
+			? [...PAGES, runs.get(c.parent) as string, run]
+			: [...PAGES, run];
 	};
+	/** The open Page whose Run is drawn at `path`. */
+	const pageAt = (path: Path) => [...runs].find(([, run]) => run === path[1])?.[0];
 	const begin = (id: string) => runs.set(id, `run-${++count}`);
 
-	const drawRows = () => {
-		const path = open && at(open);
-		const c = open && find(open);
-		if (!path || !open || !c || c.starting || c.state === "failed") return;
-		const rows = inside(open, "block").map((b) => ({ kind: "block", block: b.id }));
-		send(path, TYPES.pageRun, { [ROWS]: rows });
+	const rowsOf = (c: Cell) =>
+		shownRows(
+			c.rows,
+			inside(c.id, "block").map((b) => b.id),
+		);
+
+	const drawRows = (id: string) => {
+		const path = at(id);
+		const c = find(id);
+		if (!path || !c || c.starting || c.state === "failed") return;
+		send(path, TYPES.pageRun, { [ROWS]: rowsOf(c) });
 	};
 
 	/** The node of a Block: who gives the place writes how it does, the Block draws in it. */
@@ -269,9 +359,9 @@ export function openSpace(options: SpaceOptions = {}): Space {
 		if (path) erase(path);
 	};
 
-	const drawPage = () => {
-		const path = open && at(open);
-		const c = open && find(open);
+	const drawPage = (id: string) => {
+		const path = at(id);
+		const c = find(id);
 		if (!path || !c) return;
 		const trail: Crumb[] = above(c.id).map((p) => ({ id: p.id, ...lookOf(p) }));
 		const { state, error } = c;
@@ -280,48 +370,71 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	};
 
 	const beginPage = (id: string) => {
-		runs.clear();
-		open = id;
 		begin(id);
-		drawPage();
+		drawPage(id);
 		const c = find(id);
 		if (!c || c.starting || c.state === "failed") return;
 		send(at(id) as Path, TYPES.pageRun, c.kind);
 		watch(at(id) as Path, ...PAGE_EVENTS);
-		drawRows();
+		drawRows(id);
 		for (const b of inside(id, "block")) beginBlock(b.id);
 	};
 
-	const endPage = () => {
-		const path = open && at(open);
-		if (path) {
-			unwatch(path, ...PAGE_EVENTS);
-			erase(path);
-		}
-		open = null;
+	const endPage = (id: string) => {
+		const path = at(id);
+		if (!path) return;
+		unwatch(path, ...PAGE_EVENTS);
+		erase(path);
+		runs.delete(id);
+		for (const b of inside(id, "block")) runs.delete(b.id);
 	};
 
 	// -- The tab
+
+	/** What a list says of a Cell, null for one that isn't in the space. */
+	const listed = (id: string): ListedCell | null => {
+		const c = find(id);
+		if (!c) return null;
+		return { ...lookOf(c), inside: inside(id).length > 0 };
+	};
+
+	/** The Cells that a link on a desk leads to. */
+	const onDesks = () =>
+		Object.values(desks)
+			.flatMap((d) => d.items)
+			.flatMap((i): Links[] => (i.kind === "cell" ? [i] : i.columns.flatMap((c) => c.panes)))
+			.flatMap(({ original, recent }) => [original.cell, ...(recent ? [recent.cell] : [])]);
+
+	/** Those that are others now, and their order. */
+	const drawDesks = (next: Record<string, Desk>) => {
+		const props: Record<string, unknown> = { order: Object.keys(next) };
+		for (const id of new Set([...Object.keys(desks), ...Object.keys(next)]))
+			if (desks === next || desks[id] !== next[id]) props[deskProp(id)] = next[id] ?? null;
+		desks = next;
+		send(DESKS, TYPES.desks, props);
+		drawSidebar();
+	};
 
 	/** The whole tree: what is folded now goes out as null. */
 	const drawSidebar = (folded: string[] = []) => {
 		const props: Record<string, unknown> = {};
 		for (const id of folded) props[inProp(id)] = null;
-		for (const id of [ROOT, ...unfolded, ...(solo && solo !== open ? [solo] : [])]) {
+		for (const id of [ROOT, ...unfolded, ...shown]) {
 			const limit = limits.get(id) ?? STEP;
-			const listed = inside(id).slice(0, limit);
-			props[inProp(id)] = { cells: listed.map((c) => c.id), more: inside(id).length > limit };
-			for (const c of listed)
-				props[cellProp(c.id)] = { ...lookOf(c), inside: inside(c.id).length > 0 };
+			const next = inside(id)
+				.slice(0, limit)
+				.map((c) => c.id);
+			props[inProp(id)] = { cells: next, more: inside(id).length > limit };
+			for (const id of next) props[cellProp(id)] = listed(id);
 		}
+		for (const id of onDesks()) props[cellProp(id)] = listed(id);
 		send(CELLS, TYPES.cells, props);
 		send(SIDEBAR, TYPES.sidebar, { unfolded });
 	};
 
-	/** The Cell on the stage, where it is shown as it is. */
-	const drawCell = () => {
-		const c = find(solo);
-		if (!c || solo === open) return;
+	/** A Cell that is open, where it is shown as it is. */
+	const drawCell = (id: string) => {
+		const c = find(id) as Cell;
 		const trail: Crumb[] = above(c.id).map((p) => ({ id: p.id, ...lookOf(p) }));
 		const props: CellProps = {
 			...lookOf(c),
@@ -334,46 +447,31 @@ export function openSpace(options: SpaceOptions = {}): Space {
 		send([...CELLS, c.id], TYPES.cell, props);
 	};
 
-	const named = (path: string): string | null => {
-		const parts = path.split("/").slice(2).map(decodeURIComponent);
-		if (parts.length === 1 && parts[0].startsWith("@")) {
-			const id = parts[0].slice(1);
-			return find(id) ? id : null;
-		}
-		let id = ROOT;
-		for (const name of parts) {
-			const next = inside(id).find((c) => c.name === name);
-			if (!next) return null;
-			id = next.id;
-		}
-		return id === ROOT ? null : id;
+	/** The Cell that an address names, "" for none. */
+	const named = (address: string): string => {
+		if (address === "/") return inside(ROOT).find(isPage)?.id ?? "";
+		return cells.find((c) => pathOf(c.id) === address)?.id ?? known.get(address) ?? "";
 	};
 
-	const go = (uri: string) => {
-		const [path, query] = uri.split("?");
-		const home = path === "/";
-		const id = home
-			? find(solo)
-				? solo
-				: (inside(ROOT).find(isPage)?.id ?? "")
-			: path.startsWith("/c/")
-				? named(path)
-				: null;
-		if (id === null) {
-			send(SOLO, TYPES.solo, { cell: "", missing: uri });
-			return;
-		}
-		if (solo && solo !== open) erase([...CELLS, solo]);
-		if (id && id !== solo) unfolded = [...new Set([...unfolded, ...above(id).map((p) => p.id)])];
-		solo = id;
-		if (id !== open) endPage();
-		if (id !== open && isPage(find(id))) beginPage(id);
+	/** Have these open: what is a Page runs, the others are shown as they are. */
+	const show = (next: string[]) => {
+		const there = next.filter(find);
+		const plain = there.filter((id) => !isPage(find(id)));
+		for (const id of asked)
+			if (runsHere(id) && (!there.includes(id) || plain.includes(id))) endPage(id);
+		for (const id of shown) if (!plain.includes(id)) erase([...CELLS, id]);
+		// Only on the way in, so what is folded later stays so.
+		const fresh = there.filter((id) => !asked.includes(id));
+		unfolded = [...new Set([...unfolded, ...fresh.flatMap(above).map((c) => c.id)])];
+		asked = next;
+		shown = plain;
 		drawSidebar();
-		drawCell();
-		send(SOLO, TYPES.solo, { cell: id, missing: "" });
-		if (!id) return;
-		const url = `${pathOf(id)}${query && !home ? `?${query}` : ""}`;
-		if (url !== uri) send(NAV, "History", { action: "replace", uri: url });
+		for (const id of plain) drawCell(id);
+		for (const id of there) {
+			known.set(pathOf(id), id);
+			if (isPage(find(id)) && !runs.has(id)) beginPage(id);
+		}
+		send(VIEWERS, TYPES.viewers, { missing: next.filter((id) => !find(id)) });
 	};
 
 	// -- What the browser asks for
@@ -408,9 +506,16 @@ export function openSpace(options: SpaceOptions = {}): Space {
 		switch (ev.event) {
 			case "change":
 			case "submit":
-				if (ev.at[0] === NAV[0]) go(text("value"));
-				else keep(ev);
+				keep(ev);
 				break;
+			case "viewers.open":
+				show((ev.cells as Link[]).map((link) => link.cell));
+				break;
+			case "address.find": {
+				const address = text("address");
+				send(VIEWERS, TYPES.viewers, { address, cell: named(address) }, ADDRESS_FOUND);
+				break;
+			}
 			case "cell.more":
 				limits.set(text("cell"), (limits.get(text("cell")) ?? STEP) + STEP);
 				drawSidebar();
@@ -420,6 +525,50 @@ export function openSpace(options: SpaceOptions = {}): Space {
 				unfolded = unfolded.filter((u) => u !== id);
 				if (ev.open) unfolded.push(id);
 				drawSidebar(ev.open ? [] : [id]);
+				break;
+			}
+			case "cell.move": {
+				const moved = find(text("cell")) as Cell;
+				cells = cells.filter((c) => c !== moved);
+				moved.parent = text("into");
+				const at = cells.findIndex((c) => c.id === ev.before);
+				cells.splice(at < 0 ? cells.length : at, 0, moved);
+				drawSidebar();
+				break;
+			}
+			case "desk.create": {
+				const { name, items } = ev as unknown as Desk;
+				drawDesks({ ...desks, [text("desk")]: { name, items } });
+				break;
+			}
+			case "desk.rename": {
+				const id = text("desk");
+				drawDesks({ ...desks, [id]: { ...desks[id], name: text("name") } });
+				break;
+			}
+			case "desk.delete": {
+				const { [text("desk")]: _, ...left } = desks;
+				drawDesks(left);
+				break;
+			}
+			case "desk.move": {
+				const { [text("desk")]: moved, ...left } = desks;
+				const next = Object.entries(left);
+				const at = next.findIndex(([id]) => id === ev.before);
+				next.splice(at < 0 ? next.length : at, 0, [text("desk"), moved]);
+				drawDesks(Object.fromEntries(next));
+				break;
+			}
+			case "items.write": {
+				const next = { ...desks };
+				for (const { desk, sets, deletes, order } of ev.writes as ItemsWrite[]) {
+					const held = new Map(next[desk].items.map((i) => [i.id, i]));
+					for (const id of deletes) held.delete(id);
+					for (const [id, item] of Object.entries(sets)) held.set(id, { id, ...item } as Item);
+					const items = order.map((id) => held.get(id) as Item);
+					next[desk] = { ...next[desk], items };
+				}
+				drawDesks(next);
 				break;
 			}
 			case "page.add": {
@@ -435,27 +584,40 @@ export function openSpace(options: SpaceOptions = {}): Space {
 			}
 			case "page.restart": {
 				const id = text("page");
-				if (id !== open) break;
-				endPage();
+				if (!runsHere(id)) break;
+				endPage(id);
 				Object.assign(find(id) as Cell, { state: "going", error: "" });
 				beginPage(id);
 				break;
 			}
 			case "membership.add": {
-				const path = open && at(open);
-				if (!path || !open) break;
+				const path = ev.at;
+				const open = pageAt(path);
+				if (!open) break;
 				const made = make(text("recipe"), open);
 				const failed = typeof made === "string";
 				const answer = { block: failed ? "" : made.id, error: failed ? made : "" };
 				send(path, TYPES.pageRun, { token: ev.token, ...answer }, BLOCK_ADDED);
 				if (!failed) {
-					const first = cells.findIndex((c) => c.parent === open && c.cls.includes("block"));
-					const after = cells.findIndex((c) => c.id === ev.after);
-					const top = first < 0 ? cells.length : first;
-					cells.splice(ev.after === null ? top : after < 0 ? cells.length : after + 1, 0, made);
-					drawRows();
+					const c = find(open) as Cell;
+					c.rows = placedBelow(rowsOf(c), made.id, ev.after as string | null);
+					cells.push(made);
+					drawRows(open);
 					beginBlock(made.id);
 				}
+				break;
+			}
+			case "arrangement.reorder": {
+				const open = pageAt(ev.at);
+				if (open) arrange(open, ev.rows as Row[]);
+				break;
+			}
+			case "membership.move": {
+				const moved = find(text("block"));
+				if (!moved) break;
+				detach(moved.id);
+				cells.push({ ...moved, parent: text("into") });
+				drawSidebar();
 				break;
 			}
 			case "membership.remove":
@@ -476,14 +638,19 @@ export function openSpace(options: SpaceOptions = {}): Space {
 
 	// -- What others do to the space
 
+	const arrange = (id: string, rows: Row[]) => {
+		(find(id) as Cell).rows = rows;
+		drawRows(id);
+	};
+
 	const detach = (id: string) => {
 		const c = find(id);
 		if (!c) return;
+		if (c.cls.includes("block")) endBlock(id);
+		else if (runsHere(id)) endPage(id);
 		cells = cells.filter((x) => x.id !== id);
-		drawSidebar();
-		if (c.parent !== open || !c.cls.includes("block")) return;
-		drawRows();
-		endBlock(id);
+		drawRows(c.parent);
+		show(asked);
 	};
 
 	// -- Starting
@@ -495,21 +662,22 @@ export function openSpace(options: SpaceOptions = {}): Space {
 			for (const [ref, payload] of sent.payload as [Path, unknown][]) hear(ref, payload);
 	});
 	erase([]);
-	init(NAV, "History");
+	init(VIEWERS, TYPES.viewers);
+	init(DESKS, TYPES.desks);
 	init(MENU, TYPES.menu);
 	init(SIDEBAR, TYPES.sidebar);
-	init(SOLO, TYPES.solo);
 	init(CELLS, TYPES.cells);
 	init(RUNS, TYPES.runs);
 	init(PAGES, TYPES.pages);
-	watch(NAV, "change");
-	watch(SIDEBAR, "cell.fold", "page.add");
+	watch(VIEWERS, "viewers.open", "address.find");
+	watch(DESKS, "desk.create", "desk.rename", "desk.move", "desk.delete", "items.write");
+	watch(SIDEBAR, "cell.fold", "page.add", "cell.move");
 	watch(CELLS, "cell.more");
 	watch(PAGES, "page.restart");
 	if (!booting) {
 		send(MENU, TYPES.menu, { recipes });
-		drawSidebar();
-		go(History.current().url);
+		show(options.opens ?? []);
+		drawDesks(desks);
 	}
 
 	return {
@@ -523,33 +691,26 @@ export function openSpace(options: SpaceOptions = {}): Space {
 			waiting = [];
 			for (const ev of now) react(ev);
 		},
-		go,
+		open: (...ids) => show(ids),
 		add: (c) => {
 			cells.push(c);
-			drawSidebar();
-			if (c.cls.includes("block") && c.parent === open) {
-				drawRows();
+			show(asked);
+			if (c.cls.includes("block") && runsHere(c.parent)) {
+				drawRows(c.parent);
 				beginBlock(c.id);
 			}
 		},
 		detach,
+		arrange,
+		desk: drawDesks,
 		look: (id, look) => {
 			Object.assign(find(id) as Cell, look);
-			drawSidebar();
-			drawPage();
-			drawCell();
+			for (const open of asked) if (runsHere(open)) drawPage(open);
+			show(asked);
 		},
 		classify: (id, cls) => {
 			(find(id) as Cell).cls = cls;
-			// The tab asks again how it opens.
-			if (id !== solo) drawSidebar();
-			else if (isPage(find(id)) !== (id === open)) {
-				if (id === open) endPage();
-				go(`/c/@${id}`);
-			} else {
-				drawSidebar();
-				drawCell();
-			}
+			show(asked);
 		},
 		ran: (id, run) => {
 			const all = { state: "going", began: 1, ended: null, error: "", ...run };
@@ -559,15 +720,15 @@ export function openSpace(options: SpaceOptions = {}): Space {
 			const c = find(id) as Cell;
 			const drew = !c.starting && c.state !== "failed";
 			Object.assign(c, { state, error, starting: false });
-			if (id !== open) {
+			if (!runsHere(id)) {
 				drawBlock(id);
 				return;
 			}
 			// Its Blocks end with it, and all they drew.
 			if (state === "failed" || !drew) {
-				endPage();
+				endPage(id);
 				beginPage(id);
-			} else drawPage();
+			} else drawPage(id);
 		},
 		at,
 		close: () => {

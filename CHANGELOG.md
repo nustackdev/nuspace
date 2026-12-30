@@ -11,6 +11,33 @@ separately here.
 
 ## Unreleased
 
+- A quick drop lands, also on a page that has only just loaded
+- A Block stays where it is when what it is dropped into is gone
+- Any cell can be moved into any other, and a page added inside it
+- A page added from a pane or tray window opens there, not in full
+- Dragging over the text in a tray window says that it replaces it
+- Desks with many cells no longer slow the opening of a window as much
+- After a move, an open page follows renames of what it is in now
+- Dragging between the sidebar, desks, panes and the tray is tested in a browser
+- A drop that can't be says why, and one that changes nothing isn't offered
+- Drag a pane, header or tray window into the tree to move its cell
+- Drag cells into the tray, onto its windows, and along its bar
+- Keep up to five cells open in small windows over the stage
+- Open a cell to the side or in a new desk from its menu
+- Make, rename and order desks in the sidebar, and drag cells between them
+- Drop any cell on the stage: beside, above, below, or in full
+- Pages show side by side and stacked on a desk, each item with an address
+- Add desks to a space, with one called Favorites, the same in all windows
+- Every cell has a menu, in the sidebar and in its header
+- Pages and drags use the same names and links as the rest of a window
+- A cell or Block that moves gets its name the same way as a new one
+- Drag a Block onto a Page in the sidebar to move it there
+- Blocks sit side by side in columns: drag them by their grip, resize, move with keys
+- Drag cells in the sidebar to reorder, nest or bring them to the top
+- Add moving a cell anywhere in the space, with a free name there
+- A click opens a page at once, and Back returns to where you were
+- Call what shows a cell a viewer, apart from where it sits
+- Add what all drags share: the chip under the pointer, and scrolling near an edge
 - Adding to a cell with thousands inside, and restarting blocks, stays fast in big spaces
 - The sidebar shows all of a space, any cell opens, and dots say what runs
 - Blocks have labels with spaces, and media Blocks a Config like the inputs

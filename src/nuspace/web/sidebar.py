@@ -1,4 +1,4 @@
-"""The sidebar of a window: which Cells are unfolded, and adding a Page."""
+"""The sidebar of a window: which Cells are unfolded, adding a Page, and moving a Cell."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import nu
 import nustd.kv as kv
 from nucell.cell import Cell
 from nucell_std.state import state
+from nuspace.cell import move
 from nuspace.page import add, logged
 
 from .refs import Tab
@@ -41,5 +42,9 @@ def sidebar() -> nu.Nu:
         # They listen before it shows anything to click on.
         nu.ReactEvery(side.on_fold(), fold),
         nu.ReactEvery(side.on_add(), new),
+        nu.ReactEvery(
+            side.on_move(),
+            lambda asked: logged(move(asked["cell"], asked["into"], asked["before"])),
+        ),
         nu.Reconcile(kv.atomic(unfolded.on_change()), side.show_unfolded(kv.atomic(held))),
     )

@@ -7,15 +7,15 @@
 // `data-selected="true"`, whoever sets it (cmdk, or the slash menu itself),
 // and carries `group` so what is inside it can follow.
 //
-// Plus the width of a page's menu.
+// Plus the width of a Cell's menu.
 
 import { cn, menuItemVariants } from "@nustackdev/ui-kit";
 
 /**
- * A page's menu, off a tree row or its header: one width for both, wide
- * enough that a label and its shortcut caps never crowd each other.
+ * A Cell's menu, off a tree row, its header or its window in the tray: one
+ * width for all, wide enough that a label and its shortcut caps never crowd each other.
  */
-export const pageMenu = "w-64";
+export const cellMenu = "w-64";
 
 /**
  * A package's title: the chevron, its name, how many rows it holds. Not a

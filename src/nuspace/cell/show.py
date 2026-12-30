@@ -9,7 +9,7 @@ import nustd.kv as kv
 from nucell.cell import Cell
 from nustd.ui.core import Write
 
-from .look import look, on_trail_change, trail
+from .look import follow_looks, look, trail
 from .runs import last_runs
 
 
@@ -48,7 +48,7 @@ def show(id: nu.StrArg, cells: CellsRef, runs: RunsRef) -> nu.Nu:
     }
     # Not ``Dict.of``, as one of them is called ``cls``.
     read = kv.atomic(nu.dict(nu.List.of(*(nu.Tuple.of(*one) for one in said.items()))))
-    shown = nu.Reconcile(on_trail_change(cell), Write(node, read))
+    shown = follow_looks(nu.List.of(id), Write(node, read))
     # The window may be gone by then.
     gone = nu.TryCatch(node.erase(), catch=nu.Noop())
     return nu.TryCatch(runs.tell(last_runs(nu.List.of(id))) >> shown, finally_=gone)

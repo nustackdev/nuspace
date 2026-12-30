@@ -66,13 +66,14 @@ async def test_the_tree_down_to_a_block_and_a_cell_as_it_is(tmp_path, browser):
         many = nu.ForRangeDo(0, 130, lambda nr: add(jobs / "gone", nu.Str("day-") + nu.str(nr)))
         await space.run(many)
 
-        # Down to a Block, by mouse. What isn't a Page has nothing to add with.
+        # Down to a Block, by mouse. Any can have a Page added inside.
         await window.goto(at)
         await unfold("jobs")
         await unfold("page")
         await expect(row("markdown")).to_be_visible()
-        await expect(row("jobs").get_by_role("button")).to_have_count(1)
-        await expect(row("markdown").get_by_role("button")).to_have_count(0)
+        await expect(row("jobs").get_by_role("button", name="Actions for jobs")).to_have_count(1)
+        await expect(row("jobs").get_by_role("button", name="Add page")).to_have_count(1)
+        await expect(row("markdown").get_by_role("button")).to_have_count(2)
 
         await row("jobs").click()
         await expect(title).to_have_text("jobs")
@@ -97,8 +98,6 @@ async def test_the_tree_down_to_a_block_and_a_cell_as_it_is(tmp_path, browser):
         # Up by the crumb, to a Page, and back.
         await stage.get_by_label("Breadcrumb").get_by_role("link", name="jobs").click()
         await expect(title).to_have_text("jobs")
-        # Until the address is spelled out, a move that comes in between can be lost.
-        await expect(window).to_have_url(f"{at}/c/jobs")
         await children.last.click()
         await expect(stage.locator(".ProseMirror")).to_have_text("Hello there")
         await expect(title).to_have_count(0)

@@ -28,7 +28,7 @@ async def test_what_is_written_is_there_after_a_reload_and_a_restart(tmp_path, b
     async def shows(window, *texts):
         await expect(blocks(window)).to_have_text(list(texts))
         await expect(window).to_have_url(f"{at}/c/page")
-        await expect(window.locator("[data-row-page]")).to_have_text("page")
+        await expect(window.locator("[data-row-cell]")).to_have_text(["sys", "web", "page"])
 
     async with space:
         await window.goto(at)

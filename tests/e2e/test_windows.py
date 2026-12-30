@@ -72,7 +72,7 @@ async def test_windows_share_the_text_and_keep_their_own_page(tmp_path, browser)
 
         # The title and the address follow the Page.
         await expect(other).to_have_title("growth")
-        await other.locator("[data-row-page]", has_text="plan").click()
+        await other.locator("[data-row-cell]", has_text="plan").click()
         await expect(other).to_have_title("plan")
         await expect(other).to_have_url(f"{at}/c/plan")
         await shows(other, "Next")
@@ -94,10 +94,10 @@ async def test_windows_share_the_text_and_keep_their_own_page(tmp_path, browser)
             await expect(each).to_have_url(f"{at}/c/{own}")
         await shows(window, "Hi there, you", "a")
         await shows(other, "Next")
-        # Each knows its own Page without an address.
+        # Each knows its own Page without an address, and what it was opened with.
         await window.goto(at)
         await other.goto(at)
-        await expect(window).to_have_url(f"{at}/c/growth")
+        await expect(window).to_have_url(f"{at}/c/growth?team=a")
         await expect(other).to_have_url(f"{at}/c/next")
         # An address from before the rename leads there still.
         await other.goto(f"{at}/c/plan")
