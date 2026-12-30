@@ -1,6 +1,7 @@
 // The header across a Viewer's top: the trail of the Cell on the left, and on
 // the right the menu of the Cell, also on a right-click anywhere on it, and
-// Close where the Viewer can be closed.
+// Close where the Viewer can be closed. Where it can be dragged, all of the
+// header is what it is dragged by, and never a link in it.
 //
 // The trail is the Cells above this one, then its own name, each led by its
 // icon. One above is a link to it. Past two of them the middle folds into
@@ -24,6 +25,7 @@ import {
 	TooltipTrigger,
 } from "@nustackdev/ui-kit";
 import { Ellipsis, X } from "lucide-react";
+import type * as React from "react";
 import { Fragment } from "react";
 import type { Place } from "../core/place";
 import { type Crumb, cellHref } from "../core/wire";
@@ -51,10 +53,12 @@ function crumbsOf(trail: Crumb[]): (Crumb | "fold")[] {
 export function ViewerHeader({
 	cell,
 	place,
+	drag,
 	onClose,
 }: {
 	cell: string;
 	place: Place;
+	drag?: React.HTMLAttributes<HTMLElement>;
 	onClose?: () => void;
 }) {
 	const { name, trail, missing } = place;
@@ -62,7 +66,10 @@ export function ViewerHeader({
 	// Of one that isn't in the space there is nothing to say.
 	if (missing && !onClose) return null;
 	const header = (
-		<header className={viewerHeader}>
+		<header className={viewerHeader} {...drag}>
+			<span data-drag-icon hidden>
+				<CellIcon look={place} id={cell} />
+			</span>
 			<Breadcrumb className={viewerCrumbs}>
 				<BreadcrumbList className={viewerCrumbList}>
 					{crumbsOf(trail).map((c) =>
@@ -81,7 +88,11 @@ export function ViewerHeader({
 								>
 									<Tooltip overflow>
 										<TooltipTrigger asChild>
-											<BreadcrumbLink className={viewerCrumbLink} href={cellHref(c.id)}>
+											<BreadcrumbLink
+												className={viewerCrumbLink}
+												href={cellHref(c.id)}
+												draggable={false}
+											>
 												{c.name}
 											</BreadcrumbLink>
 										</TooltipTrigger>

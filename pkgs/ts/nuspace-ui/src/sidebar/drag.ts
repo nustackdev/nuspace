@@ -49,7 +49,8 @@
 // ## What is not offered
 //
 // A row never lands in its own subtree, itself included. One that is `fixed`
-// (./tree.ts) is not dragged, and nothing lands in it. The server holds both
+// (./tree.ts) moves nowhere in the tree, and nothing lands in it. It is dragged
+// all the same, as any Cell can go on a desk. The server holds both
 // rules, this only keeps from asking.
 //
 // ## Where a branch has more than it shows
@@ -62,8 +63,7 @@ import type { Props } from "@nustackdev/ui-core";
 import type * as React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { emitSidebar, ROOT } from "../core/wire";
-import { setDragChip } from "../drag/chip";
-import { writeLink } from "../drag/payload";
+import { dragSource } from "../drag/payload";
 import { branch, type CellRow, type TreeRow } from "./tree";
 
 export type DropEdge = "before" | "after" | "into";
@@ -304,7 +304,8 @@ export function useTreeDrag({
 
 	/** The aim of a drop on `target`, drawn as `mark`, or null where it moves nothing. */
 	const judge = (target: DropTarget, mark: TreeMark): TreeAim | null => {
-		if (!held) return null;
+		// It stays where it is, but it can go on a desk.
+		if (!held || held.fixed) return null;
 		const refused = (hint: Hint) => ("ring" in mark ? { mark, hint, move: null } : null);
 		if (target.key === held.id) return null;
 		if (isUnder(rows, target.key, held.id)) return refused(INTO_ITSELF);
@@ -343,16 +344,21 @@ export function useTreeDrag({
 
 	/** Drag handlers for one row: it drags, the tree around it takes the drop. */
 	const rowProps = useCallback(
-		(cell: string) => ({
-			draggable: true,
-			onDragStart: (e: React.DragEvent) => {
-				setDragChip(e);
-				writeLink(e.dataTransfer, { cell, params: {} });
-				startX.current = e.clientX;
-				setDragged(cell);
-			},
-			onDragEnd: end,
-		}),
+		(cell: string) => {
+			const source = dragSource(() => ({ kind: "link", link: { cell, params: {} } }));
+			return {
+				...source,
+				onDragStart: (e: React.DragEvent) => {
+					source.onDragStart(e);
+					startX.current = e.clientX;
+					setDragged(cell);
+				},
+				onDragEnd: () => {
+					source.onDragEnd();
+					end();
+				},
+			};
+		},
 		[end],
 	);
 

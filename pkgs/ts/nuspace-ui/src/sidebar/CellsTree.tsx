@@ -110,7 +110,7 @@ export function CellsTree({
 					next={rows[i + 1]}
 					selected={row.id === selected}
 					fold={fold}
-					drag={row.fixed ? undefined : rowProps(row.id)}
+					drag={rowProps(row.id)}
 					dragging={dragged !== null}
 					className={cn(
 						hint && (hint.icon === "refused" ? sidebarDropRefused : sidebarDropInto),

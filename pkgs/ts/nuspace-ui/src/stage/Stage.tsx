@@ -17,7 +17,7 @@ export function Stage() {
 				<Booting />
 			</Frame>
 		);
-	if (route.kind === "solo") return <Solo cell={route.cell} />;
+	if (route.kind === "solo") return <Solo route={route} />;
 	if (route.kind === "missing")
 		return <Frame>{route.address === "/" ? <NoPages /> : <Missing />}</Frame>;
 	return <Desk route={route} />;

@@ -7,15 +7,18 @@
 //                  The row scrolls sideways only
 //   nothing        an empty desk: a hint to drag a page in
 //
+// All of it but the header takes what is dropped on it (../stage/DropRegion.tsx).
+//
 // Which pane has the focus, and how far it is scrolled, is of this window and
 // never on the desk. The focus moves on a press in a pane, and the pane that
-// gets it is brought into view, sideways only as far as needed.
+// gets it is brought into view, sideways only as far as needed: after a press
+// only once that is a click, as nothing may move under the pointer before.
 
 import { EmptyState, ScrollArea } from "@nustackdev/ui-kit";
 import { Columns2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { changeDesk } from "../core/desks";
-import { linksOf, type Route } from "../core/router";
+import { focusPane, linksOf, type Route } from "../core/router";
 import {
 	deskColumns,
 	deskEmpty,
@@ -23,43 +26,49 @@ import {
 	deskRow,
 	deskRowViewport,
 	deskStripArea,
-	stageArea,
-	stageOne,
 } from "../design";
+import { dragSource } from "../drag/payload";
+import { DropRegion } from "../stage/DropRegion";
 import { viewerOf } from "../viewer/reveal";
 import { Viewer } from "../viewer/Viewer";
 import { Column } from "./Column";
 import { DeskHeader } from "./DeskHeader";
 import * as M from "./model";
 
-export type DeskRoute = Extract<Route, { kind: "desk" | "item" }>;
+type DeskRoute = Extract<Route, { kind: "desk" | "item" }>;
 
 export function Desk({ route }: { route: DeskRoute }) {
 	return (
 		<div className={deskFrame}>
 			<DeskHeader desk={route.desk} />
-			{route.kind === "desk" ? <EmptyDesk /> : <OneItem route={route} />}
+			<DropRegion shown={route}>
+				{route.kind === "desk" ? <EmptyDesk /> : <OneItem route={route} />}
+			</DropRegion>
 		</div>
 	);
 }
 
 function EmptyDesk() {
 	return (
-		<div className={stageArea}>
-			<EmptyState
-				className={deskEmpty}
-				icon={<Columns2 />}
-				description="Drag a page here from the sidebar"
-			>
-				This desk is empty
-			</EmptyState>
-		</div>
+		<EmptyState
+			className={deskEmpty}
+			icon={<Columns2 />}
+			description="Drag a page here from the sidebar"
+		>
+			This desk is empty
+		</EmptyState>
 	);
 }
 
 function OneItem({ route }: { route: Extract<Route, { kind: "item" }> }) {
 	const { desk, item, focus } = route;
 	const row = useRef<HTMLDivElement | null>(null);
+	/** The Cell of the pane that got the focus by a press. */
+	const pressed = useRef("");
+	const show = (cell: string) => {
+		if (row.current)
+			viewerOf(cell, row.current)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+	};
 
 	// Also when another pane comes beside it, or it moves.
 	const cells = linksOf(route)
@@ -67,8 +76,8 @@ function OneItem({ route }: { route: Extract<Route, { kind: "item" }> }) {
 		.join();
 	// biome-ignore lint/correctness/useExhaustiveDependencies: again when the panes are others.
 	useEffect(() => {
-		if (row.current)
-			viewerOf(focus, row.current)?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+		if (pressed.current !== focus) show(focus);
+		pressed.current = "";
 	}, [focus, item.id, cells]);
 
 	const viewer = (cell: string): ReactNode => (
@@ -76,6 +85,11 @@ function OneItem({ route }: { route: Extract<Route, { kind: "item" }> }) {
 			key={cell}
 			cell={cell}
 			header
+			drag={dragSource(() =>
+				item.kind === "strip"
+					? { kind: "pane", desk, item: item.id, cell }
+					: { kind: "item", desk, item: item.id },
+			)}
 			onClose={() =>
 				changeDesk(desk, (d) =>
 					item.kind === "strip" ? M.closePane(d, item.id, cell) : M.closeItem(d, item.id),
@@ -84,12 +98,7 @@ function OneItem({ route }: { route: Extract<Route, { kind: "item" }> }) {
 		/>
 	);
 
-	if (item.kind === "cell")
-		return (
-			<div className={stageArea}>
-				<div className={stageOne}>{viewer(focus)}</div>
-			</div>
-		);
+	if (item.kind === "cell") return viewer(focus);
 	return (
 		<div className={deskStripArea}>
 			<ScrollArea
@@ -109,6 +118,12 @@ function OneItem({ route }: { route: Extract<Route, { kind: "item" }> }) {
 							last={i === item.columns.length - 1}
 							focus={focus}
 							viewer={viewer}
+							onPress={(cell) => {
+								if (cell === focus) return;
+								pressed.current = cell;
+								focusPane(desk, item.id, cell);
+							}}
+							onClick={show}
 						/>
 					))}
 				</div>

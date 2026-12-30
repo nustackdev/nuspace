@@ -6,11 +6,12 @@
 // once it failed, or that it isn't in the space.
 //
 // It never opens anything and never asks where it sits. Whoever places it says
-// that the Cell is open (../core/openList.ts), and gives it what closing does
-// there. Give it the Cell as its key: another one is another Viewer, which
+// that the Cell is open (../core/openList.ts), and gives it what closing and
+// dragging it do there. Give it the Cell as its key: another one is another Viewer, which
 // starts at its top.
 
 import { NodeView } from "@nustackdev/ui-kit";
+import type * as React from "react";
 import { type Place, usePlace } from "../core/place";
 import { Failed, Missing } from "./Fallback";
 import { Frame } from "./Frame";
@@ -20,11 +21,14 @@ import { ViewerHeader } from "./ViewerHeader";
 export function Viewer({
 	cell,
 	header = false,
+	drag,
 	onClose,
 }: {
 	cell: string;
 	/** Whether it has a header of its own. */
 	header?: boolean;
+	/** What makes its header one that is dragged (../drag/payload.ts). Left out where it stays. */
+	drag?: React.HTMLAttributes<HTMLElement>;
 	/** Take it away from where it sits. Left out where it can't be. */
 	onClose?: () => void;
 }) {
@@ -33,7 +37,9 @@ export function Viewer({
 		<Frame
 			cell={cell}
 			label={place.name}
-			header={header ? <ViewerHeader cell={cell} place={place} onClose={onClose} /> : null}
+			header={
+				header ? <ViewerHeader cell={cell} place={place} drag={drag} onClose={onClose} /> : null
+			}
 		>
 			<Body cell={cell} place={place} onClose={onClose} />
 		</Frame>

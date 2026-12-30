@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Drop any cell on the stage: beside, above, below, or in full
 - Pages show side by side and stacked on a desk, each item with an address
 - Add desks to a space, with one called Favorites, the same in all windows
 - Every cell has a menu, in the sidebar and in its header

@@ -57,8 +57,8 @@ export const deskRowViewport = "overscroll-x-contain";
 /**
  * The columns, side by side, edge to edge: the column handle on each one's
  * right is the hairline between them. Nothing shrinks to fit: the row
- * scrolls instead. Holds the drop region, so it scrolls with the columns.
- * A new column at the end is a drop on the last pane's right edge.
+ * scrolls instead. A new column at the end is a
+ * drop on the last pane's right edge.
  */
 export const deskColumns = "relative flex h-full";
 
@@ -138,14 +138,5 @@ export const deskDropRefused = cn(
 export const deskDropGlide =
 	"transition-[left,top,width,height] duration-fast ease-out motion-reduce:transition-none";
 
-/** One Cell on the whole stage. Holds its drop region. */
-export const stageOne = "relative flex min-h-0 min-w-0 flex-1";
-
 /** An empty desk: the kit's `EmptyState`, filling the stage. */
 export const deskEmpty = "min-h-0 flex-1";
-
-/**
- * A drag over an empty desk: the drop region over the whole desk, on the
- * stage's edges, saying "Pin".
- */
-export const deskEmptyAim = cn(deskDropRegion, "inset-0");

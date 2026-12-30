@@ -384,7 +384,10 @@ describe("the sidebar", () => {
 		click(button(row("growth"), "Expand"));
 		answer();
 		const carried = new Map<string, string>();
-		const dataTransfer = { setData: (type: string, data: string) => carried.set(type, data) };
+		const dataTransfer = {
+			types: [],
+			setData: (type: string, data: string) => carried.set(type, data),
+		};
 		const drag = (type: string, id: string) => {
 			const e = new Event(type, { bubbles: true, cancelable: true });
 			// Nothing is laid out here, so every place on a row is its middle.
@@ -396,10 +399,17 @@ describe("the sidebar", () => {
 		};
 		const hint = () => tree()?.querySelector("[data-drop-hint]")?.textContent;
 
-		expect(row("goals").draggable).toBe(false);
+		// A Block stays on its Page, and can go on a desk.
+		drag("dragstart", "goals");
+		expect(drag("dragover", "release")).toBe(false);
+		expect(hint()).toBeUndefined();
+		drag("dragend", "goals");
+		carried.clear();
 		expect(row("growth").draggable).toBe(true);
 		drag("dragstart", "growth");
-		expect([...carried]).toEqual([["application/x-nuspace-link", '{"cell":"growth","params":{}}']]);
+		expect([...carried]).toEqual([
+			["application/x-nuspace-link", '{"kind":"link","link":{"cell":"growth","params":{}}}'],
+		]);
 		expect(drag("dragover", "release")).toBe(false);
 		expect(hint()).toBe("Can't move into itself");
 		drag("dragend", "growth");

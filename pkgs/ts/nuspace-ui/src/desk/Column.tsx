@@ -11,7 +11,6 @@
 
 import { type ReactNode, useRef, useState } from "react";
 import { changeDesk } from "../core/desks";
-import { focusPane } from "../core/router";
 import type { Column as ColumnShape } from "../core/wire";
 import { deskColumn, deskColumnWidth, deskPane } from "../design";
 import { MIN_WIDTH, setShares, setWidth, shown } from "./model";
@@ -34,6 +33,8 @@ export function Column({
 	last,
 	focus,
 	viewer,
+	onPress,
+	onClick,
 }: {
 	/** The desk and the strip the column is in. */
 	desk: string;
@@ -47,6 +48,9 @@ export function Column({
 	focus: string;
 	/** The Viewer of a Cell on this desk. */
 	viewer: (cell: string) => ReactNode;
+	/** The pane of a Cell is pressed, and clicked. */
+	onPress: (cell: string) => void;
+	onClick: (cell: string) => void;
 }) {
 	const ref = useRef<HTMLDivElement | null>(null);
 	const [livePx, setLivePx] = useState<number | null>(null);
@@ -106,7 +110,8 @@ export function Column({
 					style={{ flexGrow: shares[i] }}
 					data-focused={cell === focus ? "" : undefined}
 					// Capture, so a press that a Block handles and stops still moves the focus.
-					onPointerDownCapture={() => focusPane(desk, item, cell)}
+					onPointerDownCapture={() => onPress(cell)}
+					onClickCapture={() => onClick(cell)}
 				>
 					{viewer(cell)}
 					{i < cells.length - 1 ? (
