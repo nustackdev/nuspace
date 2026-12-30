@@ -128,7 +128,7 @@ export function ViewerHeader({
 								<Ellipsis />
 							</IconButton>
 						</DropdownMenuTrigger>
-						<CellDropdownContent cell={cell} page={page} align="end" />
+						<CellDropdownContent cell={cell} page={page} inViewer align="end" />
 					</DropdownMenu>
 				)}
 				{onClose ? (
@@ -147,7 +147,7 @@ export function ViewerHeader({
 	);
 	if (missing) return header;
 	return (
-		<CellContextMenu cell={cell} page={page}>
+		<CellContextMenu cell={cell} page={page} inViewer>
 			{header}
 		</CellContextMenu>
 	);

@@ -176,6 +176,14 @@ async def test_cells_are_dragged_to_the_tray_and_in_it(space, browser):
         await expect(tray.small("team")).to_be_visible()
         await tray.drag(tray.item("notes"), tray.item("plan"), says="Move here")
         await expect(tray.items).to_have_text(["notes", "plan", "team"])
+        # A Page made inside one shows in its window, and the stage stays.
+        await tray.item("plan").click()
+        await tray.small("plan").get_by_text("plan", exact=True).click(button="right")
+        # Its name has the keys for it too.
+        await window.get_by_role("menuitem", name="Add page inside").click()
+        await window.get_by_role("option", name="Empty").click()
+        await expect(tray.items).to_have_text(["notes", "team", "page"])
+        await expect(window).to_have_url(f"http://127.0.0.1:{space.port}/c/growth")
         # And nothing moved in the tree.
         rows = window.locator("[role=treeitem][aria-level='1']:visible")
         await expect(rows).to_contain_text(["sys", "web", "growth", "plan", "notes", "team"])

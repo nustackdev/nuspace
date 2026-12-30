@@ -170,7 +170,7 @@ export function replaceInTray(tray: string, link: Link): void {
 }
 
 /** Follow `link` out of the Viewer of `from`, "" when it is in none. */
-function follow(link: Link, from: string): void {
+export function follow(link: Link, from: string): void {
 	if (!from) openInFull(link);
 	else if (link.cell !== from && goToShown(link.cell)) return;
 	else if (whereIs(from).kind === "tray") retargetTray(from, link);

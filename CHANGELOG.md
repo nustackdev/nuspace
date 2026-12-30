@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A page added from a pane or tray window opens there, not in full
 - Dragging over the text in a tray window says that it replaces it
 - Desks with many cells no longer slow the opening of a window as much
 - After a move, an open page follows renames of what it is in now

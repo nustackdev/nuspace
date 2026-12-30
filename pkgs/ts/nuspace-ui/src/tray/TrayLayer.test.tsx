@@ -7,6 +7,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "../cell/Cell";
+import { addPage, closeAddPage } from "../core/addPage";
 import { knownDesks } from "../core/desks";
 import { currentRoute, linksOf, resetRouter } from "../core/router";
 import { type Desk, type Link, register } from "../core/wire";
@@ -266,6 +267,34 @@ describe("one place for a cell", () => {
 	it("keeps home on the stage, as there is nowhere to go", () => {
 		go("/c/@growth");
 		expect(labels(menuOf(stage().querySelector("header")))).not.toContain("Open in tray");
+	});
+});
+
+describe("a page added inside", () => {
+	const add = (el: Element | null | undefined, parent: string) => {
+		pick(el, "Add page inside");
+		act(() => {
+			closeAddPage();
+			addPage("nuspace.page", parent);
+		});
+		settle();
+		return space.cells.at(-1)?.id as string;
+	};
+
+	it("shows in the window that it was asked from, and off a row on the stage", () => {
+		put("release");
+		const made = add(document.querySelector('[data-tray-item="release"]'), "release");
+		expect(getTrays().order).toEqual([made]);
+		expect(onIt()).toEqual(["plan"]);
+		const other = add(host.querySelector('aside a[href="/c/@growth"]'), "growth");
+		expect(onIt()).toEqual([other]);
+		expect(getTrays().order).toEqual([made]);
+	});
+
+	it("shows in the pane that it was asked from", () => {
+		go("/d/work/s");
+		const made = add(stage().querySelector('[data-viewer="release"] header'), "release");
+		expect(onIt()).toEqual(["plan", made, "team"]);
 	});
 });
 
