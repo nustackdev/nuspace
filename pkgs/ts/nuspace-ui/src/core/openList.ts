@@ -5,7 +5,7 @@
 
 import { useNodeSelect } from "@nustackdev/ui-kit";
 import { useEffect } from "react";
-import { type Route, useRoute } from "./router";
+import { linksOf, type Route, useRoute } from "./router";
 import { emitViewers, type Link, VIEWERS } from "./wire";
 
 /**
@@ -18,14 +18,18 @@ export function useListening(): boolean {
 
 /** What the stage shows, null while that isn't known: then what is open stays. */
 function onStage(route: Route): Link[] | null {
-	if (route.kind === "pending") return null;
-	return route.kind === "solo" ? [{ cell: route.cell, params: route.params }] : [];
+	return route.kind === "pending" ? null : linksOf(route);
+}
+
+/** The same Cells give the same list, wherever each of them is. */
+function sorted(links: Link[] | null): Link[] | null {
+	return links && [...links].sort((a, b) => (a.cell < b.cell ? -1 : 1));
 }
 
 /** Say what is open. Mount it once. */
 export function useOpenList(): void {
 	const listening = useListening();
-	const list = JSON.stringify(onStage(useRoute()));
+	const list = JSON.stringify(sorted(onStage(useRoute())));
 	useEffect(() => {
 		const cells: Link[] | null = JSON.parse(list);
 		if (listening && cells) emitViewers("viewers.open", { cells });

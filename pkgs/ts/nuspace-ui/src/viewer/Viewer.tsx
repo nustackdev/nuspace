@@ -31,6 +31,7 @@ export function Viewer({
 	const place = usePlace(cell);
 	return (
 		<Frame
+			cell={cell}
 			label={place.name}
 			header={header ? <ViewerHeader cell={cell} place={place} onClose={onClose} /> : null}
 		>

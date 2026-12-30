@@ -4,6 +4,7 @@
 // One tree per window:
 //
 //   viewers                    what the window shows, wherever that is
+//   desks                      the desks of the space, the same in all windows
 //   menu                       the Recipes that `+` and `/` offer
 //   sidebar                    which Cells are unfolded
 //   cells                      the Cells that are listed, wherever that is
@@ -25,6 +26,7 @@ import { emit, register as kitRegister, type NodeEntry, serializeQuery } from "@
 // -- Addresses ----------------------------------------------------------------
 
 export const VIEWERS: Path = ["viewers"];
+export const DESKS: Path = ["desks"];
 export const MENU: Path = ["menu"];
 export const SIDEBAR: Path = ["sidebar"];
 export const CELLS: Path = ["cells"];
@@ -60,6 +62,7 @@ export function cellHref(cell: string, params: Params = {}): string {
 /** The node types of nuspace, as `_wire_type` spells them in Python. */
 export const TYPES = {
 	viewers: "Viewers",
+	desks: "Desks",
 	menu: "Menu",
 	sidebar: "Sidebar",
 	cells: "Cells",
@@ -122,18 +125,55 @@ export type ListedCell = Look & { inside: boolean; fixed: boolean };
 
 /** `in/<id>`: the `Branch` of a Cell that is unfolded or open as it is, and of `ROOT`. Null once it is neither. */
 export const inProp = (id: string) => `in/${id}` as const;
-/** `cell/<id>`: a `ListedCell`, for each in a branch. */
+/** `cell/<id>`: a `ListedCell`, for each in a branch or on a desk. */
 export const cellProp = (id: string) => `cell/${id}` as const;
 
 export type CellsProps = {
 	[branch: `in/${string}`]: Branch | null;
-	[cell: `cell/${string}`]: ListedCell;
+	/** Null for one on a desk that isn't in the space. */
+	[cell: `cell/${string}`]: ListedCell | null;
 };
 
 /** Not there yet: the server doesn't listen, as the window is starting. */
 export type ViewersProps = {
 	/** Of the Cells that are open, those that aren't in the space. */
 	missing: string[];
+};
+
+/**
+ * What a Cell on a desk is held by: the link that was put there, and the one
+ * that was followed in it since, which is what shows (web/items.py).
+ */
+export type Links = { original: Link; recent?: Link };
+/** `share` is the part of the height it takes. Those of a column add up to 1. */
+export type Pane = Links & { share: number };
+/** Panes on top of each other. `width` is in px, the default one without. */
+export type Column = { width?: number; panes: Pane[] };
+/** One Cell on a desk, alone. */
+export type CellItem = Links & { id: string; kind: "cell" };
+/** Columns side by side: two panes or more, and each Cell once. */
+export type Strip = { id: string; kind: "strip"; columns: Column[] };
+export type Item = CellItem | Strip;
+/** Its items from top to bottom. */
+export type Desk = { name: string; items: Item[] };
+
+/** `desk/<id>`: a `Desk`, null once it is deleted. */
+export const deskProp = (id: string) => `desk/${id}` as const;
+
+export type DesksProps = {
+	/** The desks as the sidebar has them. Not there until the server says it. */
+	order?: string[];
+	[desk: `desk/${string}`]: Desk | null;
+};
+
+/** An item without its id, which is what it is kept by. */
+export type KeptItem = Omit<CellItem, "id"> | Omit<Strip, "id">;
+/** What changes on one desk: items set or new, ids gone, and all ids in their order. */
+export type ItemsWrite = {
+	desk: string;
+	sets: Record<string, KeptItem>;
+	deletes: string[];
+	order: string[];
 };
 
 /** How a Run is doing. */
@@ -270,6 +310,16 @@ export type Events = {
 		/** Which Cell an address names: a path, or "/". Answered by the command `address.found`. */
 		"address.find": { address: string };
 	};
+	Desks: {
+		/** Last. The ids are made here. */
+		"desk.create": { desk: string } & Desk;
+		"desk.rename": { desk: string; name: string };
+		/** Right before the desk `before`, "" for last. */
+		"desk.move": { desk: string; before: string };
+		"desk.delete": { desk: string };
+		/** On one desk or on some at once: all of it, or nothing. */
+		"items.write": { writes: ItemsWrite[] };
+	};
 	Sidebar: {
 		"cell.fold": { cell: string; open: boolean };
 		/** Answered by the command `page.added`. */
@@ -308,6 +358,14 @@ export function emitViewers<E extends keyof Events["Viewers"]>(
 	fields: Events["Viewers"][E],
 ): void {
 	emit(VIEWERS, event, fields);
+}
+
+/** Send an event about the desks. */
+export function emitDesks<E extends keyof Events["Desks"]>(
+	event: E,
+	fields: Events["Desks"][E],
+): void {
+	emit(DESKS, event, fields);
 }
 
 /** Send an event of the sidebar. */

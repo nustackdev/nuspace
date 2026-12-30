@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Pages show side by side and stacked on a desk, each item with an address
 - Add desks to a space, with one called Favorites, the same in all windows
 - Every cell has a menu, in the sidebar and in its header
 - Pages and drags use the same names and links as the rest of a window

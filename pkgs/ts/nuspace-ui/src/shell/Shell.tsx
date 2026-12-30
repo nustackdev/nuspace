@@ -34,8 +34,8 @@ import {
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useNewPageShortcut } from "../core/addPage";
 import { useAddress } from "../core/address";
+import { openRule } from "../core/open";
 import { useOpenList } from "../core/openList";
-import { openRule } from "../core/router";
 import {
 	SIDEBAR_RAIL_PX,
 	shellRoot,

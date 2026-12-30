@@ -11,6 +11,7 @@
 //
 //   tokens.css         document tokens, both themes
 //   shell.ts           the frame: sidebar beside the stage
+//   desk.ts            a desk on the stage: its header, columns, panes, and drops there
 //   viewer.ts          a Viewer: its frame, its header and its body
 //   document.ts        class recipes for the document surface
 //   cell.ts            a Cell shown as it is
@@ -31,6 +32,7 @@
 
 export * from "./blockframe";
 export * from "./cell";
+export * from "./desk";
 export * from "./document";
 export * from "./drag";
 export * from "./menu";

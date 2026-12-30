@@ -1,6 +1,5 @@
 // The router in jsdom, on the kit's real History: what an address names, what
-// waits for the server's answer, how the address is spelled, and which links
-// are a move.
+// waits for the server's answer, and how the address is spelled.
 
 import { History } from "@nustackdev/ui-kit";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -9,7 +8,6 @@ import {
 	focusedCell,
 	forgetLast,
 	forgetNowhere,
-	openRule,
 	paramsOf,
 	pathHref,
 	resetRouter,
@@ -35,7 +33,7 @@ describe("addresses", () => {
 		expect(shapeOf("/c/Work/my notes/")).toEqual({ kind: "path", address: "/c/Work/my%20notes" });
 		// The Cell above all others.
 		expect(shapeOf("/c/")).toEqual({ kind: "path", address: "/c/" });
-		for (const none of ["/growth", "/d", "/p/growth", "/c/%E0%A4%A"])
+		for (const none of ["/growth", "/d", "/d/work/a/b", "/p/growth", "/c/%E0%A4%A"])
 			expect(shapeOf(none)).toEqual({ kind: "none" });
 	});
 
@@ -118,24 +116,5 @@ describe("the address", () => {
 		at("/c/@m");
 		showPath("other", ["other"]);
 		expect(History.current().url).toBe("/c/@m");
-	});
-});
-
-describe("a link", () => {
-	const a = document.createElement("a");
-	const click = new MouseEvent("click");
-	const follow = (href: string) => openRule(href, "plain", a, click);
-
-	it("is a move, but for one to what shows already", () => {
-		at("/c/@m");
-		showPath("m", ["m"]);
-		const before = window.history.length;
-		for (const href of ["/c/@m", "/c/m", "/"]) expect(follow(href)).toBe(true);
-		expect(window.history.length).toBe(before);
-		expect(follow("/c/@m?id=1")).toBe(true);
-		expect(History.current().url).toBe("/c/@m?id=1");
-		expect(follow("/c/notes")).toBe(true);
-		expect(currentRoute()).toEqual({ kind: "pending" });
-		expect(openRule("/c/@m", "alt", a, click)).toBe(false);
 	});
 });

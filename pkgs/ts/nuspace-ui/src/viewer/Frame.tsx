@@ -4,18 +4,22 @@
 import { ScrollArea } from "@nustackdev/ui-kit";
 import type { ReactNode } from "react";
 import { viewerBody, viewerBodyScroll, viewerBodyViewport, viewerFrame } from "../design";
+import { VIEWER_ATTR } from "./reveal";
 
 export function Frame({
+	cell,
 	label,
 	header,
 	children,
 }: {
+	/** The Cell it is of, if any: what finds it on the screen. */
+	cell?: string;
 	label?: string;
 	header?: ReactNode;
 	children: ReactNode;
 }) {
 	return (
-		<section className={viewerFrame} aria-label={label || undefined}>
+		<section className={viewerFrame} aria-label={label || undefined} {...{ [VIEWER_ATTR]: cell }}>
 			{header}
 			<ScrollArea className={viewerBodyScroll} viewportClassName={viewerBodyViewport}>
 				<div className={viewerBody}>{children}</div>

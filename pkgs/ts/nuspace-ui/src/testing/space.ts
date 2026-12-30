@@ -25,10 +25,17 @@ import {
 	type CellProps,
 	type Crumb,
 	cellProp,
+	DESKS,
+	type Desk,
+	deskProp,
+	type Item,
+	type ItemsWrite,
 	inProp,
 	type KindProps,
 	type LastRun,
 	type Link,
+	type Links,
+	type ListedCell,
 	type Look,
 	MEMBERSHIP,
 	MENU,
@@ -199,6 +206,8 @@ export type Space = {
 	classify: (id: string, cls: string[]) => void;
 	/** Another window puts the Blocks of the open Page into these rows. */
 	arrange: (id: string, rows: Row[]) => void;
+	/** Another window changes the desks: all of them, in order. */
+	desk: (desks: Record<string, Desk>) => void;
 	/** Tell how the last Run of a Cell does. */
 	ran: (id: string, run: Partial<LastRun>) => void;
 	/** The Run of a Cell moves on: it failed, ended well, or goes on. */
@@ -214,6 +223,8 @@ export type SpaceOptions = {
 	recipes?: Recipe[];
 	/** The Cells that are unfolded in the sidebar. */
 	unfolded?: string[];
+	/** The desks of the space, in order. */
+	desks?: Record<string, Desk>;
 	/** The Cells that are open from the start. */
 	opens?: string[];
 	/** Leave the window booting: the nodes are there and nothing is in them. */
@@ -237,6 +248,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	const heard: Heard[] = [];
 	let waiting: Heard[] = [];
 	let count = 0;
+	let desks: Record<string, Desk> = { ...options.desks };
 
 	// -- Reading the Cells
 
@@ -379,21 +391,43 @@ export function openSpace(options: SpaceOptions = {}): Space {
 
 	// -- The tab
 
+	/** What a list says of a Cell, null for one that isn't in the space. */
+	const listed = (id: string): ListedCell | null => {
+		const c = find(id);
+		if (!c) return null;
+		return { ...lookOf(c), inside: inside(id).length > 0, fixed: c.cls.includes("block") };
+	};
+
+	/** The Cells that a link on a desk leads to. */
+	const onDesks = () =>
+		Object.values(desks)
+			.flatMap((d) => d.items)
+			.flatMap((i): Links[] => (i.kind === "cell" ? [i] : i.columns.flatMap((c) => c.panes)))
+			.flatMap(({ original, recent }) => [original.cell, ...(recent ? [recent.cell] : [])]);
+
+	/** Those that are others now, and their order. */
+	const drawDesks = (next: Record<string, Desk>) => {
+		const props: Record<string, unknown> = { order: Object.keys(next) };
+		for (const id of new Set([...Object.keys(desks), ...Object.keys(next)]))
+			if (desks === next || desks[id] !== next[id]) props[deskProp(id)] = next[id] ?? null;
+		desks = next;
+		send(DESKS, TYPES.desks, props);
+		drawSidebar();
+	};
+
 	/** The whole tree: what is folded now goes out as null. */
 	const drawSidebar = (folded: string[] = []) => {
 		const props: Record<string, unknown> = {};
 		for (const id of folded) props[inProp(id)] = null;
 		for (const id of [ROOT, ...unfolded, ...shown]) {
 			const limit = limits.get(id) ?? STEP;
-			const listed = inside(id).slice(0, limit);
-			props[inProp(id)] = { cells: listed.map((c) => c.id), more: inside(id).length > limit };
-			for (const c of listed)
-				props[cellProp(c.id)] = {
-					...lookOf(c),
-					inside: inside(c.id).length > 0,
-					fixed: c.cls.includes("block"),
-				};
+			const next = inside(id)
+				.slice(0, limit)
+				.map((c) => c.id);
+			props[inProp(id)] = { cells: next, more: inside(id).length > limit };
+			for (const id of next) props[cellProp(id)] = listed(id);
 		}
+		for (const id of onDesks()) props[cellProp(id)] = listed(id);
 		send(CELLS, TYPES.cells, props);
 		send(SIDEBAR, TYPES.sidebar, { unfolded });
 	};
@@ -502,6 +536,41 @@ export function openSpace(options: SpaceOptions = {}): Space {
 				drawSidebar();
 				break;
 			}
+			case "desk.create": {
+				const { name, items } = ev as unknown as Desk;
+				drawDesks({ ...desks, [text("desk")]: { name, items } });
+				break;
+			}
+			case "desk.rename": {
+				const id = text("desk");
+				drawDesks({ ...desks, [id]: { ...desks[id], name: text("name") } });
+				break;
+			}
+			case "desk.delete": {
+				const { [text("desk")]: _, ...left } = desks;
+				drawDesks(left);
+				break;
+			}
+			case "desk.move": {
+				const { [text("desk")]: moved, ...left } = desks;
+				const next = Object.entries(left);
+				const at = next.findIndex(([id]) => id === ev.before);
+				next.splice(at < 0 ? next.length : at, 0, [text("desk"), moved]);
+				drawDesks(Object.fromEntries(next));
+				break;
+			}
+			case "items.write": {
+				const next = { ...desks };
+				for (const { desk, sets, deletes, order } of ev.writes as ItemsWrite[]) {
+					const held = new Map(next[desk].items.map((i) => [i.id, i]));
+					for (const id of deletes) held.delete(id);
+					for (const [id, item] of Object.entries(sets)) held.set(id, { id, ...item } as Item);
+					const items = order.map((id) => held.get(id) as Item);
+					next[desk] = { ...next[desk], items };
+				}
+				drawDesks(next);
+				break;
+			}
 			case "page.add": {
 				const made = make(text("recipe"), text("parent"));
 				const failed = typeof made === "string";
@@ -594,18 +663,21 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	});
 	erase([]);
 	init(VIEWERS, TYPES.viewers);
+	init(DESKS, TYPES.desks);
 	init(MENU, TYPES.menu);
 	init(SIDEBAR, TYPES.sidebar);
 	init(CELLS, TYPES.cells);
 	init(RUNS, TYPES.runs);
 	init(PAGES, TYPES.pages);
 	watch(VIEWERS, "viewers.open", "address.find");
+	watch(DESKS, "desk.create", "desk.rename", "desk.move", "desk.delete", "items.write");
 	watch(SIDEBAR, "cell.fold", "page.add", "cell.move");
 	watch(CELLS, "cell.more");
 	watch(PAGES, "page.restart");
 	if (!booting) {
 		send(MENU, TYPES.menu, { recipes });
 		show(options.opens ?? []);
+		drawDesks(desks);
 	}
 
 	return {
@@ -630,6 +702,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 		},
 		detach,
 		arrange,
+		desk: drawDesks,
 		look: (id, look) => {
 			Object.assign(find(id) as Cell, look);
 			for (const open of asked) if (runsHere(open)) drawPage(open);

@@ -99,7 +99,9 @@ export function ViewerHeader({
 						<BreadcrumbPage className={viewerHeaderName}>
 							<Tooltip overflow>
 								<TooltipTrigger asChild>
-									<span className={viewerHeaderTitle}>{name}</span>
+									<span data-drag-title className={viewerHeaderTitle}>
+										{name}
+									</span>
 								</TooltipTrigger>
 								<TooltipContent side="right">{name}</TooltipContent>
 							</Tooltip>

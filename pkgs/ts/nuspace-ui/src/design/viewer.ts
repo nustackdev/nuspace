@@ -18,10 +18,15 @@ import { chromeBar } from "./shell";
  *
  * A size container, both ways: the air under a page's last block is a third
  * of the Viewer's height (tokens.css `--spacing-doc-tail`).
+ *
+ * One that was asked for while it shows already flashes (`data-flash`,
+ * ../viewer/reveal.ts): the focus ring's outline, inside its edge, fading in
+ * and out.
  */
 export const viewerFrame = cn(
 	"[container-type:size] relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden",
-	"bg-nuspace-viewer",
+	"bg-nuspace-viewer outline-2 -outline-offset-2 outline-transparent outline-solid",
+	"transition-[outline-color] duration-300 motion-reduce:transition-none data-[flash]:outline-ring",
 );
 
 /**

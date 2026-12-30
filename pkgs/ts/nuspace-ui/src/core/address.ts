@@ -2,11 +2,19 @@
 // address says the path of the Cell on the stage, also when that is renamed or
 // moved. What is known and what it means is ./router.ts.
 
-import { useEntry } from "@nustackdev/ui-kit";
+import { History, useEntry } from "@nustackdev/ui-kit";
 import { useEffect } from "react";
 import { useListening } from "./openList";
 import { usePlace } from "./place";
-import { forgetLast, forgetNowhere, setFound, shapeOf, showPath, useRoute } from "./router";
+import {
+	deskHref,
+	forgetLast,
+	forgetNowhere,
+	setFound,
+	shapeOf,
+	showPath,
+	useRoute,
+} from "./router";
 import { ADDRESS_FOUND, type AddressFound, emitViewers, ROOT, register, TYPES } from "./wire";
 
 register(TYPES.viewers, {
@@ -34,6 +42,13 @@ export function useAddress(): void {
 		if (!listening) forgetNowhere();
 		else if (address) emitViewers("address.find", { address });
 	}, [listening, address]);
+
+	// That of a desk is that of its first item.
+	const item = route.kind === "item" ? deskHref(route.desk, route.item.id) : "";
+	// biome-ignore lint/correctness/useExhaustiveDependencies: again when the address moves, as it may be that of the desk.
+	useEffect(() => {
+		if (item) History.replace(item);
+	}, [item, url]);
 
 	useEffect(() => {
 		if (place.missing) forgetLast(cell);
