@@ -53,6 +53,10 @@ class SidebarRef(Emits, ui.Ref):
         """A new Page is asked for: ``{token, recipe, parent}``."""
         return Changed(self, "page.add")
 
+    def on_move(self) -> Changed:
+        """A Cell is to go into another, or elsewhere in its own: ``{cell, into, before}``, ``before`` ``""`` for last."""
+        return Changed(self, "cell.move")
+
 
 class AddressFound(Command):
     """Answers which Cell an address names, ``""`` for none."""

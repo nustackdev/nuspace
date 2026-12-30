@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Add moving a cell anywhere in the space, with a free name there
 - A click opens a page at once, and Back returns to where you were
 - Call what shows a cell a viewer, apart from where it sits
 - Add what all drags share: the chip under the pointer, and scrolling near an edge

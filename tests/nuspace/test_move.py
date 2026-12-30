@@ -1,0 +1,97 @@
+"""Moving Cells in the sidebar: where they land, under which name, and what stays where it is."""
+
+from __future__ import annotations
+
+import pytest
+from opened import OpenedSpace
+from window import Window, until
+
+import nu
+import nuspace
+from nucell.cell import Cell, add
+from nucell.store import ROOT
+
+
+pytestmark = pytest.mark.timeout(60)
+
+CELLS = ("cells",)
+
+
+async def test_a_cell_moves_with_all_inside_it_and_its_page_goes_on(tmp_path):
+    space = OpenedSpace(tmp_path / "it")
+
+    async def made(parent, name):
+        await space.run(add(parent, name))
+        return await space.run(nu.Str(Cell.from_id(parent) / name))
+
+    async def inside(cell):
+        return await space.run(Cell.from_id(cell).children().map(lambda one: one.name).to_list())
+
+    async with space, Window(space.port) as window:
+
+        async def move(cell, into, before=""):
+            await window.says(("sidebar",), "cell.move", cell=cell, into=into, before=before)
+
+        async def lists(cell, *names):
+            def said():
+                held = window.tree.get(CELLS, {})
+                ids = (held.get(f"in/{cell}") or {}).get("cells", [])
+                return [held.get(f"cell/{id}", {}).get("name") for id in ids]
+
+            await until(lambda: said() == list(names), f"{names} in {cell}, not {said()}")
+
+        team, plan, notes = [await made(ROOT, name) for name in ("team", "plan", "notes")]
+        (page,) = await space.run(nuspace.add("nuspace.page", ROOT))
+        (text,) = await space.run(nuspace.add("nuspace.markdown", page, text="hi"))
+        sys, web = [await space.run(nu.Str(Cell.from_path(path))) for path in ("/sys", "/web")]
+        await window.go(f"/c/@{page}")
+        at = await until(lambda: window.run_of(page))
+        await window.says(("sidebar",), "cell.fold", cell=team, open=True)
+
+        # Among its own, to the end and before one.
+        await move(team, ROOT)
+        await lists(ROOT, "sys", "web", "plan", "notes", "page", "team")
+        await move(page, ROOT, plan)
+        await lists(ROOT, "sys", "web", "page", "plan", "notes", "team")
+        await move(notes, ROOT, notes)
+        await lists(ROOT, "sys", "web", "page", "plan", "team", "notes")
+
+        # Into another, with a number where its name is taken there but not where it was.
+        await made(team, "page")
+        await made(ROOT, "page-2")
+        await move(page, team)
+        await lists(team, "page", "page-2")
+        # What its address is spelled from.
+        node = window.tree[at]
+        await until(lambda: [one["name"] for one in node["trail"]] == ["team"])
+        assert node["name"] == "page-2"
+        assert window.run_of(page) == at
+        assert await inside(page) == ["markdown"]
+        await move(plan, team, page)
+        await lists(team, "page", "plan", "page-2")
+        # One that is no longer there to be before: it comes last.
+        await move(notes, team, sys)
+        await lists(team, "page", "plan", "page-2", "notes")
+        await move(page, ROOT, sys)
+        # Its new name is taken at the top.
+        await lists(ROOT, "page-2-2", "sys", "web", "team", "page-2")
+
+        # All of it is refused, and nothing is written.
+        gone = await made(ROOT, "gone")
+        await space.run(Cell.from_id(gone).detach())
+        ctl = await space.run(nu.Str(Cell.from_path("/sys/ctl")))
+        for cell, into in (
+            *((team, team), (team, plan), (text, team), (sys, team), (web, ROOT), (ctl, ROOT)),
+            *((plan, sys), (plan, ctl), (plan, text), (plan, gone), (gone, ROOT), (plan, "nope")),
+            *(("nope", plan), (ROOT, plan)),
+        ):
+            await move(cell, into)
+        await move(plan, ROOT)
+        await lists(ROOT, "page-2-2", "sys", "web", "team", "page-2", "plan")
+        assert await inside(team) == ["page", "notes"]
+        assert await inside(page) == ["markdown"]
+        assert await inside(ctl) == []
+        assert "ctl" in await inside(sys)
+        assert window.tree[CELLS][f"cell/{sys}"]["fixed"] is True
+        assert window.tree[CELLS][f"cell/{plan}"]["fixed"] is False
+    assert space.said.read_text().count("could not do it") == 14

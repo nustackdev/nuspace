@@ -191,7 +191,7 @@ async def test_the_sidebar_follows_the_space(tmp_path):
         (second,) = await space.run(nuspace.add("nuspace.page", ROOT))
         of_nucell = [await space.run(nu.Str(Cell.from_path(path))) for path in ("/sys", "/web")]
         await lists(ROOT, *of_nucell, first, second)
-        page = {"name": "page-2", **PAGE, "inside": False}
+        page = {"name": "page-2", **PAGE, "inside": False, "fixed": False}
         await until(lambda: window.tree[CELLS].get(f"cell/{second}") == page)
         for _ in range(2):
             await window.says(side, "cell.fold", cell=first, open=True)
