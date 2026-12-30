@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A Block stays where it is when what it is dropped into is gone
 - Any cell can be moved into any other, and a page added inside it
 - A page added from a pane or tray window opens there, not in full
 - Dragging over the text in a tray window says that it replaces it

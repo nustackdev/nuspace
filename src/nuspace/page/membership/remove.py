@@ -44,7 +44,8 @@ class Remove:
 
         def move(asked: nu.Ref) -> nu.Nu:
             block, into = Cell.from_id(asked["block"]), Cell.from_id(asked["into"])
-            may = nu.And(blocks().to_list().contains(block.id), into.id != Here.cell)
+            there = into.path().is_null().not_()
+            may = nu.And(blocks().to_list().contains(block.id), into.id != Here.cell, there)
             # On another Page it is in no row, so it comes last.
             return logged(nu.IfDo(kv.atomic(may), put(nu.List.of(block.id), into.id)))
 
