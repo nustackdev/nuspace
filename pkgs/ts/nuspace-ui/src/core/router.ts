@@ -281,6 +281,12 @@ export function openSolo(link: Link): void {
 		History.push(cellHref(link.cell, link.params));
 }
 
+/** Leave what the stage shows for the first Page: "/", which doesn't come back to it. */
+export function openHome(): void {
+	setLast(null);
+	History.push("/");
+}
+
 /** An item of a desk. Nothing when it shows already. */
 export function openItem(desk: string, item: string): void {
 	const route = currentRoute();

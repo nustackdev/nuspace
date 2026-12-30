@@ -1,11 +1,13 @@
 // The open list: all that this window shows, `{cell, params}` for each Cell,
-// each once. The server has exactly that open, and doesn't know where on the
-// screen it is. It gets the whole list, once it listens and whenever it is
-// another one.
+// each once: the stage first, then the open windows of the tray. The server has
+// exactly that open, and doesn't know where on the screen it is. It gets the
+// whole list, once it listens and whenever it is another one. A Cell that only
+// goes from one place to another sends nothing.
 
 import { useNodeSelect } from "@nustackdev/ui-kit";
-import { useEffect } from "react";
-import { linksOf, type Route, useRoute } from "./router";
+import { useEffect, useRef } from "react";
+import { openWindows, trayLink, useTrays } from "../tray/store";
+import { linksOf, useRoute } from "./router";
 import { emitViewers, type Link, VIEWERS } from "./wire";
 
 /**
@@ -16,22 +18,24 @@ export function useListening(): boolean {
 	return useNodeSelect(VIEWERS, (n) => Array.isArray(n?.props.missing));
 }
 
-/** What the stage shows, null while that isn't known: then what is open stays. */
-function onStage(route: Route): Link[] | null {
-	return route.kind === "pending" ? null : linksOf(route);
-}
-
-/** The same Cells give the same list, wherever each of them is. */
-function sorted(links: Link[] | null): Link[] | null {
-	return links && [...links].sort((a, b) => (a.cell < b.cell ? -1 : 1));
-}
-
-/** Say what is open. Mount it once. */
+/** Say what is open. While the stage isn't known, what is open stays. Mount it once. */
 export function useOpenList(): void {
 	const listening = useListening();
-	const list = JSON.stringify(sorted(onStage(useRoute())));
+	const route = useRoute();
+	const windows = openWindows(useTrays()).map(trayLink);
+	const cells: Link[] | null = route.kind === "pending" ? null : [...linksOf(route), ...windows];
+	// The same whatever the order, and whatever the order of the params.
+	const list = JSON.stringify(
+		cells?.map(({ cell, params }) => [cell, Object.entries(params).sort()]).sort(),
+	);
+	/** What this session has heard last. */
+	const said = useRef<string | undefined>(undefined);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `list` says when it is another one.
 	useEffect(() => {
-		const cells: Link[] | null = JSON.parse(list);
-		if (listening && cells) emitViewers("viewers.open", { cells });
+		if (!listening) said.current = undefined;
+		else if (cells && said.current !== list) {
+			said.current = list;
+			emitViewers("viewers.open", { cells });
+		}
 	}, [listening, list]);
 }

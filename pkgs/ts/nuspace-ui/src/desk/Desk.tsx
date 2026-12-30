@@ -26,6 +26,7 @@ import {
 	deskRow,
 	deskRowViewport,
 	deskStripArea,
+	stageFill,
 } from "../design";
 import { dragSource } from "../drag/payload";
 import { DropRegion } from "../stage/DropRegion";
@@ -98,7 +99,7 @@ function OneItem({ route }: { route: Extract<Route, { kind: "item" }> }) {
 		/>
 	);
 
-	if (item.kind === "cell") return viewer(focus);
+	if (item.kind === "cell") return <div className={stageFill}>{viewer(focus)}</div>;
 	return (
 		<div className={deskStripArea}>
 			<ScrollArea

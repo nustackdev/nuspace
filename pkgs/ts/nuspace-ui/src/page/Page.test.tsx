@@ -524,13 +524,13 @@ describe("the kind of a Page", () => {
 
 	it("is as wide as it says, with space under it or none", () => {
 		openKind({ [VIEW.width]: "board", [VIEW.gutter]: false }, block("a", "p"));
-		expect(column().className).toContain("max-w-doc-board");
+		expect(column().className).toContain("--page-cap:var(--page-board)");
 		expect($("[data-page-tail]")).toBeNull();
 	});
 
 	it("is a document where it says nothing", () => {
 		openKind({ [VIEW.width]: undefined, [VIEW.gutter]: undefined }, block("a", "p"));
-		expect(column().className).toContain("max-w-doc-page");
+		expect(column().className).toContain("--page-cap:var(--doc-grid-width)");
 		expect($("[data-page-tail]").className).toContain("cursor-text");
 		expect(host.querySelector("[data-block-gutter]")).not.toBeNull();
 	});

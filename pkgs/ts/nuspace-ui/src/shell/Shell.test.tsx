@@ -539,13 +539,21 @@ describe("the menu of a cell", () => {
 	it("has what can be done with it where it is, and restarts only a page that is open", () => {
 		open({ cells: [...CELLS, plain("team")] });
 		expect(menuOf(row("plan"))).toEqual([
+			"Open",
 			"Open to the side",
 			"Open in a new desk",
+			"Open in tray",
 			"Copy link",
 			"Add page inside",
 		]);
 		close();
-		expect(menuOf(row("team"))).toEqual(["Open to the side", "Open in a new desk", "Copy link"]);
+		expect(menuOf(row("team"))).toEqual([
+			"Open",
+			"Open to the side",
+			"Open in a new desk",
+			"Open in tray",
+			"Copy link",
+		]);
 		close();
 		expect(menuOf(header())).toEqual([
 			"Open in a new desk",
@@ -566,7 +574,13 @@ describe("the menu of a cell", () => {
 		pick("Open to the side");
 		expect(shows()).toEqual(["growth", "plan", "team"]);
 		expect(document.title).toBe("team · Untitled");
-		expect(menuOf(header())).toEqual(["Open in full", "Copy link", "Add page inside", "Restart"]);
+		expect(menuOf(header())).toEqual([
+			"Open in full",
+			"Open in tray",
+			"Copy link",
+			"Add page inside",
+			"Restart",
+		]);
 		pick("Open in full");
 		expect(shows()).toEqual(["growth"]);
 		menuOf(header());

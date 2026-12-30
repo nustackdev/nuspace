@@ -58,9 +58,10 @@ export const deskRowViewport = "overscroll-x-contain";
  * The columns, side by side, edge to edge: the column handle on each one's
  * right is the hairline between them. Nothing shrinks to fit: the row
  * scrolls instead. A new column at the end is a
- * drop on the last pane's right edge.
+ * drop on the last pane's right edge. What the tray's side covers is added at
+ * the end, so the last column scrolls out from under it.
  */
-export const deskColumns = "relative flex h-full";
+export const deskColumns = "relative flex h-full pr-[var(--tray-inset,0px)]";
 
 /**
  * A column's width, as an inline style value: `null` for the stage's full

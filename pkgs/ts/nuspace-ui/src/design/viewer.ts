@@ -93,7 +93,10 @@ export const viewerBodyViewport =
  * What the body scrolls: the page, inside the Viewer's frame: 20 on top and
  * bottom (`--spacing-doc-pad-y`), none at the sides. There the grid's own
  * gutters are the frame, their outer 4 of air the gap to the Viewer's edge
- * ("Page grid", tokens.css).
+ * ("Page grid", tokens.css). What covers the bottom of the Viewer
+ * (`--tray-bottom`) is added there, so the end scrolls clear of it.
  */
-export const viewerBody =
-	"relative flex min-w-0 flex-1 flex-col py-doc-pad-y font-display text-text-primary";
+export const viewerBody = cn(
+	"relative flex min-w-0 flex-1 flex-col pt-doc-pad-y font-display text-text-primary",
+	"pb-[calc(var(--spacing-doc-pad-y)_+_var(--tray-bottom,0px))]",
+);

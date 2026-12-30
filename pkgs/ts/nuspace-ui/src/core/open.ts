@@ -1,26 +1,35 @@
-// Where a Cell shows, and what a click on a link does.
+// Where a Cell shows, every way to open one, and what a click on a link does.
 //
-// A window shows a Cell once. What puts it somewhere takes it from where it was:
+// A window shows a Cell once. What puts it somewhere takes it from where it was,
+// with the params it shows with there:
 //
-//   in full       by itself on the stage. From a desk, the desk keeps it, and
-//                 Back returns there
-//   beside        next to the pane that has the focus (../desk/open.ts)
+//   in full        by itself on the stage. From a desk, the desk keeps it, and
+//                  Back returns there
+//   beside         next to the pane that has the focus (../desk/open.ts)
 //   in a new desk  a new desk with it alone. The desk it is on keeps it too
+//   in the tray    a window of its own. It leaves the desk, and a stage that
+//                  shows it by itself goes home. Not home itself, as there is
+//                  nothing else to go to
+//
+// What the stage comes to show leaves the tray by itself (../tray/store.ts).
 //
 // A link inside a Viewer goes to its Cell where that shows already, else the
 // Viewer shows it in its place: a pane of a desk keeps the link it had
-// (./router.ts `navigate`). A link outside of any, as a row of the sidebar is,
-// opens in full. From a desk the params go along: those it shows with there.
+// (./router.ts `navigate`), and a window of the tray stays where it is. A link
+// outside of any, as a row of the sidebar is, opens in full.
 
-import { type AnchorRule, defaultAnchorRule, parseQuery } from "@nustackdev/ui-kit";
+import { type AnchorRule, defaultAnchorRule, nodeAt, parseQuery } from "@nustackdev/ui-kit";
 import * as M from "../desk/model";
+import { closeTrayWindow, inTray, openTrayWindow, retargetTray, trayLink } from "../tray/store";
 import { cellAround, revealViewer } from "../viewer/reveal";
-import { knownDesks, writeDesks } from "./desks";
+import { changeDesk, knownDesks, writeDesks } from "./desks";
 import {
+	currentDesk,
 	currentRoute,
 	linksOf,
 	navigate,
 	openDesk,
+	openHome,
 	openItem,
 	openPane,
 	openSolo,
@@ -28,7 +37,18 @@ import {
 	shapeOf,
 	whenFound,
 } from "./router";
-import { emitViewers, type Item, type Link, type Params } from "./wire";
+import {
+	type Branch,
+	CELLS,
+	cellProp,
+	emitViewers,
+	type Item,
+	inProp,
+	type Link,
+	type Look,
+	type Params,
+	ROOT,
+} from "./wire";
 
 /** On a link to a strip: the Cell of the pane that gets the focus there. */
 export const PANE_ATTR = "data-opens-pane";
@@ -39,16 +59,19 @@ export type Where =
 	/** By itself on the stage. */
 	| { kind: "full"; params: Params }
 	/** On the desk that shows, maybe on another item of it. */
-	| { kind: "desk"; desk: string; item: Item; params: Params };
+	| { kind: "desk"; desk: string; item: Item; params: Params }
+	/** In the tray, its window open or not. */
+	| { kind: "tray"; params: Params };
 
 export function whereIs(cell: string): Where {
 	const route = currentRoute();
 	const shown = linksOf(route).find((link) => link.cell === cell);
-	if (route.kind === "solo" && shown) return { kind: "full", params: shown.params };
-	if (route.kind !== "item") return { kind: "none" };
-	const { desk } = route;
-	// What the stage shows comes first.
-	for (const item of [route.item, ...(knownDesks()?.[desk]?.items ?? [])]) {
+	if (shown && route.kind === "solo") return { kind: "full", params: shown.params };
+	if (shown && route.kind === "item")
+		return { kind: "desk", desk: route.desk, item: route.item, params: shown.params };
+	if (inTray(cell)) return { kind: "tray", params: trayLink(cell).params };
+	const desk = currentDesk();
+	for (const item of knownDesks()?.[desk]?.items ?? []) {
 		const link = M.shownLinks(item).find((one) => one.cell === cell);
 		if (link) return { kind: "desk", desk, item, params: link.params };
 	}
@@ -66,8 +89,20 @@ function goTo(cell: string, where: Where): void {
 	if (where.kind === "desk") {
 		if (where.item.kind === "strip") openPane(where.desk, where.item.id, cell);
 		else openItem(where.desk, where.item.id);
-	}
+	} else if (where.kind === "tray") openTrayWindow(trayLink(cell));
 	revealViewer(cell, true);
+}
+
+/** Take a Cell away from where it shows. */
+function takeAway(cell: string, where: Where): void {
+	if (where.kind === "full") openHome();
+	else if (where.kind === "tray") closeTrayWindow(cell);
+	else if (where.kind === "desk") {
+		const { id, kind } = where.item;
+		changeDesk(where.desk, (d) =>
+			kind === "strip" ? M.closePane(d, id, cell) : M.closeItem(d, id),
+		);
+	}
 }
 
 /** Whether `cell` shows, and then it is gone to. */
@@ -97,10 +132,37 @@ export function openInNewDesk(link: Link): void {
 	openNewDesk([{ id, kind: "cell", original: withParams(link) }]);
 }
 
+/**
+ * The Page that "/" leads to: the first one at the top, as far as the sidebar
+ * knows them. The server decides it, by the same rule (`_find`, web/opening.py).
+ */
+function homePage(): string {
+	const props = nodeAt(CELLS)?.props ?? {};
+	const top = (props[inProp(ROOT)] as Branch | undefined)?.cells ?? [];
+	return top.find((id) => (props[cellProp(id)] as Look | undefined)?.kind === "page") ?? "";
+}
+
+/** Whether `cell` can't go to the tray: it is home, by itself on the stage. */
+export function staysOnStage(cell: string): boolean {
+	return whereIs(cell).kind === "full" && cell === homePage();
+}
+
+export function openInTray(link: Link): void {
+	const { cell } = link;
+	const where = whereIs(cell);
+	if (where.kind === "tray") goTo(cell, where);
+	else if (!staysOnStage(cell)) {
+		takeAway(cell, where);
+		openTrayWindow(withParams(link, where));
+	}
+}
+
 /** Follow `link` out of the Viewer of `from`, "" when it is in none. */
 function follow(link: Link, from: string): void {
 	if (!from) openInFull(link);
-	else if (link.cell === from || !goToShown(link.cell)) navigate(link, from);
+	else if (link.cell !== from && goToShown(link.cell)) return;
+	else if (whereIs(from).kind === "tray") retargetTray(from, link);
+	else navigate(link, from);
 }
 
 /** The rule for a click on a link in the app. */
@@ -119,10 +181,9 @@ export const openRule: AnchorRule = (href, gesture, anchor, event) => {
 	} else if (
 		to.kind === "pending" &&
 		shape.kind === "path" &&
-		currentRoute().kind === "item" &&
-		from
+		["desk", "tray"].includes(whereIs(from).kind)
 	) {
-		// Which Cell it is decides whether the pane stays on its desk.
+		// Which Cell it is decides whether the pane or the window shows it.
 		emitViewers("address.find", { address: shape.address });
 		whenFound(shape.address, (cell) => {
 			if (cell) follow({ cell, params }, from);

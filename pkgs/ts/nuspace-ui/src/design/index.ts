@@ -15,6 +15,7 @@
 //   viewer.ts          a Viewer: its frame, its header and its body
 //   document.ts        class recipes for the document surface
 //   cell.ts            a Cell shown as it is
+//   tray.ts            the tray: where it sits, its windows, a drop on it
 //   sidebar.ts         the sidebar: header, footer, section, row, action row
 //   menu.ts            the menu of a Cell, and the rows of the menus of Recipes: the / menu, Add page
 //   drag.ts             what rides under the pointer in a drag
@@ -38,4 +39,5 @@ export * from "./drag";
 export * from "./menu";
 export * from "./shell";
 export * from "./sidebar";
+export * from "./tray";
 export * from "./viewer";

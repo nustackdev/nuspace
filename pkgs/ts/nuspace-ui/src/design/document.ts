@@ -22,17 +22,35 @@ import { cn, commandSurfaceClasses } from "@nustackdev/ui-kit";
  * A page's width: its grid at its widest, never wider than its Viewer, centred
  * in it. `doc` is the reading measure, `board` a dashboard's, `full` the whole
  * Viewer. The gutters keep their width, the content track takes the rest.
+ *
+ * Where something covers the right of the Viewer (`--page-inset`, 0 elsewhere)
+ * the page moves only as much as it has to: not at all when it is clear of it,
+ * else to the left, then, at the left edge, it gets narrower down to a floor
+ * (`--page-floor`, 480). Below that its right is covered. It is all CSS, so it
+ * follows a drag of that edge without jumps.
+ *
+ *   n  natural width  min(cap, viewer)
+ *   a  room left      viewer - inset
+ *   w  width          max(min(n, a), min(n, floor))
+ *   l  left           max(0, min((viewer - n) / 2, a - w))
  */
 export type PageWidth = "doc" | "board" | "full";
 
 const PAGE_CAP: Record<PageWidth, string> = {
-	doc: "max-w-doc-page",
-	board: "max-w-doc-board",
-	full: "",
+	doc: "[--page-cap:var(--doc-grid-width)]",
+	board: "[--page-cap:var(--page-board)]",
+	full: "[--page-cap:100%]",
 };
 
 export function docPageWidth(width: PageWidth = "doc"): string {
-	return cn("mx-auto w-full", PAGE_CAP[width]);
+	return cn(
+		PAGE_CAP[width],
+		"[--page-n:min(var(--page-cap),100%)]",
+		"[--page-a:calc(100%_-_var(--page-inset,0px))]",
+		"[--page-w:max(min(var(--page-n),var(--page-a)),min(var(--page-n),var(--page-floor)))]",
+		"w-(--page-w) max-w-full",
+		"ml-[max(0px,min(calc((100%_-_var(--page-n))_/_2),calc(var(--page-a)_-_var(--page-w))))]",
+	);
 }
 
 /**

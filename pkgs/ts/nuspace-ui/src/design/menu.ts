@@ -12,8 +12,8 @@
 import { cn, menuItemVariants } from "@nustackdev/ui-kit";
 
 /**
- * A Cell's menu, off a tree row or its header: one width for both, wide
- * enough that a label and its shortcut caps never crowd each other.
+ * A Cell's menu, off a tree row, its header or its window in the tray: one
+ * width for all, wide enough that a label and its shortcut caps never crowd each other.
  */
 export const cellMenu = "w-64";
 

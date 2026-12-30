@@ -102,6 +102,18 @@ export const shellSplitHandleNarrow = "pointer-events-none";
 export const shellStage = "relative flex min-h-0 min-w-0 flex-1";
 
 /**
+ * What the tray covers of the stage: from the right, the window at the side,
+ * and from the bottom, those at the bottom. Each surface says what it does with
+ * the first (`stageFill`, ./desk.ts `deskColumns`), and the body of every Viewer ends above the second.
+ */
+export function shellStageInset(right: number, bottom: number): Record<string, string> {
+	return { "--tray-inset": `${right}px`, "--tray-bottom": `${bottom}px` };
+}
+
+/** Around a Viewer that fills the stage, drawing nothing: its Page keeps clear of the tray's side. */
+export const stageFill = "contents [--page-inset:var(--tray-inset,0px)]";
+
+/**
  * The stage's split panel: positioned, and its own stacking layer, so what
  * stacks inside the stage stays inside it.
  */

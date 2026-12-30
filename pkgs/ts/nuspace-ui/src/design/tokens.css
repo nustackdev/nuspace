@@ -77,6 +77,11 @@
 	--doc-gutter: calc(2 * var(--doc-air) + var(--doc-slot)); /* 32 a + b + a */
 	--doc-measure: 37rem; /* 592 the content track at its widest            */
 	--doc-grid-width: calc(var(--doc-measure) + 2 * var(--doc-gutter)); /* 656 */
+	/* A board page's grid at its widest: 1024, the common breakpoint a grid of
+	 * charts and tables is laid out for. And the narrowest the tray's side
+	 * makes a page before it covers it (./document.ts docPageWidth). */
+	--page-board: 64rem;
+	--page-floor: 30rem; /* 480 */
 	--doc-grid: [gutter-l] var(--doc-gutter) [content] minmax(0, 1fr) [gutter-r] var(--doc-gutter);
 }
 
@@ -121,15 +126,6 @@
 	 * construction, not by files happening to agree. 34px, off the 4px grid
 	 * on purpose: a 28px chrome button with 3px of air above and below. */
 	--spacing-chrome: 2.125rem;
-
-	/* max-w-doc-page: the page's grid at its widest, both gutters and the
-	 * measure. See "Page grid" in :root above. */
-	--container-doc-page: var(--doc-grid-width);
-
-	/* max-w-doc-board: a board page's grid at its widest, gutters included.
-	 * A dashboard's width: 1024, the common breakpoint a grid of charts and
-	 * tables is laid out for. */
-	--container-doc-board: 64rem;
 
 	/* p-doc-*, w-doc-*, gap-doc-* */
 	--spacing-doc-air: var(--doc-air); /* 4   a, the air around a slot      */

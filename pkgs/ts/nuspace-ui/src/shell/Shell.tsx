@@ -12,8 +12,11 @@
 //
 // Every link is an ordinary anchor whose href is where it goes. The kit's
 // catcher on the shell's root turns a plain click into a move of the page
-// (../core/router.ts), and the stage follows it. Cmd, Shift and middle clicks,
-// and addresses outside the app, are the browser's.
+// (../core/open.ts), and the stage or a window of the tray follows it. Cmd,
+// Shift and middle clicks, and addresses outside the app, are the browser's.
+//
+// Over both and outside of them is the tray (../tray/TrayLayer.tsx). What it
+// covers of the stage is told to the stage in CSS (`shellStageInset`).
 //
 // A narrow window (`SIDEBAR_NARROW_PX`) keeps the split mounted and untouched,
 // and only draws it differently: the panel held at the rail's width, the
@@ -31,7 +34,7 @@ import {
 	SIDEBAR_WIDTH,
 	useAnchorCatcher,
 } from "@nustackdev/ui-kit";
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNewPageShortcut } from "../core/addPage";
 import { useAddress } from "../core/address";
 import { openRule } from "../core/open";
@@ -48,6 +51,7 @@ import {
 	shellSideSlot,
 	shellSplitHandleNarrow,
 	shellStage,
+	shellStageInset,
 	shellStageSlot,
 } from "../design";
 import { useDragScroll } from "../drag/autoscroll";
@@ -64,6 +68,7 @@ import {
 import { Sidebar } from "../sidebar/Sidebar";
 import { SidebarRail } from "../sidebar/SidebarRail";
 import { Stage } from "../stage/Stage";
+import { TrayLayer } from "../tray/TrayLayer";
 import { useTitle } from "./title";
 
 /** Also a link to what shows already closes it, which is no move. */
@@ -82,6 +87,10 @@ export function Shell() {
 	const split = useRef<ResizablePanelGroupHandle | null>(null);
 	const narrow = useSidebarNarrow();
 	const overlay = useSidebarOverlay() && narrow;
+
+	const [main, setMain] = useState<HTMLElement | null>(null);
+	const [trayInset, setTrayInset] = useState(0);
+	const [trayBottom, setTrayBottom] = useState(0);
 
 	useSidebarShortcut();
 	useNewPageShortcut();
@@ -147,11 +156,22 @@ export function Shell() {
 					{...(narrow ? { tabIndex: -1, "aria-hidden": true } : {})}
 				/>
 				<ResizablePanel id="shell-main" className={shellStageSlot}>
-					<main className={shellStage} inert={overlay}>
+					<main
+						ref={setMain}
+						className={shellStage}
+						style={shellStageInset(trayInset, trayBottom)}
+						inert={overlay}
+					>
 						<Stage />
 					</main>
 				</ResizablePanel>
 			</ResizablePanelGroup>
+			<TrayLayer
+				stage={main}
+				inert={overlay}
+				onInset={setTrayInset}
+				onBottomInset={setTrayBottom}
+			/>
 			{overlay ? <div aria-hidden="true" className={shellScrim} onClick={closeOverlay} /> : null}
 		</div>
 	);

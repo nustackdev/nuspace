@@ -3,14 +3,13 @@
 // desk it is a new column, and on an empty one the first item. Each is the move
 // of a drop there (./dnd.ts), so a click and a drop do the same.
 
-import { goToShown, withParams } from "../core/open";
+import { withParams } from "../core/open";
 import { currentRoute, openDesk, openPane, openSolo } from "../core/router";
 import type { Link } from "../core/wire";
 import type { Payload } from "../drag/payload";
 import { canDrop, dropOn, dropOnSolo, type Target } from "./dnd";
 
 export function openToTheSide(link: Link): void {
-	if (goToShown(link.cell)) return;
 	const route = currentRoute();
 	const payload: Payload = { kind: "link", link: withParams(link) };
 	if (route.kind === "solo") {
