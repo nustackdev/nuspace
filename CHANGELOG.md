@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Call what shows a cell a viewer, apart from where it sits
 - Add what all drags share: the chip under the pointer, and scrolling near an edge
 - Adding to a cell with thousands inside, and restarting blocks, stays fast in big spaces
 - The sidebar shows all of a space, any cell opens, and dots say what runs

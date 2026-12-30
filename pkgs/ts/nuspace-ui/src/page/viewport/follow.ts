@@ -4,7 +4,7 @@
 // it moves the view only as much as what is in it moved.
 //
 // Growth is heard with a ResizeObserver on the Page's content and on the
-// viewport itself (a pane made shorter is growth too). A scroll that moves
+// viewport itself (a Viewer made shorter is growth too). A scroll that moves
 // the body down never pauses: only a move up does, so a smooth scroll to the
 // end, or the browser clamping the top when content shrinks, keeps following.
 

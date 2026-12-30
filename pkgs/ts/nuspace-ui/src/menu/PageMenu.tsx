@@ -1,5 +1,5 @@
 // The menu of a Page, the same wherever the Page is: a row of the sidebar
-// (../sidebar/CellsTree.tsx) and the header over it (../solo/PaneHeader.tsx),
+// (../sidebar/CellsTree.tsx) and the header over it (../viewer/ViewerHeader.tsx),
 // each off its `...` and a right-click.
 //
 //   Copy link         its permalink, which survives renames and moves, with

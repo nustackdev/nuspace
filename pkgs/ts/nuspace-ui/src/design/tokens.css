@@ -4,7 +4,7 @@
  * This file adds NO colors. Every value below either points at a kit L2
  * semantic role (which already flips per theme) or is a geometry value picked
  * off the 4px grid in space-radius.md. The one color of the frame, the fill
- * of the pane, is in ./theme.css.
+ * of the Viewer, is in ./theme.css.
  *
  * Why this file exists at all: the kit is a compact, IDE-like kit for
  * devtools and dashboards, and it describes panels. A nuspace page is a
@@ -50,8 +50,8 @@
 	 *
 	 * a is air (`--doc-air`), b is one control's slot (`--doc-slot`), c is
 	 * the content. A gutter is a + b + a: one control, centred, held 4 off
-	 * the content and 4 off the pane's edge. The slot is kept whether its
-	 * control shows or not, so nothing moves when it does. The pane has no
+	 * the content and 4 off the Viewer's edge. The slot is kept whether its
+	 * control shows or not, so nothing moves when it does. The Viewer has no
 	 * side pad and a block no side pad of its own: the outer a is the frame,
 	 * the inner a is the air between a control and the text.
 	 *
@@ -59,7 +59,7 @@
 	 * which opens a line below it. Both are kit `IconButton`s at sm. The gutters are fixed and the content track
 	 * takes the rest (`minmax(0, 1fr)`), so one template serves every width:
 	 * the page caps its own width at `--doc-grid-width` and the content
-	 * stops at the measure, a narrow pane squeezes it and the gutters stay put.
+	 * stops at the measure, a narrow Viewer squeezes it and the gutters stay put.
 	 *
 	 * Here in :root and not only in @theme because the template is a raw
 	 * value (`grid-cols-(--doc-grid)`), not a theme scale.
@@ -109,7 +109,7 @@
 
 	/* h-chrome: the one height every strip of window chrome shares - the
 	 * sidebar's header and footer, the rail's head, every
-	 * pane header (./shell.ts chromeBar).
+	 * Viewer's header (./shell.ts chromeBar).
 	 * One token so the rules across the top of the window line up by
 	 * construction, not by files happening to agree. 34px, off the 4px grid
 	 * on purpose: a 28px chrome button with 3px of air above and below. */
@@ -149,18 +149,18 @@
 	                               * first line, which starts at 8
 	                               * (`--spacing-doc-line`): 8 + 10 - 12.   */
 	--spacing-doc-tail: 30cqh; /* The air under the last block, a third of
-	                           * the pane's height, whatever the page. A
-	                           * page that ends at the pane's bottom has its
+	                           * the Viewer's height, whatever the page. A
+	                           * page that ends at the Viewer's bottom has its
 	                           * last blocks at the bottom of the screen, where
 	                           * reading them hurts the neck, and nowhere to
-	                           * click to start writing. The pane's height,
-	                           * not the window's: the pane is a size
-	                           * container (`shellPane`). Clicking it lands in
+	                           * click to start writing. The Viewer's height,
+	                           * not the window's: the Viewer is a size
+	                           * container (`viewerFrame`). Clicking it lands in
 	                           * the end-of-page ghost, see `docTail`.      */
-	--spacing-doc-pad-y: 1.25rem; /* 20  the pane's frame at the top and
+	--spacing-doc-pad-y: 1.25rem; /* 20  the Viewer's frame at the top and
                                 * bottom. None at the sides: there the
                                 * gutter's outer a is the frame, and the
-                                * text starts 28 in from the pane's edge.
+                                * text starts 28 in from the Viewer's edge.
                                 * 20 on top keeps the first block clear of
                                 * the header, which names the page.     */
 }

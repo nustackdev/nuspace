@@ -1,4 +1,4 @@
-// The Page on the pane's scroller, by its kind: what it reports of the scroll
+// The Page on the Viewer's scroller, by its kind: what it reports of the scroll
 // and the size, the commands of its program, whether it follows its end, and
 // whether only the Blocks near the view are mounted.
 
@@ -13,7 +13,7 @@ import { applyWindowed } from "./virtualize";
 
 /** What the Blocks are drawn on (../List.tsx). */
 export type Viewport = {
-	/** The pane's scroller, there once the Page is mounted. */
+	/** The Viewer's scroller, there once the Page is mounted. */
 	viewport: RefObject<HTMLElement | null>;
 	/** For the element around the Blocks: its growth is the Page's. */
 	content: RefObject<HTMLDivElement | null>;
@@ -31,10 +31,10 @@ export function useViewport(
 	const viewport = useRef<HTMLElement | null>(null);
 	const content = useRef<HTMLDivElement | null>(null);
 	const handle = useRef<WindowedListHandle | null>(null);
-	// The pane scrolls, and the pane is not the Page's (../../solo/Solo.tsx).
+	// The Viewer scrolls, and the Viewer is not the Page's (../../viewer/Viewer.tsx).
 	useLayoutEffect(() => {
-		const pane = "[data-radix-scroll-area-viewport]";
-		viewport.current = content.current?.closest<HTMLElement>(pane) ?? null;
+		const scroller = "[data-radix-scroll-area-viewport]";
+		viewport.current = content.current?.closest<HTMLElement>(scroller) ?? null;
 	}, []);
 
 	// A windowed List takes its commands through its list, which reaches a

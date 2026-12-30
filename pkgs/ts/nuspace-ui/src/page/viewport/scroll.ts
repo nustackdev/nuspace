@@ -1,6 +1,6 @@
-// Viewport's scroll: the program drives the pane's scroller and reads where it
+// Viewport's scroll: the program drives the Viewer's scroller and reads where it
 // is. The browser's half of the category (../ref.ts, names in
-// ../../core/wire.ts); the viewport is the pane's (../../solo/Solo.tsx).
+// ../../core/wire.ts); the viewport is the Viewer's (../../viewer/Viewer.tsx).
 //
 //   viewport.scroll_to  command {to: top|bottom|block, block?, smooth, seq}:
 //                       one shot, applied once per new seq; the seq applied

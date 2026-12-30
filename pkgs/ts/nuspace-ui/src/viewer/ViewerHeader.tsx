@@ -28,16 +28,16 @@ import type { SoloCell } from "../core/solo";
 import { type Crumb, cellHref } from "../core/wire";
 import {
 	chromeButton,
-	paneCrumbHere,
-	paneCrumbLink,
-	paneCrumbList,
-	paneCrumbParent,
-	paneCrumbSep,
-	paneCrumbs,
-	paneHeader,
-	paneHeaderActions,
-	paneHeaderName,
-	paneHeaderTitle,
+	viewerCrumbHere,
+	viewerCrumbLink,
+	viewerCrumbList,
+	viewerCrumbParent,
+	viewerCrumbSep,
+	viewerCrumbs,
+	viewerHeader,
+	viewerHeaderActions,
+	viewerHeaderName,
+	viewerHeaderTitle,
 } from "../design";
 import { CellIcon } from "../icon/CellIcon";
 import { PageContextMenu, PageDropdownContent } from "../menu/PageMenu";
@@ -47,48 +47,48 @@ function crumbsOf(trail: Crumb[]): (Crumb | "fold")[] {
 	return trail.length > 2 ? [trail[0], "fold", trail[trail.length - 1]] : trail;
 }
 
-export function PaneHeader({ solo }: { solo: SoloCell }) {
+export function ViewerHeader({ solo }: { solo: SoloCell }) {
 	const { cell, name, trail } = solo;
 	const page = solo.kind === "page";
 	const header = (
-		<header className={paneHeader}>
-			<Breadcrumb className={paneCrumbs}>
-				<BreadcrumbList className={paneCrumbList}>
+		<header className={viewerHeader}>
+			<Breadcrumb className={viewerCrumbs}>
+				<BreadcrumbList className={viewerCrumbList}>
 					{crumbsOf(trail).map((c) =>
 						c === "fold" ? (
 							<Fragment key="fold">
-								<BreadcrumbItem className={paneCrumbParent}>
+								<BreadcrumbItem className={viewerCrumbParent}>
 									<BreadcrumbEllipsis />
 								</BreadcrumbItem>
-								<BreadcrumbSeparator className={paneCrumbSep} />
+								<BreadcrumbSeparator className={viewerCrumbSep} />
 							</Fragment>
 						) : (
 							<Fragment key={c.id}>
 								<BreadcrumbItem
-									className={paneCrumbParent}
+									className={viewerCrumbParent}
 									icon={<CellIcon look={c} id={c.id} size="md" />}
 								>
 									<Tooltip overflow>
 										<TooltipTrigger asChild>
-											<BreadcrumbLink className={paneCrumbLink} href={cellHref(c.id)}>
+											<BreadcrumbLink className={viewerCrumbLink} href={cellHref(c.id)}>
 												{c.name}
 											</BreadcrumbLink>
 										</TooltipTrigger>
 										<TooltipContent side="bottom">{c.name}</TooltipContent>
 									</Tooltip>
 								</BreadcrumbItem>
-								<BreadcrumbSeparator className={paneCrumbSep} />
+								<BreadcrumbSeparator className={viewerCrumbSep} />
 							</Fragment>
 						),
 					)}
 					<BreadcrumbItem
-						className={paneCrumbHere}
+						className={viewerCrumbHere}
 						icon={<CellIcon look={solo} id={cell} size="md" />}
 					>
-						<BreadcrumbPage className={paneHeaderName}>
+						<BreadcrumbPage className={viewerHeaderName}>
 							<Tooltip overflow>
 								<TooltipTrigger asChild>
-									<span className={paneHeaderTitle}>{name}</span>
+									<span className={viewerHeaderTitle}>{name}</span>
 								</TooltipTrigger>
 								<TooltipContent side="right">{name}</TooltipContent>
 							</Tooltip>
@@ -97,7 +97,7 @@ export function PaneHeader({ solo }: { solo: SoloCell }) {
 				</BreadcrumbList>
 			</Breadcrumb>
 			{page ? (
-				<div className={paneHeaderActions}>
+				<div className={viewerHeaderActions}>
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
 							<IconButton variant="ghost" size="sm" aria-label="Page menu" className={chromeButton}>

@@ -82,7 +82,7 @@ export const sidebarBody = "flex flex-col gap-2.5 px-2 py-1 outline-hidden";
 const sidebarBarPad = "gap-0.5 pr-2 pl-3";
 
 /**
- * The fixed top bar, lined up with the panes' headers: the stage is flat and
+ * The fixed top bar, lined up with the Viewers' headers: the stage is flat and
  * starts at the window's top, so the bar is a header's 34px, and its buttons
  * sit on the headers' center line.
  */

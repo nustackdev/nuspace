@@ -1,6 +1,6 @@
-// A pane's scroller in jsdom: the harness the Viewport tests share.
+// A Viewer's scroller in jsdom: the harness the Viewport tests share.
 //
-// A PageRun node at `PATH`, and a body wired as a pane wires its PageRun:
+// A PageRun node at `PATH`, and a body wired as a Viewer wires its PageRun:
 // a kit ScrollArea whose viewport is the scroller, a content element inside
 // it, and the hooks under test called with both (`draw`). jsdom has no
 // layout, so the viewport's is faked: 100 tall, `box.width` wide, content
@@ -59,7 +59,7 @@ export function grow(to: number) {
 let host: HTMLDivElement;
 let root: Root;
 
-/** The pane's scroller. */
+/** The Viewer's scroller. */
 export function viewport(): HTMLElement {
 	return host.querySelector("[data-slot=scroll-area-viewport]") as HTMLElement;
 }
@@ -108,7 +108,7 @@ export const events = () =>
 			return [event, fields];
 		});
 
-/** The hooks under test, on the pane's scroller and the Page's content. */
+/** The hooks under test, on the Viewer's scroller and the Page's content. */
 export type Hooks = (
 	viewport: RefObject<HTMLElement | null>,
 	content: RefObject<HTMLElement | null>,

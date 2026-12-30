@@ -19,9 +19,9 @@ import { cn, commandSurfaceClasses } from "@nustackdev/ui-kit";
 /* ============================== Page + column ============================ */
 
 /**
- * A page's width: its grid at its widest, never wider than its pane, centred
+ * A page's width: its grid at its widest, never wider than its Viewer, centred
  * in it. `doc` is the reading measure, `board` a dashboard's, `full` the whole
- * pane. The gutters keep their width, the content track takes the rest.
+ * Viewer. The gutters keep their width, the content track takes the rest.
  */
 export type PageWidth = "doc" | "board" | "full";
 
@@ -51,8 +51,8 @@ export const docContentTrack = "col-[content] row-start-1 min-w-0";
  * The column of blocks. Each child is a `docRow`, and the ones that are not
  * (the tail, the slash menu) span it or sit over it.
  *
- * No pad of its own: above the first block the pane's top frame is the air
- * (`paneBody`), the page's name being the header's. Under the last block
+ * No pad of its own: above the first block the Viewer's top frame is the air
+ * (`viewerBody`), the page's name being the header's. Under the last block
  * the tail is the air.
  */
 export function docColumn(width: PageWidth = "doc"): string {
@@ -60,9 +60,9 @@ export function docColumn(width: PageWidth = "doc"): string {
 }
 
 /**
- * What stands in the pane when there is no Page to draw: it failed, the
+ * What stands in the Viewer when there is no Page to draw: it failed, the
  * address leads nowhere, or the space has none. In the document grid's content
- * track, centred in the pane's height, with its one way out under it.
+ * track, centred in the Viewer's height, with its one way out under it.
  */
 export const docPageAbsent = cn(docRow, docPageWidth(), "flex-1 content-center");
 
@@ -101,7 +101,7 @@ export const docGhost = (hinted: boolean) =>
  * large, obvious place to click to start writing, which is what every
  * document surface people already use does. `cursor-text` is the promise;
  * `docGhost` below the last block is what the click lands in. It takes all
- * the room the pane has left. A page that nothing is added to has no line to
+ * the room the Viewer has left. A page that nothing is added to has no line to
  * land in, so it makes no promise: the plain arrow.
  */
 export function docTail(adds: boolean): string {
@@ -189,7 +189,7 @@ export const docGutterControls = "sticky top-2 flex";
 
 /**
  * The box a press off the blocks drags out to select them. The selection's
- * Afterglow wash and line, sharp, over everything in the pane and in the way of
+ * Afterglow wash and line, sharp, over everything in the Viewer and in the way of
  * nothing. Placed in viewport coordinates by the page.
  */
 export const docBoxSelect = cn(
@@ -235,11 +235,11 @@ export const docProgramLoadingLineShort = "w-1/3";
 
 /* ============================== Page skeleton =========================== */
 
-// What a pane shows while its page is on the way, at boot and on a switch
+// What a Viewer shows while its page is on the way, at boot and on a switch
 // alike: a few blocks, as kit `Skeleton` bars on the same grid the real page
 // uses, so nothing moves sideways when it lands.
 
-/** The whole placeholder, filling the pane's scroll surface. */
+/** The whole placeholder, filling the Viewer's scroll surface. */
 export const docSkeleton = "flex min-w-0 flex-1 flex-col";
 
 /** One block's worth: text lines in the content track, at the block's pad. */

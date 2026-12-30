@@ -10,8 +10,8 @@
 // menu, and the density rule for a document surface.
 //
 //   tokens.css         document tokens, both themes
-//   shell.ts           the frame: sidebar beside the stage, and the pane on it
-//   pane.ts            one pane: its header and body
+//   shell.ts           the frame: sidebar beside the stage
+//   viewer.ts          a Viewer: its frame, its header and its body
 //   document.ts        class recipes for the document surface
 //   cell.ts            a Cell shown as it is
 //   sidebar.ts         the sidebar: header, footer, section, row, action row
@@ -34,6 +34,6 @@ export * from "./cell";
 export * from "./document";
 export * from "./drag";
 export * from "./menu";
-export * from "./pane";
 export * from "./shell";
 export * from "./sidebar";
+export * from "./viewer";
