@@ -16,12 +16,14 @@ import { deskDropGlide, deskDropRefused, deskDropRegion, stageArea } from "../de
 import {
 	canDrop,
 	canDropOnSolo,
-	canOpenInFull,
 	dropInFull,
 	dropOn,
 	dropOnSolo,
 	dropSays,
+	idleInFull,
 	whyNot,
+	whyNotInFull,
+	whyNotOnSolo,
 } from "../desk/dnd";
 import { dragging, dragKind, readDrag } from "../drag/payload";
 import { aimAt, type Box, regionOf, type Shown, type StageAim } from "./aim";
@@ -32,16 +34,19 @@ type Aimed = { aim: StageAim; label: string; refused: boolean; box: Box };
 /** What a drop there says, and whether it is refused. Null where nothing is to be said. */
 function judge(shown: Shown, aim: StageAim): Pick<Aimed, "label" | "refused"> | null {
 	const payload = dragging();
-	if (aim.kind === "full")
-		return canOpenInFull(payload) ? { label: "Open in full", refused: false } : null;
+	const no = (why: string | null) => (why ? { label: why, refused: true } : null);
+	if (aim.kind === "full") {
+		if (idleInFull(payload)) return null;
+		return no(whyNotInFull(payload)) ?? { label: "Open in full", refused: false };
+	}
 	if (aim.kind === "beside") {
-		if (shown.kind !== "solo" || !canDropOnSolo(payload, shown.cell)) return null;
+		if (shown.kind !== "solo") return null;
+		if (!canDropOnSolo(payload, shown.cell)) return no(whyNotOnSolo(payload));
 		const { label } = dropSays(null, { kind: "onto", desk: "", item: "", edge: aim.edge });
 		return { label, refused: false };
 	}
 	if (canDrop(payload, aim)) return { label: dropSays(payload, aim).label, refused: false };
-	const why = whyNot(payload, aim);
-	return why ? { label: why, refused: true } : null;
+	return no(whyNot(payload, aim));
 }
 
 export function DropRegion({ shown, children }: { shown: Shown; children: ReactNode }) {

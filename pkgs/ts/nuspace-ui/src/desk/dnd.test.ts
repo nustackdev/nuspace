@@ -5,29 +5,34 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { knownDesks } from "../core/desks";
 import { currentRoute, focusedCell, resetRouter } from "../core/router";
 import type { CellItem, Desk, Item, Link, Pane, Strip } from "../core/wire";
+import type { Payload } from "../drag/payload";
 import { openSpace, page, type Space } from "../testing/space";
 import { closeTrayWindow, getTrays, openTrayWindow } from "../tray/store";
 import {
 	ALREADY_IN_DESK,
 	canDrop,
 	canDropOnSolo,
-	canOpenInFull,
 	dropDoes,
 	dropInFull,
 	dropInNewDesk,
 	dropInTray,
 	dropOn,
 	dropOnSolo,
+	dropSays,
+	idleInFull,
 	idleInTray,
 	NO_HOME_IN_TRAY,
 	NO_NESTING,
+	NO_STRIP_IN_FULL,
 	NO_STRIP_IN_TRAY,
 	onScreen,
 	planDrop,
 	refusal,
 	type Target,
 	whyNot,
+	whyNotInFull,
 	whyNotInTray,
+	whyNotOnSolo,
 } from "./dnd";
 import type { Drop } from "./model";
 import { shown } from "./model";
@@ -418,7 +423,6 @@ describe("a drop in a window", () => {
 	});
 
 	it("shows by itself what is dropped in the middle, and the desk keeps it", () => {
-		expect(canOpenInFull({ kind: "item", desk: DESK, item: "ssssss" })).toBe(false);
 		dropInFull({ kind: "pane", desk: DESK, item: "ssssss", cell: "b" });
 		expect(currentRoute()).toMatchObject({ kind: "solo", cell: "b" });
 		expect(deskOf(DESK)).toEqual(sketch(world()[DESK]));
@@ -458,7 +462,9 @@ describe("a drop beside a cell that shows by itself", () => {
 	it("takes nothing that can't sit beside it: itself, or a whole strip", () => {
 		const whole = { kind: "item", desk: DESK, item: "ssssss" } as const;
 		expect(canDropOnSolo(link("solo"), "solo")).toBe(false);
+		expect(whyNotOnSolo(link("solo"))).toBeNull();
 		expect(canDropOnSolo(whole, "solo")).toBe(false);
+		expect(whyNotOnSolo(whole)).toBe(NO_NESTING);
 		expect(canDropOnSolo({ kind: "item", desk: DESK, item: "aaaaaa" }, "solo")).toBe(true);
 		expect(canDropOnSolo(null, "solo")).toBe(true);
 		dropOnSolo(whole, L("solo"), "right");
@@ -576,5 +582,136 @@ describe("a drop of what is in the tray", () => {
 		dropInNewDesk(link("o2"));
 		expect(currentRoute()).toMatchObject({ kind: "item", focus: "o2" });
 		expect(made()[1][1].items[0]).toMatchObject({ original: L("o2", { b: "2" }) });
+	});
+});
+
+// Each kind of drag to each place, on a window that shows the strip of `b` and
+// `e`: what it says, "-" where nothing is offered.
+describe("from everywhere to everywhere", () => {
+	const item = (desk: string, id: string) => ({ kind: "item", desk, item: id }) as const;
+	const FROM = {
+		"a row of the tree": link("n"),
+		"that of a cell on the desk": link("d"),
+		"the header of a pane": { kind: "pane", desk: DESK, item: "ssssss", cell: "b" },
+		"a cell alone on the desk": item(DESK, "dddddd"),
+		"a strip on the desk": item(DESK, "ssssss"),
+		"a cell on another desk": item(OTHER, "oooooo"),
+		"a strip on another desk": item(OTHER, "tttttt"),
+		"a window of the tray": link("w"),
+	} as const;
+	const TO: Record<string, Target | "full" | "bar" | "window"> = {
+		title: { kind: "end", desk: DESK },
+		"another title": { kind: "end", desk: OTHER },
+		"beside a cell": { kind: "onto", desk: DESK, item: "aaaaaa", edge: "left" },
+		"beside a pane": {
+			kind: "strip",
+			desk: DESK,
+			item: "ssssss",
+			drop: { cell: "e", edge: "right" },
+		},
+		"above a pane": { kind: "strip", desk: DESK, item: "ssssss", drop: { cell: "e", edge: "top" } },
+		middle: "full",
+		bar: "bar",
+		window: "window",
+	};
+	const said = (payload: Payload, to: (typeof TO)[string]): string => {
+		if (to === "full") return whyNotInFull(payload) ?? (idleInFull(payload) ? "-" : "Open in full");
+		if (typeof to === "string") {
+			if (idleInTray(payload, to === "bar" ? null : "w")) return "-";
+			return whyNotInTray(payload) ?? (to === "bar" ? "Open in tray" : "Replace");
+		}
+		return canDrop(payload, to) ? dropSays(payload, to).label : (whyNot(payload, to) ?? "-");
+	};
+	const NOT_FULL = NO_STRIP_IN_FULL;
+	const TABLE: Record<keyof typeof FROM, string[]> = {
+		"a row of the tree": [
+			"Pin",
+			"Pin",
+			"Open to the side",
+			"New column",
+			"Place above",
+			"Open in full",
+			"Open in tray",
+			"Replace",
+		],
+		"that of a cell on the desk": [
+			"-",
+			"Move here",
+			"Open to the side",
+			"New column",
+			"Place above",
+			"Open in full",
+			"Open in tray",
+			"Replace",
+		],
+		"the header of a pane": [
+			"Move here",
+			"Move here",
+			"Open to the side",
+			"New column",
+			"Place above",
+			"Open in full",
+			"Open in tray",
+			"Replace",
+		],
+		"a cell alone on the desk": [
+			"-",
+			"Move here",
+			"Open to the side",
+			"New column",
+			"Place above",
+			"Open in full",
+			"Open in tray",
+			"Replace",
+		],
+		"a strip on the desk": [
+			"Move here",
+			"Move here",
+			NO_NESTING,
+			NO_NESTING,
+			NO_NESTING,
+			NOT_FULL,
+			NO_STRIP_IN_TRAY,
+			NO_STRIP_IN_TRAY,
+		],
+		"a cell on another desk": [
+			"Pin",
+			"Move here",
+			"Open to the side",
+			"New column",
+			"Place above",
+			"Open in full",
+			"Open in tray",
+			"Replace",
+		],
+		"a strip on another desk": [
+			"Move here",
+			"-",
+			NO_NESTING,
+			NO_NESTING,
+			NO_NESTING,
+			NOT_FULL,
+			NO_STRIP_IN_TRAY,
+			NO_STRIP_IN_TRAY,
+		],
+		"a window of the tray": [
+			"Move here",
+			"Move here",
+			"Open to the side",
+			"New column",
+			"Place above",
+			"Open in full",
+			"-",
+			"-",
+		],
+	};
+
+	beforeEach(() => {
+		openAt(`/d/${DESK}/ssssss`);
+		openTrayWindow(L("w"));
+	});
+	it.each(Object.keys(FROM) as (keyof typeof FROM)[])("%s", (from) => {
+		const all = Object.fromEntries(Object.keys(TO).map((to) => [to, said(FROM[from], TO[to])]));
+		expect(all).toEqual(Object.fromEntries(Object.keys(TO).map((to, i) => [to, TABLE[from][i]])));
 	});
 });

@@ -35,7 +35,6 @@
 
 import { knownDesks, writeDesks } from "../core/desks";
 import {
-	goToShown,
 	openInFull,
 	openInNewDesk,
 	openInTray,
@@ -294,6 +293,11 @@ function planNew(desks: Desks, payload: Landing, id: string): Desks | null {
 	return planDrop({ ...desks, [id]: newDesk() }, payload, { kind: "end", desk: id });
 }
 
+/** Why nothing goes beside a Cell that shows by itself, null for one that may, or that is it. */
+export function whyNotOnSolo(payload: Payload | null): string | null {
+	return payload && !linkOfDrag(payload) ? NO_NESTING : null;
+}
+
 /** Whether `payload` may go beside `cell`, which shows by itself. */
 export function canDropOnSolo(payload: Payload | null, cell: string): boolean {
 	const desks = knownDesks();
@@ -353,17 +357,24 @@ export function linkOfDrag(payload: Payload): Link | null {
 	return !lifted || lifted.item?.kind === "strip" ? null : M.shown(lifted.links);
 }
 
-/** Whether `payload` can open by itself: not a whole strip. One of another window may: the drop decides. */
-export function canOpenInFull(payload: Payload | null): boolean {
-	return !payload || linkOfDrag(payload) !== null;
+/** Only one Cell can show by itself. */
+export const NO_STRIP_IN_FULL = "A strip can't open in full";
+
+/** Why `payload` can't show by itself, null for one that can. One of another window may: the drop decides. */
+export function whyNotInFull(payload: Payload | null): string | null {
+	return payload && !linkOfDrag(payload) ? NO_STRIP_IN_FULL : null;
+}
+
+/** Whether it shows by itself already, so that a drop changes nothing. */
+export function idleInFull(payload: Payload | null): boolean {
+	const link = payload && linkOfDrag(payload);
+	return !!link && whereIs(link.cell).kind === "full";
 }
 
 /** Have what is dragged show by itself. The desk it is on keeps it. */
 export function dropInFull(payload: Payload): void {
 	const link = linkOfDrag(payload);
-	if (!link) return;
-	if (whereIs(link.cell).kind === "full") goToShown(link.cell);
-	else openInFull(link);
+	if (link) openInFull(link);
 }
 
 /** Why the tray refuses a drag: a whole strip, or home, as there is nothing else to show. */

@@ -108,7 +108,7 @@ function takeAway(cell: string, where: Where): void {
 }
 
 /** Whether `cell` shows, and then it is gone to. */
-export function goToShown(cell: string): boolean {
+function goToShown(cell: string): boolean {
 	const where = whereIs(cell);
 	if (where.kind !== "none") goTo(cell, where);
 	return where.kind !== "none";
