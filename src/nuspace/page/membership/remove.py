@@ -1,14 +1,16 @@
-"""``Remove``: the browser removes Blocks, and takes that back."""
+"""``Remove``: the browser removes Blocks, and takes that back, or moves one to another Page."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
 import nu
+import nustd.kv as kv
 from nucell.cell import Cell
 from nucell.run import Here
 from nuspace.page.blocks import blocks
 from nuspace.page.failing import logged
+from nuspace.page.is_page import is_page
 from nuspace.page.recipe import put
 
 
@@ -41,7 +43,15 @@ class Remove:
             gone = nu.List(asked["blocks"]).iter().filter(lambda id: Cell.from_id(id).is_top())
             return logged(put(gone.to_list(), Here.cell))
 
+        def move(asked: nu.Ref) -> nu.Nu:
+            block, page = Cell.from_id(asked["block"]), Cell.from_id(asked["page"])
+            may = nu.And(blocks().to_list().contains(block.id), page.id != Here.cell, is_page(page))
+            # Out first, so its name is in the way of no other. It is in no row there, so it comes last.
+            moved = kv.atomic(block.detach() >> put(nu.List.of(block.id), page.id))
+            return logged(nu.IfDo(kv.atomic(may), moved))
+
         return [
             nu.ReactEvery(ref.membership.on_remove(), remove),
             nu.ReactEvery(ref.membership.on_restore(), restore),
+            nu.ReactEvery(ref.membership.on_move(), move),
         ]

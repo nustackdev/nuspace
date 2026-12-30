@@ -278,6 +278,39 @@ async def test_blocks_are_put_in_rows_and_strips(space):
         await shows(strip([c], [a, one, two]), *alone(b, d))
 
 
+async def test_a_block_goes_to_another_page_and_comes_last_there(space):
+    a, b = [await space.block("yields") for _ in range(2)]
+    (other,) = await space.run(nuspace.add("nuspace.page", ROOT))
+    async with Window(space.port) as window, Window(space.port, "testing2") as there:
+        at = await shown(window, space.page, a, b)
+        strip = {"kind": "strip", "columns": [{"blocks": [id], "share": 0.5} for id in (a, b)]}
+        await window.says(at, "arrangement.reorder", rows=[strip])
+        await until(lambda: window.tree[at]["arrangement.rows"] == [strip])
+        home = space.page
+        # It has one of the same name already, and a strip.
+        space.page = other
+        taken = [await space.block("yields") for _ in range(2)]
+        opened = state(Opened, TAB).pages
+        await space.run(kv.atomic(opened.set({home: {}, other: {}})))
+        place = await shown(there, other, *taken)
+        put = {**strip, "columns": [{"blocks": [id], "share": 0.5} for id in taken]}
+        await there.says(place, "arrangement.reorder", rows=[put])
+        await until(lambda: there.tree[place]["arrangement.rows"] == [put])
+
+        await window.says(at, "membership.move", block=a, page=other)
+        alone = [{"kind": "block", "block": id} for id in (b, a)]
+        await until(lambda: window.tree[at]["arrangement.rows"] == alone[:1])
+        await until(lambda: there.tree[place]["arrangement.rows"] == [put, alone[1]])
+        assert await space.run(Cell.from_id(a).parent()) == other
+        # Not to what is no Page, and not what is no Block of this one.
+        await window.says(at, "membership.move", block=b, page=a)
+        await window.says(at, "membership.move", block=taken[0], page=home)
+        await window.says(at, "membership.remove", blocks=[b])
+        await until(lambda: window.tree[at]["arrangement.rows"] == [])
+        assert await space.run(Cell.from_id(b).parent().is_null())
+        assert there.tree[place]["arrangement.rows"] == [put, alone[1]]
+
+
 async def test_a_page_of_its_own_kind_does_what_its_line_says(space):
     await space.open("testing.notes")
 

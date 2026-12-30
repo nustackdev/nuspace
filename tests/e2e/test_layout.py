@@ -210,6 +210,27 @@ async def test_blocks_side_by_side_are_written_in_and_removed(tmp_path, browser)
     assert "failed" not in space.said.read_text()
 
 
+async def test_a_block_is_dragged_to_a_page_in_the_sidebar(tmp_path, browser):
+    space = OpenedSpace(tmp_path / "it")
+    window = await browser.new_page()
+    async with space:
+        there, _ = await _open(space, window, "one")
+        await _open(space, window, "a", "b")
+        rows = window.get_by_role("tree").locator("[data-row-page]")
+        await _grab(window, "a")
+        own = await rows.nth(1).bounding_box()
+        await window.mouse.move(own["x"] + 40, own["y"] + 10, steps=4)
+        await expect(rows.nth(1).locator("..")).to_contain_text("Already on this page")
+        to = await rows.nth(0).bounding_box()
+        await window.mouse.move(to["x"] + 40, to["y"] + 10, steps=4)
+        await expect(rows.nth(0).locator("..")).to_contain_text("Move here")
+        await window.mouse.up()
+        await _shows(window, "b")
+        await window.goto(f"http://127.0.0.1:{space.port}/c/@{there}")
+        await _shows(window, "one", "a")
+    assert "failed" not in space.said.read_text()
+
+
 async def test_a_long_page_reaches_what_is_deep_in_a_strip(tmp_path, browser):
     space = OpenedSpace(tmp_path / "it")
     window = await browser.new_page()

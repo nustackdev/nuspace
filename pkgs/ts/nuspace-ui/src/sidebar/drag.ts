@@ -100,6 +100,11 @@ export function moveHint(props: Props, row: CellRow, target: DropTarget, move: M
 	return { label: "Move inside", icon: "inside" };
 }
 
+/** What a Block over a Page's row says, `refused` why it can't go there. */
+export function blockHint(refused: string | null): Hint {
+	return refused ? { label: refused, icon: "refused" } : { label: "Move here", icon: "move" };
+}
+
 // -- The row under the pointer -----------------------------------------------
 
 /** On each drop row's box: the id of its Cell. */

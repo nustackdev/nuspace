@@ -39,6 +39,10 @@ class MembershipRef(Facet):
         """Blocks that were removed are to come back: ``{blocks}``."""
         return Changed(self._ref, "membership.restore")
 
+    def on_move(self) -> Changed:
+        """A Block is to go to another Page: ``{block, page}``."""
+        return Changed(self._ref, "membership.move")
+
     def added(self, token: nu.StrArg, *, block: nu.StrArg = "", error: nu.StrArg = "") -> nu.Nu:
         """Answer an add, with one of the two."""
         return BlockAdded(self._ref, token, block, error)

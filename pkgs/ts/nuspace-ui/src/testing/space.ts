@@ -288,6 +288,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 		"arrangement.reorder",
 		"membership.add",
 		"membership.remove",
+		"membership.move",
 		"block.restart",
 	];
 
@@ -540,6 +541,14 @@ export function openSpace(options: SpaceOptions = {}): Space {
 			case "arrangement.reorder": {
 				const open = pageAt(ev.at);
 				if (open) arrange(open, ev.rows as Row[]);
+				break;
+			}
+			case "membership.move": {
+				const moved = find(text("block"));
+				if (!moved) break;
+				detach(moved.id);
+				cells.push({ ...moved, parent: text("page") });
+				drawSidebar();
 				break;
 			}
 			case "membership.remove":

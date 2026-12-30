@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Drag a Block onto a Page in the sidebar to move it there
 - Blocks sit side by side in columns: drag them by their grip, resize, move with keys
 - Drag cells in the sidebar to reorder, nest or bring them to the top
 - Add moving a cell anywhere in the space, with a free name there

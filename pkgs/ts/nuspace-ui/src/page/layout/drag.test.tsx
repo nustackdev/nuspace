@@ -396,6 +396,15 @@ describe("a drag off a block's grip", () => {
 		expect(row("a").hasAttribute(LAYOUT_ROW)).toBe(false);
 	});
 
+	it("onto a page in the sidebar asks for the move", () => {
+		open();
+		press("c", 0, 110);
+		under = div({ [PAGE_ATTR]: "q" }, { left: 0, top: 0, width: 200, height: 28 });
+		send(at("pointermove", 10, 10));
+		send(at("pointerup", 10, 10));
+		expect(space.heard).toMatchObject([{ event: "membership.move", block: "c", page: "q" }]);
+	});
+
 	it("that never travels opens the menu and moves nothing", () => {
 		open();
 		press("b", 0, 0);

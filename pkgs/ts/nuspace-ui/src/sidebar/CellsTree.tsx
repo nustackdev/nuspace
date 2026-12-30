@@ -13,6 +13,8 @@
 // A branch shows its first children, and a row after them has more show.
 //
 // A row drags its Cell (./drag.ts), and the box around the rows takes the drop.
+// A Block that is dragged off its Page lands on the row of another
+// (../page/layout/drag.ts). Either way the row rings and says what the drop does.
 //
 // The rows are flat siblings, never nested in each other's DOM, so a row's
 // `group/row` hover is its own.
@@ -49,9 +51,10 @@ import {
 } from "../design";
 import { CellIcon } from "../icon/CellIcon";
 import { PageDropdownContent } from "../menu/PageMenu";
+import { useSidebarAim } from "../page/layout/drag";
 import { ActionRow } from "./ActionRow";
 import { DropHint, DropLine } from "./DropMarks";
-import { DROP_ROW, DROP_TAIL, useTreeDrag } from "./drag";
+import { blockHint, DROP_ROW, DROP_TAIL, type Hint, useTreeDrag } from "./drag";
 import { useSidebarNav } from "./focus";
 import { RowAction, SidebarRow } from "./SidebarRow";
 import { type CellRow, rowKey, type TreeRow } from "./tree";
@@ -73,6 +76,12 @@ export function CellsTree({
 }) {
 	const { dragged, aim, rowProps, zoneProps } = useTreeDrag({ cells, rows, unfold: fold });
 	const mark = aim?.mark;
+	const block = useSidebarAim();
+	const ring: { cell: string; hint: Hint } | null = block
+		? { cell: block.page, hint: blockHint(block.refused) }
+		: aim && "ring" in aim.mark
+			? { cell: aim.mark.ring, hint: aim.hint }
+			: null;
 
 	const items = rows.map((row, i) => {
 		const key = rowKey(row);
@@ -87,7 +96,7 @@ export function CellsTree({
 					onClick={() => emitCells("cell.more", { cell: row.more })}
 				/>
 			);
-		const ring = mark && "ring" in mark && mark.ring === row.id ? aim : null;
+		const hint = ring?.cell === row.id ? ring.hint : null;
 		const line = mark && "line" in mark && mark.line === row.id ? mark : null;
 		return (
 			<div
@@ -104,11 +113,11 @@ export function CellsTree({
 					drag={row.fixed ? undefined : rowProps(row.id)}
 					dragging={dragged !== null}
 					className={cn(
-						ring && (ring.move ? sidebarDropInto : sidebarDropRefused),
+						hint && (hint.icon === "refused" ? sidebarDropRefused : sidebarDropInto),
 						dragged === row.id && sidebarDragging,
 					)}
 				/>
-				{ring ? <DropHint hint={ring.hint} at /> : null}
+				{hint ? <DropHint hint={hint} at /> : null}
 				{line && aim ? <DropLine edge={line.edge} depth={line.depth} hint={aim.hint} /> : null}
 			</div>
 		);

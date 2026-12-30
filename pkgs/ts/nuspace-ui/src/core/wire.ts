@@ -292,6 +292,8 @@ export type Events = {
 		"membership.remove": { blocks: string[] };
 		/** The Undo of a remove: each comes back where it was. */
 		"membership.restore": { blocks: string[] };
+		/** A Block goes to another Page, as its last. */
+		"membership.move": { block: string; page: string };
 		"block.restart": { block: string };
 		/** Not for each pixel: ../page/viewport/scroll.ts. */
 		"viewport.scrolled": ScrollState;

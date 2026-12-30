@@ -254,9 +254,9 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 				{
 					root: rootRef.current,
 					layout: () => now.current,
-					moves: false,
+					moves: can.remove,
 					onArrange: reorder,
-					onMove: () => {},
+					onMove: (page) => emitPage(path, "membership.move", { block: id, page }),
 					// The one that is dragged is the one selected. The caret leaves, so what was typed is saved.
 					onStart: () => select([id]),
 					onClick,
