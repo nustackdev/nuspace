@@ -27,8 +27,20 @@ class MembershipRef(Facet):
 
     __slots__ = ()
 
+    def enable(self, add: nu.BoolArg, remove: nu.BoolArg) -> nu.Nu:
+        """Say before the first Block shows whether a person may add Blocks, and remove them."""
+        return self._write({"membership.add.enabled": add, "membership.remove.enabled": remove})
+
+    def set_add(self, enabled: nu.BoolArg) -> nu.Nu:
+        """Let a person add Blocks, or not. With the arrangement off they come last."""
+        return self._write({"membership.add.enabled": enabled})
+
+    def set_remove(self, enabled: nu.BoolArg) -> nu.Nu:
+        """Let a person remove Blocks and take them to another Page, or not."""
+        return self._write({"membership.remove.enabled": enabled})
+
     def on_add(self) -> Changed:
-        """A new Block is asked for: ``{token, recipe, after}``, ``after`` the Block above it or ``None`` for the top."""
+        """A new Block is asked for: ``{token, recipe, at}``, ``at`` as for :meth:`~nuspace.page.arrangement.Arrangement.put`."""
         return Changed(self._ref, "membership.add")
 
     def on_remove(self) -> Changed:
@@ -36,12 +48,8 @@ class MembershipRef(Facet):
         return Changed(self._ref, "membership.remove")
 
     def on_restore(self) -> Changed:
-        """Blocks that were removed are to come back: ``{blocks}``."""
+        """Blocks that were removed are to come back: ``{blocks, at}``, where they were as the window knows it."""
         return Changed(self._ref, "membership.restore")
-
-    def on_move(self) -> Changed:
-        """A Block is to go into another Cell: ``{block, into}``."""
-        return Changed(self._ref, "membership.move")
 
     def added(self, token: nu.StrArg, *, block: nu.StrArg = "", error: nu.StrArg = "") -> nu.Nu:
         """Answer an add, with one of the two."""

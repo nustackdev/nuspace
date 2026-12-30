@@ -14,7 +14,16 @@ from nucell.store import ROOT
 from nucell_std.orchestration import restart_child, supervise
 from nucell_std.state import state
 from nucell_std.state.refs import keys_of
-from nuspace.cell import branch, follow_looks, follow_runs, look, show, show_more, trail
+from nuspace.cell import (
+    branch,
+    follow_looks,
+    follow_runs,
+    list_pages,
+    look,
+    show,
+    show_more,
+    trail,
+)
 from nuspace.page import logged
 from nuspace.page.follow import follow
 from nuspace.page.params import Opened
@@ -85,6 +94,12 @@ def tab() -> nu.Nu:
         sidebar(),
         desks(),
         nu.ReactEvery(Tab.cells.on_more(), lambda asked: logged(show_more(asked["cell"]))),
+        nu.ReactEvery(
+            Tab.cells.on_list_pages(),
+            lambda asked: logged(
+                list_pages(Tab.cells, asked["token"], asked["cell"], asked["after"])
+            ),
+        ),
         # In the sidebar and of what is open, once for both.
         nu.ReconcileLatestEach(
             kv.atomic(branches),

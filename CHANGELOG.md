@@ -11,6 +11,12 @@ separately here.
 
 ## Unreleased
 
+- Drag blocks from page to page, on a desk and out of the tray
+- Pick the page a block moves to from the block's menu
+- A board is a page kind; a page's blocks can follow its width
+- Very long pages load as you scroll, and only what is loaded runs
+- A list is a page whose blocks have the order of the sidebar
+- Pages say what people may do with blocks, and change it while open
 - Addresses are simpler: a cell by path or id, and home the first page
 - A quick drop lands, also on a page that has only just loaded
 - A Block stays where it is when what it is dropped into is gone

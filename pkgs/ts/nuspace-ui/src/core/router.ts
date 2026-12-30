@@ -175,6 +175,11 @@ export function focusedCell(): string {
 	return route.kind === "solo" ? route.cell : "";
 }
 
+/** Whether the stage shows `cell` while you are on another one. */
+export function showsBesides(cell: string): boolean {
+	return focusedCell() !== cell && linksOf(currentRoute()).some((link) => link.cell === cell);
+}
+
 /** The params `cell` shows with, none when it doesn't show. */
 export function paramsOf(cell: string): Params {
 	return linksOf(currentRoute()).find((link) => link.cell === cell)?.params ?? {};

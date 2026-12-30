@@ -17,9 +17,11 @@
 
 import { type ChainLevel, decode, encode, type Frame, OPS, type Path } from "@nustackdev/ui-core";
 import { tree } from "@nustackdev/ui-kit";
+import { landed } from "../core/frames";
 import {
 	ADDRESS_FOUND,
-	BLOCK_ADDED,
+	ARRANGEMENT,
+	type At,
 	type BlockRunProps,
 	CELLS,
 	type CellProps,
@@ -33,6 +35,7 @@ import {
 	inProp,
 	type KindProps,
 	type LastRun,
+	LISTED,
 	type Link,
 	type Links,
 	type ListedCell,
@@ -41,10 +44,11 @@ import {
 	MENU,
 	PAGE_ADDED,
 	PAGES,
+	PAGES_LISTED,
 	type PageRunProps,
+	REFUSED,
 	type Recipe,
 	ROOT,
-	ROWS,
 	type Row,
 	RUNS,
 	RUNS_RAN,
@@ -55,6 +59,7 @@ import {
 	VIEWERS,
 	VIEWPORT,
 } from "../core/wire";
+import { rowKey } from "../page/layout/model";
 
 /** A Cell, as the space keeps it. The order in the list is the order in its parent. */
 export type Cell = {
@@ -86,14 +91,19 @@ export const DOC: KindProps = {
 	[VIEW.width]: "doc",
 	[VIEW.frame]: "full",
 	[VIEW.gutter]: true,
+	[ARRANGEMENT.kind]: "layout",
+	[ARRANGEMENT.enabled]: true,
 	[MEMBERSHIP.addEnabled]: true,
 	[MEMBERSHIP.removeEnabled]: true,
 	[VIEWPORT.scrollEnabled]: true,
 };
 
+/** One whose Blocks are in the order of the space. */
+export const LIST: KindProps = { ...DOC, [ARRANGEMENT.kind]: "list" };
+
 /** A Page named as its id, a document unless it says its `kind`. */
 export function page(id: string, parent: string = ROOT, more: More = {}): Cell {
-	return cell(id, parent, ["page", "mp-proc"], { spec: "nuspace.page", kind: DOC, ...more });
+	return cell(id, parent, ["page", "mp-proc"], { spec: "nuspace.page", ...more });
 }
 
 /** A Block named as its id, that draws its name. */
@@ -118,7 +128,7 @@ function cell(id: string, parent: string, cls: string[], more: More): Cell {
 		spec: "",
 		...run,
 		draws: {},
-		kind: {},
+		kind: DOC,
 		rows: [],
 		...more,
 	};
@@ -143,10 +153,15 @@ function shownRows(rows: Row[], ids: string[]): Row[] {
 	return [...kept, ...alone(left)];
 }
 
-/** `rows` with `id` below `after`: in its column when that is in a strip, but for the last of all. */
-function placedBelow(rows: Row[], id: string, after: string | null): Row[] {
+/** `rows` with `id` where `at` says: below one in its column when that is in a strip, but for the last of all. */
+function placedAt(rows: Row[], id: string, at: At): Row[] {
 	const one: Row = { kind: "block", block: id };
-	if (after === null) return [one, ...rows];
+	const { after, before, rows: all } = at as { after?: string; before?: string; rows?: Row[] };
+	if (all) return all;
+	if (!after) {
+		const nr = rows.findIndex((r) => rowKey(r) === before);
+		return nr < 0 ? [...rows, one] : [...rows.slice(0, nr), one, ...rows.slice(nr)];
+	}
 	const last = rows.flatMap((r) =>
 		r.kind === "block" ? r.block : r.columns.flatMap((c) => c.blocks),
 	);
@@ -208,6 +223,10 @@ export type Space = {
 	arrange: (id: string, rows: Row[]) => void;
 	/** Another window changes the desks: all of them, in order. */
 	desk: (desks: Record<string, Desk>) => void;
+	/** Something that was asked of the open Page isn't done. */
+	refuse: (id: string, error: string) => void;
+	/** The open Page says something else of itself. */
+	says: (id: string, kind: KindProps) => void;
 	/** Tell how the last Run of a Cell does. */
 	ran: (id: string, run: Partial<LastRun>) => void;
 	/** The Run of a Cell moves on: it failed, ended well, or goes on. */
@@ -245,6 +264,8 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	const runs = new Map<string, string>();
 	/** By path, the Cell that was there. */
 	const heard: Heard[] = [];
+	/** The Cells that were detached. */
+	const gone = new Map<string, Cell>();
 	let waiting: Heard[] = [];
 	let count = 0;
 	let desks: Record<string, Desk> = { ...options.desks };
@@ -274,6 +295,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	const frame = (f: Frame) => {
 		// Through the codec, so only what fits on the wire arrives.
 		tree.dispatch(decode(encode(f)));
+		landed();
 	};
 	const chainOf = (path: Path, type?: string, props = {}): ChainLevel[] =>
 		path.map((segment, i) => {
@@ -296,10 +318,11 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	// -- A Page
 
 	const PAGE_EVENTS = [
-		"arrangement.reorder",
-		"membership.add",
-		"membership.remove",
-		"membership.move",
+		ARRANGEMENT.place,
+		ARRANGEMENT.nearEdge,
+		MEMBERSHIP.add,
+		MEMBERSHIP.remove,
+		MEMBERSHIP.restore,
 		"block.restart",
 	];
 
@@ -325,7 +348,37 @@ export function openSpace(options: SpaceOptions = {}): Space {
 		const path = at(id);
 		const c = find(id);
 		if (!path || !c || c.starting || c.state === "failed") return;
-		send(path, TYPES.pageRun, { [ROWS]: rowsOf(c) });
+		if (c.kind[ARRANGEMENT.kind] === "layout")
+			send(path, TYPES.pageRun, { [ARRANGEMENT.rows]: rowsOf(c) });
+		if (c.kind[ARRANGEMENT.kind] !== "list") return;
+		// All of it each time, where a real one sends what changed.
+		const ids = inside(id, "block").map((b) => b.id);
+		send(path, TYPES.pageRun, { ids, after: "" }, ARRANGEMENT.insert);
+		const there = (tree.getIn(path)?.props[LISTED] ?? []) as string[];
+		const gone = there.filter((b) => !ids.includes(b));
+		if (gone.length) send(path, TYPES.pageRun, { ids: gone }, ARRANGEMENT.remove);
+	};
+
+	/** Put a Cell on the open Page `id`, where `at` says. */
+	const put = (id: string, moved: Cell, at: At) => {
+		const c = find(id) as Cell;
+		const from = moved.parent;
+		cells = cells.filter((x) => x !== moved);
+		const rows = shownRows(
+			c.rows,
+			inside(id, "block").map((b) => b.id),
+		);
+		c.rows = placedAt(rows, moved.id, at);
+		moved.parent = id;
+		const { after, before } = at as { after?: string; before?: string };
+		// The order of the space says something only for a List.
+		const list = c.kind[ARRANGEMENT.kind] === "list";
+		const nr = list ? cells.findIndex((x) => x.id === (after ?? before)) : -1;
+		cells.splice(nr < 0 ? cells.length : nr + (after ? 1 : 0), 0, moved);
+		drawRows(id);
+		if (from === id && runs.has(moved.id)) return;
+		beginBlock(moved.id);
+		drawRows(from);
 	};
 
 	/** The node of a Block: who gives the place writes how it does, the Block draws in it. */
@@ -526,9 +579,13 @@ export function openSpace(options: SpaceOptions = {}): Space {
 			case "cell.move": {
 				const moved = find(text("cell")) as Cell;
 				cells = cells.filter((c) => c !== moved);
+				const from = moved.parent;
 				moved.parent = text("into");
 				const at = cells.findIndex((c) => c.id === ev.before);
 				cells.splice(at < 0 ? cells.length : at, 0, moved);
+				if (moved.cls.includes("block") && from !== moved.parent) endBlock(moved.id);
+				for (const id of new Set([from, moved.parent])) if (runsHere(id)) drawRows(id);
+				if (moved.cls.includes("block") && runsHere(moved.parent)) beginBlock(moved.id);
 				drawSidebar();
 				break;
 			}
@@ -586,37 +643,56 @@ export function openSpace(options: SpaceOptions = {}): Space {
 				beginPage(id);
 				break;
 			}
-			case "membership.add": {
+			case MEMBERSHIP.add: {
 				const path = ev.at;
 				const open = pageAt(path);
 				if (!open) break;
 				const made = make(text("recipe"), open);
 				const failed = typeof made === "string";
 				const answer = { block: failed ? "" : made.id, error: failed ? made : "" };
-				send(path, TYPES.pageRun, { token: ev.token, ...answer }, BLOCK_ADDED);
-				if (!failed) {
-					const c = find(open) as Cell;
-					c.rows = placedBelow(rowsOf(c), made.id, ev.after as string | null);
-					cells.push(made);
-					drawRows(open);
-					beginBlock(made.id);
-				}
+				send(path, TYPES.pageRun, { token: ev.token, ...answer }, MEMBERSHIP.added);
+				if (!failed) put(open, { ...made, parent: "" }, ev.spot as At);
 				break;
 			}
-			case "arrangement.reorder": {
+			case ARRANGEMENT.place: {
 				const open = pageAt(ev.at);
-				if (open) arrange(open, ev.rows as Row[]);
-				break;
-			}
-			case "membership.move": {
-				const moved = find(text("block"));
-				if (!moved) break;
-				detach(moved.id);
-				cells.push({ ...moved, parent: text("into") });
+				let spot = ev.spot as At;
+				if (open && "rows" in spot) arrange(open, spot.rows as Row[]);
+				for (const id of ev.blocks as string[]) {
+					const moved = find(id);
+					const old = at(id);
+					if (!open || !moved) continue;
+					if (old && moved.parent !== open) erase(old);
+					put(open, moved, spot);
+					// The next one goes after this one.
+					if ("after" in spot) spot = { after: id };
+				}
 				drawSidebar();
 				break;
 			}
-			case "membership.remove":
+			case "pages.list": {
+				const own = find(text("cell"))?.parent;
+				const some = cells
+					.filter((c) => isPage(c) && c.id !== own)
+					.map((c) => ({ id: c.id, path: pathOf(c.id), ...lookOf(c) }));
+				const from = some.findIndex((p) => p.id === ev.after) + 1;
+				const pages = some.slice(from, from + STEP);
+				const after = from + STEP < some.length ? pages[pages.length - 1].id : "";
+				send(CELLS, TYPES.cells, { token: ev.token, pages, after }, PAGES_LISTED);
+				break;
+			}
+			case MEMBERSHIP.restore: {
+				const open = pageAt(ev.at);
+				let spot = ev.spot as At;
+				for (const id of ev.blocks as string[]) {
+					const back = gone.get(id);
+					if (!open || !back) continue;
+					put(open, { ...back, parent: "" }, spot);
+					if ("after" in spot) spot = { after: id };
+				}
+				break;
+			}
+			case MEMBERSHIP.remove:
 				for (const id of ev.blocks as string[]) detach(id);
 				break;
 			case "block.restart":
@@ -627,7 +703,9 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	};
 
 	const hear = (ref: Path, payload: unknown) => {
-		const ev = { ...(payload as Record<string, unknown>), at: ref } as Heard;
+		// Where on a Page is said as `at` too, and is kept beside.
+		const said = payload as Record<string, unknown>;
+		const ev = { ...said, ...(said.at ? { spot: said.at } : null), at: ref } as Heard;
 		heard.push(ev);
 		waiting.push(ev);
 	};
@@ -645,6 +723,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 		if (c.cls.includes("block")) endBlock(id);
 		else if (runsHere(id)) endPage(id);
 		cells = cells.filter((x) => x.id !== id);
+		gone.set(id, c);
 		drawRows(c.parent);
 		show(asked);
 	};
@@ -668,7 +747,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	watch(VIEWERS, "viewers.open", "address.find");
 	watch(DESKS, "desk.create", "desk.rename", "desk.move", "desk.delete", "items.write");
 	watch(SIDEBAR, "cell.fold", "page.add", "cell.move");
-	watch(CELLS, "cell.more");
+	watch(CELLS, "cell.more", "pages.list");
 	watch(PAGES, "page.restart");
 	if (!booting) {
 		send(MENU, TYPES.menu, { recipes });
@@ -708,6 +787,8 @@ export function openSpace(options: SpaceOptions = {}): Space {
 			(find(id) as Cell).cls = cls;
 			show(asked);
 		},
+		refuse: (id, error) => send(at(id) as Path, TYPES.pageRun, { error }, REFUSED),
+		says: (id, kind) => send(at(id) as Path, TYPES.pageRun, kind),
 		ran: (id, run) => {
 			const all = { state: "going", began: 1, ended: null, error: "", ...run };
 			send(RUNS, TYPES.runs, { runs: [{ cell: id, ...all }] }, RUNS_RAN);

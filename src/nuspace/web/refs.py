@@ -7,7 +7,7 @@ from typing import ClassVar
 import nu
 import nustd.ui as ui
 from nuspace.cell import CellsRef, RunsRef
-from nuspace.page.facet import Command
+from nuspace.page.facet import Command, Tells
 from nuspace.page.refs import PagesRef
 from nustd.ui.core import Changed, Emits, Write
 
@@ -32,7 +32,7 @@ class PageAdded(Command):
     _payload_fields = ("token", "page", "error")
 
 
-class SidebarRef(Emits, ui.Ref):
+class SidebarRef(Tells, Emits, ui.Ref):
     """The Cells of the space as a tree. What is in it is with the :class:`~nuspace.cell.CellsRef`."""
 
     _wire_type: ClassVar[str] = "Sidebar"

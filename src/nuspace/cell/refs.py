@@ -23,6 +23,13 @@ class CellRef(ui.Ref):
     _wire_type: ClassVar[str] = "Cell"
 
 
+class PagesListed(Command):
+    """Answers which Pages there are, some at a time."""
+
+    _op = "pages.listed"
+    _payload_fields = ("token", "pages", "after")
+
+
 class CellsRef(Emits, ui.DictCollectionRef):
     """The Cells that are listed, and the one that is open: a :class:`CellRef`, by its id."""
 
@@ -61,6 +68,16 @@ class CellsRef(Emits, ui.DictCollectionRef):
     def on_more(self) -> Changed:
         """More children of a Cell are to show: ``{cell}``."""
         return Changed(self, "cell.more")
+
+    def on_list_pages(self) -> Changed:
+        """Which Pages can a Cell go to: ``{token, cell, after}``, ``after`` ``""`` or that of the last answer."""
+        return Changed(self, "pages.list")
+
+    def pages_listed(
+        self, token: nu.StrArg, pages: nu.ListArg[dict[str, str]], after: nu.StrArg
+    ) -> nu.Nu:
+        """Answer it with some: ``{id, path, ...look}`` each, and with what the next ones come after, ``""`` for no more."""
+        return PagesListed(self, token, pages, after)
 
 
 class RunsRan(Command):

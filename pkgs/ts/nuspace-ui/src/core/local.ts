@@ -38,5 +38,7 @@ export function patchLocal<T>(
 	if (!nodeAt(path)) return;
 	const current = readLocal(path, empty);
 	const next = typeof patch === "function" ? (patch as (l: T) => Partial<T>)(current) : patch;
+	// With nothing to change, nobody draws again.
+	if (Object.keys(next).length === 0) return;
 	tree.setProps(path, { [LOCAL]: { ...current, ...next } });
 }

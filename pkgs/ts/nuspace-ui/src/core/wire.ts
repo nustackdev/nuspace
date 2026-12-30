@@ -209,16 +209,42 @@ export type BlockColumn = { blocks: string[]; share: number };
  */
 export type Row = { kind: "block"; block: string } | { kind: "strip"; columns: BlockColumn[] };
 
-/** The rows of a Page, the whole list each time. */
-export const ROWS = "arrangement.rows";
+/**
+ * How the Blocks sit: its props, events and commands.
+ *
+ * A `layout` says its `rows`, the whole list each time. A `list` comes by
+ * change: `insert {ids, after}` puts Blocks right after one that is there, ""
+ * for the start, and one that is there already moves. `remove {ids}` takes some
+ * out, and `clear {}` all. It shows from the first `insert` on, which may be of
+ * none. One that is `lazy` has only a part of the Blocks there.
+ */
+export const ARRANGEMENT = {
+	kind: "arrangement.kind",
+	enabled: "arrangement.enabled",
+	lazyEnabled: "arrangement.lazy.enabled",
+	rows: "arrangement.rows",
+	insert: "arrangement.insert",
+	remove: "arrangement.remove",
+	clear: "arrangement.clear",
+	place: "arrangement.place",
+	nearEdge: "arrangement.near_edge",
+} as const;
 
-/** What a person can do with the Blocks, by the kind of the Page. */
+/** What the browser makes of the changes of a List: its Blocks, in order. Not there until it shows. */
+export const LISTED = "listed";
+
+/** Which Blocks there are, and what a person may do with that: its props, events and commands. */
 export const MEMBERSHIP = {
 	addEnabled: "membership.add.enabled",
 	removeEnabled: "membership.remove.enabled",
+	add: "membership.add",
+	remove: "membership.remove",
+	restore: "membership.restore",
+	/** The answer to an add, before the Block shows. */
+	added: "membership.added",
 } as const;
 
-/** How a Page looks, by its kind. */
+/** How a Page looks. */
 export const VIEW = {
 	width: "view.width",
 	frame: "view.frame",
@@ -244,11 +270,17 @@ export const VIEWPORT = {
 } as const;
 
 /**
- * What the kind of a Page says once, before its first rows. An `enabled` that
- * isn't there is off. Those of `view` have the defaults of `Page` in Python:
- * `doc`, `full` and a gutter.
+ * What a Page says before its first Block shows, and may say again while it is
+ * open. An `enabled` that isn't there is off. Those of `view` have the defaults
+ * of `Page` in Python: `doc`, `full` and a gutter.
  */
 export type KindProps = {
+	/** `none` for a Page that only runs its Blocks. */
+	[ARRANGEMENT.kind]?: "list" | "layout" | "none";
+	/** A person may move Blocks, and make columns wider. */
+	[ARRANGEMENT.enabled]?: boolean;
+	/** It hears `arrangement.near_edge`. */
+	[ARRANGEMENT.lazyEnabled]?: boolean;
 	[MEMBERSHIP.addEnabled]?: boolean;
 	[MEMBERSHIP.removeEnabled]?: boolean;
 	[VIEW.width]?: Width;
@@ -261,8 +293,6 @@ export type KindProps = {
 	[VIEWPORT.screenEnabled]?: boolean;
 	/** Only the Blocks near the view are drawn. */
 	[VIEWPORT.virtualizeEnabled]?: boolean;
-	/** How it begins. The command of that name changes it. */
-	[VIEWPORT.follow]?: Follow;
 };
 
 export type PageRunProps = RunProps &
@@ -270,8 +300,8 @@ export type PageRunProps = RunProps &
 	KindProps & {
 		/** The Cells above, top first. */
 		trail: Crumb[];
-		/** Not there until the Page has drawn. */
-		[ROWS]?: Row[];
+		/** Of a `layout`. Not there until the Page has drawn. */
+		[ARRANGEMENT.rows]?: Row[];
 	};
 
 /** The class of a Block that is prose. */
@@ -296,6 +326,15 @@ export type ScrollCommand = {
 	smooth: boolean;
 	seq: string;
 };
+
+// -- Places on a Page ------------------------------------------------------------
+
+/**
+ * A spot on a Page: right after a Block, in its column when that is in a strip,
+ * right before one, or `{}` for last. On a `layout` it can also be all rows,
+ * with the Block in them.
+ */
+export type At = { after: string } | { before: string } | { rows: Row[] } | Record<string, never>;
 
 // -- Events -------------------------------------------------------------------
 
@@ -327,25 +366,30 @@ export type Events = {
 	Cells: {
 		/** The next children of a Cell are to show too. */
 		"cell.more": { cell: string };
+		/** Which Pages `cell` can go to: the next ones after `after`, "" for the first. Answered by the command `pages.listed`. */
+		"pages.list": { token: string; cell: string; after: string };
 	};
 	Pages: {
 		"page.restart": { page: string };
 	};
 	PageRun: {
-		/** The Blocks sit otherwise: all the rows. */
-		"arrangement.reorder": { rows: Row[] };
-		/** After a Block, null for the top. Answered by the command `membership.added`. */
-		"membership.add": { token: string; recipe: string; after: string | null };
-		"membership.remove": { blocks: string[] };
-		/** The Undo of a remove: each comes back where it was. */
-		"membership.restore": { blocks: string[] };
-		/** A Block goes into another Cell, as its last. */
-		"membership.move": { block: string; into: string };
+		/**
+		 * Blocks of this Page or of another one go to a spot here. The other one isn't
+		 * asked. With none it is the columns of a strip that are wider.
+		 */
+		[ARRANGEMENT.place]: { blocks: string[]; at: At };
+		/** Of a lazy `list`: the view is near an end of what is there. Once, until the Block there is another. */
+		[ARRANGEMENT.nearEdge]: { edge: "start" | "end" };
+		/** Answered by the command `membership.added`. */
+		[MEMBERSHIP.add]: { token: string; recipe: string; at: At };
+		[MEMBERSHIP.remove]: { blocks: string[] };
+		/** The Undo of a remove, with where they were. A Layout has their places itself, as long as it can. */
+		[MEMBERSHIP.restore]: { blocks: string[]; at: At };
 		"block.restart": { block: string };
 		/** Not for each pixel: ../page/viewport/scroll.ts. */
-		"viewport.scrolled": ScrollState;
+		[VIEWPORT.scrolled]: ScrollState;
 		/** As it opens, and with every other size. */
-		"viewport.resized": SizeState;
+		[VIEWPORT.resized]: SizeState;
 	};
 };
 
@@ -404,13 +448,16 @@ export function emitPage<E extends keyof Events["PageRun"]>(
 export const ADDRESS_FOUND = "address.found";
 /** On the Sidebar, the answer to `page.add`. Its handler is `added`, ./answers.ts. */
 export const PAGE_ADDED = "page.added";
-/** On a PageRun, the answer to `membership.add`, before the rows that hold the Block. */
-export const BLOCK_ADDED = "membership.added";
+/** On a PageRun and on the Sidebar: something that was asked for there was not done. Its handler is in ./answers.ts. */
+export const REFUSED = "refused";
+/** On the Cells, the answer to `pages.list`. Its handler is in ./pages.ts. */
+export const PAGES_LISTED = "pages.listed";
 
 /** On the Runs, how the last Run of some Cells does. Its handler is in ./lastRuns.ts. */
 export const RUNS_RAN = "runs.ran";
 
-// And on a PageRun `VIEWPORT.scrollTo` with a `ScrollCommand`, and
+// And on a PageRun `MEMBERSHIP.added` with a `BlockAdded`, those of a List, which
+// `ARRANGEMENT` tells of, `VIEWPORT.scrollTo` with a `ScrollCommand`, and
 // `VIEWPORT.follow` with `{mode: Follow}`. The program reads `VIEWPORT.scroll`
 // and `VIEWPORT.size` as fields of the node: a `ScrollState` and a
 // `SizeState`, null before the first event.
@@ -421,6 +468,12 @@ export type AddressFound = { address: string; cell: string };
 export type PageAdded = { token: string; page: string; error: string };
 /** One of `block` and `error` is "". */
 export type BlockAdded = { token: string; block: string; error: string };
+/** Why it was not done. */
+export type Refused = { error: string };
+/** A Page of the space, wherever it is. */
+export type ListedPage = Look & { id: string; path: string };
+/** `after` is what the next ones come after, "" when these are the last. */
+export type PagesListed = { token: string; pages: ListedPage[]; after: string };
 /** Times are seconds since the epoch, `ended` null while it goes. `error` is "" unless failed. */
 export type LastRun = {
 	state: RunState | "cancelled";

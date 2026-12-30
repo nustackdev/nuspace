@@ -1,7 +1,8 @@
 // A Block's controls, one per gutter.
 //
 // Left, the grip: it drags the Block (./layout/drag.ts), and a click on it opens
-// its menu, the id, which copies, then what to do. Right, the `+`, which opens a
+// its menu, the id, which copies, then what to do. Where nothing can be moved it
+// is only the button of that menu. Right, the `+`, which opens a
 // line below, level with the grip.
 //
 // Each is one control tall, never taller than the shortest Block, so it never
@@ -23,8 +24,10 @@ import {
 } from "@nustackdev/ui-kit";
 import {
 	ArrowDown,
+	ArrowRightLeft,
 	ArrowUp,
 	Check,
+	Ellipsis,
 	GripVertical,
 	Hash,
 	Plus,
@@ -46,17 +49,20 @@ export function LeftGutter({
 	onPlus,
 	onPlusAbove,
 	onRestart,
+	onMove,
 	onDelete,
 	onSelect,
 }: {
 	id: string;
-	/** A press on the grip. `onClick` runs when it never becomes a drag. */
-	onDrag: (e: PointerEvent, onClick: () => void) => void;
+	/** A press on the grip. `onClick` runs when it never becomes a drag. None where nothing can be moved. */
+	onDrag?: (e: PointerEvent, onClick: () => void) => void;
 	/** Open a line below the Block. None where nothing can be added. */
 	onPlus?: () => void;
 	/** Open a line above it. None where there is no place for one, as under a strip. */
 	onPlusAbove?: () => void;
 	onRestart: () => void;
+	/** Pick another Page for it. None where nothing can be removed. */
+	onMove?: () => void;
 	/** None where nothing can be removed. */
 	onDelete?: () => void;
 	/** Select the Block and hand the Page the keyboard. */
@@ -98,14 +104,14 @@ export function LeftGutter({
 									// Its own mark: the tooltip's `data-state` wins the merge on this button.
 									data-menu={open ? "open" : undefined}
 									// Prevented there, so the menu's own press never opens it.
-									onPointerDown={(e) => onDrag(e, () => openMenu(true))}
-									className={docDragHandle}
+									onPointerDown={onDrag && ((e) => onDrag(e, () => openMenu(true)))}
+									className={onDrag && docDragHandle}
 								>
-									<GripVertical />
+									{onDrag ? <GripVertical /> : <Ellipsis />}
 								</IconButton>
 							</DropdownMenuTrigger>
 						</TooltipTrigger>
-						<TooltipContent side="top">{GRIP}</TooltipContent>
+						<TooltipContent side="top">{onDrag ? GRIP : OPTIONS}</TooltipContent>
 					</Tooltip>
 					<DropdownMenuContent
 						align="start"
@@ -140,14 +146,18 @@ export function LeftGutter({
 							<RotateCw />
 							Restart
 						</DropdownMenuItem>
+						{onMove || onDelete ? <DropdownMenuSeparator /> : null}
+						{onMove ? (
+							<DropdownMenuItem onSelect={sends(onMove)}>
+								<ArrowRightLeft />
+								Move to page…
+							</DropdownMenuItem>
+						) : null}
 						{onDelete ? (
-							<>
-								<DropdownMenuSeparator />
-								<DropdownMenuItem variant="danger" onSelect={sends(onDelete)}>
-									<Trash2 />
-									Delete
-								</DropdownMenuItem>
-							</>
+							<DropdownMenuItem variant="danger" onSelect={sends(onDelete)}>
+								<Trash2 />
+								Delete
+							</DropdownMenuItem>
 						) : null}
 					</DropdownMenuContent>
 				</DropdownMenu>

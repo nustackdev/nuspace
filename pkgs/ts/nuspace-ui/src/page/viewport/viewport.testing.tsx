@@ -78,9 +78,10 @@ export function fakeLayout(vp: HTMLElement) {
 	});
 }
 
-/** The person scrolls the body to `top`. */
-export function userScroll(top: number) {
+/** The person scrolls the body to `top`, or without a `hand` the browser does. */
+export function userScroll(top: number, hand = true) {
 	act(() => {
+		if (hand) viewport().dispatchEvent(new Event("wheel"));
 		box.top = top;
 		viewport().dispatchEvent(new Event("scroll"));
 	});

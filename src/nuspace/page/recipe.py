@@ -6,7 +6,9 @@ from typing import TYPE_CHECKING
 
 import nu
 import nustd.kv as kv
+from nu.lang import UNSET
 from nucell.cell import Cell, make
+from nucell.errors import Refused
 from nucell.recipe import use
 
 
@@ -14,7 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-__all__ = ["add", "made", "put"]
+__all__ = ["add", "can_go", "made", "put", "spec_args"]
 
 
 def made(
@@ -29,6 +31,11 @@ def made(
     """Make one Cell with content, a top, and yield its id in a list. The body of most Recipes.
 
     ::
+
+        import nustd.kv as kv
+        from nucell_std.state import state
+        from nuspace.page import made
+        from nuspace.std.blocks import Text
 
         def markdown(text=""):
             return made(
@@ -78,19 +85,78 @@ def _free_name(parent: Cell, name: nu.Str) -> nu.Str:
     return nu.Str(nu.let(numbered, nr=found))
 
 
-def put(ids: nu.ListArg[str], parent: nu.StrArg) -> nu.Nu:
-    """Put these Cells into ``parent`` as its last children, each under a name that is free there. One commit.
+def can_go(ids: nu.ListArg[str], parent: nu.StrArg) -> nu.Nu:
+    """Refuse to put these Cells into ``parent`` when one of them, or that one, is not in the space.
 
-    They leave where they were, if they were anywhere.
+    For what is moved by hand, as somebody else may have taken it out meanwhile.
+
+    Raises:
+        Refused: One is not in the space, or ``parent`` is one of them or inside one.
     """
     into = Cell.from_id(parent)
 
-    def one(id: nu.Ref) -> nu.Nu:
-        cell = Cell.from_id(id)
-        # Out first, so that it is in the way of no name, its own too.
-        return cell.detach() >> cell.set_name(_free_name(into, cell.name)) >> into.append(id)
+    def there(id: nu.StrArg) -> nu.Nu:
+        gone = Cell.from_id(id).path().is_null()
+        return nu.Reject(gone, "cell ", id, " is not in the space", exc_cls=Refused)
 
-    return kv.atomic(nu.ForEachDo(ids, one))
+    def one(id: nu.Ref) -> nu.Nu:
+        itself = Cell.from_id(id).contains(into)
+        return there(id) >> nu.Reject(itself, "cell ", parent, " is inside ", id, exc_cls=Refused)
+
+    return kv.atomic(there(parent) >> nu.ForEachDo(ids, one))
+
+
+def put(
+    ids: nu.ListArg[str], parent: nu.StrArg, *, after: nu.StrArg = "", before: nu.StrArg = ""
+) -> nu.Nu:
+    """Put these Cells into ``parent``, side by side and in this order. One commit.
+
+    They come last when neither ``after`` nor ``before`` is a child of it, or is one of them. Each
+    leaves where it was, if it was anywhere, and gets a name that is free there. One that is
+    inside already keeps its name.
+
+    Args:
+        ids: The Cells.
+        parent: The Cell they go in.
+        after: The child they come right after.
+        before: The child they come right before, when there is no ``after``.
+    """
+    into = Cell.from_id(parent)
+
+    def one(id: nu.Ref, near: nu.Ref) -> nu.Nu:
+        cell, beside = Cell.from_id(id), Cell.from_id(near)
+        # Out first, so that it is in the way of no name, its own too.
+        renamed = cell.detach() >> cell.set_name(_free_name(into, cell.name))
+        comes = nu.IfDo(cell.parent().fallback("") != into.id, renamed)
+        there = nu.And(near != id, beside.parent().fallback("") == into.id)
+        # The next one goes after this one.
+        seated = nu.IfDo(nu.Str(after) != "", beside.after(id) >> near.set(id), beside.before(id))
+        return comes >> nu.IfDo(there, seated, into.append(id))
+
+    near = nu.If(nu.Str(after) != "", after, before)
+    return kv.atomic(nu.let(lambda near: nu.ForEachDo(ids, lambda id: one(id, near)), near=near))
+
+
+@nu.host
+def _Source(given: dict[str, object]) -> str:  # noqa: N802
+    return f"args = {given!r}" if given else ""
+
+
+def spec_args(**given: object) -> nu.Str:
+    """The args of a Spec as source, for :func:`made`. What is ``UNSET`` is left out.
+
+    ::
+
+        from nu.lang import UNSET
+        from nuspace.page import made, spec_args
+
+        def new_board(width=UNSET):
+            args = spec_args(width=width)
+            return made("board", cls=["page", "mp-proc"], spec="mine.board", version="1", args=args)
+
+    The values are plain ones: text, numbers, lists and dicts of them.
+    """
+    return nu.Str(_Source(nu.Dict.of(**{k: v for k, v in given.items() if v is not UNSET})))
 
 
 def add(recipe: nu.StrArg, parent: nu.StrArg, /, **args: object) -> nu.List[str]:
@@ -98,7 +164,9 @@ def add(recipe: nu.StrArg, parent: nu.StrArg, /, **args: object) -> nu.List[str]
 
     ::
 
-        add("nuspace.markdown", page, text="hi")
+        import nuspace
+
+        nuspace.add("nuspace.markdown", page, text="hi")
 
     :func:`~nucell.recipe.list_recipes` has all there are. A new Block comes
     last on its Page.

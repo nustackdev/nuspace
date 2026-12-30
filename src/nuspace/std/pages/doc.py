@@ -2,14 +2,9 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from nuspace.page import Page, arrangement, membership, viewport
 
-from nucell.recipe import Recipe
-from nuspace.page import Page, arrangement, made, membership, viewport
-
-
-if TYPE_CHECKING:
-    import nu
+from ._recipe import page_recipe
 
 
 __all__ = ["DOC", "DOC_RECIPE", "Doc"]
@@ -21,15 +16,10 @@ class Doc(Page, arrangement.Layout, membership.Add, membership.Remove, viewport.
 
 DOC = Doc.spec("page", "0.1.0")
 
-
-def _doc() -> nu.Nu:
-    # ``mp-proc``: each open Page is a process, its Blocks run in it.
-    return made("page", cls=["page", "mp-proc"], spec="nuspace.page", version=DOC.version)
-
-
-DOC_RECIPE = Recipe(
-    "page",
+DOC_RECIPE = page_recipe(
+    DOC,
     "An empty page. Add blocks with /, or nest pages under it.",
-    _doc,
-    {"title": "Empty", "icon": "lucide:file-text", "menu": "page"},
+    title="Empty",
+    icon="lucide:file-text",
+    menu="page",
 )

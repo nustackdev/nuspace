@@ -17,7 +17,7 @@ import type { FocusAt, MarkdownHandle } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import type { Row } from "../core/wire";
 import type { Block } from "./blocks";
-import type { Can } from "./ref";
+import type { Arrangement, Can } from "./ref";
 import type { EditorPatch, EditorState } from "./state";
 
 /** Which way the caret goes over the edge of a Block or a line. */
@@ -117,6 +117,7 @@ export type PageModel = {
 	blocks: Block[];
 	/** The rows they sit in. */
 	layout: readonly Row[];
+	arrangement: Arrangement;
 	can: Can;
 	editor: EditorState;
 	/** Patch the editor state. Stable per Page. */
@@ -132,7 +133,7 @@ export type PageModel = {
 	/** Brings a Block into view, mounted or not. */
 	reveal: (id: string) => void;
 	/** The two input lines, for vertical travel to aim at. The summoned one
-	 *  is null far more often than not, and both are without `can.add`. */
+	 *  is null far more often than not, and both are without `can.append`. */
 	endGhost: React.RefObject<HTMLInputElement | null>;
 	summonedGhost: React.RefObject<HTMLInputElement | null>;
 };

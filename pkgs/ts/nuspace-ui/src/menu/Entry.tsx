@@ -4,6 +4,7 @@
 
 import { Shortcut } from "@nustackdev/ui-kit";
 import { ChevronRight } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Recipe } from "../core/wire";
 import {
 	menuDescription,
@@ -24,10 +25,30 @@ import { menuMatch } from "./rank";
 export function RecipeEntry({ recipe, query }: { recipe: Recipe; query: string }) {
 	const { id, icon, title, about } = recipe;
 	return (
+		<MenuEntry
+			icon={<RecipeIcon icon={icon} recipe={id} />}
+			title={title}
+			about={about}
+			query={query}
+		/>
+	);
+}
+
+/** The same of anything else that a menu lists. */
+export function MenuEntry({
+	icon,
+	title,
+	about,
+	query,
+}: {
+	icon?: ReactNode;
+	title: string;
+	about: string;
+	query: string;
+}) {
+	return (
 		<>
-			<span className={menuTile}>
-				<RecipeIcon icon={icon} recipe={id} />
-			</span>
+			{icon ? <span className={menuTile}>{icon}</span> : null}
 			<span className={menuText}>
 				<Title title={title} query={query} />
 				{about ? <span className={menuDescription}>{about}</span> : null}

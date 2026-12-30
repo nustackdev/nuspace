@@ -5,36 +5,34 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, ClassVar
 
 import nu
-import nustd.ui as ui
+from nu.lang import UNSET, Unset
 from nucell.spec import Spec
-from nucell_std.orchestration import restart_child
-from nustd.ui.core import Write
 
 from .arrangement import Arrangement
-from .blocks import blocks, on_blocks_change
-from .executors import supervise
+from .arrangement.ref import NONE
+from .blocks import follow_blocks
+from .category import in_window
+from .executors import Executor, supervise
 from .failing import kept, logged
 from .follow import follow
+from .membership import Membership
 from .refs import here
+from .view import FRAMES, WIDTHS
 
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-
     from .refs import PageRunRef
 
 
 __all__ = ["Page"]
 
 
-_WIDTHS = ("doc", "board", "full")
-_FRAMES = ("full", "bare")
-
-
 class Page:
-    """A kind of Page, as a class line: one arrangement, and what else its Blocks can do.
+    """A kind of Page, as a class line: an arrangement, and what else its Blocks can do.
 
     ::
+
+        from nuspace.page import Page, arrangement, membership, viewport
 
         class Board(Page, arrangement.Layout, membership.Add, viewport.Scroll):
             width = "board"
@@ -44,23 +42,37 @@ class Page:
     What a kind does of its own goes into ``reactions``, as it does in each
     part of the line. All of them run, so none calls ``super()``::
 
-        class Notes(Doc):
+        import nu
+        import nustd.kv as kv
+        from nucell_std.state import state
+        from nuspace.page import Page, arrangement, logged, viewport
+
+        class Seen(nu.Shape):
+            top = kv.FloatRef.slot()
+
+        class Slides(Page, arrangement.List, viewport.Scroll):
             @classmethod
             def reactions(cls, ref):
-                return [nu.ReactEvery(ref.membership.on_remove(), lambda asked: logged(...))]
+                def keep(said):
+                    return logged(kv.atomic(state(Seen).top.set(nu.float(said["top"]))), ref)
 
-    They are terms for as long as the Page is open, side by side. One that
-    fails begins again, and neither the Page nor its Blocks notice.
+                return [nu.ReactEvery(ref.viewport.on_scrolled(), keep)]
 
-    What the browser has to know of a part before it draws, the part says in
-    ``props``, by its name on the wire. All of them go out once, before the
-    first Block shows. What none of them says is off.
+    They are terms for as long as a window shows the Page, side by side. One that
+    fails begins again, and neither the Page nor its Blocks notice. A kind can also say
+    ``around`` and ``check``, see :class:`~.category.Mixin`.
+
+    What a person may do is a switch of the line, ``add_enabled = False`` or
+    ``arrangement_enabled = False``. The browser is told before the first Block shows, and
+    ``ref.membership.set_add(True)`` turns it on while the Page is open.
+
+    A line with no arrangement runs its Blocks and shows none.
 
     A kind is never instantiated. Its program finds the Page it is for when it runs.
     """
 
     #: How its Blocks run, see :mod:`.executors`. What fails here ends the Page.
-    executor: ClassVar[Callable[[], nu.Nu]] = supervise
+    executor: ClassVar[Executor] = supervise()
 
     #: How wide it is at most: ``doc`` to read, ``board`` for a dashboard, ``full`` for all there is.
     width: ClassVar[str] = "doc"
@@ -70,44 +82,95 @@ class Page:
     gutter: ClassVar[bool] = True
 
     @classmethod
-    def props(cls) -> dict[str, object]:
-        """How it looks."""
-        return {"view.width": cls.width, "view.frame": cls.frame, "view.gutter": cls.gutter}
+    def check(cls, executor: Executor) -> None:
+        """Refuse a class line that is no kind of Page."""
+        line = [part.__name__ for part in cls.__mro__ if Arrangement in part.__bases__]
+        if len(line) > 1:
+            msg = f"a Page has one arrangement, and the class line of {cls.__name__} has {', '.join(line)}"
+            raise TypeError(msg)
+        if issubclass(cls, Membership) and not line:
+            msg = f"{cls.__name__} has Blocks added or removed, so it needs an arrangement: List or Layout"
+            raise TypeError(msg)
+        missing = [part.__name__ for part in executor.requires if not issubclass(cls, part)]
+        if missing:
+            what = type(executor).__name__
+            msg = f"{cls.__name__}: {what} needs {', '.join(missing)} in the class line"
+            raise TypeError(msg)
+        for value, known in ((cls.width, WIDTHS), (cls.frame, FRAMES)):
+            if value not in known:
+                msg = f"{cls.__name__} has {value!r}, which is none of {', '.join(known)}"
+                raise ValueError(msg)
 
     @classmethod
-    def reactions(cls, ref: PageRunRef) -> list[nu.Nu]:
-        """What each Page does: a node for each Run of a Block, and running one again.
+    def _each(cls, name: str) -> list:
+        """What each class of the line that defines ``name`` itself has there, the base first."""
+        parts = [part for part in reversed(cls.__mro__) if name in vars(part)]
+        return [vars(part)[name].__get__(None, cls) for part in parts]
+
+    @classmethod
+    def _around(cls, program: nu.Nu, *, window: bool) -> nu.Nu:
+        for around in cls._each("around"):
+            program = around(program, window=window)
+        return program
+
+    @classmethod
+    def _shown(cls, ref: PageRunRef, view: nu.Nu) -> nu.Nu:
+        """All it does in a window."""
+        said = [part for part in cls.__mro__ if vars(part).get("category")]
+        enabled = [vars(part)["enable"].__get__(None, cls)(ref) for part in said]
+        # Each on its own: one that is wrong is told, and the Page shows as if it had said nothing.
+        first = [logged(one, ref) for one in (view, *enabled)]
+        parts = [kept(one) for reactions in cls._each("reactions") for one in reactions(ref)]
+        # It shows its Blocks last: from then on somebody types, and what nobody hears is lost.
+        if not issubclass(cls, Arrangement):
+            first.append(ref.arrangement.enable(NONE, False))
+        else:
+            ids, change = cls.executor.cells(cls)
+            nodes = follow(ids, change, lambda run: ref[run], props=lambda one: {"cls": one.cls})
+            parts += [kept(nodes), kept(cls.show(ref))]
+        return nu.Sequential(*first, nu.ParallelAsync(*parts))
+
+    @classmethod
+    def program(
+        cls,
+        *,
+        executor: Executor | Unset = UNSET,
+        width: nu.StrArg | Unset = UNSET,
+        frame: nu.StrArg | Unset = UNSET,
+        gutter: nu.BoolArg | Unset = UNSET,
+    ) -> nu.Nu:
+        """Its program, and the body of its Spec. It never ends by itself. Without a window it only runs the Blocks.
+
+        So what it takes can be in the args of a Page: ``args = {"width": "board"}``.
 
         Args:
-            ref: Its place in the window.
+            executor: In place of that of the class.
+            width: In place of that of the class.
+            frame: In place of that of the class.
+            gutter: In place of that of the class.
+
+        Raises:
+            TypeError: The class line can't be.
+            ValueError: It has a ``width`` or a ``frame`` that there is none of.
         """
-
-        def restart(asked: nu.Ref) -> nu.Nu:
-            return logged(restart_child(asked["block"]))
-
-        runs = follow(
-            blocks().to_list(),
-            on_blocks_change(),
-            lambda run: ref[run],
-            props=lambda cell: {"cls": cell.cls},
-        )
-        return [nu.ReactEvery(ref.on_block_restart(), restart), runs]
-
-    @classmethod
-    def _said(cls, name: str, *args: object) -> list:
-        """What each part of the line that has a ``name`` of its own says, the base first."""
-        parts = [vars(part)[name] for part in reversed(cls.__mro__) if name in vars(part)]
-        return [part.__get__(None, cls)(*args) for part in parts]
-
-    @classmethod
-    def program(cls) -> nu.Nu:
-        """Its program. It never ends by itself. Without a window it only runs the Blocks."""
+        if executor is not UNSET:
+            # A line of its own, so that each part that reads ``cls.executor`` finds the one that runs.
+            line = type(cls.__name__, (cls,), {"executor": executor})
+            return line.program(width=width, frame=frame, gutter=gutter)
+        for check in cls._each("check"):
+            check(cls.executor)
         ref = here()
-        props = {name: value for said in cls._said("props") for name, value in said.items()}
-        reactions = [kept(one) for said in cls._said("reactions", ref) for one in said]
-        # Shows its Blocks last: from then on somebody types, and what nobody hears is lost.
-        drawn = kept(Write(ref, props)) >> nu.ParallelAsync(*reactions, kept(cls.show(ref)))
-        return nu.ParallelAsync(nu.IfDo(nu.FabricRef(ui.Session).exists(), drawn), cls.executor())
+        view = ref.view.set(
+            cls.width if width is UNSET else width,
+            cls.frame if frame is UNSET else frame,
+            cls.gutter if gutter is UNSET else gutter,
+        )
+        runs = cls.executor.term(cls)
+        shown = nu.ParallelAsync(runs, cls._shown(ref, view))
+        either = nu.IfDo(
+            in_window(), cls._around(shown, window=True), cls._around(runs, window=False)
+        )
+        return follow_blocks(either, all=not cls.executor.windowed)
 
     @classmethod
     def spec(cls, name: str, version: str) -> Spec:
@@ -118,16 +181,9 @@ class Page:
             version: As for a :class:`~nucell.spec.Spec`.
 
         Raises:
-            TypeError: The class line has no arrangement, or more than one.
-            ValueError: It has a ``width`` or a ``frame`` that there is none of.
+            TypeError: As :meth:`program`.
+            ValueError: As :meth:`program`.
         """
-        line = [part for part in cls.__mro__ if Arrangement in part.__bases__]
-        if len(line) != 1:
-            has = ", ".join(part.__name__ for part in line) or "none"
-            msg = f"a Page has one arrangement, and the class line of {cls.__name__} has {has}"
-            raise TypeError(msg)
-        for value, known in ((cls.width, _WIDTHS), (cls.frame, _FRAMES)):
-            if value not in known:
-                msg = f"{cls.__name__} has {value!r}, which is none of {', '.join(known)}"
-                raise ValueError(msg)
+        for check in cls._each("check"):
+            check(cls.executor)
         return Spec(name, version, cls.program)

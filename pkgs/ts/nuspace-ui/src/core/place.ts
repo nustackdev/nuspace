@@ -6,7 +6,7 @@
 // Cell changes what it is. Until it is there the look is what the lists have
 // for that Cell.
 
-import type { Path } from "@nustackdev/ui-core";
+import type { Path, Props } from "@nustackdev/ui-core";
 import {
 	nodeAt,
 	useEnumProp,
@@ -19,13 +19,14 @@ import {
 import { useMemo } from "react";
 import { useRuns } from "./runs";
 import {
+	ARRANGEMENT,
 	CELLS,
 	type Crumb,
 	cellProp,
+	LISTED,
 	type Look,
 	nameOf,
 	PAGES,
-	ROWS,
 	type RunState,
 	VIEWERS,
 } from "./wire";
@@ -39,13 +40,20 @@ export type Place = Look & {
 	path: Path | null;
 	/** The Cell isn't in the space. */
 	missing: boolean;
-	/** Whether there is something in its place: of a Page, its rows. */
+	/** Whether there is something in its place. */
 	drawn: boolean;
 	state: RunState;
 	error: string;
 	/** The Cells above it, top first. */
 	trail: Crumb[];
 };
+
+/** Whether a PageRun with these props shows: its rows, the first Blocks of a List, or that it has neither. */
+export function hasDrawn(props: Props): boolean {
+	const kind = props[ARRANGEMENT.kind];
+	if (kind === "none") return true;
+	return props[kind === "list" ? LISTED : ARRANGEMENT.rows] !== undefined;
+}
 
 /** The place of `cell`, "" for that of none. */
 export function usePlace(cell: string): Place {
@@ -57,13 +65,13 @@ export function usePlace(cell: string): Place {
 		return itself ? [...CELLS, cell] : null;
 	}, [run, itself, cell]);
 	const at = path ?? NOWHERE;
-	const rows = useNodeSelect(at, (n) => Array.isArray(n?.props[ROWS]));
+	const drew = useNodeSelect(at, (n) => hasDrawn(n?.props ?? {}));
 	const listed = useProp<Look | null>(CELLS, cellProp(cell), null);
 	const name = useStringProp(at, "name", listed?.name);
 	return {
 		path,
 		missing,
-		drawn: run === undefined ? itself : rows,
+		drawn: run === undefined ? itself : drew,
 		state: useEnumProp(at, "state", STATES, "going"),
 		error: useStringProp(at, "error"),
 		name: nameOf(cell, name),

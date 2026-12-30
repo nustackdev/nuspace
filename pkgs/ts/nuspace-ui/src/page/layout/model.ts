@@ -175,6 +175,32 @@ export function resized(
 	return layout.map((r, i) => (i === at ? { kind: "strip", columns } : r));
 }
 
+// -- What a Page sends -----------------------------------------------------------
+
+/**
+ * Rows off the wire, tidied: each Block once, where it is first, a strip with
+ * one Block left is that Block alone, and shares add up to 1. What is no row
+ * is left out.
+ */
+export function coerceRows(raw: unknown): Row[] {
+	const seen = new Set<string>();
+	const fresh = (ids: unknown): string[] =>
+		(Array.isArray(ids) ? ids : []).filter(
+			(id) => typeof id === "string" && id !== "" && !seen.has(id) && !!seen.add(id),
+		);
+	return (Array.isArray(raw) ? raw : []).flatMap((row): Row[] => {
+		if (row?.kind === "block") return fresh([row.block]).map((block) => ({ kind: "block", block }));
+		if (row?.kind !== "strip" || !Array.isArray(row.columns)) return [];
+		const columns = (row.columns as (Partial<BlockColumn> | null)[])
+			.filter((c) => typeof c?.share === "number" && c.share > 0)
+			.map((c) => ({ blocks: fresh(c?.blocks), share: c?.share as number }))
+			.filter((c) => c.blocks.length > 0);
+		const total = columns.reduce((sum, c) => sum + c.share, 0);
+		const one = rowOf(columns.map((c) => ({ ...c, share: c.share / total })));
+		return one ? [one] : [];
+	});
+}
+
 // -- Placing one Block -----------------------------------------------------------
 
 /** `layout` with `block` taken out, by the strip rules. A row left empty is null, so positions keep. */

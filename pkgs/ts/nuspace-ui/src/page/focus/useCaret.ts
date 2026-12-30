@@ -40,7 +40,7 @@ export function useCaret(
 		(id: string, where: "ui" | "row" | null, nowhere: boolean) => {
 			const classes = blocks.find((b) => b.id === id)?.classes ?? [];
 			// They say how to go on writing in another Block.
-			const hints = where === "ui" && can.add;
+			const hints = where === "ui" && can.insert;
 			const hint = hints && SUGARS.find((s) => classes.includes(s.class))?.editorHint;
 			const doc = editorOf(id);
 			doc?.hint(hint ? hint.blank : null, "blank");

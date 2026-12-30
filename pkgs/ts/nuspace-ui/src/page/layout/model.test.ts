@@ -5,6 +5,7 @@
 import { describe, expect, it } from "vitest";
 import type { Row } from "../../core/wire";
 import {
+	coerceRows,
 	drawnRows,
 	linesAbove,
 	placed,
@@ -294,5 +295,33 @@ describe("what is drawn", () => {
 		).toEqual(keys(out));
 		const back = drawnRows(L, out);
 		expect(new Set(back.map((r) => r.key)).size).toBe(3);
+	});
+});
+
+describe("the rows a page sends", () => {
+	const block = (id: string): Row => ({ kind: "block", block: id });
+	const strip = (...columns: [string[], number][]) => ({
+		kind: "strip",
+		columns: columns.map(([blocks, share]) => ({ blocks, share })),
+	});
+
+	it("have each block once, where it is first", () => {
+		const raw = [block("a"), block("a"), strip([["b", "b"], 0.5], [["a", "c"], 0.5])];
+		expect(coerceRows(raw)).toEqual([block("a"), strip([["b"], 0.5], [["c"], 0.5])]);
+	});
+
+	it("have a strip with one block left as that block, and none with none", () => {
+		expect(coerceRows([strip([["a"], 0.4], [[], 0.6]), strip([[], 1])])).toEqual([block("a")]);
+	});
+
+	it("have shares that add up to 1", () => {
+		const [row] = coerceRows([strip([["a"], 1], [["b"], 3])]);
+		expect(row.kind === "strip" && row.columns.map((c) => c.share)).toEqual([0.25, 0.75]);
+	});
+
+	it("are only what is a row", () => {
+		const raw = [null, 3, { kind: "x" }, { kind: "block" }, { kind: "strip" }, block("a")];
+		expect(coerceRows(raw)).toEqual([block("a")]);
+		expect(coerceRows("nope")).toEqual([]);
 	});
 });

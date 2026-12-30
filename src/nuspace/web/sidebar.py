@@ -26,7 +26,7 @@ def sidebar() -> nu.Nu:
         others = held.iter().filter(lambda id: nu.Str(id) != cell).to_list()
         written = unfolded.set(nu.If(asked["open"], others + nu.List.of(cell), others))
         there = nu.Or(nu.Not(asked["open"]), Cell.from_id(cell).exists())
-        return logged(kv.atomic(nu.IfDo(there, written)))
+        return logged(kv.atomic(nu.IfDo(there, written)), side)
 
     def new(asked: nu.ObjectRef) -> nu.Nu:
         token = asked["token"]
@@ -44,7 +44,7 @@ def sidebar() -> nu.Nu:
         nu.ReactEvery(side.on_add(), new),
         nu.ReactEvery(
             side.on_move(),
-            lambda asked: logged(move(asked["cell"], asked["into"], asked["before"])),
+            lambda asked: logged(move(asked["cell"], asked["into"], asked["before"]), side),
         ),
         nu.Reconcile(kv.atomic(unfolded.on_change()), side.show_unfolded(kv.atomic(held))),
     )

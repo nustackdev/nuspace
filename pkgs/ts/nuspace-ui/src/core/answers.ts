@@ -8,7 +8,7 @@
 
 import type { NodeHandler } from "@nustackdev/ui-core";
 import { toast } from "@nustackdev/ui-kit";
-import type { BlockAdded, PageAdded } from "./wire";
+import type { BlockAdded, PageAdded, Refused } from "./wire";
 
 /** What an add made: the id of the Cell, "" when it failed. */
 type Then = (id: string) => void;
@@ -17,12 +17,23 @@ const waiting = new Map<string, Then>();
 
 let count = 0;
 
+/** A name for one ask, by which its answer is known. */
+export function askToken(): string {
+	return `t${++count}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
 /** A token for one add, with `then` called once when it is answered. Ask for it before the event goes out. */
 export function awaitAdded(then: Then): string {
-	const token = `t${++count}-${Math.random().toString(36).slice(2, 10)}`;
+	const token = askToken();
 	waiting.set(token, then);
 	return token;
 }
+
+/** The handler of the command `refused`: something the person asked for was not done. */
+export const refused: NodeHandler = (_ctx, payload) => {
+	const { error } = payload as Refused;
+	toast({ tone: "danger", title: "Could not do it", description: error });
+};
 
 /** The handler of the commands `page.added` and `membership.added`. */
 export const added: NodeHandler = (_ctx, payload) => {

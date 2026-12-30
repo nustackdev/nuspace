@@ -31,8 +31,8 @@
 // new block and saves the cut here only once that block has stored it.
 //
 // Each rule that writes checks first what the kind of the Page allows
-// (`api.can`): R2 and merge need `remove`, R7 and split `add`, R6 both. R1
-// needs nothing, as there is no input line without `add`.
+// (`api.can`): R2 and merge need `remove`, R7 and split `insert`, R6 both. R1
+// needs nothing, as there is no input line without `append`.
 //
 // The arrows keep to an island: a run of prose blocks and input lines with
 // nothing else in between, read as one document. Leaving it is
@@ -226,7 +226,7 @@ export const editorRules: Rule<MarkdownIntent, string>[] = [
 	doc({
 		rule: "R6",
 		on: "slash",
-		when: ({ at, api }) => api.can.add && api.can.remove && api.editor(at)?.blank() === true,
+		when: ({ at, api }) => api.can.insert && api.can.remove && api.editor(at)?.blank() === true,
 		run: ({ at, api }) => api.standIn(at),
 		back: "Escape",
 	}),
@@ -239,7 +239,7 @@ export const editorRules: Rule<MarkdownIntent, string>[] = [
 	doc({
 		rule: "R7",
 		on: "break",
-		when: ({ i, api }) => api.can.add && i.at === "end",
+		when: ({ i, api }) => api.can.insert && i.at === "end",
 		run: ({ at, api }) => {
 			const here = api.editor(at);
 			if (here && !here.blank()) here.split();
@@ -264,7 +264,7 @@ export const editorRules: Rule<MarkdownIntent, string>[] = [
 	doc({
 		rule: "split",
 		on: "break",
-		when: ({ i, api }) => api.can.add && i.at === "mid" && api.writer(PROSE) !== null,
+		when: ({ i, api }) => api.can.insert && i.at === "mid" && api.writer(PROSE) !== null,
 		run: ({ at, api }) => {
 			const recipe = api.writer(PROSE);
 			const from = api.editor(at);

@@ -160,7 +160,9 @@ async def test_a_branch_shows_a_page_at_a_time_and_follows_what_shows(tmp_path):
         many = await made(space, ROOT, "many")
         body = nu.ForRangeDo(0, 250, lambda nr: add(many, nu.Str("c") + nu.str(nr)))
         await space.run(kv.atomic(body))
-        await until(lambda: window.tree[CELLS].get(f"cell/{many}", {}).get("inside") is True)
+        await until(
+            lambda: window.tree.get(CELLS, {}).get(f"cell/{many}", {}).get("inside") is True
+        )
         assert branch(window, many) == ([], None)
 
         def rows(count, more):

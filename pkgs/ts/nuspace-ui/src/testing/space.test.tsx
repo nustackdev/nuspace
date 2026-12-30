@@ -9,16 +9,16 @@ import { added, awaitAdded } from "../core/answers";
 import "../core/lastRuns";
 import { useRuns } from "../core/runs";
 import {
-	BLOCK_ADDED,
+	ARRANGEMENT,
 	CELLS,
 	emitPage,
 	emitPages,
 	emitSidebar,
 	emitViewers,
+	MEMBERSHIP,
 	PAGE_ADDED,
 	PAGES,
 	ROOT,
-	ROWS,
 	RUNS,
 	register,
 	SIDEBAR,
@@ -30,14 +30,15 @@ import { block, openSpace, page, type Space } from "./space";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 register(TYPES.sidebar, { handlers: { [PAGE_ADDED]: added } });
-register(TYPES.pageRun, { handlers: { [BLOCK_ADDED]: added } });
+register(TYPES.pageRun, { handlers: { [MEMBERSHIP.added]: added } });
 
 let space: Space;
 
 const props = (path: string[]) => nodeAt(path)?.props ?? {};
 const link = (cell: string) => ({ cell, params: {} });
 const at = (id: string) => space.at(id) as string[];
-const rows = () => (props(at("growth"))[ROWS] as { block: string }[]).map((r) => r.block);
+const rows = () =>
+	(props(at("growth"))[ARRANGEMENT.rows] as { block: string }[]).map((r) => r.block);
 
 beforeEach(() => {
 	space = openSpace({
@@ -76,7 +77,7 @@ describe("the tab", () => {
 		emitViewers("viewers.open", { cells: ["plan", "growth", "release"].map(link) });
 		space.answer();
 		expect([at("release"), at("plan")]).toEqual(before);
-		expect(props(at("growth"))[ROWS]).toHaveLength(2);
+		expect(props(at("growth"))[ARRANGEMENT.rows]).toHaveLength(2);
 	});
 
 	it("folds only once it answers", () => {
@@ -126,10 +127,10 @@ describe("the last runs", () => {
 
 describe("a page", () => {
 	const add = (after: string | null, then: (id: string) => void) =>
-		emitPage(at("growth"), "membership.add", {
+		emitPage(at("growth"), MEMBERSHIP.add, {
 			token: awaitAdded(then),
 			recipe: "nuspace.markdown",
-			after,
+			at: after ? { after } : { before: rows()[0] },
 		});
 
 	it("puts a block where it was asked for once it has answered, and takes it off", () => {
@@ -150,7 +151,7 @@ describe("a page", () => {
 		expect(rows()).toEqual([top, "goals", first, "signups"]);
 
 		const gone = at(first);
-		emitPage(at("growth"), "membership.remove", { blocks: [first, "goals"] });
+		emitPage(at("growth"), MEMBERSHIP.remove, { blocks: [first, "goals"] });
 		space.answer();
 		expect(rows()).toEqual([top, "signups"]);
 		expect(nodeAt(gone)).toBeNull();
@@ -165,7 +166,7 @@ describe("a page", () => {
 		expect(props([...at("goals"), "text"]).value).toBe("goals");
 
 		space.run("growth", "failed", "no page");
-		expect(props(at("growth"))[ROWS]).toBeUndefined();
+		expect(props(at("growth"))[ARRANGEMENT.rows]).toBeUndefined();
 		emitPages("page.restart", { page: "growth" });
 		space.answer();
 		expect(rows()).toEqual(["goals", "signups"]);

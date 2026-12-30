@@ -24,6 +24,7 @@
 import { decode, encode, type Frame, OPS } from "@nustackdev/ui-core";
 import { dismissToast, toast, tree } from "@nustackdev/ui-kit";
 import { useEffect, useSyncExternalStore } from "react";
+import { landed } from "./frames";
 import { tabName } from "./tab";
 
 const BACKOFF_BASE_MS = 250;
@@ -159,6 +160,7 @@ export function useNuspaceConnection(): void {
 					gate.reset();
 				}
 				tree.dispatch(frame);
+				landed();
 			});
 		};
 

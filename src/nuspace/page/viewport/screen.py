@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from typing import ClassVar
+
+from .base import Viewport
+
 
 __all__ = ["Screen"]
 
 
-class Screen:
+class Screen(Viewport):
     """The browser says how big the Page is: ``ref.viewport.on_resized()`` and ``size()``."""
 
-    @classmethod
-    def props(cls) -> dict[str, object]:
-        """Has the browser say it."""
-        return {"viewport.screen.enabled": True}
+    #: Whether that is on from the start. ``ref.viewport.enable(...)`` changes it.
+    screen_enabled: ClassVar[bool] = True

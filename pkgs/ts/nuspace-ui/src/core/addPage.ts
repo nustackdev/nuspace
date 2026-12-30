@@ -7,12 +7,12 @@
 
 import { History, isMac } from "@nustackdev/ui-kit";
 import { useEffect, useSyncExternalStore } from "react";
-import { added, awaitAdded } from "./answers";
+import { added, awaitAdded, refused } from "./answers";
 import { isMissing } from "./place";
 import { focusedCell } from "./router";
-import { cellHref, emitSidebar, PAGE_ADDED, ROOT, register, TYPES } from "./wire";
+import { cellHref, emitSidebar, PAGE_ADDED, REFUSED, ROOT, register, TYPES } from "./wire";
 
-register(TYPES.sidebar, { handlers: { [PAGE_ADDED]: added } });
+register(TYPES.sidebar, { handlers: { [PAGE_ADDED]: added, [REFUSED]: refused } });
 
 /** The Cell the new one goes in, or `ROOT`. Null while the popup is shut. */
 let parent: string | null = null;

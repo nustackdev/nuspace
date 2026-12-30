@@ -30,7 +30,13 @@ def params() -> nu.Dict[str, str]:
 
     ::
 
-        nu.Reconcile(on_params(), shown.set(params().get_item("team", "all")))
+        import nu
+        import nustd.ui as ui
+        from nuspace.page import on_params, params
+
+        def team():
+            shown = ui.TextRef("team").set(params().get_item("team", "all"))
+            return nu.Reconcile(on_params(), shown)
 
     Of a name that is given twice, the last one counts.
     """

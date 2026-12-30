@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
-from nuspace.std import blocks
-from nuspace.std.pages import DOC, DOC_RECIPE
+from nuspace.std import blocks, pages
 from nuspace.web import TAB, WEB, WEB_RECIPE
 
 
 __all__ = ["RECIPES", "SPECS"]
 
 
-SPECS = (WEB, TAB, DOC, *blocks.SPECS)
+SPECS = (WEB, TAB, *pages.SPECS, *blocks.SPECS)
 
-RECIPES = (WEB_RECIPE, DOC_RECIPE, *blocks.RECIPES)
+RECIPES = (WEB_RECIPE, *pages.RECIPES, *blocks.RECIPES)

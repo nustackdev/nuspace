@@ -5,115 +5,28 @@ from __future__ import annotations
 import asyncio
 import os
 import signal
-import socket
 from contextlib import suppress
 
 import pytest
-import pytest_asyncio
+from paged import TAB, drew, shown
 from testing_specs import Noted, Seen
-from window import Window, free_port, until
+from window import Window, until
 
 import nu
 import nuspace
 import nustd.kv as kv
-import nustd.redis.server as redis
 from nucell.cell import Cell, add
-from nucell.run import Runs, begin, rules, run
-from nucell.store import ROOT, Store, init_store
-from nucell_std.pool import pool
-from nucell_std.presets import presets
-from nucell_std.state import State, state
+from nucell.run import Runs, begin, run
+from nucell.store import ROOT
+from nucell_std.state import state
 from nuspace.page import Page, arrangement, membership
 from nuspace.page.arrangement import LayoutState
 from nuspace.page.params import Opened
-from nuspace.session import served_sessions
+from nuspace.page.refs import here
 from nuspace.std.blocks import Text
-from nustd.ui.core import WsSession
-from nustd.ws_server import listen, run_once, session_for, sessions_fold
 
 
 pytestmark = pytest.mark.timeout(60)
-
-TAB = Cell.from_path("/tab")
-
-
-class Space:
-    """An open one with a Page in it, that each window shows."""
-
-    def __init__(self, stores, port):
-        self.stores, self.port = stores, port
-
-    async def run(self, term):
-        """Run a term as another process would, with stores of its own."""
-        return (await nu.arun(nu.With(self.stores, body=term)))[0]
-
-    async def open(self, recipe):
-        """Add a Page and have the windows show it, and no other."""
-        (page,) = await self.run(nuspace.add(recipe, ROOT))
-        await self.run(kv.atomic(state(Opened, TAB).pages.set({page: {}})))
-        self.page = page
-
-    async def block(self, spec, args="", cls=("block",), parent=None):
-        """Add a Block, the plain way."""
-        parent = parent or self.page
-        name = f"b{len(await self.run(Cell.from_id(parent).children().to_list()))}"
-        new = add(parent, name, cls=list(cls), spec=f"testing.{spec}", version="1", args=args)
-        await self.run(new)
-        return await self.run(nu.Str(Cell.from_id(parent) / name))
-
-
-@pytest_asyncio.fixture
-async def space(tmp_path):
-    port = free_port()
-    url = redis.url_for(str(tmp_path / "redis"))
-    stores = nu.With(
-        *(
-            kv.sqlite_navigator_redis(
-                str(tmp_path / f"{name}.db"), tags=(tag,), redis_url=url, channel_prefix=name
-            )
-            for name, tag in (("store", Store), ("state", State))
-        )
-    )
-    first = (
-        init_store()
-        >> add(ROOT, "tab", spec="testing.tab", version="1")
-        >> nu.let(
-            lambda ids: kv.atomic(state(Opened, TAB).pages[nu.List(ids)[0]].set({"team": "a"})),
-            ids=nuspace.add("nuspace.page", ROOT),
-        )
-    )
-    web = nu.With(
-        listen(session_cls=WsSession, port=port, open_browser=False),
-        served_sessions("127.0.0.1:0"),
-        body=sessions_fold(lambda sid: session_for(sid, run_once(run(TAB)))),
-    )
-    around = (redis.server(str(tmp_path / "redis")), stores, rules(presets), pool(stores, spares=1))
-    task = asyncio.create_task(nu.arun(nu.With(*around, body=first >> web)))
-
-    def up():
-        if task.done():
-            task.result()
-        with socket.socket() as probe:
-            return probe.connect_ex(("127.0.0.1", port)) == 0
-
-    await until(up, "the server")
-    space = Space(stores, port)
-    space.page = await space.run(nu.Str(Cell.from_path("/page")))
-    yield space
-    task.cancel()
-    with suppress(asyncio.CancelledError):
-        await task
-
-
-async def shown(window, page, *blocks):
-    """The path of the PageRun of ``page``, once these are its rows."""
-
-    def there():
-        path = window.run_of(page)
-        rows = window.tree[path].get("arrangement.rows") if path else None
-        return rows == [{"kind": "block", "block": block} for block in blocks] and path
-
-    return await until(there, f"the rows {blocks}")
 
 
 def rows_sent(window, at):
@@ -123,16 +36,6 @@ def rows_sent(window, at):
         for nr, frame in enumerate(window.frames)
         if frame.op == "write" and frame.ref == at and "arrangement.rows" in frame.payload
     ]
-
-
-async def drew(window, at, block, **values):
-    """The path of the BlockRun of ``block``, once it drew these."""
-
-    def there():
-        path = window.run_of(block, at)
-        return path and window.drawn(path) == values and path
-
-    return await until(there, f"{values} of {block}")
 
 
 async def test_a_page_shows_its_blocks_and_follows_who_comes_and_goes(space):
@@ -172,7 +75,8 @@ async def test_a_new_block_lands_where_it_was_asked_for(space):
 
         async def add(recipe, after):
             token = f"t{len(window.commands)}"
-            await window.says(at, "membership.add", token=token, recipe=recipe, after=after)
+            where = {"after": after} if after else {"before": a}
+            await window.says(at, "membership.add", token=token, recipe=recipe, at=where)
             said = await until(lambda: [c for c in window.commands if c["token"] == token])
             return said[0]
 
@@ -198,8 +102,8 @@ async def test_a_new_block_lands_where_it_was_asked_for(space):
 
         await window.says(at, "membership.remove", blocks=[a, two, "nope"])
         await shown(window, space.page, top, one, b)
-        # Back in their places, and running. One that was not removed stays where it is.
-        await window.says(at, "membership.restore", blocks=[a, two, b])
+        # Back in their places, and running.
+        await window.says(at, "membership.restore", blocks=[a, two], at={})
         await shown(window, space.page, top, a, one, two, b)
         await drew(window, at, two, said="two")
         await window.says(at, "membership.remove", blocks=[a, two])
@@ -252,21 +156,28 @@ async def test_blocks_are_put_in_rows_and_strips(space):
                     lambda e=each, p=path: e.tree[p]["arrangement.rows"] == list(rows), str(rows)
                 )
 
-        await window.says(at, "arrangement.reorder", rows=alone(d, a, b, c))
+        await window.says(at, "arrangement.place", blocks=[d], at={"rows": alone(d, a, b, c)})
         await shows(*alone(d, a, b, c))
         # One that it forgot comes last, and one that isn't there is left out.
-        await window.says(at, "arrangement.reorder", rows=[strip([c], [a, "nope"]), *alone(b)])
+        await window.says(
+            at, "arrangement.place", blocks=[c], at={"rows": [strip([c], [a, "nope"]), *alone(b)]}
+        )
         await shows(strip([c], [a]), *alone(b, d))
         # What is no row changes nothing, and is no reason to end.
-        await window.says(at, "arrangement.reorder", rows=[{"kind": "strip", "columns": []}])
-        await window.says(at, "arrangement.reorder")
+        await window.says(
+            at, "arrangement.place", blocks=[], at={"rows": [{"kind": "strip", "columns": []}]}
+        )
+        await window.says(at, "arrangement.place")
 
-        add = {"recipe": "testing.two", "token": "t", "after": a}
+        add = {"recipe": "testing.two", "token": "t", "at": {"after": a}}
         await window.says(at, "membership.add", **add)
         await until(
             lambda: len(str(window.tree[at]["arrangement.rows"][0])) > len(str(strip([c], [a, b])))
         )
-        one = window.commands[0]["block"]
+        said = [one for one in window.commands if one["op"] == "refused"]
+        assert len(said) == 2
+        assert "this is no row" in said[0]["error"]
+        (one,) = [one["block"] for one in window.commands if "block" in one]
         two = window.tree[at]["arrangement.rows"][0]["columns"][1]["blocks"][2]
         await shows(strip([c], [a, one, two]), *alone(b, d))
         # A strip closes over what is removed, and opens again for it.
@@ -274,41 +185,8 @@ async def test_blocks_are_put_in_rows_and_strips(space):
         await shows(
             {"kind": "strip", "columns": [{"blocks": [a, one, two], "share": 1}]}, *alone(d)
         )
-        await window.says(at, "membership.restore", blocks=[b, c])
+        await window.says(at, "membership.restore", blocks=[b, c], at={})
         await shows(strip([c], [a, one, two]), *alone(b, d))
-
-
-async def test_a_block_goes_to_another_page_and_comes_last_there(space):
-    a, b = [await space.block("yields") for _ in range(2)]
-    (other,) = await space.run(nuspace.add("nuspace.page", ROOT))
-    async with Window(space.port) as window, Window(space.port, "testing2") as there:
-        at = await shown(window, space.page, a, b)
-        strip = {"kind": "strip", "columns": [{"blocks": [id], "share": 0.5} for id in (a, b)]}
-        await window.says(at, "arrangement.reorder", rows=[strip])
-        await until(lambda: window.tree[at]["arrangement.rows"] == [strip])
-        home = space.page
-        # It has one of the same name already, and a strip.
-        space.page = other
-        taken = [await space.block("yields") for _ in range(2)]
-        opened = state(Opened, TAB).pages
-        await space.run(kv.atomic(opened.set({home: {}, other: {}})))
-        place = await shown(there, other, *taken)
-        put = {**strip, "columns": [{"blocks": [id], "share": 0.5} for id in taken]}
-        await there.says(place, "arrangement.reorder", rows=[put])
-        await until(lambda: there.tree[place]["arrangement.rows"] == [put])
-
-        await window.says(at, "membership.move", block=a, into=other)
-        alone = [{"kind": "block", "block": id} for id in (b, a)]
-        await until(lambda: window.tree[at]["arrangement.rows"] == alone[:1])
-        await until(lambda: there.tree[place]["arrangement.rows"] == [put, alone[1]])
-        assert await space.run(Cell.from_id(a).parent()) == other
-        # Not into itself, and not what is no Block of this one.
-        await window.says(at, "membership.move", block=b, into=b)
-        await window.says(at, "membership.move", block=taken[0], into=home)
-        await window.says(at, "membership.remove", blocks=[b])
-        await until(lambda: window.tree[at]["arrangement.rows"] == [])
-        assert await space.run(Cell.from_id(b).parent().is_null())
-        assert there.tree[place]["arrangement.rows"] == [put, alone[1]]
 
 
 async def test_a_page_of_its_own_kind_does_what_its_line_says(space):
@@ -321,18 +199,19 @@ async def test_a_page_of_its_own_kind_does_what_its_line_says(space):
     async with Window(space.port) as window:
         at = await shown(window, space.page, a)
         await drew(window, at, a, said="a")
-        add = {"recipe": "nuspace.markdown", "token": "t", "after": None}
+        add = {"recipe": "nuspace.markdown", "token": "t", "at": {"before": a}}
         await window.says(at, "membership.add", **add)
         await until(lambda: window.commands)
         await shown(window, space.page, window.commands[0]["block"], a)
         while await count() != 2:
             await asyncio.sleep(0.05)
-        assert (at, "membership.remove") not in window.watched
+        # Nobody is offered to remove one, until the Page says so.
+        assert window.tree[at]["membership.remove.enabled"] is False
 
 
 def kind_of(window, at):
     """What the Page says of its kind, once it has shown its rows."""
-    names = ("view.", "viewport.", "membership.")
+    names = ("view.", "viewport.", "membership.", "arrangement.kind", "arrangement.enabled")
     return {name: value for name, value in window.tree[at].items() if name.startswith(names)}
 
 
@@ -340,23 +219,36 @@ DOC = {
     "view.width": "doc",
     "view.frame": "full",
     "view.gutter": True,
+    "arrangement.kind": "layout",
+    "arrangement.enabled": True,
     "membership.add.enabled": True,
     "membership.remove.enabled": True,
     "viewport.scroll.enabled": True,
+    "viewport.screen.enabled": False,
+    "viewport.virtualize.enabled": False,
 }
+# What a line has no part of is not said at all.
 REPORT = {
+    **{name: value for name, value in DOC.items() if not name.startswith("membership.")},
     "view.width": "board",
-    "view.frame": "full",
     "view.gutter": False,
-    "viewport.scroll.enabled": True,
     "viewport.screen.enabled": True,
 }
 LONG_LOG = {
+    **DOC,
     "view.width": "full",
     "view.frame": "bare",
-    "view.gutter": True,
-    "membership.remove.enabled": True,
-    "viewport.follow": "bottom",
+    "membership.add.enabled": False,
+    "viewport.scroll.enabled": False,
+    "viewport.virtualize.enabled": True,
+}
+BOARD = {**DOC, "view.width": "board"}
+LIST = {**DOC, "arrangement.kind": "list"}
+CHAT = {
+    **LIST,
+    "view.frame": "bare",
+    "membership.remove.enabled": False,
+    "viewport.scroll.enabled": False,
     "viewport.virtualize.enabled": True,
 }
 
@@ -367,25 +259,27 @@ async def test_a_page_says_its_kind_once_before_its_blocks(space):
             (None, DOC),
             ("testing.report", REPORT),
             ("testing.longlog", LONG_LOG),
+            ("nuspace.board", BOARD),
+            ("nuspace.list", LIST),
+            ("nuspace.chat", CHAT),
         ):
             if recipe:
                 await space.open(recipe)
             block = await space.block("yields")
             at = await shown(window, space.page, block)
             assert kind_of(window, at) == kind
-            sent = [
-                nr
+            assert window.tree[at]["arrangement.lazy.enabled"] == (recipe == "nuspace.chat")
+            said = [
+                (nr, frame)
                 for nr, frame in enumerate(window.frames)
-                if frame.op == "write" and frame.ref == at and "view.width" in frame.payload
+                if frame.ref == at and frame.op not in ("watch", "unwatch")
             ]
-            assert len(sent) == 1
-            assert sent[0] < rows_sent(window, at)[0][0]
-            asks = {"add", "remove"} & {
-                event.removeprefix("membership.") for ref, event in window.watched if ref == at
-            }
-            assert asks == {
-                name for name in ("add", "remove") if f"membership.{name}.enabled" in kind
-            }
+            firsts = ("arrangement.rows", "ids")
+            shows = min(nr for nr, frame in said if any(it in frame.payload for it in firsts))
+            for name in kind:
+                assert [nr < shows for nr, frame in said if name in frame.payload] == [True]
+            follows = [nr for nr, frame in said if frame.op == "viewport.follow"]
+            assert [nr < shows for nr in follows] == [True] * (kind in (LONG_LOG, CHAT))
 
 
 async def test_a_program_reads_its_viewport_and_drives_it(space):
@@ -474,7 +368,7 @@ def test_a_kind_of_page_has_one_arrangement():
     class Fine(Page, Grid):
         pass
 
-    with pytest.raises(TypeError, match="Bare has none"):
+    with pytest.raises(TypeError, match="needs an arrangement"):
         Bare.spec("bare", "1")
     with pytest.raises(TypeError, match="Both has Layout, Stack"):
         Both.spec("both", "1")
@@ -495,8 +389,6 @@ def test_a_page_looks_in_a_way_there_is():
 
 
 async def test_a_viewport_goes_only_where_there_is():
-    from nuspace.page.refs import here
-
     view = here().viewport
     with pytest.raises(ValueError, match="one of top, bottom, block, not middle"):
         await nu.arun(view.scroll_to("middle"))

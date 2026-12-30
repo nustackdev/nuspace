@@ -114,13 +114,15 @@ async def test_a_new_space_fills_up_and_is_there_again(tmp_path):
             menu = window.tree[("menu",)]["recipes"]
             assert [(r["id"], r["menu"], r["writes"]) for r in menu] == [
                 ("nuspace.page", "page", ""),
+                ("nuspace.board", "page", ""),
+                ("nuspace.list", "page", ""),
                 ("nuspace.markdown", "block", "prose"),
                 *((f"nuspace.{name}", "block", "") for name in BLOCKS),
             ]
             page = await add_page(window)
             await window.go(f"/id/{page}")
             at = await shown(window, page)
-            text = await ask(window, at, "membership.add", recipe="nuspace.markdown", after=None)
+            text = await ask(window, at, "membership.add", recipe="nuspace.markdown", at={})
             path = await until(lambda: window.run_of(text["block"], at))
             await window.says((*path, "text"), "change", value="hi")
         async with Window(space.port, address="/c/page") as window:
@@ -224,10 +226,10 @@ async def test_its_own_specs_run_in_the_process_of_the_page_and_again_when_asked
         await window.go(f"/id/{page}")
         at = await shown(window, page)
         assert "space.pid" in [recipe["id"] for recipe in window.tree[("menu",)]["recipes"]]
-        block = (await ask(window, at, "membership.add", recipe="space.pid", after=None))["block"]
-        never = (await ask(window, at, "membership.add", recipe="space.never", after=block))[
-            "block"
-        ]
+        block = (await ask(window, at, "membership.add", recipe="space.pid", at={}))["block"]
+        never = (
+            await ask(window, at, "membership.add", recipe="space.never", at={"after": block})
+        )["block"]
 
         async def pid(at):
             path = await until(

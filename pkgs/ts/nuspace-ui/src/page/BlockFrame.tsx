@@ -8,9 +8,10 @@
 //
 // The frame holds 50px while nothing is drawn (`blockFrameUndrawn`).
 //
-// What the kind of the Page leaves out is not there: no `+` and no inserts in
-// the menu without `adds`, no Delete without `removes`, and with a `bare`
-// frame no gutters at all, what it draws taking the whole width.
+// What the Page leaves out is not there: no `+` and no inserts in the menu
+// without `adds`, no Delete and no way to another Page without `removes`,
+// nothing to drag it by without `drags`, and with a `bare` frame no gutters at
+// all, what it draws taking the whole width.
 //
 // Memoized on what it shows, and it reads its own Run: a write about a Block
 // renders that Block, never the Page. Its callbacks reach the Page through
@@ -71,6 +72,8 @@ export type BlockHands = {
 	plusAbove: (id: string) => void;
 	restart: (id: string) => void;
 	remove: (id: string) => void;
+	/** It is to go to another Page. */
+	move: (id: string) => void;
 	select: (id: string) => void;
 };
 
@@ -88,6 +91,7 @@ export const BlockFrame = memo(
 		mark,
 		dragged,
 		frame,
+		drags,
 		adds,
 		addsAbove,
 		removes,
@@ -110,6 +114,8 @@ export const BlockFrame = memo(
 		/** It is the one that is dragged. */
 		dragged: boolean;
 		frame: Frame;
+		/** It can be put elsewhere. */
+		drags: boolean;
 		/** Blocks can be added beside it. */
 		adds: boolean;
 		/** One has a place right above it. */
@@ -164,10 +170,11 @@ export const BlockFrame = memo(
 				{bare ? null : (
 					<LeftGutter
 						id={id}
-						onDrag={(e, onClick) => hands.current.grip(e, id, onClick)}
+						onDrag={drags ? (e, onClick) => hands.current.grip(e, id, onClick) : undefined}
 						onPlus={adds ? () => hands.current.plus(id) : undefined}
 						onPlusAbove={addsAbove ? () => hands.current.plusAbove(id) : undefined}
 						onRestart={() => hands.current.restart(id)}
+						onMove={removes ? () => hands.current.move(id) : undefined}
 						onDelete={removes ? () => hands.current.remove(id) : undefined}
 						onSelect={() => hands.current.select(id)}
 					/>

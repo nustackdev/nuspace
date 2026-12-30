@@ -1,23 +1,28 @@
-// Dragging a Block by its grip: within its Page, or into a Cell in the sidebar.
+// Dragging a Block by its grip: within its Page, onto another one that shows, or
+// into a Cell in the sidebar.
 //
 // A pointer drag, as the grip is also the button that opens the Block's menu:
 // a press that never travels past the kit's `CLICK_SLOP` is that click. Once it
 // travels, every move reads what is under the pointer, so the drag reaches the
-// sidebar with no drop handlers there.
+// sidebar with no drop handlers there. A Page says that it is there, and what it
+// takes (`useDropOn`).
 //
 // What it aims at (`aimAt`):
 //
 //   a Cell in the sidebar (`CELL_ATTR`)   the end of that Cell. Its own Page
 //                                         refuses, its own row takes nothing
-//   its own Page                          a spot in it (`spotIn`), read off the
+//   a Page                                a spot in it (`spotIn`), read off the
 //                                         rows as drawn
 //
-// Another open Page takes nothing: a Block gets there through the sidebar.
+// Its own Page takes it while its arrangement is on, another one while Blocks
+// can be added anywhere on it, and never one that is inside the Block. A Block
+// leaves a Page, for another or for the sidebar, while it can be removed there.
+// A drop on another Page is told to that one alone.
 //
 // A spot that changes no Block's place (`placed`, ./model.ts) draws no mark and
 // sends nothing. There is one drag at most, kept here outside React
-// (`useDragMark`, `useDragged`, `useSidebarAim`), so the Page and the sidebar
-// each draw their part of it. Escape drops it.
+// (`useDragMark`, `useDragged`, `useSidebarAim`), so the Page it is over, the one
+// it comes from and the sidebar each draw their part of it. Escape drops it.
 //
 // Under the pointer rides the chip that all drags show (../../drag/chip.ts). A
 // native drag hands it to the browser as its image, this one carries it itself.
@@ -27,7 +32,8 @@
 //
 // ## Where in a Page
 //
-// Against the rows it draws (`LAYOUT_ROW`), top to bottom:
+// Against the rows it draws (`LAYOUT_ROW`), top to bottom. A List has only the
+// gaps, so a Block takes the half that is nearer (`sides` off):
 //
 //   between rows, above or under them     the gap there
 //   a Block alone                         its left or right quarter: beside
@@ -42,11 +48,12 @@
 
 import { CLICK_SLOP } from "@nustackdev/ui-kit";
 import type * as React from "react";
-import { useMemo, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { CELL_ATTR } from "../../core/addPage";
 import type { Row } from "../../core/wire";
 import { dragScroll } from "../../drag/autoscroll";
 import { CHIP_GRAB, dragChipOf } from "../../drag/chip";
+import type { Can } from "../ref";
 import { placed, rowKey, type Side, type Spot, seatOf } from "./model";
 
 /** On each row that is drawn: its key, its first Block. A Block alone carries it itself. */
@@ -75,9 +82,9 @@ export function gapAt(boxes: readonly Box[], y: number): number {
 	return i < 0 ? boxes.length : i;
 }
 
-/** Where on `box` a point is: a side quarter, else its top or bottom half. */
-export function zoneAt(box: Box, x: number, y: number): Side | "top" | "bottom" {
-	if (box.width > 0) {
+/** Where on `box` a point is: a side quarter when there are `sides`, else its top or bottom half. */
+export function zoneAt(box: Box, x: number, y: number, sides = true): Side | "top" | "bottom" {
+	if (sides && box.width > 0) {
 		const fx = (x - box.left) / box.width;
 		if (fx < SIDE_BAND) return "left";
 		if (fx > 1 - SIDE_BAND) return "right";
@@ -117,8 +124,14 @@ function stripSpot(strip: HTMLElement, at: number, x: number, y: number): Spot {
 	return { kind: "column", row, column, index: zone === "top" ? hit : hit + 1 };
 }
 
-/** The spot a point picks in the Page drawn at `root`, whose rows are `layout`. */
-export function spotIn(root: Element, layout: readonly Row[], x: number, y: number): Spot {
+/** The spot a point picks in the Page drawn at `root`, whose rows are `layout`. Beside a Block only with `sides`. */
+export function spotIn(
+	root: Element,
+	layout: readonly Row[],
+	x: number,
+	y: number,
+	sides = true,
+): Spot {
 	const rows = [...root.querySelectorAll<HTMLElement>(`[${LAYOUT_ROW}]`)];
 	// Of many rows only those near the view are drawn.
 	const first = layout.findIndex((r) => rowKey(r) === rows[0]?.getAttribute(LAYOUT_ROW));
@@ -128,7 +141,7 @@ export function spotIn(root: Element, layout: readonly Row[], x: number, y: numb
 	const el = rows[nr];
 	const at = first + nr;
 	if (!el.hasAttribute("data-block")) return stripSpot(el, at, x, y);
-	const zone = zoneAt(bodyOf(el), x, y);
+	const zone = zoneAt(bodyOf(el), x, y, sides);
 	if (zone === "left" || zone === "right") {
 		return { kind: "side", block: el.dataset.block ?? "", side: zone };
 	}
@@ -171,14 +184,14 @@ export function markOf(spot: Spot, layout: readonly Row[]): Mark {
 
 // -- The drag in flight -------------------------------------------------------
 
-/** What is dragged: a Block, off its grip, and the Cell of the Page it is on. */
-export type Source = { page: string; block: string };
+/** What is dragged: a Block, off its grip, the Cell of the Page it is on, and whether it can leave that. */
+export type Source = { page: string; block: string; leaves: boolean };
 
 /** A Cell in the sidebar that a Block is over, and why it doesn't take it, null when it does. */
 export type SidebarAim = { into: string; refused: string | null };
 
-/** Where a drag is aimed: a spot on its Page, with the rows a drop there makes, or a Cell in the sidebar. */
-export type Aim = { spot: Spot; mark: Mark; rows: Row[] } | SidebarAim;
+/** Where a drag is aimed: a spot on a Page, with the rows a drop there makes, or a Cell in the sidebar. */
+export type Aim = { page: string; spot: Spot; mark: Mark; rows: Row[] } | SidebarAim;
 
 type Now = { source: Source; aim: Aim | null };
 
@@ -213,7 +226,7 @@ export function useDragged(): string | null {
 
 /** The mark that a drop on the Page of Cell `page` draws, null for none. */
 export function useDragMark(page: string): Mark | null {
-	return useDrag((d) => (d.source.page === page && d.aim && "mark" in d.aim ? d.aim.mark : null));
+	return useDrag((d) => (d.aim && "mark" in d.aim && d.aim.page === page ? d.aim.mark : null));
 }
 
 /** The Cell in the sidebar that a Block is over, null for none. */
@@ -221,16 +234,51 @@ export function useSidebarAim(): SidebarAim | null {
 	return useDrag((d) => (d.aim && "into" in d.aim ? d.aim : null));
 }
 
-/** What a drag needs of the Page it starts on. */
-export type DragFrom = {
-	/** The element of the Page. */
-	root: Element | null;
+// -- The Pages that take a drop -------------------------------------------------
+
+/** What a Page says of itself for a drag that is over it. */
+export type DropOn = {
+	/** Its Cell, and those above that. */
+	page: string;
+	above: readonly string[];
 	/** Its rows as they are now: what a drop is worked out on. */
-	layout: () => readonly Row[];
-	/** A Block can leave it for another Cell. */
-	moves: boolean;
-	/** The rows after a drop on it. */
-	onArrange: (rows: Row[]) => void;
+	layout: readonly Row[];
+	can: Can;
+	/** A drop on it: the rows it has then, and the Block, which may be of another Page. */
+	onDrop: (rows: Row[], source: Source) => void;
+};
+
+/** By the element of each Page that shows, what it is now. */
+const pages = new Map<Element, () => DropOn>();
+
+/** Have a Page take what is dropped on the element at `root`. */
+export function useDropOn(root: React.RefObject<HTMLElement | null>, on: DropOn): void {
+	const now = useRef(on);
+	now.current = on;
+	useEffect(() => {
+		const el = root.current;
+		if (!el) return;
+		pages.set(el, () => now.current);
+		return () => {
+			pages.delete(el);
+		};
+	}, [root]);
+}
+
+/** The Page under `el`, if it takes Blocks that come from the one that `source` is on. */
+function pageUnder(el: Element | null, source: Source): { root: Element; on: DropOn } | null {
+	let root = el;
+	while (root && !pages.has(root)) root = root.parentElement;
+	const on = root && pages.get(root)?.();
+	if (!root || !on) return null;
+	const { page, above, can } = on;
+	if (page === source.page) return can.arrange ? { root, on } : null;
+	const inside = page === source.block || above.includes(source.block);
+	return can.insert && source.leaves && !inside ? { root, on } : null;
+}
+
+/** What a drag tells the Page it starts on. */
+export type DragFrom = {
 	/** A drop on a Cell in the sidebar. */
 	onMove: (into: string) => void;
 	/** The drag began (past the slop). */
@@ -240,23 +288,19 @@ export type DragFrom = {
 };
 
 /** Where a drag of `source` at (`x`, `y`) is aimed, null for nowhere. */
-export function aimAt(
-	source: Source,
-	from: Pick<DragFrom, "root" | "layout" | "moves">,
-	x: number,
-	y: number,
-): Aim | null {
+export function aimAt(source: Source, x: number, y: number): Aim | null {
 	const el = document.elementFromPoint(x, y);
 	const into = el?.closest(`[${CELL_ATTR}]`)?.getAttribute(CELL_ATTR);
 	if (into) {
-		if (!from.moves || into === source.block) return null;
+		if (!source.leaves || into === source.block) return null;
 		return { into, refused: into === source.page ? ALREADY_HERE : null };
 	}
-	if (!el || !from.root?.contains(el)) return null;
-	const layout = from.layout();
-	const spot = spotIn(from.root, layout, x, y);
+	const under = pageUnder(el, source);
+	if (!under) return null;
+	const { page, layout, can } = under.on;
+	const spot = spotIn(under.root, layout, x, y, can.sides);
 	const rows = placed(layout, source.block, spot);
-	return rows && { spot, mark: markOf(spot, layout), rows };
+	return rows && { page, spot, mark: markOf(spot, layout), rows };
 }
 
 /**
@@ -278,7 +322,7 @@ export function startDrag(e: React.PointerEvent, source: Source, from: DragFrom)
 	const scroll = dragScroll();
 
 	const aim = () => {
-		const next = aimAt(source, from, last.x, last.y);
+		const next = aimAt(source, last.x, last.y);
 		if (JSON.stringify(now?.aim) !== JSON.stringify(next)) set({ source, aim: next });
 	};
 	const move = (ev: PointerEvent) => {
@@ -320,10 +364,12 @@ export function startDrag(e: React.PointerEvent, source: Source, from: DragFrom)
 			if (ev.type === "pointerup") from.onClick();
 			return;
 		}
-		const to = ev.type === "pointerup" ? now?.aim : null;
+		// Once more, as the Page under it may have changed since it moved.
+		const to = ev.type === "pointerup" ? aimAt(source, last.x, last.y) : null;
+		const target = pageUnder(document.elementFromPoint(last.x, last.y), source)?.on;
 		set(null);
 		if (!to) return;
-		if ("rows" in to) from.onArrange(to.rows);
+		if ("rows" in to) target?.onDrop(to.rows, source);
 		else if (!to.refused) from.onMove(to.into);
 	};
 	const key = (ev: KeyboardEvent) => {

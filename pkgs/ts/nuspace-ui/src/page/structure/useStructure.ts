@@ -16,17 +16,21 @@ import type { Path } from "@nustackdev/ui-core";
 import { dismissToast, pathKey, toast } from "@nustackdev/ui-kit";
 import { useCallback, useEffect, useRef } from "react";
 import { awaitAdded } from "../../core/answers";
-import { emitPage } from "../../core/wire";
+import { emitPage, MEMBERSHIP } from "../../core/wire";
 import type { FocusRequest, FocusTarget, PageModel, Place, Withdrawal } from "../api";
 import type { FocusRouting } from "../focus/useFocusRouting";
-import { stepRows } from "../layout/model";
+import { readingOrder, stepRows } from "../layout/model";
 import type { InputLine } from "../state";
+import { place, remembered, spotBack, under } from "../writes";
 
 export function useStructure(
 	page: Path,
-	{ blocks, layout, patch, read, rootRef, index }: PageModel,
+	{ blocks, layout, arrangement, can, patch, read, rootRef, index }: PageModel,
 	{ request, rekey, drop, abandon, focus, select, visit }: FocusRouting,
 ) {
+	const rows = useRef(layout);
+	rows.current = layout;
+
 	/** A Block made with nothing asked for, landed on once it is there. */
 	const landing = useRef<string | null>(null);
 
@@ -68,7 +72,11 @@ export function useStructure(
 				then?.(id);
 			});
 			if (want) request(token, want, line);
-			emitPage(page, "membership.add", { token, recipe, after });
+			emitPage(page, MEMBERSHIP.add, {
+				token,
+				recipe,
+				at: under(readingOrder(rows.current), after),
+			});
 		},
 		[key, abandon, rekey, request],
 	);
@@ -90,7 +98,7 @@ export function useStructure(
 			};
 			return {
 				remove: once(() => {
-					emitPage(page, "membership.remove", { blocks: ids });
+					emitPage(page, MEMBERSHIP.remove, { blocks: ids });
 					drop((r) => !stays(r.block));
 				}),
 				restore: once(() => patch((e) => ({ leaving: e.leaving.filter(stays) }))),
@@ -114,6 +122,8 @@ export function useStructure(
 		[blocks, focus, index, rootRef, select, withdraw],
 	);
 
+	/** All Blocks in their order, those that were deleted here too, so an Undo finds where they were. */
+	const was = useRef<string[]>([]);
 	/** The toasts that offer an Undo. */
 	const undos = useRef<number[]>([]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
@@ -123,13 +133,20 @@ export function useStructure(
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
 	const discard = useCallback(
 		(ids: string[]) => {
+			was.current = remembered(was.current, readingOrder(rows.current));
+			const gone = readingOrder(rows.current).filter((id) => ids.includes(id));
 			remove(ids);
 			const undo = toast({
 				title: ids.length === 1 ? "Block deleted" : `${ids.length} blocks deleted`,
 				action: {
 					label: "Undo",
 					onClick: () => {
-						emitPage(page, "membership.restore", { blocks: ids });
+						const { leaving } = read();
+						const now = readingOrder(rows.current).filter((id) => !leaving.includes(id));
+						const at = spotBack(was.current, gone, now);
+						emitPage(page, MEMBERSHIP.restore, { blocks: gone, at });
+						// They may be back before the Page has dropped them.
+						patch((e) => ({ leaving: e.leaving.filter((id) => !gone.includes(id)) }));
 						// The keyboard comes back with them, from the toast.
 						select(ids);
 					},
@@ -137,17 +154,18 @@ export function useStructure(
 			});
 			undos.current.push(undo);
 		},
-		[key, remove, select],
+		[key, patch, read, remove, select],
 	);
 
 	/** The rows that hold the selected Blocks one up or down, together. */
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
 	const step = useCallback(
 		(dir: -1 | 1) => {
-			const rows = stepRows(layout, read().selected, dir);
-			if (rows) emitPage(page, "arrangement.reorder", { rows });
+			const { selected } = read();
+			const to = can.arrange && stepRows(layout, selected, dir);
+			if (to) place(page, arrangement, to, selected);
 		},
-		[key, layout, read],
+		[key, layout, arrangement, can, read],
 	);
 
 	return { create, remove, discard, withdraw, step };

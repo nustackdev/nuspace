@@ -4,18 +4,14 @@
 // clamping the top as content shrinks keeps it, and "none" lets go.
 
 import { describe, expect, it } from "vitest";
-import { type Follow, VIEWPORT } from "../../core/wire";
+import { VIEWPORT } from "../../core/wire";
 import { usePageFollow } from "../ref";
-import { atEnd, useFollow } from "./follow";
-import { box, command, fakeLayout, grow, mount, PATH, userScroll } from "./viewport.testing";
+import { useAnchor } from "./anchor";
+import { box, command, grow, type Hooks, mount, PATH, userScroll } from "./viewport.testing";
 
-const following = (vp: Parameters<typeof useFollow>[0], content: Parameters<typeof useFollow>[1]) =>
-	useFollow(vp, content, usePageFollow(PATH));
-
-const fixed =
-	(mode: Follow) =>
-	(vp: Parameters<typeof useFollow>[0], content: Parameters<typeof useFollow>[1]) =>
-		useFollow(vp, content, mode);
+const following: Hooks = (vp, content) => {
+	useAnchor(vp, content, usePageFollow(PATH));
+};
 
 describe("follow", () => {
 	it("pins the body to its end as it grows", () => {
@@ -42,7 +38,7 @@ describe("follow", () => {
 		grow(500);
 		expect(box.top).toBe(400);
 		box.height = 300;
-		userScroll(200);
+		userScroll(200, false);
 		grow(600);
 		expect(box.top).toBe(500);
 	});
@@ -57,25 +53,5 @@ describe("follow", () => {
 		command(VIEWPORT.follow, { mode: "none" });
 		grow(600);
 		expect(box.top).toBe(300);
-	});
-
-	it("does nothing when its face says none, whatever the node says", () => {
-		mount(fixed("none"), [VIEWPORT.follow, { mode: "bottom" }]);
-		grow(300);
-		expect(box.top).toBe(0);
-	});
-});
-
-describe("atEnd", () => {
-	it("reads the end within its slack", () => {
-		const vp = document.createElement("div");
-		fakeLayout(vp);
-		box.height = 300;
-		box.top = 200;
-		expect(atEnd(vp)).toBe(true);
-		box.top = 198;
-		expect(atEnd(vp)).toBe(true);
-		box.top = 197;
-		expect(atEnd(vp)).toBe(false);
 	});
 });

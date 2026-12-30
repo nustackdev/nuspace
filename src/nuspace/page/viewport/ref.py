@@ -2,19 +2,17 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
 import nu
 import nustd.uuid as uuid
-from nuspace.page.facet import Command, Facet
+from nuspace.page.facet import Command, Facet, one_of
 from nustd.ui.core import Changed, ReadField
 
 
-if TYPE_CHECKING:
-    from nustd.ui.core import Ref
-
-
 __all__ = ["ViewportRef"]
+
+
+_TARGETS = ("top", "bottom", "block")
+_MODES = ("bottom", "none")
 
 
 class ScrollTo(Command):
@@ -31,19 +29,21 @@ class Follow(Command):
     _payload_fields = ("mode",)
 
 
-def _checked(
-    command: type[Command], ref: Ref, one: nu.StrArg, known: list[str], *rest: object
-) -> nu.Nu:
-    says = f"this is one of {', '.join(known)}, not "
-    return nu.Ensure(nu.List(known).contains(one), says, one, exc_cls=ValueError) >> command(
-        ref, one, *rest
-    )
-
-
 class ViewportRef(Facet):
     """The Page on the screen: how far it is scrolled, and how big it is."""
 
     __slots__ = ()
+
+    def enable(
+        self, scroll: nu.BoolArg, screen: nu.BoolArg, virtualize: nu.BoolArg = False
+    ) -> nu.Nu:
+        """Say what the browser does for a program: tell the scroll, tell the size, and draw only what is near the view."""
+        said = {
+            "viewport.scroll.enabled": scroll,
+            "viewport.screen.enabled": screen,
+            "viewport.virtualize.enabled": virtualize,
+        }
+        return self._write(said)
 
     def scroll(self) -> nu.Object:
         """Where it is scrolled to, as :meth:`on_scrolled` said last, ``None`` before that. Asks the browser."""
@@ -73,8 +73,8 @@ class ViewportRef(Facet):
         Raises:
             ValueError: It is to go somewhere else.
         """
-        known = ["top", "bottom", "block"]
-        return _checked(ScrollTo, self._ref, to, known, block, smooth, uuid.uuid4().hex())
+        sent = ScrollTo(self._ref, to, block, smooth, uuid.uuid4().hex())
+        return one_of(to, _TARGETS, "scroll target") >> sent
 
     def to_top(self, *, smooth: nu.BoolArg = False) -> nu.Nu:
         """Scroll once to the top."""
@@ -94,4 +94,4 @@ class ViewportRef(Facet):
         Raises:
             ValueError: It is neither ``bottom`` nor ``none``.
         """
-        return _checked(Follow, self._ref, mode, ["bottom", "none"])
+        return one_of(mode, _MODES, "follow mode") >> Follow(self._ref, mode)

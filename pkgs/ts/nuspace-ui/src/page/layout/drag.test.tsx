@@ -4,13 +4,14 @@
 
 import type { Path } from "@nustackdev/ui-core";
 import { NodeView, TooltipProvider } from "@nustackdev/ui-kit";
-import { act } from "react";
+import { act, type ReactNode, useLayoutEffect, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CELL_ATTR } from "../../core/addPage";
-import { ROOT, type Row } from "../../core/wire";
-import { block, openSpace, page, type Space } from "../../testing/space";
+import { ARRANGEMENT, ROOT, type Row } from "../../core/wire";
+import { block, LIST, openSpace, page, type Space } from "../../testing/space";
 import "../PageRun";
+import type { Can } from "../ref";
 import {
 	ALREADY_HERE,
 	aimAt,
@@ -23,6 +24,7 @@ import {
 	NEW_COLUMN,
 	SIDE_BY_SIDE,
 	spotIn,
+	useDropOn,
 	zoneAt,
 } from "./drag";
 
@@ -179,6 +181,18 @@ describe("the spot under the pointer in a page", () => {
 		expect(spotIn(root, L, 300, 120)).toEqual(col(1, 1));
 	});
 
+	it("is only a gap where there are no sides, as in a list", () => {
+		const rows: Row[] = ["a", "e"].map((id) => ({ kind: "block", block: id }));
+		const list = div(
+			{},
+			{ left: 0, top: 0, width: 400, height: 220 },
+			blockRow("a", 0, 400, 0, true),
+			blockRow("e", 0, 400, 160, true),
+		);
+		expect(spotIn(list, rows, 60, 10, false)).toEqual({ kind: "gap", index: 0 });
+		expect(spotIn(list, rows, 340, 190, false)).toEqual({ kind: "gap", index: 2 });
+	});
+
 	it("is beside a block of a strip on its box's side quarters", () => {
 		expect(spotIn(root, L, 55, 60)).toEqual({
 			kind: "side",
@@ -248,10 +262,43 @@ describe("of many rows, only some drawn", () => {
 	});
 });
 
-describe("aiming within its page and onto the sidebar", () => {
-	const a = { page: "p1", block: "a" };
-	const root = pageDom();
-	const from = { root, layout: () => L, moves: true };
+describe("aiming within its page, onto another and onto the sidebar", () => {
+	const a = { page: "p1", block: "a", leaves: true };
+	let root: HTMLElement;
+	let host: Root;
+
+	/** A Page that takes drops, drawn as `L`. */
+	function OnPage({
+		page,
+		can = {},
+		above = [],
+	}: {
+		page: string;
+		can?: Partial<Can>;
+		above?: string[];
+	}) {
+		const ref = useRef<HTMLDivElement | null>(null);
+		const all = { arrange: true, sides: true, append: true, insert: true, remove: true };
+		useDropOn(ref, { page, above, layout: L, can: { ...all, ...can }, onDrop: () => {} });
+		useLayoutEffect(() => {
+			ref.current?.append(pageDom());
+		}, []);
+		return <div ref={ref} />;
+	}
+
+	const draw = (...pages: ReactNode[]) => act(() => host.render(pages));
+
+	beforeEach(() => {
+		root = document.createElement("div");
+		document.body.append(root);
+		host = createRoot(root);
+	});
+	afterEach(() => act(() => host.unmount()));
+
+	/** Over a Block of the Page that is drawn as number `nr`. */
+	const over = (id: string, nr = 0) => {
+		under = root.children[nr].querySelector(`[data-block="${id}"]`);
+	};
 
 	/** A Cell in the sidebar. */
 	function row(cell: string): HTMLElement {
@@ -261,8 +308,10 @@ describe("aiming within its page and onto the sidebar", () => {
 	}
 
 	it("within its own page, aims at a side and at the strip it makes", () => {
-		under = root.querySelector('[data-block="e"] [data-block-body]');
-		expect(aimAt(a, from, 340, 170)).toEqual({
+		draw(<OnPage key="p1" page="p1" />);
+		over("e");
+		expect(aimAt(a, 340, 170)).toEqual({
+			page: "p1",
 			spot: { kind: "side", block: "e", side: "right" },
 			mark: { kind: "right", block: "e", hint: SIDE_BY_SIDE },
 			rows: [
@@ -278,25 +327,118 @@ describe("aiming within its page and onto the sidebar", () => {
 		});
 	});
 
-	it("where nothing would change, or on another open page, aims at nothing", () => {
-		under = root.querySelector('[data-block="a"]');
-		expect(aimAt(a, from, 200, 10)).toBeNull();
-		under = pageDom().querySelector('[data-block="e"]');
-		expect(aimAt(a, from, 340, 170)).toBeNull();
+	it("aims at nothing where nothing would change, or where nothing can be moved", () => {
+		draw(<OnPage key="p1" page="p1" />);
+		over("a");
+		expect(aimAt(a, 200, 10)).toBeNull();
+		draw(<OnPage key="p1" page="p1" can={{ arrange: false, sides: false }} />);
+		over("e");
+		expect(aimAt(a, 340, 170)).toBeNull();
+	});
+
+	it("aims at another page as at its own, with the block in its rows", () => {
+		draw(<OnPage key="p1" page="p1" />, <OnPage key="p2" page="p2" />);
+		over("e", 1);
+		const x = { ...a, block: "x" };
+		expect(aimAt(x, 340, 170)).toMatchObject({
+			page: "p2",
+			mark: { kind: "right", block: "e", hint: SIDE_BY_SIDE },
+			rows: [L[0], L[1], { kind: "strip", columns: [{ blocks: ["e"] }, { blocks: ["x"] }] }],
+		});
+		expect(aimAt(x, 100, 130)).toMatchObject({
+			page: "p2",
+			rows: [L[0], { columns: [{ blocks: ["b", "c", "x"] }, { blocks: ["d"] }] }, L[2]],
+		});
+	});
+
+	it("aims at no page that takes none, and none that is inside the block", () => {
+		const takes = (page: ReactNode, source = { ...a, block: "x" }) => {
+			draw(page);
+			over("e");
+			const aim = aimAt(source, 340, 170);
+			draw();
+			return aim !== null;
+		};
+		expect(takes(<OnPage key="p2" page="p2" />)).toBe(true);
+		expect(takes(<OnPage key="p2" page="p2" can={{ insert: false }} />)).toBe(false);
+		expect(takes(<OnPage key="p2" page="p2" />, { ...a, block: "x", leaves: false })).toBe(false);
+		expect(takes(<OnPage key="x" page="x" />)).toBe(false);
+		expect(takes(<OnPage key="p2" page="p2" above={["p9", "x"]} />)).toBe(false);
 	});
 
 	it("onto a cell in the sidebar moves there, but not onto its own page or itself", () => {
 		under = row("p2");
-		expect(aimAt(a, from, 10, 10)).toEqual({ into: "p2", refused: null });
-		expect(aimAt(a, { ...from, moves: false }, 10, 10)).toBeNull();
+		expect(aimAt(a, 10, 10)).toEqual({ into: "p2", refused: null });
+		expect(aimAt({ ...a, leaves: false }, 10, 10)).toBeNull();
 		under = row("p1");
-		expect(aimAt(a, from, 10, 10)).toEqual({ into: "p1", refused: ALREADY_HERE });
+		expect(aimAt(a, 10, 10)).toEqual({ into: "p1", refused: ALREADY_HERE });
 		under = row("a");
-		expect(aimAt(a, from, 10, 10)).toBeNull();
+		expect(aimAt(a, 10, 10)).toBeNull();
 	});
 });
 
 // -- A drag, end to end, on a drawn Page --------------------------------------
+
+describe("a drag from page to page", () => {
+	it("is marked and heard by the one it goes to, and not by the one it comes from", () => {
+		const host = document.createElement("div");
+		document.body.append(host);
+		const root = createRoot(host);
+		const space = openSpace({
+			cells: [page("p"), block("a", "p"), page("q", ROOT, { kind: LIST }), block("x", "q")],
+			opens: ["p", "q"],
+		});
+		const Shown = () => ["p", "q"].map((id) => <NodeView key={id} path={space.at(id) as Path} />);
+		act(() =>
+			root.render(
+				<TooltipProvider>
+					<Shown />
+				</TooltipProvider>,
+			),
+		);
+		const row = (id: string) => host.querySelector(`[data-block="${id}"]`) as HTMLElement;
+		const pointer = (type: string, on: Element | null = null) =>
+			act(() => {
+				const event = new MouseEvent(type, { bubbles: true, button: 0, clientX: 90, clientY: 35 });
+				(on ?? window).dispatchEvent(event);
+			});
+		place(row("x"), { left: 0, top: 0, width: 400, height: 40 });
+		act(() => {
+			row("a")
+				.querySelector("[data-block-grip]")
+				?.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, button: 0 }));
+		});
+		under = row("x");
+		pointer("pointermove");
+		const [p, q] = host.querySelectorAll("[data-page]");
+		expect(dragNow()?.aim).toMatchObject({ page: "q", mark: { kind: "end" } });
+		expect(q.querySelector("[class*=accent]")).not.toBeNull();
+		expect(p.querySelector("[class*=accent]")).toBeNull();
+		pointer("pointerup");
+		expect(space.heard).toEqual([
+			{
+				at: space.at("q"),
+				event: ARRANGEMENT.place,
+				blocks: ["a"],
+				spot: { after: "x" },
+			},
+		]);
+		act(() => space.answer());
+		act(() =>
+			root.render(
+				<TooltipProvider>
+					<Shown />
+				</TooltipProvider>,
+			),
+		);
+		const held = [...host.querySelectorAll("[data-page]")].map((at) =>
+			[...at.querySelectorAll<HTMLElement>("[data-block]")].map((r) => r.dataset.block),
+		);
+		expect(held).toEqual([[], ["x", "a"]]);
+		act(() => root.unmount());
+		space.close();
+	});
+});
 
 describe("a drag off a block's grip", () => {
 	let space: Space;
@@ -371,17 +513,20 @@ describe("a drag off a block's grip", () => {
 		expect(space.heard).toEqual([
 			{
 				at: space.at("p"),
-				event: "arrangement.reorder",
-				rows: [
-					{
-						kind: "strip",
-						columns: [
-							{ blocks: ["a"], share: 0.5 },
-							{ blocks: ["c"], share: 0.5 },
-						],
-					},
-					{ kind: "block", block: "b" },
-				],
+				event: "arrangement.place",
+				blocks: ["c"],
+				spot: {
+					rows: [
+						{
+							kind: "strip",
+							columns: [
+								{ blocks: ["a"], share: 0.5 },
+								{ blocks: ["c"], share: 0.5 },
+							],
+						},
+						{ kind: "block", block: "b" },
+					],
+				},
 			},
 		]);
 		expect(row("a").textContent).not.toContain(SIDE_BY_SIDE);
@@ -404,7 +549,7 @@ describe("a drag off a block's grip", () => {
 		under = div({ [CELL_ATTR]: "q" }, { left: 0, top: 0, width: 200, height: 28 });
 		send(at("pointermove", 10, 10));
 		send(at("pointerup", 10, 10));
-		expect(space.heard).toMatchObject([{ event: "membership.move", block: "c", into: "q" }]);
+		expect(space.heard).toMatchObject([{ event: "cell.move", cell: "c", into: "q", before: "" }]);
 	});
 
 	it("that never travels opens the menu and moves nothing", () => {

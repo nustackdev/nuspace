@@ -6,6 +6,8 @@
 // shares the Page sends are what the group shows: when others come, from this
 // window or another one, they are laid on it, and nothing is sent back.
 //
+// Where nothing can be moved there are no handles.
+//
 // A strip itself is not dragged: its Blocks are, one at a time, and the
 // keyboard moves it as one row.
 
@@ -32,6 +34,7 @@ const MIN_COLUMN = 15;
 export function Strip({
 	drawn,
 	bare,
+	resizable,
 	dropAbove,
 	renderBlock,
 	onResize,
@@ -39,6 +42,8 @@ export function Strip({
 	drawn: DrawnRow;
 	/** Its Blocks have no gutters, which else part the columns. */
 	bare: boolean;
+	/** Its columns can be made wider. */
+	resizable: boolean;
 	/** A drop would land right above it. */
 	dropAbove: boolean;
 	/** One Block, and anything drawn after it (an input line). */
@@ -79,7 +84,7 @@ export function Strip({
 			>
 				{/* Flat: the group reads its panels and handles off its direct children. */}
 				{columns.flatMap((column, k) => [
-					k > 0 ? (
+					k > 0 && resizable ? (
 						<ResizableHandle
 							key={`handle-${column.key}`}
 							className={docStripHandle}

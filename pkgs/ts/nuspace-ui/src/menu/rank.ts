@@ -41,6 +41,14 @@ function score(query: string, { id, title, about }: Ranked): number | null {
 	return words.some((w) => w.startsWith(q)) ? 4 : null;
 }
 
+/** `items` that match, best first, each with where it was hit. Sorting is stable, so a tie keeps their order. */
+function scored<T extends Ranked>(query: string, items: T[]): { item: T; at: number }[] {
+	return items
+		.map((item) => ({ item, at: score(query, item) }))
+		.filter((r): r is { item: T; at: number } => r.at !== null)
+		.sort((a, b) => a.at - b.at);
+}
+
 /** Where `query` sits in `title`, to light it: a word's start first, else the first hit. */
 export function menuMatch(query: string, title: string): [number, number] | null {
 	const q = query.trim().toLowerCase();
@@ -82,12 +90,10 @@ export function menuPackages<T extends Ranked>(
 	const typed = query.trim() !== "";
 	return names
 		.map((name) => {
-			// Sorting is stable, so a tie keeps the order the rows came in.
-			const rows = items
-				.filter((item) => packageOf(item.id) === name)
-				.map((item) => ({ item, at: score(query, item) }))
-				.filter((r): r is { item: T; at: number } => r.at !== null)
-				.sort((a, b) => a.at - b.at);
+			const rows = scored(
+				query,
+				items.filter((item) => packageOf(item.id) === name),
+			);
 			const titled = name !== FIRST && names.length > 1;
 			const open = !titled || typed || name === packageOf(lit);
 			return { name, titled, open, best: rows[0]?.at ?? 0, items: rows.map((r) => r.item) };
@@ -95,6 +101,11 @@ export function menuPackages<T extends Ranked>(
 		.filter((p) => p.items.length > 0)
 		.sort((a, b) => Number(b.name === FIRST) - Number(a.name === FIRST) || a.best - b.best)
 		.map(({ best: _, ...p }) => p);
+}
+
+/** Those of `items` that `query` finds, best first, all of them for none. */
+export function ranked<T extends Ranked>(query: string, items: T[]): T[] {
+	return scored(query, items).map((r) => r.item);
 }
 
 /** Every row in menu order, folded or not: what the arrows step through. */

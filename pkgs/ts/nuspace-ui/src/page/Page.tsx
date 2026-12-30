@@ -4,15 +4,20 @@
 //
 //   structure/   create, the one way to remove, and moving rows by key
 //   layout/      the rows and strips, resizing them, and dragging Blocks
+//   move/        picking another Page for a Block
 //   selection/   the keyboard of selected Blocks, box and range select
 //   focus/       focus requests, navigation, the Blocks' markdown editors
 //   input/       the input lines and the `/` menu
 //   sugar/       the sets of rules bound to a class, the only class-aware code
 //   viewport/    its scroll and size, for its program, and how it follows its end
 //
-// What the kind of the Page says (./ref.ts) decides what is there at all: with
-// no `can.add` no input line, no `+` and no menu, with no `can.remove` nothing
-// that deletes.
+// What the Page says (./ref.ts) decides what is there at all, also as it changes:
+//
+//   can.arrange   dragging, moving by key and wider columns, and with `can.sides`
+//                 a drop beside a Block. Without it the grip is the menu alone
+//   can.insert    lines between Blocks, the `+`, the prose split
+//   can.append    the line at the end, all that is left with the arrangement off
+//   can.remove    deleting, the prose merge, and taking a Block to another Page
 //
 // The core is kind-blind and works with no sugar at all: the input line opens
 // the menu, Blocks are made, selected and removed. A markdown editor is found
@@ -21,10 +26,19 @@
 // outside.
 
 import type { Path } from "@nustackdev/ui-core";
-import { cn, markdownAt, nodeAt, pathKey, SKELETON_DELAY_MS, useAfter } from "@nustackdev/ui-kit";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import {
+	cn,
+	markdownAt,
+	pathKey,
+	SKELETON_DELAY_MS,
+	useAfter,
+	useListProp,
+	useStringProp,
+} from "@nustackdev/ui-kit";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRecipes } from "../core/recipes";
-import { emitPage, type Row } from "../core/wire";
+import { showsBesides } from "../core/router";
+import { type Crumb, emitPage, emitSidebar, type Row } from "../core/wire";
 import {
 	docBoxSelect,
 	docColumn,
@@ -46,7 +60,7 @@ import { useGhosts } from "./input/useGhosts";
 import { useSlash } from "./input/useSlash";
 import { type InputIntent, inputHint, type Router, router, writerOf } from "./intents";
 import { List } from "./List";
-import { type Mark, startDrag, useDragged, useDragMark } from "./layout/drag";
+import { type Mark, startDrag, useDragged, useDragMark, useDropOn } from "./layout/drag";
 import {
 	type DrawnRow,
 	drawnRows,
@@ -56,6 +70,7 @@ import {
 	rowKey,
 } from "./layout/model";
 import { Strip } from "./layout/Strip";
+import { MovePicker } from "./move/MovePicker";
 import { usePageKind } from "./ref";
 import { useBlockKeys } from "./selection/useBlockKeys";
 import { useBoxSelect } from "./selection/useBoxSelect";
@@ -71,6 +86,7 @@ import { useStructure } from "./structure/useStructure";
 import { SUGARS } from "./sugar";
 import { useViewport } from "./viewport/useViewport";
 import { toBlock } from "./viewport/virtualize";
+import { place } from "./writes";
 
 export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 	const ids = useMemo(() => readingOrder(layout), [layout]);
@@ -83,8 +99,10 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 	const recipes = useRecipes("block");
 	const blocks = useBlocks(path, ids);
 	const editor = useEditorState(path);
-	const { can, view, viewport } = usePageKind(path);
-	const onScroller = useViewport(path, drawnNow, viewport);
+	const cell = useStringProp(path, "cell");
+	const kind = usePageKind(path);
+	const { arrangement, can, view } = kind;
+	const onScroller = useViewport(path, drawnNow, kind);
 	const key = pathKey(path);
 	// The end line's hint at rest, once the Page has stayed empty a moment, so
 	// Blocks landing just after it opens never flash it.
@@ -121,6 +139,7 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 	const model: PageModel = {
 		blocks,
 		layout,
+		arrangement,
 		can,
 		editor,
 		patch,
@@ -155,7 +174,7 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 		...routing,
 		slashKey,
 		route,
-		hint: inputHint(SUGARS, recipes),
+		hint: can.append ? inputHint(SUGARS, recipes) : undefined,
 	});
 	const api: PageApi = {
 		can,
@@ -219,20 +238,30 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 	}, [editor.requests, index, reveal]);
 
 	// An empty Page opens with the caret in its end line, so a new one is typed
-	// into at once. A dialog or a field being typed in keeps the keyboard.
+	// into at once. Not beside another one that the person is on, and a dialog or a
+	// field being typed in keeps the keyboard.
 	// biome-ignore lint/correctness/useExhaustiveDependencies: on open, never again
 	useEffect(() => {
-		if (ids.length === 0 && !keyboardBusy()) endGhost.current?.focus();
+		const beside = showsBesides(cell);
+		if (ids.length === 0 && !beside && !keyboardBusy()) endGhost.current?.focus();
 	}, []);
 
 	// -- Dragging
 
-	const cell = String(nodeAt(path)?.props.cell ?? "");
+	const trail = useListProp<Crumb>(path, "trail");
 	const mark = useDragMark(cell);
 	const dragged = useDragged();
-	const reorder = (rows: Row[]) => emitPage(path, "arrangement.reorder", { rows });
-	const now = useRef(layout);
-	now.current = layout;
+	useDropOn(rootRef, {
+		page: cell,
+		above: trail.map((c) => c.id),
+		layout,
+		can,
+		onDrop: (rows, { block }) => place(path, arrangement, rows, [block]),
+	});
+	const moveTo = (block: string, into: string) =>
+		emitSidebar("cell.move", { cell: block, into, before: "" });
+	/** The Block that another Page is picked for. */
+	const [moving, setMoving] = useState<string | null>(null);
 
 	// -- Drawing
 
@@ -250,13 +279,9 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 		grip: (e, id, onClick) =>
 			startDrag(
 				e,
-				{ page: cell, block: id },
+				{ page: cell, block: id, leaves: can.remove },
 				{
-					root: rootRef.current,
-					layout: () => now.current,
-					moves: can.remove,
-					onArrange: reorder,
-					onMove: (into) => emitPage(path, "membership.move", { block: id, into }),
+					onMove: (into) => moveTo(id, into),
 					// The one that is dragged is the one selected. The caret leaves, so what was typed is saved.
 					onStart: () => select([id]),
 					onClick,
@@ -275,6 +300,7 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 		plusAbove: (id) => openInput(above.get(id) ?? null),
 		restart: (id) => emitPage(path, "block.restart", { block: id }),
 		remove: (id) => discard([id]),
+		move: setMoving,
 		select: (id) => select([id]),
 	};
 
@@ -282,7 +308,7 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 	const { ghost, selected, leaving, requests, slash } = editor;
 	const last = ids.at(-1) ?? null;
 	const summoned = (after: string | null) =>
-		ghost?.after === after ? (
+		can.insert && ghost?.after === after ? (
 			<div className={docRow}>
 				<Ghost {...ghostProps(after, true)} />
 			</div>
@@ -305,8 +331,9 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 				mark={markOn(mark, id)}
 				dragged={dragged === id}
 				frame={view.frame}
-				adds={can.add}
-				addsAbove={can.add && above.has(id)}
+				drags={can.arrange}
+				adds={can.insert}
+				addsAbove={can.insert && above.has(id)}
 				removes={can.remove}
 				hands={hands}
 			/>
@@ -341,11 +368,12 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 							<Strip
 								drawn={drawn}
 								bare={view.frame === "bare"}
+								resizable={can.arrange}
 								dropAbove={mark?.kind === "strip" && mark.row === rowKey(row)}
 								renderBlock={(id) => renderBlock(id, row.kind === "block")}
 								onResize={(shares) => {
 									const rows = resized(layout, rowKey(row), shares);
-									if (rows) reorder(rows);
+									if (rows) place(path, arrangement, rows, []);
 								}}
 							/>
 						);
@@ -359,7 +387,7 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 					</div>
 				) : null}
 				{/* Not while a stand-in holds the last Block's place: one line there, not two. */}
-				{!can.add || (last && ghost?.replace === last) ? null : (
+				{!can.append || (last && ghost?.replace === last) ? null : (
 					<div className={docRow}>
 						<Ghost {...ghostProps(last, false)} hinted={hinted} />
 					</div>
@@ -368,12 +396,12 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 				{view.gutter ? (
 					// biome-ignore lint/a11y/noStaticElementInteractions: a click target, not a control: the keyboard reaches the same line by arrowing down
 					<div
-						className={docTail(can.add)}
+						className={docTail(can.append)}
 						data-page-tail=""
 						onMouseDown={(e) => {
 							// mousedown and not click, and preventDefault: the caret has to
 							// land in the line, not in the empty div that was clicked.
-							if (!can.add || e.button !== 0) return;
+							if (!can.append || e.button !== 0) return;
 							e.preventDefault();
 							endGhost.current?.focus();
 						}}
@@ -381,7 +409,7 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 				) : null}
 			</div>
 			{box ? <div className={docBoxSelect} style={box} /> : null}
-			{slash ? (
+			{can.append && slash ? (
 				<SlashMenu
 					slash={slash}
 					recipes={recipes}
@@ -391,6 +419,15 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 					onClose={putAway}
 				/>
 			) : null}
+			<MovePicker
+				block={moving}
+				onPick={(into) => moving && moveTo(moving, into)}
+				onClose={(picked) => {
+					// Put away it is still selected, so its keys work straight after.
+					if (!picked && moving) select([moving]);
+					setMoving(null);
+				}}
+			/>
 		</div>
 	);
 }

@@ -51,6 +51,8 @@ class Window:
         self.address = address
         self._asked_for = self._links = None
         self.tree, self.watched = {}, set()
+        #: The Blocks of each List by the path of its Page, and the changes that made it so.
+        self.lists, self.changes = {}, []
         #: The answers of the server, and the paths it read.
         self.commands, self.read = [], []
         #: What it answers a read of a field with, by its name. ``None`` for one that isn't here.
@@ -97,10 +99,23 @@ class Window:
                     # A test may have said already what shows.
                     if first and self._links is None:
                         await self.go(self.address)
-                elif "." in frame.op:
+                elif frame.op.startswith("arrangement."):
+                    self._change(frame.ref, frame.op.removeprefix("arrangement."), frame.payload)
+                elif "." in frame.op or frame.op == "refused":
                     self.commands.append({"op": frame.op, "ref": frame.ref, **frame.payload})
                     if frame.op == "address.found" and frame.payload["address"] == self._asked_for:
                         await self.opens(*filter(None, [frame.payload["cell"]]))
+
+    def _change(self, path, op, said):
+        self.changes.append((op, said))
+        held = [] if op == "clear" else self.lists.get(path, [])
+        held = [id for id in held if id not in said.get("ids", ())]
+        if op == "insert":
+            at = held.index(said["after"]) + 1 if said["after"] else 0
+            held[at:at] = said["ids"]
+        # It shows from its first insert on.
+        if op != "clear" or path in self.lists:
+            self.lists[path] = held
 
     def _asked(self, frame):
         if frame.payload:

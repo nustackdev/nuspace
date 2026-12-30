@@ -13,7 +13,7 @@
 //                       `viewport.scroll` read
 //
 // Commands apply whatever the switches say: a program that sends one means it.
-// The rest of the category has its own module: ./follow.ts, ./screen.ts,
+// The rest of the category has its own module: ./anchor.ts, ./screen.ts,
 // ./virtualize.ts.
 
 import type { Path } from "@nustackdev/ui-core";

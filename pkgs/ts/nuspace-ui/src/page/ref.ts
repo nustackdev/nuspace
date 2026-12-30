@@ -3,23 +3,26 @@
 // ../core/wire.ts, and what the browser tells the Page goes out through
 // `emitPage` there.
 //
-//   the rows      where the Blocks sit, from top to bottom
-//   the kind      what a person can do (`can`), how the Page looks (`view`),
-//                 and what the program hears of the viewport. Said once,
-//                 before the first rows
+//   the rows      where the Blocks sit, from top to bottom. A Layout sends
+//                 them, those of a List are its Blocks, which come by change
+//   the kind      how they sit, what a person can do (`canOf`), how the Page
+//                 looks (`view`), and what the program hears of the viewport.
+//                 Said before the first rows, and again when it changes
 //   the viewport  the last scroll command and the follow mode, and what the
 //                 program reads: the scroll and the size reported last
 
-import type { Path, Props } from "@nustackdev/ui-core";
+import { type NodeHandler, OP_ERROR, type Path, type Props } from "@nustackdev/ui-core";
 import { type NodeEntry, nodeAt, shallowEqual, tree, useNodeSelect } from "@nustackdev/ui-kit";
 import { useMemo } from "react";
-import { added } from "../core/answers";
+import { added, refused } from "../core/answers";
+import { afterNextFrame } from "../core/frames";
 import {
-	BLOCK_ADDED,
+	ARRANGEMENT,
 	type Follow,
 	type Frame,
+	LISTED,
 	MEMBERSHIP,
-	ROWS,
+	REFUSED,
 	type Row,
 	type ScrollCommand,
 	type ScrollState,
@@ -28,28 +31,99 @@ import {
 	VIEWPORT,
 	type Width,
 } from "../core/wire";
+import { coerceRows } from "./layout/model";
 
 // -- The rows -----------------------------------------------------------------
 
-/** The rows of the Page at `path`. Null until it has drawn. */
+const NO_ROWS: readonly Row[] = [];
+
+/** The rows of the Page at `path`. Null until it has drawn, and none of one with no arrangement. */
 export function usePageRows(path: Path): readonly Row[] | null {
-	return useNodeSelect(path, (n) => {
-		const rows = n?.props[ROWS];
-		return Array.isArray(rows) ? (rows as Row[]) : null;
-	});
+	const { kind, rows, listed } = useNodeSelect(
+		path,
+		(n) => ({
+			kind: n?.props[ARRANGEMENT.kind],
+			rows: n?.props[ARRANGEMENT.rows],
+			listed: n?.props[LISTED] as string[] | undefined,
+		}),
+		"node",
+		shallowEqual,
+	);
+	return useMemo(() => {
+		if (kind === "layout") return rows === undefined ? null : coerceRows(rows);
+		if (kind === "list") return listed?.map((block) => ({ kind: "block", block })) ?? null;
+		return kind === "none" ? NO_ROWS : null;
+	}, [kind, rows, listed]);
 }
+
+/**
+ * One change of a List, on the Blocks that are there. An `insert` after one
+ * that isn't is none that can be made: null.
+ */
+export function applyList(
+	there: readonly string[],
+	change: string,
+	payload: unknown,
+): string[] | null {
+	const { ids = [], after = "" } = (payload ?? {}) as { ids?: string[]; after?: string };
+	if (change === ARRANGEMENT.clear) return [];
+	const moved = new Set(ids);
+	const rest = there.filter((id) => !moved.has(id));
+	if (change === ARRANGEMENT.remove) return rest;
+	const at = after ? rest.indexOf(after) + 1 : 0;
+	if (after && !at) return null;
+	rest.splice(at, 0, ...moved);
+	return rest;
+}
+
+/**
+ * The handler of `change`. A List shows from its first `insert` on. One that is
+ * cleared before that is empty once the next frame brought nothing either.
+ */
+const listed =
+	(change: string): NodeHandler =>
+	(ctx, payload) => {
+		const there = nodeAt(ctx.path)?.props[LISTED] as string[] | undefined;
+		if (!there && change === ARRANGEMENT.clear)
+			afterNextFrame(() => {
+				const node = nodeAt(ctx.path);
+				if (node && !node.props[LISTED]) tree.setProps(ctx.path, { [LISTED]: [] });
+			});
+		if (!there && change !== ARRANGEMENT.insert) return;
+		const next = applyList(there ?? [], change, payload);
+		if (next) {
+			ctx.update((props) => {
+				props[LISTED] = next;
+			});
+			return;
+		}
+		const message = `${change}: the Block to go after isn't there`;
+		ctx.send(OP_ERROR, { code: "payload_invalid", message }, ctx.frame.id);
+	};
 
 // -- The kind -----------------------------------------------------------------
 
+/** How the Blocks sit, null for a Page that only runs them. */
+export type Arrangement = "list" | "layout" | null;
+
 /** What a person can do with the Blocks of a Page. */
 export type Can = {
-	/** Input lines, the `+`, the `/` menu, the prose split. */
-	add: boolean;
-	/** Delete in the menu and by key, the prose merge. */
+	/** Drag, move by key, resize. Without it the grip only opens the menu. */
+	arrange: boolean;
+	/** Drop beside a Block, which makes columns. */
+	sides: boolean;
+	/** Add one at the end, on the line there. */
+	append: boolean;
+	/** Add one anywhere: the `+`, lines between Blocks, the prose split. */
+	insert: boolean;
+	/** Delete in the menu and by key, the prose merge, and take one to another Page. */
 	remove: boolean;
 };
 
 export type Kind = {
+	arrangement: Arrangement;
+	/** Of a List: only a part of its Blocks is there. */
+	lazy: boolean;
 	can: Can;
 	view: { width: Width; frame: Frame; gutter: boolean };
 	/** `virtualize`: only the Blocks near the view are drawn. */
@@ -58,14 +132,29 @@ export type Kind = {
 
 const WIDTHS: readonly unknown[] = ["doc", "board", "full"] satisfies Width[];
 
+/** What the switches come to together: with no arrangement nothing, and adding anywhere needs it on. */
+export function canOf(arrangement: Arrangement, props: Props): Can {
+	const on = (name: string) => arrangement !== null && props[name] === true;
+	const arrange = on(ARRANGEMENT.enabled);
+	const append = on(MEMBERSHIP.addEnabled);
+	return {
+		arrange,
+		sides: arrange && arrangement === "layout",
+		append,
+		insert: append && arrange,
+		remove: on(MEMBERSHIP.removeEnabled),
+	};
+}
+
 /** The props of a PageRun as its kind. Pure. */
 export function coerceKind(props: Props): Kind {
 	const width = props[VIEW.width];
+	const kind = props[ARRANGEMENT.kind];
+	const arrangement = kind === "list" || kind === "layout" ? kind : null;
 	return {
-		can: {
-			add: props[MEMBERSHIP.addEnabled] === true,
-			remove: props[MEMBERSHIP.removeEnabled] === true,
-		},
+		arrangement,
+		lazy: arrangement === "list" && props[ARRANGEMENT.lazyEnabled] === true,
+		can: canOf(arrangement, props),
 		view: {
 			width: WIDTHS.includes(width) ? (width as Width) : "doc",
 			frame: props[VIEW.frame] === "bare" ? "bare" : "full",
@@ -81,7 +170,11 @@ export function coerceKind(props: Props): Kind {
 
 /** The props `coerceKind` reads. */
 const KEYS = [
-	...Object.values(MEMBERSHIP),
+	ARRANGEMENT.kind,
+	ARRANGEMENT.enabled,
+	ARRANGEMENT.lazyEnabled,
+	MEMBERSHIP.addEnabled,
+	MEMBERSHIP.removeEnabled,
 	...Object.values(VIEW),
 	VIEWPORT.scrollEnabled,
 	VIEWPORT.screenEnabled,
@@ -124,7 +217,11 @@ export function pageEntry(component: NodeEntry["component"]): NodeEntry {
 	return {
 		component,
 		handlers: {
-			[BLOCK_ADDED]: added,
+			[MEMBERSHIP.added]: added,
+			[REFUSED]: refused,
+			[ARRANGEMENT.insert]: listed(ARRANGEMENT.insert),
+			[ARRANGEMENT.remove]: listed(ARRANGEMENT.remove),
+			[ARRANGEMENT.clear]: listed(ARRANGEMENT.clear),
 			[VIEWPORT.scrollTo]: (ctx, payload) => {
 				const cmd = coerceScroll(payload);
 				if (!cmd) return;
@@ -132,7 +229,6 @@ export function pageEntry(component: NodeEntry["component"]): NodeEntry {
 					if ((props[COMMAND] as ScrollCommand | undefined)?.seq !== cmd.seq) props[COMMAND] = cmd;
 				});
 			},
-			// Over the prop of that name, which says how the Page begins.
 			[VIEWPORT.follow]: (ctx, payload) => {
 				const { mode } = (payload ?? {}) as Record<string, unknown>;
 				ctx.update((props) => {

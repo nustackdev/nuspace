@@ -1,7 +1,7 @@
 """What a Page draws, as refs: ``pages/<run>`` for a Page, ``pages/<run>/<run>`` for a Block in it.
 
 Names on the wire are ``<category>.<member>``, and so are the parts of a
-:class:`PageRunRef`: ``page.arrangement.show_rows(...)``, ``page.membership.on_add()``.
+:class:`PageRunRef`: ``page.arrangement.show_rows(...)``, ``page.view.set(...)``.
 Each part is in the package of its category.
 """
 
@@ -15,7 +15,9 @@ from nucell.run import Here
 from nustd.ui.core import Changed, Emits
 
 from .arrangement import ArrangementRef
+from .facet import Tells
 from .membership import MembershipRef
+from .view import ViewRef
 from .viewport import ViewportRef
 
 
@@ -33,7 +35,7 @@ class BlockRunRef(ui.DictCollectionRef):
     _wire_type: ClassVar[str] = "BlockRun"
 
 
-class PageRunRef(Emits, ui.DictCollectionRef):
+class PageRunRef(Tells, Emits, ui.DictCollectionRef):
     """The place of one Run of a Page: a :class:`BlockRunRef` for each Run of a Block, by the id of the Run."""
 
     _wire_type: ClassVar[str] = "PageRun"
@@ -57,6 +59,11 @@ class PageRunRef(Emits, ui.DictCollectionRef):
     def viewport(self) -> ViewportRef:
         """How far it is scrolled, and how big it is on the screen."""
         return ViewportRef(self)
+
+    @property
+    def view(self) -> ViewRef:
+        """How wide it is, and what is around its Blocks."""
+        return ViewRef(self)
 
     def on_block_restart(self) -> Changed:
         """A Block is to run again: ``{block}``."""

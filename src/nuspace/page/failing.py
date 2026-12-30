@@ -6,9 +6,15 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import nu
 from nucell.run import Here
 from nucell_std.orchestration import keep
+
+
+if TYPE_CHECKING:
+    from .facet import Tells
 
 
 __all__ = ["kept", "logged"]
@@ -22,9 +28,31 @@ def _told(what: str, error: nu.Ref) -> nu.Nu:
     return nu.IfDo(nu.Not(gone), nu.print(who, what, error, file=nu.STDERR))
 
 
-def logged(ask: nu.Nu) -> nu.Nu:
-    """``ask``, with what it raises printed."""
-    return nu.TryCatch(ask, catch=lambda error: _told("could not do it:", error))
+def logged(ask: nu.Nu, to: Tells | None = None) -> nu.Nu:
+    """``ask``, with what it raises printed, and told to the person when there is a ``to``.
+
+    ::
+
+        import nu
+        from nuspace.page import logged
+
+        def reactions(cls, ref):
+            tell = nu.print("scrolled")
+            return [nu.ReactEvery(ref.viewport.on_scrolled(), lambda _: logged(tell, ref))]
+
+    Args:
+        ask: What may fail.
+        to: The ref to tell it on, such as that of the Page.
+    """
+
+    def failed(error: nu.Ref) -> nu.Nu:
+        told = _told("could not do it:", error)
+        if to is None:
+            return told
+        # The window may be gone by then.
+        return told >> nu.TryCatch(to.refused(nu.str(error)), catch=nu.Noop())
+
+    return nu.TryCatch(ask, catch=failed)
 
 
 def kept(part: nu.Nu) -> nu.Nu:
