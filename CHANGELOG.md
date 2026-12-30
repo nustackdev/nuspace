@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Add what all drags share: the chip under the pointer, and scrolling near an edge
 - Adding to a cell with thousands inside, and restarting blocks, stays fast in big spaces
 - The sidebar shows all of a space, any cell opens, and dots say what runs
 - Blocks have labels with spaces, and media Blocks a Config like the inputs

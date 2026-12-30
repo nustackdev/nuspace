@@ -16,6 +16,7 @@
 //   cell.ts            a Cell shown as it is
 //   sidebar.ts         the sidebar: header, footer, section, row, action row
 //   menu.ts            a page's menu, and the rows of the menus of Recipes: the / menu, Add page
+//   drag.ts             what rides under the pointer in a drag
 //   blockframe.ts       the BlockFrame around every shown block
 //
 // Two rules hold this directory together:
@@ -31,6 +32,7 @@
 export * from "./blockframe";
 export * from "./cell";
 export * from "./document";
+export * from "./drag";
 export * from "./menu";
 export * from "./pane";
 export * from "./shell";
