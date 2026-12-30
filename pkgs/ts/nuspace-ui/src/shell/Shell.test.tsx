@@ -332,7 +332,7 @@ describe("the sidebar", () => {
 		expect(rows()).toEqual(["growth", "plan", "extra"]);
 	});
 
-	it("shows every cell, and only a page has a menu and a plus", () => {
+	it("shows every cell with its menu, and only a page has a plus", () => {
 		const table = { ...RECIPES[1], id: "nuspace.table", icon: "lucide:table" };
 		const cells = [
 			...CELLS,
@@ -520,20 +520,35 @@ describe("adding a page", () => {
 });
 
 describe("the menu of a cell", () => {
+	const items = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')];
 	const menuOf = (el: HTMLElement) => {
 		act(() => {
 			el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
 		});
-		return [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(
-			(i) => i.firstElementChild?.nextSibling?.textContent,
-		);
+		return items().map((i) => i.firstElementChild?.nextSibling?.textContent);
 	};
+	const pick = (label: string) => {
+		click(named(document, '[role="menuitem"]', label));
+		settle();
+	};
+	const close = () => press(document.querySelector('[role="menu"]') as HTMLElement, "Escape");
+	const header = () => stage().querySelector("[data-viewer] header") as HTMLElement;
+	const shows = () =>
+		[...stage().querySelectorAll<HTMLElement>("[data-viewer]")].map((v) => v.dataset.viewer);
 
-	it("restarts only the page that is open", () => {
-		open();
-		expect(menuOf(row("plan"))).toEqual(["Copy link", "Add page inside"]);
-		press(document.querySelector('[role="menu"]') as HTMLElement, "Escape");
-		expect(menuOf(stage().querySelector("header") as HTMLElement)).toEqual([
+	it("has what can be done with it where it is, and restarts only a page that is open", () => {
+		open({ cells: [...CELLS, plain("team")] });
+		expect(menuOf(row("plan"))).toEqual([
+			"Open to the side",
+			"Open in a new desk",
+			"Copy link",
+			"Add page inside",
+		]);
+		close();
+		expect(menuOf(row("team"))).toEqual(["Open to the side", "Open in a new desk", "Copy link"]);
+		close();
+		expect(menuOf(header())).toEqual([
+			"Open in a new desk",
 			"Copy link",
 			"Add page inside",
 			"Restart",
@@ -542,13 +557,24 @@ describe("the menu of a cell", () => {
 		expect(space.heard.at(-1)).toMatchObject({ event: "page.restart", page: "growth" });
 	});
 
-	it("has what goes for any cell, and nothing of a page, for one that is none", () => {
+	it("opens a cell to the side, in a new desk, and in full again", () => {
 		open({ cells: [...CELLS, plain("team")] });
-		expect(menuOf(row("team"))).toEqual(["Copy link"]);
-		press(document.querySelector('[role="menu"]') as HTMLElement, "Escape");
-		click(row("team").querySelector("a") as HTMLElement);
-		settle();
-		expect(stage().querySelector("h1")?.textContent).toBe("team");
-		expect(menuOf(stage().querySelector("header") as HTMLElement)).toEqual(["Copy link"]);
+		menuOf(row("plan"));
+		pick("Open to the side");
+		expect(shows()).toEqual(["growth", "plan"]);
+		menuOf(row("team"));
+		pick("Open to the side");
+		expect(shows()).toEqual(["growth", "plan", "team"]);
+		expect(document.title).toBe("team · Untitled");
+		expect(menuOf(header())).toEqual(["Open in full", "Copy link", "Add page inside", "Restart"]);
+		pick("Open in full");
+		expect(shows()).toEqual(["growth"]);
+		menuOf(header());
+		pick("Open in a new desk");
+		expect(shows()).toEqual(["growth"]);
+		expect(window.location.pathname).toMatch(/^\/d\//);
+		menuOf(row("team"));
+		pick("Open to the side");
+		expect(shows()).toEqual(["growth", "team"]);
 	});
 });

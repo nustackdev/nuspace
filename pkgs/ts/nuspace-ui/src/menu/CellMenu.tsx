@@ -2,29 +2,49 @@
 // (../sidebar/CellsTree.tsx) and the header over it (../viewer/ViewerHeader.tsx),
 // each off its `...` and a right-click.
 //
-//   Copy link         its permalink, which survives renames and moves, with
-//                     the params it shows with
-//   Add page inside   only in a Page
-//   Restart           only of a Page that is open: no other one runs here
+//   Open in full          only of one on the desk that shows
+//   Open to the side      only of one that doesn't show
+//   Open in a new desk    not of one on the desk that shows
+//   Copy link             its permalink, which survives renames and moves, with
+//                         the params it shows with
+//   Add page inside       only of a Page
+//   Restart               only of a Page that is open: no other one runs here
 
 import {
 	ContextMenu,
 	ContextMenuContent,
 	ContextMenuItem,
+	ContextMenuSeparator,
 	ContextMenuShortcut,
 	ContextMenuTrigger,
 	DropdownMenuContent,
 	DropdownMenuItem,
+	DropdownMenuSeparator,
 	DropdownMenuShortcut,
 } from "@nustackdev/ui-kit";
-import { Link, Plus, RotateCcw } from "lucide-react";
+import { Columns3, Link, Maximize2, PanelRight, Plus, RotateCcw } from "lucide-react";
 import type * as React from "react";
 import { NEW_INSIDE_KEYS, openAddPage } from "../core/addPage";
 import { copyWithToast } from "../core/clipboard";
+import { openInFull, openInNewDesk, whereIs } from "../core/open";
 import { isOpenPage } from "../core/place";
 import { paramsOf } from "../core/router";
 import { cellHref, emitPages } from "../core/wire";
 import { cellMenu } from "../design";
+import { openToTheSide } from "../desk/open";
+
+// A `...` opens a kit dropdown and a right-click a kit context menu. The two
+// take the same props, so the items are written once.
+const DROPDOWN = {
+	Item: DropdownMenuItem,
+	Separator: DropdownMenuSeparator,
+	Shortcut: DropdownMenuShortcut,
+};
+const CONTEXT = {
+	Item: ContextMenuItem,
+	Separator: ContextMenuSeparator,
+	Shortcut: ContextMenuShortcut,
+};
 
 /** What a menu is of. */
 export type MenuOf = {
@@ -33,17 +53,33 @@ export type MenuOf = {
 	page: boolean;
 };
 
-// A `...` opens a kit dropdown and a right-click a kit context menu. The two
-// take the same props, so the items are written once.
-const DROPDOWN = { Item: DropdownMenuItem, Shortcut: DropdownMenuShortcut };
-const CONTEXT = { Item: ContextMenuItem, Shortcut: ContextMenuShortcut };
-
 /** Mounted as its menu opens, so what is open is read then. */
 function Items({ cell, page, parts }: MenuOf & { parts: typeof DROPDOWN | typeof CONTEXT }) {
-	const { Item, Shortcut } = parts;
+	const { Item, Separator, Shortcut } = parts;
+	const where = whereIs(cell).kind;
+	const bare = { cell, params: {} };
 	const link = () => window.location.origin + cellHref(cell, paramsOf(cell));
 	return (
 		<>
+			{where === "desk" ? (
+				<Item onSelect={() => openInFull(bare)}>
+					<Maximize2 />
+					Open in full
+				</Item>
+			) : null}
+			{where === "none" ? (
+				<Item onSelect={() => openToTheSide(bare)}>
+					<PanelRight />
+					Open to the side
+				</Item>
+			) : null}
+			{where !== "desk" ? (
+				<Item onSelect={() => openInNewDesk(bare)}>
+					<Columns3 />
+					Open in a new desk
+				</Item>
+			) : null}
+			<Separator />
 			<Item onSelect={() => void copyWithToast(link())}>
 				<Link />
 				Copy link
