@@ -22,6 +22,7 @@ from nuspace.page.places import page_rules
 from nuspace.session import SessionPipeRef
 from nustd.ws_server import SessionId
 
+from .desks import desks
 from .opening import opening
 from .refs import Tab
 from .shapes import TabState
@@ -82,6 +83,7 @@ def tab() -> nu.Nu:
             props_change=on_trail_change,
         ),
         sidebar(),
+        desks(),
         nu.ReactEvery(Tab.cells.on_more(), lambda asked: logged(show_more(asked["cell"]))),
         # In the sidebar and of what is open, once for both.
         nu.ReconcileLatestEach(
@@ -94,7 +96,7 @@ def tab() -> nu.Nu:
         ),
     )
     booted = (
-        ui.boot(Tab.viewers, Tab.menu, Tab.sidebar, Tab.cells, Tab.runs, Tab.pages)
+        ui.boot(Tab.viewers, Tab.desks, Tab.menu, Tab.sidebar, Tab.cells, Tab.runs, Tab.pages)
         >> Tab.menu.show(_Recipes())
         >> follow_runs(Tab.runs, drawn)
     )

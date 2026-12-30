@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Add desks to a space, with one called Favorites, the same in all windows
 - Every cell has a menu, in the sidebar and in its header
 - Pages and drags use the same names and links as the rest of a window
 - A cell or Block that moves gets its name the same way as a new one

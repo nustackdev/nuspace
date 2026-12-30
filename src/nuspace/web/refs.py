@@ -12,7 +12,7 @@ from nuspace.page.refs import PagesRef
 from nustd.ui.core import Changed, Emits, Write
 
 
-__all__ = ["MenuRef", "SidebarRef", "Tab", "ViewersRef"]
+__all__ = ["DesksRef", "MenuRef", "SidebarRef", "Tab", "ViewersRef"]
 
 
 class MenuRef(ui.Ref):
@@ -87,10 +87,48 @@ class ViewersRef(Emits, ui.Ref):
         return Changed(self, "address.find")
 
 
+class DesksRef(Emits, ui.Ref):
+    """The desks of the space, the same in all windows. An item is as :mod:`.items` says."""
+
+    _wire_type: ClassVar[str] = "Desks"
+
+    def show_order(self, desks: nu.ListArg[str]) -> nu.Nu:
+        """Say which desks there are, and in which order."""
+        return Write(self, nu.Dict.of(order=desks))
+
+    def show_desk(self, id: nu.StrArg, desk: nu.DictArg[str, object] | nu.NoneArg) -> nu.Nu:
+        """Say what is on one: ``{name, items: [{id, ...item}]}``, ``None`` when it is deleted."""
+        return Write(self, nu.dict(nu.List.of(nu.Tuple.of(nu.Str("desk/") + id, desk))))
+
+    def on_create(self) -> Changed:
+        """A new one, last: ``{desk, name, items}``. The browser makes the ids."""
+        return Changed(self, "desk.create")
+
+    def on_rename(self) -> Changed:
+        """Another name: ``{desk, name}``."""
+        return Changed(self, "desk.rename")
+
+    def on_move(self) -> Changed:
+        """One is to come before another: ``{desk, before}``, ``before`` ``""`` for last."""
+        return Changed(self, "desk.move")
+
+    def on_delete(self) -> Changed:
+        """One is to go: ``{desk}``."""
+        return Changed(self, "desk.delete")
+
+    def on_write(self) -> Changed:
+        """Items change, on one desk or on some at once: ``{writes: [{desk, sets, deletes, order}]}``.
+
+        ``sets`` has items by their id, and ``deletes`` and ``order`` are ids.
+        """
+        return Changed(self, "items.write")
+
+
 class Tab(nu.Shape):
     """One window."""
 
     viewers = ViewersRef.slot()
+    desks = DesksRef.slot()
     menu = MenuRef.slot()
     sidebar = SidebarRef.slot()
     cells = CellsRef.slot()
