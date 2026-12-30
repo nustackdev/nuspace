@@ -7,8 +7,8 @@
 //     is hovered (the swap is CSS, design/sidebar.ts). A Cell with nothing in
 //     it has none.
 //
-// The row of a Page has hover actions, `+` for a Page inside and its `...`, the
-// menu of the Page (../menu/PageMenu.tsx), also on a right-click.
+// A row has hover actions: that of a Page a `+` for a Page inside, and each its
+// `...`, the menu of the Cell (../menu/CellMenu.tsx), also on a right-click.
 //
 // A branch shows its first children, and a row after them has more show.
 //
@@ -50,7 +50,7 @@ import {
 	sidebarTwisty,
 } from "../design";
 import { CellIcon } from "../icon/CellIcon";
-import { PageDropdownContent } from "../menu/PageMenu";
+import { CellDropdownContent } from "../menu/CellMenu";
 import { useSidebarAim } from "../page/layout/drag";
 import { ActionRow } from "./ActionRow";
 import { DropHint, DropLine } from "./DropMarks";
@@ -207,29 +207,27 @@ function OneCell({
 					) : null}
 				</>
 			}
-			trailing={
-				page
-					? {
-							action: (
-								<>
-									<RowAction
-										label={`Add page in ${name}`}
-										tip={
-											<>
-												Add page inside
-												<Shortcut keys={NEW_INSIDE_KEYS} size="sm" className={sidebarTooltipHint} />
-											</>
-										}
-										onClick={() => openAddPage(id)}
-									>
-										<Plus />
-									</RowAction>
-									<MoreMenu page={id} name={name} tabbable={tabbable} dragging={dragging} />
-								</>
-							),
-						}
-					: undefined
-			}
+			trailing={{
+				action: (
+					<>
+						{page ? (
+							<RowAction
+								label={`Add page in ${name}`}
+								tip={
+									<>
+										Add page inside
+										<Shortcut keys={NEW_INSIDE_KEYS} size="sm" className={sidebarTooltipHint} />
+									</>
+								}
+								onClick={() => openAddPage(id)}
+							>
+								<Plus />
+							</RowAction>
+						) : null}
+						<MoreMenu cell={id} page={page} name={name} tabbable={tabbable} dragging={dragging} />
+					</>
+				),
+			}}
 		/>
 	);
 }
@@ -241,12 +239,14 @@ function OneCell({
  * `canOpen`).
  */
 function MoreMenu({
+	cell,
 	page,
 	name,
 	tabbable,
 	dragging,
 }: {
-	page: string;
+	cell: string;
+	page: boolean;
 	name: string;
 	/** Its row is the body's tab stop, so Tab reaches it from there. */
 	tabbable: boolean;
@@ -291,7 +291,7 @@ function MoreMenu({
 				</DropdownMenuTrigger>
 				<TooltipContent side="bottom">More</TooltipContent>
 			</Tooltip>
-			<PageDropdownContent page={page} align="start" />
+			<CellDropdownContent cell={cell} page={page} align="start" />
 		</DropdownMenu>
 	);
 }

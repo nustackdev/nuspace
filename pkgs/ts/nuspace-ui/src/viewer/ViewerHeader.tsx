@@ -1,6 +1,6 @@
 // The header across a Viewer's top: the trail of the Cell on the left, and on
-// the right the menu of a Page, also on a right-click anywhere on it, and Close
-// where the Viewer can be closed.
+// the right the menu of the Cell, also on a right-click anywhere on it, and
+// Close where the Viewer can be closed.
 //
 // The trail is the Cells above this one, then its own name, each led by its
 // icon. One above is a link to it. Past two of them the middle folds into
@@ -41,7 +41,7 @@ import {
 	viewerHeaderTitle,
 } from "../design";
 import { CellIcon } from "../icon/CellIcon";
-import { PageContextMenu, PageDropdownContent } from "../menu/PageMenu";
+import { CellContextMenu, CellDropdownContent } from "../menu/CellMenu";
 
 /** The ones above to show: all of them up to two, else the top one, a fold, the nearest. */
 function crumbsOf(trail: Crumb[]): (Crumb | "fold")[] {
@@ -58,7 +58,7 @@ export function ViewerHeader({
 	onClose?: () => void;
 }) {
 	const { name, trail, missing } = place;
-	const page = place.kind === "page" && !missing;
+	const page = place.kind === "page";
 	// Of one that isn't in the space there is nothing to say.
 	if (missing && !onClose) return null;
 	const header = (
@@ -108,16 +108,16 @@ export function ViewerHeader({
 				</BreadcrumbList>
 			</Breadcrumb>
 			<div className={viewerHeaderActions}>
-				{page ? (
+				{missing ? null : (
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
-							<IconButton variant="ghost" size="sm" aria-label="Page menu" className={chromeButton}>
+							<IconButton variant="ghost" size="sm" aria-label="Menu" className={chromeButton}>
 								<Ellipsis />
 							</IconButton>
 						</DropdownMenuTrigger>
-						<PageDropdownContent page={cell} align="end" />
+						<CellDropdownContent cell={cell} page={page} align="end" />
 					</DropdownMenu>
-				) : null}
+				)}
 				{onClose ? (
 					<IconButton
 						variant="ghost"
@@ -132,5 +132,10 @@ export function ViewerHeader({
 			</div>
 		</header>
 	);
-	return page ? <PageContextMenu page={cell}>{header}</PageContextMenu> : header;
+	if (missing) return header;
+	return (
+		<CellContextMenu cell={cell} page={page}>
+			{header}
+		</CellContextMenu>
+	);
 }

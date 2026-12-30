@@ -264,7 +264,6 @@ describe("a cell that is no page", () => {
 		open({ cells: [...CELLS, ...team, page("report", "job")] });
 		expect(stage().querySelector("h1")?.textContent).toBe("job");
 		expect(stage().querySelector("header")?.textContent).toBe("teamjob");
-		expect(button(stage(), "Page menu")).toBeNull();
 		expect(stage().textContent).toContain("nightly");
 		expect(stage().textContent).toContain("space.job 1");
 		expect(stage().textContent).toContain("Never ran");
@@ -285,7 +284,6 @@ describe("a cell that is no page", () => {
 		act(() => space.classify("job", ["page"]));
 		expect(stage().querySelector('[data-testid="page"]')).not.toBeNull();
 		expect(stage().querySelector("h1")).toBeNull();
-		expect(button(stage(), "Page menu")).not.toBeNull();
 		act(() => space.classify("job", []));
 		expect(stage().querySelector('[data-testid="page"]')).toBeNull();
 		expect(stage().querySelector("h1")?.textContent).toBe("job");
@@ -356,8 +354,8 @@ describe("the sidebar", () => {
 			[...row(id).querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
 		expect(buttons("growth")).toEqual(["Collapse", "Add page in growth", "Actions for growth"]);
 		expect(buttons("plan")).toEqual(["Add page in plan", "Actions for plan"]);
-		expect(buttons("team")).toEqual(["Collapse"]);
-		expect(buttons("job")).toEqual([]);
+		expect(buttons("team")).toEqual(["Collapse", "Actions for team"]);
+		expect(buttons("job")).toEqual(["Actions for job"]);
 		expect(row("growth").querySelector('[data-kind="gricon"]')).not.toBeNull();
 		const icon = (id: string) =>
 			row(id).querySelector('[data-kind="lucide"]')?.getAttribute("class");
@@ -511,7 +509,7 @@ describe("adding a page", () => {
 	});
 });
 
-describe("the menu of a page", () => {
+describe("the menu of a cell", () => {
 	const menuOf = (el: HTMLElement) => {
 		act(() => {
 			el.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
@@ -532,5 +530,15 @@ describe("the menu of a page", () => {
 		]);
 		click(named(document, '[role="menuitem"]', "Restart"));
 		expect(space.heard.at(-1)).toMatchObject({ event: "page.restart", page: "growth" });
+	});
+
+	it("has what goes for any cell, and nothing of a page, for one that is none", () => {
+		open({ cells: [...CELLS, plain("team")] });
+		expect(menuOf(row("team"))).toEqual(["Copy link"]);
+		press(document.querySelector('[role="menu"]') as HTMLElement, "Escape");
+		click(row("team").querySelector("a") as HTMLElement);
+		settle();
+		expect(stage().querySelector("h1")?.textContent).toBe("team");
+		expect(menuOf(stage().querySelector("header") as HTMLElement)).toEqual(["Copy link"]);
 	});
 });

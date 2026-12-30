@@ -82,7 +82,7 @@ async def test_what_fails_says_why_and_runs_again_from_its_menu(tmp_path, browse
         await window.get_by_role("menuitem", name="Restart").click()
 
     async def restart_page():
-        await window.get_by_role("button", name="Page menu").click()
+        await window.get_by_role("button", name="Menu").click()
         await restart()
 
     async def restart_report():

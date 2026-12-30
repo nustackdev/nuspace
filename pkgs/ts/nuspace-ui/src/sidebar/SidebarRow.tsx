@@ -4,7 +4,7 @@
 // A row with a `place` is a Cell in the tree: its label is a real anchor, so
 // the shell's anchor catcher takes a plain click and a Cmd click stays the
 // browser's, and Enter or Space on the row clicks it the same way. A
-// right-click on a Page opens its menu. A row without one is a button.
+// right-click on it opens its menu. A row without one is a button.
 //
 // The row, not the anchor, is the focusable item: one tab stop for the whole
 // body (./focus.ts), the anchor out of the tab order.
@@ -25,7 +25,7 @@ import {
 	sidebarTitle,
 	sidebarTrailing,
 } from "../design";
-import { PageContextMenu } from "../menu/PageMenu";
+import { CellContextMenu } from "../menu/CellMenu";
 import { useSidebarNav } from "./focus";
 
 /** The one thing a row may carry at its end. */
@@ -38,7 +38,7 @@ export type Trailing =
 /** The Cell of a row, and where it is in the tree. */
 export type TreePlace = {
 	cell: string;
-	/** Whether it is a Page, which has a menu. Any other shows a step back. */
+	/** Whether it is a Page. Any other shows a step back. */
 	page: boolean;
 	/** 1-based, and the number of its siblings, -1 when that isn't known. */
 	pos: number;
@@ -140,7 +140,12 @@ export function SidebarRow({
 		</div>
 	);
 
-	return place?.page ? <PageContextMenu page={place.cell}>{row}</PageContextMenu> : row;
+	if (!place) return row;
+	return (
+		<CellContextMenu cell={place.cell} page={place.page}>
+			{row}
+		</CellContextMenu>
+	);
 }
 
 function TrailingThing({ trailing }: { trailing: Trailing }) {
