@@ -321,7 +321,11 @@ export function openSpace(options: SpaceOptions = {}): Space {
 			const listed = inside(id).slice(0, limit);
 			props[inProp(id)] = { cells: listed.map((c) => c.id), more: inside(id).length > limit };
 			for (const c of listed)
-				props[cellProp(c.id)] = { ...lookOf(c), inside: inside(c.id).length > 0 };
+				props[cellProp(c.id)] = {
+					...lookOf(c),
+					inside: inside(c.id).length > 0,
+					fixed: c.cls.includes("block"),
+				};
 		}
 		send(CELLS, TYPES.cells, props);
 		send(SIDEBAR, TYPES.sidebar, { unfolded });
@@ -422,6 +426,15 @@ export function openSpace(options: SpaceOptions = {}): Space {
 				drawSidebar(ev.open ? [] : [id]);
 				break;
 			}
+			case "cell.move": {
+				const moved = find(text("cell")) as Cell;
+				cells = cells.filter((c) => c !== moved);
+				moved.parent = text("into");
+				const at = cells.findIndex((c) => c.id === ev.before);
+				cells.splice(at < 0 ? cells.length : at, 0, moved);
+				drawSidebar();
+				break;
+			}
 			case "page.add": {
 				const made = make(text("recipe"), text("parent"));
 				const failed = typeof made === "string";
@@ -503,7 +516,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	init(RUNS, TYPES.runs);
 	init(PAGES, TYPES.pages);
 	watch(VIEWERS, "viewers.open", "address.find");
-	watch(SIDEBAR, "cell.fold", "page.add");
+	watch(SIDEBAR, "cell.fold", "page.add", "cell.move");
 	watch(CELLS, "cell.more");
 	watch(PAGES, "page.restart");
 	if (!booting) {

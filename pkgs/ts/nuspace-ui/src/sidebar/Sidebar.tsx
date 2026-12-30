@@ -108,7 +108,7 @@ export function Sidebar() {
 									),
 								}}
 							>
-								<CellsTree rows={rows} selected={cell} fold={fold} />
+								<CellsTree cells={cells} rows={rows} selected={cell} fold={fold} />
 							</SidebarSection>
 						)}
 					</nav>

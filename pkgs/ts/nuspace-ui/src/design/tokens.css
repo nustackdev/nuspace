@@ -40,6 +40,10 @@
 	--doc-box: color-mix(in oklab, var(--accent) 8%, transparent);
 	--doc-box-line: var(--accent-line);
 
+	/* Where a drag would land: a light wash of the primary inside its line. */
+	--doc-drop-line: var(--accent);
+	--doc-drop: color-mix(in oklab, var(--accent) 10%, transparent);
+
 	/* --- Page grid -------------------------------------------------------
 	 * Every row of a page (each block, each ghost) is a
 	 * grid on the same three tracks, and a row reads across as
@@ -77,13 +81,14 @@
 }
 
 /* ============================== L2.5: document roles (dark) ===============
- * Only the block fill and the drag box need a per-theme value: the
+ * Only the block fill, the drag box and the drop wash need a per-theme value: the
  * same alpha that reads on Dawn is invisible on Dusk. Everything else is an alias
  * onto a kit role that already flipped.
  * ==========================================================================*/
 .dark {
 	--doc-hover: color-mix(in oklab, var(--text-primary) 6%, transparent);
 	--doc-box: color-mix(in oklab, var(--accent) 14%, transparent);
+	--doc-drop: color-mix(in oklab, var(--accent) 16%, transparent);
 }
 
 /* ============================== L3: Tailwind v4 ===========================*/
@@ -92,6 +97,8 @@
 	--color-doc-hover: var(--doc-hover);
 	--color-doc-box: var(--doc-box);
 	--color-doc-box-line: var(--doc-box-line);
+	--color-doc-drop-line: var(--doc-drop-line);
+	--color-doc-drop: var(--doc-drop);
 
 	/* --- Document geometry -------------------------------------------------
 	 * On the 4px grid. These are step PICKS, not a new scale - same move

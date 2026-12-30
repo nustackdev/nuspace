@@ -213,6 +213,13 @@ export const sidebarSectionAction = sidebarControlWash;
 /** Rows a hairline apart, so two fills never merge. */
 export const sidebarRows = "flex flex-col gap-px";
 
+/**
+ * The box a drop zone wraps its rows in: laid out as the rows are, so the 1px
+ * gaps between rows are its own and the pointer crossing one never leaves the
+ * zone.
+ */
+export const sidebarDropZone = sidebarRows;
+
 /* ============================== Row ====================================== */
 
 /**
@@ -268,11 +275,13 @@ export function sidebarIcon(swap: boolean): string {
 }
 
 /** The fold chevron as a control, on a kit `IconButton ghost xs`, hidden at rest. */
-export const sidebarTwisty = cn(
-	sidebarControlWash,
-	"opacity-0 transition-[opacity,background-color,color] duration-fast ease-out",
-	CHEVRON_IN,
-);
+export function sidebarTwisty(swap: boolean): string {
+	return cn(
+		sidebarControlWash,
+		"opacity-0 transition-[opacity,background-color,color] duration-fast ease-out",
+		swap && CHEVRON_IN,
+	);
+}
 
 /** The chevron glyph: right when folded, down when open. */
 export function sidebarChevron(open: boolean): string {
@@ -325,6 +334,98 @@ export const sidebarHoverAction = cn(
  * ring: the fold chevron's size, so a row's controls read as one set.
  */
 export const sidebarRowAction = sidebarControlWash;
+
+/* ============================== Drop ===================================== */
+
+/** Wrapper around a drop row: what its drop hint positions against. */
+export const sidebarRowWrap = "relative";
+
+/*
+ * Where a drag would land: a light Afterglow wash in a 1.5px Afterglow line,
+ * and what the drop does said in it, a glyph and a word, no chip around them.
+ *
+ *   the line   a drop between rows: the 2px Afterglow line on the gap, from
+ *              the depth the row lands at, the hint on its end. Nothing
+ *              moves: the rows stay where the pointer reads them
+ *   the ring   a drop onto or into a row: the row washed, the hint at its end
+ *
+ * A refused drop rings its row neutral and dashed, the reason muted.
+ */
+
+/**
+ * A ringed row, and the rows either side of a line, hide their
+ * hover actions (`data-row-action`): the hint sits where they would.
+ */
+export const sidebarDropQuiet = "[&_[data-row-action]]:hidden";
+
+/** A row the drop lands onto or into. */
+export const sidebarDropInto = cn(
+	"bg-doc-drop hover:bg-doc-drop ring-[1.5px] ring-doc-drop-line ring-inset",
+	sidebarDropQuiet,
+);
+
+/** A row that refuses the drop, saying why. */
+export const sidebarDropRefused = cn(
+	"bg-bg-hover outline-1 -outline-offset-1 outline-dashed outline-text-muted",
+	sidebarDropQuiet,
+);
+
+/** The line on the gap a drop between rows lands in, above or under its row's box. */
+export function sidebarDropGap(edge: "before" | "after"): string {
+	return cn(
+		"pointer-events-none absolute right-0 z-10 h-0.5 rounded-full bg-accent",
+		edge === "before" ? "-top-px" : "-bottom-px",
+	);
+}
+
+/** The line's left end, at the icon lane of a row at `depth`: where the row lands. */
+export function sidebarDropGapIndent(depth: number): { left: string } {
+	return { left: sidebarIndent(depth).paddingLeft };
+}
+
+/**
+ * The line's hint, on its right end, centered on it: over the rows' ends on
+ * the sidebar's own ground, faded in from the left so a long title runs out
+ * under it.
+ */
+export const sidebarDropGapHint = cn(
+	"absolute top-1/2 right-0 -translate-y-1/2 rounded-sm py-0.5 pr-2 pl-4",
+	"[background:linear-gradient(to_right,transparent,var(--bg-sunken)_0.75rem)]",
+);
+
+/** What a drop does: a glyph and a word, Afterglow; a refusal muted. */
+export function sidebarDropHint(refused: boolean): string {
+	return cn(
+		"pointer-events-none inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap",
+		"text-xs font-medium [&_svg]:size-3.5 [&_svg]:shrink-0",
+		refused ? "text-text-muted" : "text-accent-text",
+	);
+}
+
+/**
+ * A ringed row's hint, at the row's end, inside its ring. It covers the
+ * title under it: the sidebar's ground with the row's own wash on top (the
+ * drop wash, or for a refusal the neutral one), faded in from the left so a
+ * long title runs out under it rather than through it.
+ */
+export function sidebarDropHintAt(refused: boolean): string {
+	return cn(
+		"absolute inset-y-[1.5px] right-[1.5px] rounded-r-md pr-[calc(0.5rem-1.5px)] pl-4",
+		refused
+			? "[background:linear-gradient(to_right,transparent,var(--bg-hover)_0.75rem),linear-gradient(to_right,transparent,var(--bg-sunken)_0.75rem)]"
+			: "[background:linear-gradient(to_right,transparent,var(--doc-drop)_0.75rem),linear-gradient(to_right,transparent,var(--bg-sunken)_0.75rem)]",
+	);
+}
+
+/** The row being dragged, dimmed while it travels. */
+export const sidebarDragging = "opacity-50";
+
+/**
+ * The space under the last tree row: a drop here moves the row to the top
+ * level, last. It lies over the gap to what is under the section and takes no
+ * room of its own.
+ */
+export const sidebarDropTail = "relative -mt-px -mb-2.5 h-2.5 shrink-0";
 
 /* ============================== Loading ================================== */
 

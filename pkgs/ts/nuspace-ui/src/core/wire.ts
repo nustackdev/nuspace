@@ -114,8 +114,11 @@ export type SidebarProps = {
 
 /** The first children of a Cell, in order, and whether there are more. */
 export type Branch = { cells: string[]; more: boolean };
-/** A Cell in a list, and whether it has children. */
-export type ListedCell = Look & { inside: boolean };
+/**
+ * A Cell in a list: whether it has children, and whether it is one that stays
+ * where it is, as all in it does. Those are Blocks, `/sys` and `/web`.
+ */
+export type ListedCell = Look & { inside: boolean; fixed: boolean };
 
 /** `in/<id>`: the `Branch` of a Cell that is unfolded or open as it is, and of `ROOT`. Null once it is neither. */
 export const inProp = (id: string) => `in/${id}` as const;
@@ -268,6 +271,8 @@ export type Events = {
 		"cell.fold": { cell: string; open: boolean };
 		/** Answered by the command `page.added`. */
 		"page.add": { token: string; recipe: string; parent: string };
+		/** Into `into`, right before its child `before`, "" for last. */
+		"cell.move": { cell: string; into: string; before: string };
 	};
 	Cells: {
 		/** The next children of a Cell are to show too. */

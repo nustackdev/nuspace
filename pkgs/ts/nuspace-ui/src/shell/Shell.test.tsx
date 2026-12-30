@@ -381,6 +381,46 @@ describe("the sidebar", () => {
 		expect(row("+more/team")).toBeNull();
 	});
 
+	it("drags a cell into another, and says why a drop is refused", () => {
+		open();
+		click(button(row("growth"), "Expand"));
+		answer();
+		const carried = new Map<string, string>();
+		const dataTransfer = { setData: (type: string, data: string) => carried.set(type, data) };
+		const drag = (type: string, id: string) => {
+			const e = new Event(type, { bubbles: true, cancelable: true });
+			// Nothing is laid out here, so every place on a row is its middle.
+			Object.assign(e, { dataTransfer, clientX: 0, clientY: 0 });
+			act(() => {
+				row(id).dispatchEvent(e);
+			});
+			return e.defaultPrevented;
+		};
+		const hint = () => tree()?.querySelector("[data-drop-hint]")?.textContent;
+
+		expect(row("goals").draggable).toBe(false);
+		expect(row("growth").draggable).toBe(true);
+		drag("dragstart", "growth");
+		expect([...carried]).toEqual([["application/x-nuspace-link", '{"cell":"growth","params":{}}']]);
+		expect(drag("dragover", "release")).toBe(false);
+		expect(hint()).toBe("Can't move into itself");
+		drag("dragend", "growth");
+		expect(hint()).toBeUndefined();
+
+		drag("dragstart", "plan");
+		expect(drag("dragover", "goals")).toBe(false);
+		expect(hint()).toBe("Can't move in here");
+		expect(drag("dragover", "release")).toBe(true);
+		expect(hint()).toBe("Move inside");
+		drag("drop", "release");
+		expect(space.heard.slice(-2)).toMatchObject([
+			{ event: "cell.move", cell: "plan", into: "release", before: "" },
+			{ event: "cell.fold", cell: "release", open: true },
+		]);
+		answer();
+		expect(rows()).toEqual(["growth", "  release", "    notes", "    plan", "  goals"]);
+	});
+
 	it("says by a dot how the last run of a cell does", () => {
 		open();
 		expect(dot(row("growth"))).toBeNull();

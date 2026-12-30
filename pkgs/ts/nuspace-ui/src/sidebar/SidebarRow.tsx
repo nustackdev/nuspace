@@ -9,7 +9,7 @@
 // The row, not the anchor, is the focusable item: one tab stop for the whole
 // body (./focus.ts), the anchor out of the tab order.
 
-import { IconButton, NavLink, ROVING_KEY, Shortcut } from "@nustackdev/ui-kit";
+import { cn, IconButton, NavLink, ROVING_KEY, Shortcut } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { RunDot } from "../cell/RunDot";
 import { PAGE_ATTR } from "../core/addPage";
@@ -59,6 +59,9 @@ export type SidebarRowProps = {
 	depth?: number;
 	selected?: boolean;
 	trailing?: Trailing;
+	/** What makes it one that can be dragged (./drag.ts). */
+	drag?: React.HTMLAttributes<HTMLDivElement>;
+	className?: string;
 	/** A button row's press: a click, Enter or Space. */
 	onClick?: () => void;
 	/** Keys on top of the body's arrows. `preventDefault` to keep Enter and Space from the row. */
@@ -73,6 +76,8 @@ export function SidebarRow({
 	depth,
 	selected = false,
 	trailing,
+	drag,
+	className,
 	onClick,
 	onKeyDown,
 }: SidebarRowProps) {
@@ -91,7 +96,7 @@ export function SidebarRow({
 
 	const row = (
 		<div
-			className={sidebarRow(selected, depth === undefined)}
+			className={cn(sidebarRow(selected, depth === undefined), className)}
 			style={depth === undefined ? undefined : sidebarIndent(depth)}
 			role="treeitem"
 			tabIndex={tabKey === rowKey ? 0 : -1}
@@ -106,17 +111,24 @@ export function SidebarRow({
 			}}
 			onKeyDown={keyDown}
 			onClick={onClick}
+			{...drag}
 		>
-			<span className={sidebarLane}>{icon}</span>
+			<span data-drag-icon className={sidebarLane}>
+				{icon}
+			</span>
 			{place ? (
 				<NavLink
 					size="sm"
 					active={selected}
 					href={cellHref(place.cell)}
 					tabIndex={-1}
+					// The row is what is dragged, never its address.
+					draggable={false}
 					className={sidebarLink(place.page)}
 				>
-					<span className={sidebarTitle}>{label}</span>
+					<span data-drag-title className={sidebarTitle}>
+						{label}
+					</span>
 					<RunDot cell={place.cell} />
 				</NavLink>
 			) : (
@@ -142,7 +154,11 @@ function TrailingThing({ trailing }: { trailing: Trailing }) {
 				aria-hidden="true"
 			/>
 		);
-	return <div className={sidebarHoverAction}>{trailing.action}</div>;
+	return (
+		<div data-row-action="" className={sidebarHoverAction}>
+			{trailing.action}
+		</div>
+	);
 }
 
 /**
