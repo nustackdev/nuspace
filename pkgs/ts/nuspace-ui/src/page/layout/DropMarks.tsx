@@ -1,7 +1,7 @@
 // Where a drag would drop on one Block, drawn over its box: a line above or
 // under it, or a bar beside it with what a drop there makes (./drag.ts).
 
-import { Badge } from "@nustackdev/ui-kit";
+import { Badge } from "@softstone/ui";
 import { docDropBelow, docDropIndicator, docDropSide, docDropSideHint } from "../../design";
 import type { Mark } from "./drag";
 

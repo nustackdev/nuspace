@@ -1,24 +1,27 @@
 /* nuspace stylesheet.
  *
- * Order matters. The kit lands first, ahead of Tailwind: its bundle carries
- * L1 hexes, L2 semantic roles for both themes, every class kit components
- * use, and the L3 Tailwind theme with the `dark` variant, so nuspace's own
- * classes resolve the kit names. Then ./design/theme.css colors the frame
+ * Order matters. Softstone lands first, ahead of Tailwind: its fonts, L1 hexes,
+ * L2 semantic roles for both themes and every class its components use. The
+ * classes only the nodes of nu-ui use come next, so a class of ours wins a tie
+ * with either. Softstone's Tailwind theme, with the `dark` variant, makes
+ * nuspace's own classes resolve softstone names. Then ./design/theme.css colors the frame
  * nuspace draws itself (stage, sidebar, Viewers), and ./design/tokens.css
- * adds the L2.5 document-surface roles, aliases onto the kit's roles.
+ * adds the L2.5 document-surface roles, aliases onto softstone's roles.
  *
- * Kit components keep the kit's look: the theme never reassigns a kit role.
+ * Softstone components keep their look: the theme never reassigns a softstone role.
  * nuspace does not get its own type, spacing, radius or motion scale either.
  * See go/projects/nustackdev/design/index.md. */
 
-@import "@nustackdev/ui-kit/styles";
+@import "@softstone/ui/styles.css";
+@import "@nustackdev/nu-ui/styles.css";
+@import "@softstone/ui/theme.css";
 @import "tailwindcss";
 @import "./design/theme.css";
 @import "./design/tokens.css";
 
 /* ProseMirror's own base rules (selection, pre-wrap, caret plumbing), for
- * the kit's MarkdownRef when a block mounts one. It ships no colors and
- * no type; the kit's own look arrives with the kit stylesheet above. */
+ * nu-ui's MarkdownRef when a block mounts one. It ships no colors and
+ * no type; the look arrives with softstone's css above. */
 @import "prosemirror-view/style/prosemirror.css";
 
 /* A Viewer scrolls by itself, which needs a full-height chain to size against. */

@@ -10,7 +10,7 @@
 // dragging it do there. Give it the Cell as its key: another one is another Viewer, which
 // starts at its top.
 
-import { NodeView } from "@nustackdev/ui-kit";
+import { NodeView } from "@nustackdev/nu-ui";
 import type * as React from "react";
 import { type Place, usePlace } from "../core/place";
 import { Failed, Missing } from "./Fallback";

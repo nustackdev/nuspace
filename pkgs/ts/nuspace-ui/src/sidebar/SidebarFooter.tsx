@@ -12,7 +12,7 @@ import {
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
-} from "@nustackdev/ui-kit";
+} from "@softstone/ui";
 import type { LucideIcon } from "lucide-react";
 import { BookOpen, Github, Keyboard, Moon, Sun } from "lucide-react";
 import { type Status, useConnectionStatus } from "../core/connection";
@@ -29,7 +29,7 @@ import {
 const GITHUB_URL = "https://github.com/nustackdev/nuspace";
 const DOCS_URL = "https://nustack.dev/docs";
 
-/** The status of the socket -> the kit's status tones. */
+/** The status of the socket -> softstone's status tones. */
 const CONNECTION_TONE: Record<Status, "ok" | "info" | "warn" | "danger"> = {
 	connected: "ok",
 	connecting: "info",

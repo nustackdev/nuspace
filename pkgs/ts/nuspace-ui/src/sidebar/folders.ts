@@ -33,8 +33,8 @@
 // The indent of the line says which: at the folder's rows between items, one
 // step in for a new column, two for a pane in one. The middle rings the row.
 
-import { readStored, writeStored } from "@nustackdev/ui-kit";
 import { useSyncExternalStore } from "react";
+import { readStored, writeStored } from "../core/stored";
 import type { Desk, Item, Links } from "../core/wire";
 import type { Target } from "../desk/dnd";
 import { locate, type Side, shown } from "../desk/model";

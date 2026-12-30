@@ -1,8 +1,8 @@
-// The tray (../tray/TrayLayer.tsx). The kit's `TrayStack` draws the bar and the
+// The tray (../tray/TrayLayer.tsx). Softstone's `TrayStack` draws the bar and the
 // windows; this is where it sits, what a window holds, and how a drop on it
 // looks: as any other drop, a light Afterglow wash inside its line.
 
-import { cn } from "@nustackdev/ui-kit";
+import { cn } from "@softstone/ui";
 
 /**
  * Over the sidebar and the stage, under the scrim (30) and the sidebar (40) of

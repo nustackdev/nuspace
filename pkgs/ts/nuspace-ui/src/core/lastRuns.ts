@@ -7,8 +7,7 @@
 //
 // Each is a node of its own under `runs`, so one Run draws one Cell again.
 
-import type { NodeHandler } from "@nustackdev/ui-core";
-import { tree, useNodeSelect } from "@nustackdev/ui-kit";
+import { type NodeHandler, tree, useNodeSelect } from "@nustackdev/nu-ui";
 import { type LastRun, RUNS, RUNS_RAN, type RunsRan, register, TYPES } from "./wire";
 
 /** Whether `run` says nothing that `held` doesn't know already, or knows better. */

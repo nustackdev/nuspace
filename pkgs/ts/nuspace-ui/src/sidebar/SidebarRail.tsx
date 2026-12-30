@@ -6,7 +6,8 @@
 // right names it. Selected is the desk that shows, or the Page that the Cell on the
 // stage is or hangs under, so the rail always says where you are.
 
-import { cn, IconButton, ScrollArea, useProps } from "@nustackdev/ui-kit";
+import { useProps } from "@nustackdev/nu-ui";
+import { cn, IconButton, ScrollArea } from "@softstone/ui";
 import type { ReactNode } from "react";
 import { useDeskOrder, useDesks } from "../core/desks";
 import { usePlace } from "../core/place";

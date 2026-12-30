@@ -1,12 +1,12 @@
-// A Page on the way: a few Blocks as kit `Skeleton` bars, on the grid the real
+// A Page on the way: a few Blocks as softstone `Skeleton` bars, on the grid the real
 // Page uses, so nothing moves sideways when it lands. One for both waits, the
 // boot and a Page opening, so the two look the same.
 //
-// Its bars hold off for the kit's skeleton delay, so a Page that lands fast
+// Its bars hold off for softstone's skeleton delay, so a Page that lands fast
 // never flashes them, and show at once when they take over from another
 // skeleton.
 
-import { Skeleton } from "@nustackdev/ui-kit";
+import { Skeleton } from "@softstone/ui";
 import { docColumn, docRow, docSkeleton, docSkeletonBlock } from "../design";
 
 /** Line widths per placeholder Block: a paragraph, a short line, a paragraph. */

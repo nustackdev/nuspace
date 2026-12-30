@@ -14,7 +14,7 @@
 // gets it is brought into view, sideways only as far as needed: after a press
 // only once that is a click, as nothing may move under the pointer before.
 
-import { EmptyState, ScrollArea } from "@nustackdev/ui-kit";
+import { EmptyState, ScrollArea } from "@softstone/ui";
 import { Columns2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import { changeDesk } from "../core/desks";

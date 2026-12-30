@@ -1,6 +1,6 @@
 // The Recipes a menu offers, off the `menu` node (./wire.ts).
 
-import { useListProp } from "@nustackdev/ui-kit";
+import { useListProp } from "@nustackdev/nu-ui";
 import { useMemo } from "react";
 import { MENU, type Recipe } from "./wire";
 

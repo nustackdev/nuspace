@@ -21,20 +21,13 @@
 //
 // The core is kind-blind and works with no sugar at all: the input line opens
 // the menu, Blocks are made, selected and removed. A markdown editor is found
-// through the kit by the address of the Block's Run and talks back only in
+// through nu-ui by the address of the Block's Run and talks back only in
 // intents, so nothing here reads an editor's DOM or moves its caret from
 // outside.
 
-import type { Path } from "@nustackdev/ui-core";
-import {
-	cn,
-	markdownAt,
-	pathKey,
-	SKELETON_DELAY_MS,
-	useAfter,
-	useListProp,
-	useStringProp,
-} from "@nustackdev/ui-kit";
+import { type Path, pathKey, useListProp, useStringProp } from "@nustackdev/nu-ui";
+import { markdownAt } from "@nustackdev/nu-ui/nodes";
+import { cn, SKELETON_DELAY_MS, useAfter } from "@softstone/ui";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRecipes } from "../core/recipes";
 import { showsBesides } from "../core/router";

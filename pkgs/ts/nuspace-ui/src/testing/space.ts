@@ -15,8 +15,15 @@
 // What is open is what the browser says it shows. A test that mounts no shell
 // to say it has `opens`, or `open` later on.
 
-import { type ChainLevel, decode, encode, type Frame, OPS, type Path } from "@nustackdev/ui-core";
-import { tree } from "@nustackdev/ui-kit";
+import {
+	type ChainLevel,
+	decode,
+	encode,
+	type Frame,
+	OPS,
+	type Path,
+	tree,
+} from "@nustackdev/nu-ui";
 import { landed } from "../core/frames";
 import {
 	ADDRESS_FOUND,
@@ -76,7 +83,7 @@ export type Cell = {
 	error: string;
 	/** Its Run is there and has drawn nothing yet, until `run` says otherwise. */
 	starting: boolean;
-	/** What a Block draws: nodes of the kit, by name. */
+	/** What a Block draws: nodes of nu-ui, by name. */
 	draws: Record<string, [type: string, props: Record<string, unknown>]>;
 	/** What a Page says of its kind before its rows. */
 	kind: KindProps;

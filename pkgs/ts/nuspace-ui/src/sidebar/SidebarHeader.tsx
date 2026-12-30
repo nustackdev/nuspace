@@ -1,7 +1,7 @@
 // The sidebar header, the fixed top bar: collapse, the wordmark, and a `+` on
 // the right for a new Page at the top.
 
-import { cn, IconButton, Shortcut } from "@nustackdev/ui-kit";
+import { cn, IconButton, Shortcut } from "@softstone/ui";
 import { PanelLeft, Plus } from "lucide-react";
 import { NEW_PAGE_KEYS, openAddPage } from "../core/addPage";
 import {

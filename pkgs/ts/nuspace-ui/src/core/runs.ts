@@ -1,8 +1,7 @@
 // Which Run of a Cell is on the screen. The server speaks of Cells, addresses
 // hold Runs, and this goes from one to the other.
 
-import type { Path, TreeNode } from "@nustackdev/ui-core";
-import { useChildFold } from "@nustackdev/ui-kit";
+import { type Path, type TreeNode, useChildFold } from "@nustackdev/nu-ui";
 
 function cellOf(_run: string, node: TreeNode): string {
 	const { cell } = node.props;

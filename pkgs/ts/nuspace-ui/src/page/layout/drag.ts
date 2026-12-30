@@ -2,7 +2,7 @@
 // into a Cell in the sidebar.
 //
 // A pointer drag, as the grip is also the button that opens the Block's menu:
-// a press that never travels past the kit's `CLICK_SLOP` is that click. Once it
+// a press that never travels past softstone's `CLICK_SLOP` is that click. Once it
 // travels, every move reads what is under the pointer, so the drag reaches the
 // sidebar with no drop handlers there. A Page says that it is there, and what it
 // takes (`useDropOn`).
@@ -46,7 +46,7 @@
 //                                         its column
 //   a strip's column under its Blocks     the column's end
 
-import { CLICK_SLOP } from "@nustackdev/ui-kit";
+import { CLICK_SLOP } from "@softstone/ui";
 import type * as React from "react";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { CELL_ATTR } from "../../core/addPage";

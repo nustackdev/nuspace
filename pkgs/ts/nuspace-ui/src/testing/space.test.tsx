@@ -1,7 +1,7 @@
 // The contract, from the played server through the tree and back: what the
 // window and the Pages are built on.
 
-import { nodeAt, tree } from "@nustackdev/ui-kit";
+import { nodeAt, tree } from "@nustackdev/nu-ui";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

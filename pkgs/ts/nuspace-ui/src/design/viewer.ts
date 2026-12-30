@@ -10,7 +10,7 @@
 //   go/projects/nustackdev/design/systems/kit/space-radius.md   §4 row heights
 //   go/projects/nustackdev/design/systems/kit/palette.md        text
 
-import { cn } from "@nustackdev/ui-kit";
+import { cn } from "@softstone/ui";
 import { chromeBar } from "./shell";
 
 /**
@@ -38,7 +38,7 @@ export const viewerHeader = cn(chromeBar, "gap-1.5 pr-1 pl-2.5");
 
 /**
  * The header's trail: the Cells above this one, then its own name, on the
- * kit's breadcrumb, each crumb led by its Cell's icon (the kit's icon slot,
+ * softstone's breadcrumb, each crumb led by its Cell's icon (softstone's icon slot,
  * 16px, never shrinking). One line, filling the header up to its actions.
  */
 export const viewerCrumbs = "min-w-0 flex-1";
@@ -65,7 +65,7 @@ export const viewerHeaderTitle =
 	"block min-w-0 select-none truncate text-sm font-medium text-text-primary";
 
 /**
- * The Cell's own name, on the kit's `BreadcrumbPage`: plain crumb text, not
+ * The Cell's own name, on softstone's `BreadcrumbPage`: plain crumb text, not
  * a control. Its face is
  * `viewerHeaderTitle`'s; this only lets it truncate.
  */
@@ -75,8 +75,8 @@ export const viewerHeaderName = "flex min-w-0";
 export const viewerHeaderActions = "flex shrink-0 items-center gap-0.5";
 
 /**
- * The body: the kit's `ScrollArea`, vertical only, under the header and
- * filling the rest of the Viewer. The whole shell scrolls on the kit's overlay
+ * The body: softstone's `ScrollArea`, vertical only, under the header and
+ * filling the rest of the Viewer. The whole shell scrolls on softstone's overlay
  * bars.
  */
 export const viewerBodyScroll = "min-h-0 flex-1";

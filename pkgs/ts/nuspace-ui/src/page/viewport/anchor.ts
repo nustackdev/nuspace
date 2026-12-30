@@ -1,10 +1,10 @@
-// What is in view stays put while the Page changes: the kit's scroll anchor on
+// What is in view stays put while the Page changes: softstone's scroll anchor on
 // the Viewer's scroller, over the Blocks. With `viewport.follow {mode: "bottom"}`
 // it is the end that stays in view as the Page grows. The person scrolling up
 // pauses that, and back at the end it goes on. The browser moving the view, as
 // content above it shrinks, doesn't.
 
-import { type ScrollAnchor, useScrollAnchor } from "@nustackdev/ui-kit";
+import { type ScrollAnchor, useScrollAnchor } from "@softstone/ui";
 import { type RefObject, useEffect, useState } from "react";
 import type { Follow } from "../../core/wire";
 

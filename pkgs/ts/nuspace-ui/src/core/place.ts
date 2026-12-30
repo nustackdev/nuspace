@@ -6,16 +6,17 @@
 // Cell changes what it is. Until it is there the look is what the lists have
 // for that Cell.
 
-import type { Path, Props } from "@nustackdev/ui-core";
 import {
 	nodeAt,
+	type Path,
+	type Props,
 	useEnumProp,
 	useExists,
 	useListProp,
 	useNodeSelect,
 	useProp,
 	useStringProp,
-} from "@nustackdev/ui-kit";
+} from "@nustackdev/nu-ui";
 import { useMemo } from "react";
 import { useRuns } from "./runs";
 import {

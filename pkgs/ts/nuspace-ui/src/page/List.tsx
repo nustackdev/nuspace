@@ -6,13 +6,13 @@
 //
 // Of a `lazy` List only a part of the Blocks is there. As the view comes near an
 // end of it the Page is asked for more, once until the Block at that end is
-// another one (the kit's edge loader).
+// another one (softstone's edge loader).
 //
-// With `virtualize` they are drawn through the kit's WindowedList: only those
+// With `virtualize` they are drawn through softstone's WindowedList: only those
 // near the view are mounted, and the rest stood in for by their heights
 // (./viewport/virtualize.ts).
 
-import { cn, itemKeyProps, useEdgeLoader, WindowedList } from "@nustackdev/ui-kit";
+import { cn, itemKeyProps, useEdgeLoader, WindowedList } from "@softstone/ui";
 import { type ReactNode, useMemo } from "react";
 import { ARRANGEMENT, emitPage } from "../core/wire";
 import { type DrawnRow, rowKey } from "./layout/model";

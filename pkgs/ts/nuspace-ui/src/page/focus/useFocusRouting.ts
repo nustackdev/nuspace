@@ -9,7 +9,7 @@
 //
 // Focus requests are how anything else asks for the caret: a sugar rule, the
 // way back from an input line, a Block just made. A request parks in the
-// editor state (../state.ts) and is consumed the moment the kit hands the
+// editor state (../state.ts) and is consumed the moment nu-ui hands the
 // handle of the Block's markdown editor (./useEditors.ts). Nothing guesses
 // when a Block might be ready, so there is no timer and no watching the DOM.
 // What ends a wait is an event too: the add fails, the Block's Run ends, or it
@@ -22,7 +22,7 @@
 // markdown, a hook) still lands there, without the caret; one that carries
 // nothing has nothing left to do and goes.
 
-import type { MarkdownHandle } from "@nustackdev/ui-kit";
+import type { MarkdownHandle } from "@softstone/ui/markdown";
 import { useCallback, useLayoutEffect, useRef } from "react";
 import type { Beside, Dir, FocusRequest, FocusTarget, PageModel } from "../api";
 import type { InputLine, ParkedRequest } from "../state";

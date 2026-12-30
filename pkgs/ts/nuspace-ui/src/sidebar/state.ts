@@ -2,7 +2,7 @@
 // again after a reload. A click shows at once: it is kept here until the
 // server says the same, so the answer to a first click never undoes a second.
 
-import { useProp } from "@nustackdev/ui-kit";
+import { useProp } from "@nustackdev/nu-ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { emitSidebar, SIDEBAR } from "../core/wire";
 

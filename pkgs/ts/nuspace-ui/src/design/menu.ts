@@ -1,15 +1,15 @@
 // The menus of Recipes: the `/` menu over a page and the Add page popup. Their
 // rows and key hints, so the two read as one thing. Each menu keeps
-// its own surface (the slash menu's in ./document.ts, the popup is the kit's
+// its own surface (the slash menu's in ./document.ts, the popup is softstone's
 // command palette); everything inside it is here.
 //
-// The rows wear the kit's palette row recipe. A row is lit by
+// The rows wear softstone's palette row recipe. A row is lit by
 // `data-selected="true"`, whoever sets it (cmdk, or the slash menu itself),
 // and carries `group` so what is inside it can follow.
 //
 // Plus the width of a Cell's menu.
 
-import { cn, menuItemVariants } from "@nustackdev/ui-kit";
+import { cn, menuItemVariants } from "@softstone/ui";
 
 /**
  * A Cell's menu, off a tree row, its header or its window in the tray: one

@@ -1,8 +1,8 @@
-// The markdown editors of the Blocks, as the kit hands them over.
+// The markdown editors of the Blocks, as nu-ui hands them over.
 //
-// A Block that draws a kit markdown editor (a MarkdownRef) has it registered
+// A Block that draws a nu-ui markdown editor (a MarkdownRef) has it registered
 // at its own tree path while it is mounted. That path is under the address of
-// the Block's Run, so the Page asks the kit what is there (`markdownAt`), and
+// the Block's Run, so the Page asks nu-ui what is there (`markdownAt`), and
 // hears it arrive, change or leave by subscribing (`subscribeMarkdown`). No
 // DOM query: what drew the editor around it is none of the Page's business.
 //
@@ -11,7 +11,7 @@
 // parked for the Block is consumed (./useFocusRouting.ts).
 //
 // An editor is there before it takes commands: a program opens one in steps,
-// the text first and editing a frame later, and the kit hands out a handle
+// the text first and editing a frame later, and nu-ui hands out a handle
 // only while it is editable. So the Page can tell "an editor is here, not yet
 // open for editing" (a parked request keeps waiting) from "nothing here" (it
 // is let go).
@@ -23,14 +23,9 @@
 // closing the window blur nothing, so what was typed last is saved here as the
 // Page leaves the screen, before the server hears of it and ends the Page.
 
-import type { Path } from "@nustackdev/ui-core";
-import {
-	type MarkdownHandle,
-	type MarkdownIntent,
-	markdownAt,
-	pathKey,
-	subscribeMarkdown,
-} from "@nustackdev/ui-kit";
+import { type Path, pathKey } from "@nustackdev/nu-ui";
+import { markdownAt, subscribeMarkdown } from "@nustackdev/nu-ui/nodes";
+import type { MarkdownHandle, MarkdownIntent } from "@softstone/ui/markdown";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { Block } from "../blocks";
 
@@ -52,7 +47,7 @@ export function useEditors(
 	const heard = useRef(new Map<string, { doc: MarkdownHandle; off: () => void }>());
 	const pageKey = pathKey(page);
 
-	/** Hear the handle of Block `id` as the kit has it now, or none. */
+	/** Hear the handle of Block `id` as nu-ui has it now, or none. */
 	const sync = useCallback((id: string) => {
 		const block = now.current.blocks.find((b) => b.id === id);
 		const doc = block ? (markdownAt(block.path)?.handle ?? null) : null;

@@ -2,7 +2,7 @@
 // folds show. Off a flat list the rows are a `role="tree"` with one tab stop
 // and the usual four arrows.
 
-import type { Props } from "@nustackdev/ui-core";
+import type { Props } from "@nustackdev/nu-ui";
 import { type Branch, cellProp, inProp, type ListedCell, ROOT } from "../core/wire";
 
 /** A Cell that shows. */

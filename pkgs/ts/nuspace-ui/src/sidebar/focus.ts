@@ -5,13 +5,13 @@
 // otherwise fifty tab stops. Section titles are not rows: the arrows pass them
 // by.
 //
-// The kit's roving focus (`useRovingFocus`), with what the sidebar adds on
+// Softstone's roving focus (`useRovingFocus`), with what the sidebar adds on
 // top: `arrows` by row key, and the body's own click and keys. Mounted once,
 // in ./Sidebar.tsx, and handed to every section through
 // `SidebarFocusContext`; each row reads it with `useSidebarNav`. A row carries
-// the kit's `ROVING_KEY` attribute.
+// softstone's `ROVING_KEY` attribute.
 
-import { ROVING_KEY, type RovingFocus, useRovingFocus } from "@nustackdev/ui-kit";
+import { ROVING_KEY, type RovingFocus, useRovingFocus } from "@softstone/ui";
 import type * as React from "react";
 import { createContext, useCallback, useContext } from "react";
 

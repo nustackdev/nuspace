@@ -9,7 +9,7 @@
 // index.html declares, and each link keeps its original href on a data
 // attribute, so going back to the logo is a copy, not a guess.
 
-import { parseIcon } from "@nustackdev/ui-kit";
+import { parseIcon } from "@softstone/ui";
 import { useEffect } from "react";
 import { useDesks } from "../core/desks";
 import { useListening } from "../core/openList";

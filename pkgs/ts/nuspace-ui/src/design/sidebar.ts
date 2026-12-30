@@ -2,13 +2,13 @@
 //
 // The sidebar sits on the shell's ground (`ground-deep`, its root) with
 // nothing of its own: no fill, no border, its groups apart by spacing only
-// (10px). A fixed header and footer, everything between in the kit's
+// (10px). A fixed header and footer, everything between in softstone's
 // `ScrollArea`.
 //
 // Five pieces, one variant each (../sidebar/): the header, the footer, the
 // section, the row and the action row. Every row is the same 28px line: an
 // icon lane, a truncating label in `ink-2`, and one optional trailing thing
-// (a shortcut or a hover action). The kit's state washes: hover is
+// (a shortcut or a hover action). Softstone's state washes: hover is
 // `bg-hover`, press and selected `bg-press`, a selected row holds under the
 // pointer and presses to `bg-press-strong`. The text never changes hue, it
 // steps up to the primary tier. A tree row is the same row, indented.
@@ -21,7 +21,7 @@
 //  |                  |        |       |           | action       |       |
 // ```
 //
-// Everything resolves to kit L2/L4 semantic names or the nuspace frame roles
+// Everything resolves to softstone L2/L4 semantic names or the nuspace frame roles
 // in ./theme.css. No raw hex.
 //
 // Source docs (do not paraphrase without re-reading):
@@ -30,7 +30,7 @@
 //   go/projects/nustackdev/design/systems/kit/motion.md         §3 nav links
 //   go/projects/nustackdev/design/systems/kit/a11y.md           §1 focus ring, §4 aria
 
-import { cn } from "@nustackdev/ui-kit";
+import { cn } from "@softstone/ui";
 import { chromeBar } from "./shell";
 
 /* ============================== Geometry ================================= */
@@ -42,7 +42,7 @@ export function sidebarIndent(depth: number): { paddingLeft: string } {
 
 /**
  * A control inside a row or a section title (chevron, `+`, `...`, a section
- * action): the kit's ghost washes (`bg-hover`, `bg-press`), held on press
+ * action): softstone's ghost washes (`bg-hover`, `bg-press`), held on press
  * while its menu is open. Washes stack, so a control always climbs from
  * whatever the row shows under it.
  */
@@ -56,12 +56,12 @@ const sidebarControlWash = "data-[state=open]:bg-bg-press";
  */
 export const sidebarAside = "relative flex min-w-0 flex-1 flex-col";
 
-/** The scroller between the header and the footer: the kit's `ScrollArea`. */
+/** The scroller between the header and the footer: softstone's `ScrollArea`. */
 export const sidebarScroll = "min-h-0 flex-1";
 
 /**
  * Its viewport. Radix pins `overflow-y: scroll` inline, a lane the browser may
- * draw even with nothing to scroll; the kit's overlay bar is the only one we
+ * draw even with nothing to scroll; softstone's overlay bar is the only one we
  * want, so the viewport scrolls only when it must.
  */
 export const sidebarScrollViewport = "overflow-y-auto!";
@@ -108,7 +108,7 @@ export const sidebarFooter = cn(chromeBar, sidebarBarPad);
 /** The free middle of the bottom bar. */
 export const sidebarFooterSpace = "min-w-0 flex-1";
 
-/** The shortcut's kit `Shortcut` after a tooltip's text. */
+/** The shortcut's softstone `Shortcut` after a tooltip's text. */
 export const sidebarTooltipHint = "ml-1.5";
 
 /** The connection dot, in a button-sized box a keyboard can reach. */
@@ -127,6 +127,9 @@ export const sidebarStatus = cn(
 
 /** The rail's width: the size the shell's sidebar panel folds to. */
 export const SIDEBAR_RAIL_PX = 48;
+
+/** The open sidebar's width, px: its bounds and what it starts with. */
+export const SIDEBAR_WIDTH = { MIN: 200, DEFAULT: 260, MAX: 540 } as const;
 
 /** The rail itself: the whole of the folded sidebar panel, `SIDEBAR_RAIL_PX` wide. */
 export const sidebarRail = "flex w-12 shrink-0 flex-col";
@@ -188,7 +191,7 @@ export const sidebarSectionTitleButton = "group-hover/section:text-text-secondar
 
 export const sidebarSectionLabel = "truncate";
 
-/** Rename in place of the title, on the kit's `InlineEdit` shrunk to the line. */
+/** Rename in place of the title, on softstone's `InlineEdit` shrunk to the line. */
 export const sidebarInput = "h-6 min-w-0 flex-1 px-1 py-0 text-sm";
 
 /** The fold chevron after the title, shown while the title line is hovered. */
@@ -214,7 +217,7 @@ export const sidebarSectionActions = cn(
 );
 
 /**
- * A section action, on a kit `IconButton ghost xs`: a row action's look and
+ * A section action, on a softstone `IconButton ghost xs`: a row action's look and
  * size, since the title line is an item like a row.
  */
 export const sidebarSectionAction = sidebarControlWash;
@@ -233,7 +236,7 @@ export const sidebarDropZone = sidebarRows;
 
 /**
  * The row. This is what paints hover and selection, not the link inside it,
- * so the wash spans the whole line. Kit states: `bg-hover` on hover,
+ * so the wash spans the whole line. Softstone's states: `bg-hover` on hover,
  * `bg-press` on press and while selected; a selected row holds under the
  * pointer and presses to `bg-press-strong`.
  */
@@ -243,7 +246,7 @@ export function sidebarRow(selected: boolean, inset = false): string {
 		inset && "pl-2",
 		"text-lg text-text-secondary hover:text-text-primary",
 		"transition-colors duration-fast ease-out",
-		// Offset 0: the kit's 2px offset gets clipped by the scroller.
+		// Offset 0: softstone's 2px offset gets clipped by the scroller.
 		"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-0",
 		selected
 			? "bg-bg-press text-text-primary active:bg-bg-press-strong"
@@ -255,7 +258,7 @@ export function sidebarRow(selected: boolean, inset = false): string {
  * The icon lane: one grid cell, so a tree row's icon and its fold chevron
  * stack and swap in place. It is also the `lane` group, so the icon hears
  * when the chevron next to it has keyboard focus. It sizes no glyph: an
- * icon is `sidebarIcon`'s 16px, a control in it keeps the kit's xs 12px.
+ * icon is `sidebarIcon`'s 16px, a control in it keeps softstone's xs 12px.
  */
 export const sidebarLane = cn(
 	"group/lane mr-2 grid w-5 shrink-0 place-items-center *:[grid-area:1/1]",
@@ -283,7 +286,7 @@ export function sidebarIcon(swap: boolean): string {
 	);
 }
 
-/** The fold chevron as a control, on a kit `IconButton ghost xs`, hidden at rest. */
+/** The fold chevron as a control, on a softstone `IconButton ghost xs`, hidden at rest. */
 export function sidebarTwisty(swap: boolean): string {
 	return cn(
 		sidebarControlWash,
@@ -298,7 +301,7 @@ export function sidebarChevron(open: boolean): string {
 }
 
 /**
- * The label on a link row, on top of a kit `NavLink`: a real anchor, but the
+ * The label on a link row, on top of a softstone `NavLink`: a real anchor, but the
  * row paints the look, so all of NavLink's washes are zeroed. A Page in
  * `ink-2`, what isn't one a tier back.
  */
@@ -339,15 +342,15 @@ export const sidebarHoverAction = cn(
 );
 
 /**
- * The hover action's button, on a kit `IconButton ghost xs` with the inset
+ * The hover action's button, on a softstone `IconButton ghost xs` with the inset
  * ring: the fold chevron's size, so a row's controls read as one set.
  */
 export const sidebarRowAction = sidebarControlWash;
 
 /**
  * The icon of the original on a desk's row that was navigated, as a control on
- * a kit `IconButton ghost xs` in the icon lane: a click resets the row. The
- * glyph keeps an icon's 16px, not the kit's xs 12px.
+ * a softstone `IconButton ghost xs` in the icon lane: a click resets the row. The
+ * glyph keeps an icon's 16px, not softstone's xs 12px.
  */
 export const sidebarResetIcon = cn(sidebarControlWash, "rounded-sm [&_svg]:size-4");
 
@@ -454,5 +457,5 @@ export const sidebarDropTail = "relative -mt-px -mb-2.5 h-2.5 shrink-0";
 /** Row-shaped placeholder, so the sidebar does not move when the tree lands. */
 export const sidebarSkeletonRow = "flex h-7 items-center pr-1.5";
 
-/** The bar inside a skeleton row, on a kit `Skeleton`. */
+/** The bar inside a skeleton row, on a softstone `Skeleton`. */
 export const sidebarSkeletonBar = "h-3 w-full rounded-sm";

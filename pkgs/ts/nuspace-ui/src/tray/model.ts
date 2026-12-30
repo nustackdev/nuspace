@@ -1,7 +1,7 @@
 // The tray's decisions, as plain functions. No React, no storage.
 //
 // The tray holds Cells in small windows over the stage. Its state is that of
-// the kit's stack (the mode, the bar's order, which windows are open, the side
+// softstone's stack (the mode, the bar's order, which windows are open, the side
 // panel's one, sizes, places, the panel's width, the bottom strip's height),
 // plus of each Cell the params it shows with and how it looked last. It holds
 // a Cell once, by its id: opening one that it holds opens its one window.
@@ -25,7 +25,7 @@ import {
 	type TrayStackState,
 	trayStackState,
 	trimTrays,
-} from "@nustackdev/ui-kit";
+} from "@softstone/ui";
 import type { Link, Look, Params } from "../core/wire";
 
 type ByCell<T> = Readonly<Record<string, T>>;
@@ -37,7 +37,7 @@ export type TrayState = TrayStackState & {
 	looks: ByCell<Look>;
 };
 
-/** The most windows it holds. Past it the kit takes out one that is minimized, else the oldest. */
+/** The most windows it holds. Past it softstone takes out one that is minimized, else the oldest. */
 export const TRAY_CAP = 5;
 
 /** Nothing in it. */
@@ -108,7 +108,7 @@ export function withoutShown(state: TrayState, shown: readonly string[]): TraySt
 }
 
 /**
- * What the kit says after a change: opened, minimized, raised, resized, moved,
+ * What softstone says after a change: opened, minimized, raised, resized, moved,
  * closed, another mode. It was not given the Cells `unseen`, which are on the
  * stage of this window and in the tray of the others, so these stay as they are.
  */

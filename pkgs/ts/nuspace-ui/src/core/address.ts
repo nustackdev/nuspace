@@ -2,7 +2,7 @@
 // address says the path of the Cell on the stage, also when that is renamed or
 // moved. What is known and what it means is ./router.ts.
 
-import { History, useEntry } from "@nustackdev/ui-kit";
+import { History, useEntry } from "@nustackdev/nu-ui";
 import { useEffect } from "react";
 import { useListening } from "./openList";
 import { usePlace } from "./place";

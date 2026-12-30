@@ -13,7 +13,7 @@
 // `PageModel` is what the core's own hooks share. Not part of the surface:
 // sugar never sees it.
 
-import type { FocusAt, MarkdownHandle } from "@nustackdev/ui-kit";
+import type { FocusAt, MarkdownHandle } from "@softstone/ui/markdown";
 import type * as React from "react";
 import type { Row } from "../core/wire";
 import type { Block } from "./blocks";
@@ -66,7 +66,7 @@ export interface PageApi {
 	readonly blocks: readonly Pick<Block, "id" | "classes">[];
 	/** A Block's position, -1 when it is not there. */
 	index(id: string): number;
-	/** The handle of the Block's markdown editor, from the kit. Null while it takes no commands. */
+	/** The handle of the Block's markdown editor, from softstone. Null while it takes no commands. */
 	editor(id: string): MarkdownHandle | null;
 	/** The Recipe that writes `cls`, null when there is none. */
 	writer(cls: string): string | null;

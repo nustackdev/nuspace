@@ -12,8 +12,8 @@
 // their requests, and send the caret where the caller says. A delete is one
 // that says so in a toast, with an Undo for as long as the Page is there.
 
-import type { Path } from "@nustackdev/ui-core";
-import { dismissToast, pathKey, toast } from "@nustackdev/ui-kit";
+import { type Path, pathKey } from "@nustackdev/nu-ui";
+import { dismissToast, toast } from "@softstone/ui";
 import { useCallback, useEffect, useRef } from "react";
 import { awaitAdded } from "../../core/answers";
 import { emitPage, MEMBERSHIP } from "../../core/wire";

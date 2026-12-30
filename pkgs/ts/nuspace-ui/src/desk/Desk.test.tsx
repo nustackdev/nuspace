@@ -2,7 +2,8 @@
 // (../testing/space.ts): what is drawn and open, the focus, closing, and the
 // widths and shares. How it looks is checked in a real browser.
 
-import { History, TooltipProvider } from "@nustackdev/ui-kit";
+import { History } from "@nustackdev/nu-ui";
+import { TooltipProvider } from "@softstone/ui";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

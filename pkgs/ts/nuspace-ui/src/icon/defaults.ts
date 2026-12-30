@@ -1,11 +1,11 @@
 // The icons that show for a Cell or a recipe with none of its own.
 //
-// `icon` is a stored icon string, spelled the kit's way ("lucide:<name>",
-// "emoji:<char>", "gricon:<seed>", a bare lucide name, "" for none); the kit's
+// `icon` is a stored icon string, spelled softstone's way ("lucide:<name>",
+// "emoji:<char>", "gricon:<seed>", a bare lucide name, "" for none); softstone's
 // `Icon` reads and draws it. What nuspace adds is the default, derived when
 // drawn and never stored: `cellIcon` for a Cell, `RECIPE_ICON` for a recipe.
 
-import { GRICON_PREFIX } from "@nustackdev/ui-kit";
+import { GRICON_PREFIX } from "@softstone/ui";
 import type { Look, Recipe } from "../core/wire";
 
 /**
@@ -42,7 +42,7 @@ export const RECIPE_ICON = "lucide:file-text";
 /** The Recipe of an empty page. */
 export const EMPTY_PAGE = "nuspace.page";
 
-/** The `n`th gricon of the empty page's shuffle (./RecipeIcon.tsx): 64 seeds, so the kit's drawings stay cached. */
+/** The `n`th gricon of the empty page's shuffle (./RecipeIcon.tsx): 64 seeds, so softstone's drawings stay cached. */
 export function shuffleGricon(n: number): string {
 	return `${GRICON_PREFIX}empty-${n % 64}`;
 }

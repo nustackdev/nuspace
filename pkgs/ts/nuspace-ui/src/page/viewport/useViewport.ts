@@ -2,8 +2,8 @@
 // and the size, the commands of its program, whether it follows its end, and
 // whether only the Blocks near the view are mounted.
 
-import type { Path } from "@nustackdev/ui-core";
-import type { WindowedListHandle } from "@nustackdev/ui-kit";
+import type { Path } from "@nustackdev/nu-ui";
+import type { WindowedListHandle } from "@softstone/ui";
 import { type RefObject, useLayoutEffect, useMemo, useRef } from "react";
 import type { Follow } from "../../core/wire";
 import type { DrawnRow } from "../layout/model";

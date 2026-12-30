@@ -3,9 +3,9 @@
 //
 // A drag previews through `onLive` and writes the desk once, on release
 // (`onDone`), so a gesture is one desk write. A press that never travels
-// is a click and writes nothing (the kit's `trackDrag`).
+// is a click and writes nothing (softstone's `trackDrag`).
 
-import { trackDrag } from "@nustackdev/ui-kit";
+import { trackDrag } from "@softstone/ui";
 import type * as React from "react";
 import { useState } from "react";
 import { deskColumnHandle, deskShareHandle } from "../design";

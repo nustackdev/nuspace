@@ -7,7 +7,7 @@
 // for the tray or the other way round is ../core/open.ts. The one rule kept
 // here is that a Cell the stage shows is not in the tray (`useTrays`).
 
-import { shownWindows, type TrayStackState, useTouch } from "@nustackdev/ui-kit";
+import { shownWindows, type TrayStackState, useTouch } from "@softstone/ui";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { currentRoute, linksOf, useRoute } from "../core/router";
 import type { Link, Look } from "../core/wire";
@@ -99,7 +99,7 @@ export function keepLook(cell: string, look: Look): void {
 	set(withLook(current, cell, look));
 }
 
-/** Take a change of the kit's stack, which was given what `useTrays` says. */
+/** Take a change of softstone's stack, which was given what `useTrays` says. */
 export function setTrayStack(next: TrayStackState): void {
 	set(withStack(current, next, shownCells()));
 }

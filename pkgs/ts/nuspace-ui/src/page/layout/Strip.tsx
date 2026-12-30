@@ -1,7 +1,7 @@
 // A strip on a Page: its columns side by side at their shares, the Blocks of
 // each on top of each other, drawn as in any row (`renderBlock`).
 //
-// The columns are the kit's resizable group. Dragging a handle between two
+// The columns are softstone's resizable group. Dragging a handle between two
 // previews here, and on release hands the new shares up (`onResize`). The
 // shares the Page sends are what the group shows: when others come, from this
 // window or another one, they are laid on it, and nothing is sent back.
@@ -16,7 +16,7 @@ import {
 	ResizablePanel,
 	ResizablePanelGroup,
 	type ResizablePanelGroupHandle,
-} from "@nustackdev/ui-kit";
+} from "@softstone/ui";
 import { Fragment, type ReactNode, useEffect, useRef } from "react";
 import {
 	docStrip,

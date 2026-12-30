@@ -1,7 +1,7 @@
 // A Viewer's scroller in jsdom: the harness the Viewport tests share.
 //
 // A PageRun node at `PATH`, and a body wired as a Viewer wires its PageRun:
-// a kit ScrollArea whose viewport is the scroller, a content element inside
+// a softstone ScrollArea whose viewport is the scroller, a content element inside
 // it, and the hooks under test called with both (`draw`). jsdom has no
 // layout, so the viewport's is faked: 100 tall, `box.width` wide, content
 // `box.height` tall, scrolled to `box.top`, clamped as a browser clamps.
@@ -10,8 +10,8 @@
 //
 // Import it from a test file and the setup and teardown come with it.
 
-import { OPS, readNode, type TreeFrame } from "@nustackdev/ui-core";
-import { register, ScrollArea, TooltipProvider, tree, unbatch } from "@nustackdev/ui-kit";
+import { OPS, readNode, register, type TreeFrame, tree, unbatch } from "@nustackdev/nu-ui";
+import { ScrollArea, TooltipProvider } from "@softstone/ui";
 import type * as React from "react";
 import { act, type RefObject, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";

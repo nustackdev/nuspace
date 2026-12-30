@@ -1,7 +1,7 @@
 // Desk class recipes: a desk on the stage, its columns and panes, the handles
 // between them, and where a drop on the stage lands.
 
-import { cn, splitHandleClasses } from "@nustackdev/ui-kit";
+import { cn, splitHandleClasses } from "@softstone/ui";
 import { chromeBar } from "./shell";
 
 /**
@@ -19,7 +19,7 @@ export const deskFrame = "flex min-h-0 min-w-0 flex-1 flex-col bg-nuspace-viewer
 
 /**
  * The desk header: the desk's name, close right beside it. As
- * tall as a pane header, on the sidebar's ground (`ground-deep`, the kit's
+ * tall as a pane header, on the sidebar's ground (`ground-deep`, softstone's
  * `bg-sunken`), so it reads as the frame and not as a pane, a `line-subtle`
  * hairline under it, the same line the panes meet on.
  */
@@ -31,7 +31,7 @@ export const deskHeader = cn(
 
 /**
  * The desk's name: the focused pane title's type (text-sm, medium, `ink-1`),
- * never wider than half the header. Its close stays the kit's small xs, a
+ * never wider than half the header. Its close stays softstone's small xs, a
  * quiet mark beside the name, not a chrome button.
  */
 export const deskHeaderName =
@@ -44,9 +44,9 @@ export const deskHeaderName =
 export const deskStripArea = cn(stageArea, "@container");
 
 /**
- * A strip's row: the kit's scroll area, sideways only, the stage's full
+ * A strip's row: softstone's scroll area, sideways only, the stage's full
  * height. Its viewport and content keep a plain flex and full height chain
- * (the kit's horizontal area makes its content a block as tall as the
+ * (softstone's horizontal area makes its content a block as tall as the
  * viewport), so Firefox draws it the same as Chrome.
  */
 export const deskRow = "min-h-0 min-w-0 flex-1";
@@ -94,9 +94,9 @@ export const deskPane = cn(
 );
 
 /**
- * A column's resize handle on its right edge: the kit's split handle, its
+ * A column's resize handle on its right edge: softstone's split handle, its
  * `line-subtle` hairline the line between this column and the next, the
- * kit's 2px afterglow line on hover and while dragging (`data-dragging`).
+ * softstone's 2px afterglow line on hover and while dragging (`data-dragging`).
  */
 export function deskColumnHandle(last: boolean): string {
 	return cn(
@@ -118,7 +118,7 @@ export const deskShareHandle = cn(splitHandleClasses("vertical"), "absolute inse
  * A light Afterglow wash inside a 1.5px Afterglow line, square like a flat
  * pane, no elevation. Placed inline, on the region's own edges
  * (stage/DropRegion.tsx).
- * Its label is the kit's Badge, centered.
+ * Its label is softstone's Badge, centered.
  */
 export const deskDropRegion = cn(
 	"pointer-events-none absolute z-20 flex items-center justify-center",
@@ -141,5 +141,5 @@ export const deskDropRefused = cn(
 export const deskDropGlide =
 	"transition-[left,top,width,height] duration-fast ease-out motion-reduce:transition-none";
 
-/** An empty desk: the kit's `EmptyState`, filling the stage. */
+/** An empty desk: softstone's `EmptyState`, filling the stage. */
 export const deskEmpty = "min-h-0 flex-1";

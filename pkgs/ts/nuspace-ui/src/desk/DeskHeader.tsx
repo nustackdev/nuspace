@@ -7,7 +7,8 @@
 //
 // Close leaves the desk and keeps it: on to the first Page.
 
-import { History, IconButton, Tooltip, TooltipContent, TooltipTrigger } from "@nustackdev/ui-kit";
+import { History } from "@nustackdev/nu-ui";
+import { IconButton, Tooltip, TooltipContent, TooltipTrigger } from "@softstone/ui";
 import { X } from "lucide-react";
 import { useDesks } from "../core/desks";
 import { deskHeader, deskHeaderName } from "../design";

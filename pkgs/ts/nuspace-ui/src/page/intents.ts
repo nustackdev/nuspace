@@ -1,7 +1,7 @@
 // What the person tried to do, and who decides what it means.
 //
 // Lower layers report intents, upper layers decide. A Block's markdown editor
-// (the kit's markdown handle) reports a `MarkdownIntent`: the caret tried to
+// (softstone's markdown handle) reports a `MarkdownIntent`: the caret tried to
 // leave it, Backspace on blank, `/` into a blank one, Cmd+Enter. The input
 // line reports an `InputIntent`: text typed with the menu closed, Enter, or
 // leaving it empty. Nothing reports more than that, and nothing above reads a
@@ -25,7 +25,7 @@
 // hints of the first set bound to one of its classes, while the caret is in it
 // (./focus/useCaret.ts).
 
-import type { MarkdownIntent } from "@nustackdev/ui-kit";
+import type { MarkdownIntent } from "@softstone/ui/markdown";
 import type { Recipe } from "../core/wire";
 import type { Dir, PageApi } from "./api";
 import type { Sugar } from "./sugar";

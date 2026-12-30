@@ -3,7 +3,7 @@
 // pixels), wait while the list is not there, and fall back to pixels for
 // the bottom of an empty one.
 
-import type { WindowedListHandle } from "@nustackdev/ui-kit";
+import type { WindowedListHandle } from "@softstone/ui";
 import { describe, expect, it, vi } from "vitest";
 import type { ScrollCommand } from "../../core/wire";
 import { type DrawnRow, drawnRows } from "../layout/model";

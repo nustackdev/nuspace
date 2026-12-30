@@ -1,7 +1,7 @@
 // nuspace design layer. Tokens and class recipes, nothing that renders.
 //
 // nuspace has no visual identity of its own. It consumes the design system at
-// go/projects/nustackdev/design/ exactly the way @nustackdev/ui-kit and nudle
+// go/projects/nustackdev/design/ exactly the way softstone and nudle
 // do: L2/L4 semantic token names, never raw hexes.
 //
 // What lives here is only the vocabulary the system has not had to describe
@@ -29,7 +29,7 @@
 //                     maps a name to a class string.
 //
 // This barrel is the import path. Nobody reaches past it into a module.
-// Anything in here that turns out to be generic graduates to ui-kit.
+// Anything in here that turns out to be generic graduates to softstone.
 
 export * from "./blockframe";
 export * from "./cell";

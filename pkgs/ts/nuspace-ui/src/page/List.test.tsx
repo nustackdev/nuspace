@@ -1,4 +1,4 @@
-// The List over the real kit: WindowedList and useScrollAnchor as they ship,
+// The List over the real softstone: WindowedList and useScrollAnchor as they ship,
 // nothing mocked but jsdom's missing layout. The Viewer's scroller is VIEWPORT
 // tall and scrolled where a test puts it; a mounted item box is ITEM tall (the
 // Block estimate); the content under the scroller is `height` tall. What is
@@ -6,7 +6,7 @@
 // carries each key, the handle reaching a Block not mounted, and that a lazy one
 // asks for more once for each part of it that comes.
 
-import { ITEM_KEY_ATTR, type WindowedListHandle } from "@nustackdev/ui-kit";
+import { ITEM_KEY_ATTR, type WindowedListHandle } from "@softstone/ui";
 import { act, createRef, type RefObject, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -137,7 +137,7 @@ const keyed = () =>
 		slot: el.dataset.slot ?? "item",
 	}));
 
-describe("drawn plainly over the real kit", () => {
+describe("drawn plainly over the real softstone", () => {
 	it("mounts every Block, each item carrying its own key", async () => {
 		await draw(ks(40));
 		expect(blocks()).toEqual(ks(40));
@@ -148,8 +148,8 @@ describe("drawn plainly over the real kit", () => {
 	});
 });
 
-describe("windowed over the real kit", () => {
-	it("mounts a run from the top, the kit's item boxes carrying the keys", async () => {
+describe("windowed over the real softstone", () => {
+	it("mounts a run from the top, softstone's item boxes carrying the keys", async () => {
 		await draw(ks(200), { virtualize: true });
 		const shown = blocks();
 		expect(shown[0]).toBe("c0");

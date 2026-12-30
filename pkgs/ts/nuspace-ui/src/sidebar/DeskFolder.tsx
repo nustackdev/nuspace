@@ -12,8 +12,8 @@
 // the drops, for the row that is under the pointer. The marks are the tree's
 // (./DropMarks.tsx).
 
-import type { Props } from "@nustackdev/ui-core";
-import { cn, toast } from "@nustackdev/ui-kit";
+import type { Props } from "@nustackdev/nu-ui";
+import { cn, toast } from "@softstone/ui";
 import { Pen, X } from "lucide-react";
 import type * as React from "react";
 import { openAddPage } from "../core/addPage";

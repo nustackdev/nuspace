@@ -2,7 +2,7 @@
 // window, the overlay in a narrow one, and the split is never touched while
 // narrow, so a wide window gets back exactly what it had.
 
-import type { ResizablePanelGroupHandle } from "@nustackdev/ui-kit";
+import type { ResizablePanelGroupHandle } from "@softstone/ui";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
 	bindSidebar,

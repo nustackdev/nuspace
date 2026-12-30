@@ -2,7 +2,8 @@
 // server (../testing/space.ts). What the keys and the menus do is here; what
 // CSS and the layout do is checked in a real browser.
 
-import { History, ROVING_KEY, TooltipProvider } from "@nustackdev/ui-kit";
+import { History } from "@nustackdev/nu-ui";
+import { ROVING_KEY, TooltipProvider } from "@softstone/ui";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

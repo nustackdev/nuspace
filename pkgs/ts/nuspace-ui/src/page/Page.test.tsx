@@ -1,22 +1,14 @@
 // A Page in jsdom over the played server (../testing/space.ts): what the
 // keyboard does to Blocks, the input line, the menu, and the prose rules.
 //
-// A prose Block draws a `Doc` here, a stand-in for the kit's markdown editor:
+// A prose Block draws a `Doc` here, a stand-in for softstone's markdown editor:
 // it registers a handle whose text is a string, and a test says its intents.
-// The editor itself is the kit's to test, and jsdom has no geometry for it.
+// The editor itself is softstone's to test, and jsdom has no geometry for it.
 
-import {
-	History,
-	type IntentListener,
-	type MarkdownHandle,
-	type MarkdownIntent,
-	NodeView,
-	pathKey,
-	register,
-	registerMarkdown,
-	Toaster,
-	TooltipProvider,
-} from "@nustackdev/ui-kit";
+import { History, NodeView, pathKey, register } from "@nustackdev/nu-ui";
+import { registerMarkdown } from "@nustackdev/nu-ui/nodes";
+import { Toaster, TooltipProvider } from "@softstone/ui";
+import type { IntentListener, MarkdownHandle, MarkdownIntent } from "@softstone/ui/markdown";
 import { act, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

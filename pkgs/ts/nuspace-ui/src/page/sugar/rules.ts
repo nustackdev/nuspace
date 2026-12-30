@@ -40,7 +40,7 @@
 // caret stays, as at the end of a document; Shift+arrow (R10) is the way
 // out into block selection, Escape and a click the others.
 
-import type { FocusAt, LeaveDir, MarkdownIntent } from "@nustackdev/ui-kit";
+import type { FocusAt, LeaveDir, MarkdownIntent } from "@softstone/ui/markdown";
 import { PROSE } from "../../core/wire";
 import type { FocusTarget, PageApi } from "../api";
 import type { InputIntent } from "../intents";

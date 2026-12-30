@@ -11,7 +11,8 @@
 // (../shell/Shell.tsx). Folded, it stays mounted: the Add page popup lives
 // here and is opened from anywhere.
 
-import { ScrollArea, Skeleton, useProps } from "@nustackdev/ui-kit";
+import { useProps } from "@nustackdev/nu-ui";
+import { ScrollArea, Skeleton } from "@softstone/ui";
 import { ChevronsDownUp, FilePlus, Plus } from "lucide-react";
 import { useMemo } from "react";
 import { NEW_PAGE_KEYS, openAddPage } from "../core/addPage";

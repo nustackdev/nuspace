@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- The interface is built on softstone, our design system, and looks the same
 - Drag blocks from page to page, on a desk and out of the tray
 - Pick the page a block moves to from the block's menu
 - A board is a page kind; a page's blocks can follow its width

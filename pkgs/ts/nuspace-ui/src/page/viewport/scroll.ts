@@ -16,8 +16,7 @@
 // The rest of the category has its own module: ./anchor.ts, ./screen.ts,
 // ./virtualize.ts.
 
-import type { Path } from "@nustackdev/ui-core";
-import { pathKey } from "@nustackdev/ui-kit";
+import { type Path, pathKey } from "@nustackdev/nu-ui";
 import { type RefObject, useCallback, useEffect } from "react";
 import { emitPage, type ScrollCommand, type ScrollState, VIEWPORT } from "../../core/wire";
 import { keepScroll, markApplied, usePageApplied, usePageCommand } from "../ref";

@@ -1,7 +1,7 @@
 // A Viewer on its own, against the played server (../testing/space.ts), with
 // nothing around it that would say where it sits.
 
-import { TooltipProvider } from "@nustackdev/ui-kit";
+import { TooltipProvider } from "@softstone/ui";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

@@ -2,15 +2,15 @@
 // It is there from the first frame, both drawing placeholders until the tree
 // lands, so the window has its layout at once.
 //
-// The two sit in the kit's split: the sidebar is a collapsible panel with a px
+// The two sit in softstone's split: the sidebar is a collapsible panel with a px
 // width, so it keeps it while the window resizes and the stage takes the
 // change. The split keeps the layout across reloads. Folded, the panel gets as
 // thin as the rail (../sidebar/SidebarRail.tsx). It holds both and shows one by
-// its own fold state, which the kit updates on every frame of a drag, so
+// its own fold state, which softstone updates on every frame of a drag, so
 // dragging past the minimum lands on the rail and out of it on the sidebar.
 // Every way to fold goes through the one split (../sidebar/collapse.ts).
 //
-// Every link is an ordinary anchor whose href is where it goes. The kit's
+// Every link is an ordinary anchor whose href is where it goes. nu-ui's
 // catcher on the shell's root turns a plain click into a move of the page
 // (../core/open.ts), and the stage or a window of the tray follows it. Cmd,
 // Shift and middle clicks, and addresses outside the app, are the browser's.
@@ -24,16 +24,13 @@
 // behind it and the stage inert. Escape, a click on the scrim or a navigation
 // closes it. A wide window gets back the width and the fold it had.
 
+import { type AnchorRule, History, useAnchorCatcher } from "@nustackdev/nu-ui";
 import {
-	type AnchorRule,
-	History,
 	ResizableHandle,
 	ResizablePanel,
 	ResizablePanelGroup,
 	type ResizablePanelGroupHandle,
-	SIDEBAR_WIDTH,
-	useAnchorCatcher,
-} from "@nustackdev/ui-kit";
+} from "@softstone/ui";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNewPageShortcut } from "../core/addPage";
 import { useAddress } from "../core/address";
@@ -41,6 +38,7 @@ import { openRule } from "../core/open";
 import { useOpenList } from "../core/openList";
 import {
 	SIDEBAR_RAIL_PX,
+	SIDEBAR_WIDTH,
 	shellRoot,
 	shellScrim,
 	shellSideNarrowRail,

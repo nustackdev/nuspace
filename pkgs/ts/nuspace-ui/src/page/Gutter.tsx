@@ -21,7 +21,7 @@ import {
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
-} from "@nustackdev/ui-kit";
+} from "@softstone/ui";
 import {
 	ArrowDown,
 	ArrowRightLeft,

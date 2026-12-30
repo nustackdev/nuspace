@@ -11,8 +11,17 @@
 //   the viewport  the last scroll command and the follow mode, and what the
 //                 program reads: the scroll and the size reported last
 
-import { type NodeHandler, OP_ERROR, type Path, type Props } from "@nustackdev/ui-core";
-import { type NodeEntry, nodeAt, shallowEqual, tree, useNodeSelect } from "@nustackdev/ui-kit";
+import {
+	type NodeEntry,
+	type NodeHandler,
+	nodeAt,
+	OP_ERROR,
+	type Path,
+	type Props,
+	shallowEqual,
+	tree,
+	useNodeSelect,
+} from "@nustackdev/nu-ui";
 import { useMemo } from "react";
 import { added, refused } from "../core/answers";
 import { afterNextFrame } from "../core/frames";

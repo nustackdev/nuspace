@@ -26,7 +26,7 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuShortcut,
 	useTouch,
-} from "@nustackdev/ui-kit";
+} from "@softstone/ui";
 import {
 	Columns3,
 	Link,
@@ -53,7 +53,7 @@ import { cellHref, emitPages } from "../core/wire";
 import { cellMenu } from "../design";
 import { openToTheSide } from "../desk/open";
 
-// A `...` opens a kit dropdown and a right-click a kit context menu. The two
+// A `...` opens a softstone dropdown and a right-click a softstone context menu. The two
 // take the same props, so the items are written once.
 const DROPDOWN = {
 	Item: DropdownMenuItem,
@@ -133,17 +133,17 @@ function Items({ cell, inViewer, parts }: MenuOf & { parts: typeof DROPDOWN | ty
 	);
 }
 
-/** The rows, for a kit dropdown that is there already. */
+/** The rows, for a softstone dropdown that is there already. */
 export function CellDropdownItems(of: MenuOf) {
 	return <Items {...of} parts={DROPDOWN} />;
 }
 
-/** The rows, for a kit context menu that is there already. */
+/** The rows, for a softstone context menu that is there already. */
 export function CellContextItems(of: MenuOf) {
 	return <Items {...of} parts={CONTEXT} />;
 }
 
-/** What a kit `DropdownMenu` holds for a Cell, beside its trigger. */
+/** What a softstone `DropdownMenu` holds for a Cell, beside its trigger. */
 export function CellDropdownContent({ align, ...of }: MenuOf & { align: "start" | "end" }) {
 	return (
 		<DropdownMenuContent align={align} className={cellMenu}>

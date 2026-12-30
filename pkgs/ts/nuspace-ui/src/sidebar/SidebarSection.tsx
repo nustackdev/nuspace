@@ -6,10 +6,11 @@
 // know which rows are drawn: `useSectionFold` keeps it across reloads, for this
 // browser.
 
-import { cn, IconButton, InlineEdit, readStored, writeStored } from "@nustackdev/ui-kit";
+import { cn, IconButton, InlineEdit } from "@softstone/ui";
 import { ChevronRight } from "lucide-react";
 import type * as React from "react";
 import { useCallback, useState } from "react";
+import { readStored, writeStored } from "../core/stored";
 import {
 	sidebarInput,
 	sidebarRows,

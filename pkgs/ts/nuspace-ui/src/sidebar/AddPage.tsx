@@ -4,7 +4,7 @@
 // is in it. cmdk's arrows step every row, folded or not, so a folded package's
 // rows stay mounted, hidden; a click on a title lights its first row.
 //
-// A kit `CommandPalette`, which brings the dialog, the arrows, Enter and
+// A softstone `CommandPalette`, which brings the dialog, the arrows, Enter and
 // Escape. Where the new Page goes is the request's (../core/addPage.ts).
 
 import {
@@ -14,7 +14,7 @@ import {
 	CommandItem,
 	CommandList,
 	CommandPalette,
-} from "@nustackdev/ui-kit";
+} from "@softstone/ui";
 import { useEffect, useRef, useState } from "react";
 import { addPage, closeAddPage, useAddParent } from "../core/addPage";
 import { useRecipes } from "../core/recipes";

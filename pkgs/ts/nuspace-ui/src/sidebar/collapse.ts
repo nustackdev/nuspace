@@ -1,7 +1,7 @@
 // Whether the sidebar is folded, and the ways to fold it.
 //
 // The sidebar is the first panel of the shell's split (../shell/Shell.tsx),
-// the kit's `ResizablePanelGroup`, and the split is the truth: a drag past the
+// softstone's `ResizablePanelGroup`, and the split is the truth: a drag past the
 // sidebar's minimum folds it, Enter on its border flips it, and the buttons
 // and cmd/ctrl+\ ask the split through the handle bound here. The split keeps
 // the fold, the width and the width to unfold to under SIDEBAR_LAYOUT_KEY.
@@ -24,7 +24,7 @@
 // Narrow is read off the window, live: a resize across the line switches
 // mode, and leaving narrow closes the overlay.
 
-import type { ResizablePanelGroupHandle } from "@nustackdev/ui-kit";
+import type { ResizablePanelGroupHandle } from "@softstone/ui";
 import type * as React from "react";
 import { useEffect, useSyncExternalStore } from "react";
 
@@ -153,7 +153,7 @@ export function toggleSidebar(): void {
 	else setSidebarCollapsed(!(split?.current?.isCollapsed(SIDEBAR) ?? current));
 }
 
-/** The shortcut by key name, for tooltips; the kit `Shortcut` spells it. */
+/** The shortcut by key name, for tooltips; the softstone `Shortcut` spells it. */
 export const SIDEBAR_KEYS = ["mod", "\\"] as const;
 
 /** Cmd/ctrl+\ flips the sidebar from anywhere in the window. Mount it once. */

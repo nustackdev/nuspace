@@ -5,7 +5,8 @@
 // keys, from anywhere. So the request is a store of its own, not a prop, and in
 // core, so that none of them imports another's folder for it.
 
-import { History, isMac } from "@nustackdev/ui-kit";
+import { History } from "@nustackdev/nu-ui";
+import { isMac } from "@softstone/ui";
 import { useEffect, useSyncExternalStore } from "react";
 import { added, awaitAdded, refused } from "./answers";
 import { isMissing } from "./place";
@@ -64,7 +65,7 @@ export function addPage(recipe: string, parent: string): void {
 	emitSidebar("page.add", { token, recipe, parent });
 }
 
-/** A new Page at the top, by key name; the kit `Shortcut` spells it. */
+/** A new Page at the top, by key name; the softstone `Shortcut` spells it. */
 export const NEW_PAGE_KEYS = ["mod", "alt", "N"] as const;
 
 /** The same with shift: a new Page inside the one you are on. */

@@ -1,5 +1,5 @@
 // Viewport's virtualize: with `viewport.virtualize.enabled` the List
-// mounts only the rows near the view (the kit's WindowedList, drawn by
+// mounts only the rows near the view (softstone's WindowedList, drawn by
 // ../List.tsx). What that asks of the Page lives here:
 //
 //   the sizes      a row never mounted stands in at `BLOCK_ESTIMATE` px, and
@@ -8,7 +8,7 @@
 //                  heights the list has (`toBlock`), for the commands of the
 //                  program (./scroll.ts) and for what waits for a Block
 
-import type { WindowedListHandle } from "@nustackdev/ui-kit";
+import type { WindowedListHandle } from "@softstone/ui";
 import type { ScrollCommand } from "../../core/wire";
 import { type DrawnRow, rowBlocks } from "../layout/model";
 import { applyScroll, blockIn } from "./scroll";

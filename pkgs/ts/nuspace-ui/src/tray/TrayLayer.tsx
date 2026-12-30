@@ -1,11 +1,11 @@
 // The tray: small windows over whatever the stage shows, each a Viewer of one
 // Cell without a header of its own.
 //
-// The kit's `TrayStack` draws it: one bar in the bottom right corner with an
+// Softstone's `TrayStack` draws it: one bar in the bottom right corner with an
 // item for each window, and the open windows at the bottom, at the side or
 // free, as the menu of the bar says. This gives it the store (./store.ts) and
 // takes its changes back. At the bottom the item of an open window is its
-// header, else the window has the kit's slim one. It has the menu of the Cell
+// header, else the window has softstone's slim one. It has the menu of the Cell
 // (../menu/CellMenu.tsx), also on a right-click, and a close.
 //
 // The windows at the bottom and at the side keep to the stage, and what they
@@ -18,7 +18,7 @@
 //   on the bar      "Open in tray": in a window of its own
 //   on a window     "Replace": that window shows it in place
 //
-// One that can't come here is told why. The kit asks only once for all of the
+// One that can't come here is told why. Softstone asks only once for all of the
 // tray whether it takes a drag, so a drop that would change nothing is kept
 // from it on the way there.
 //
@@ -37,7 +37,7 @@ import {
 	TrayHeader,
 	TrayMenu,
 	TrayStack,
-} from "@nustackdev/ui-kit";
+} from "@softstone/ui";
 import type * as React from "react";
 import { useEffect, useMemo } from "react";
 import { usePlace } from "../core/place";

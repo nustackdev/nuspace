@@ -1,6 +1,6 @@
 // Theme ownership for the shell.
 //
-// The kit ships both themes (its palette.md maps every semantic role twice) and
+// Softstone ships both themes (its palette.md maps every semantic role twice) and
 // flips on a single `.dark` class on <html>.
 //
 // This module is the one place the class is written. It applies the stored
@@ -9,8 +9,8 @@
 //
 // Not part of the nustd.ui bridge. Purely browser-side.
 
-import { readStored, writeStored } from "@nustackdev/ui-kit";
 import { useSyncExternalStore } from "react";
+import { readStored, writeStored } from "./stored";
 
 export type Theme = "dark" | "light";
 

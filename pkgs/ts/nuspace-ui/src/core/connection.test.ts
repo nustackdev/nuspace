@@ -1,7 +1,7 @@
 // What the tab sends while offline: refused, never queued, and told once per
 // outage, whether the action went out alone or in the outbox's batch.
 
-import { type Frame, OP_ERROR, OPS } from "@nustackdev/ui-core";
+import { type Frame, OP_ERROR, OPS } from "@nustackdev/nu-ui";
 import { describe, expect, it } from "vitest";
 import { offlineGate } from "./connection";
 

@@ -7,36 +7,36 @@
 // The window has no chrome of its own. The connection dot and the theme flip
 // sit in the sidebar footer. Folded, the sidebar is its rail (./sidebar.ts).
 //
-// Afterglow (the kit's `accent`) shows only as a line on the resize edge that
+// Afterglow (softstone's `accent`) shows only as a line on the resize edge that
 // is hovered or dragged.
 //
-// Colors resolve to kit L2/L4 semantic names or the nuspace-* frame roles
+// Colors resolve to softstone L2/L4 semantic names or the nuspace-* frame roles
 // in ./theme.css. No raw hex. Spacing is the 4px grid.
 //
 // Source docs (do not paraphrase without re-reading):
 //   go/projects/nustackdev/design/systems/kit/space-radius.md   §1 grid, §4 row heights
 //   go/projects/nustackdev/design/systems/kit/palette.md        text
 
-import { cn } from "@nustackdev/ui-kit";
+import { cn } from "@softstone/ui";
 
 /* ============================== The frame ================================ */
 
 /**
- * The window: one stage, `ground-deep` (the kit's `bg-sunken`) behind
+ * The window: one stage, `ground-deep` (softstone's `bg-sunken`) behind
  * everything, the sidebar and the stage alike. Owns the viewport height so
- * every region inside can go flex. Its one child is the kit split that puts
+ * every region inside can go flex. Its one child is the softstone split that puts
  * the sidebar and the stage side by side (shell/Shell.tsx).
  */
 export const shellRoot = "relative flex h-screen bg-bg-sunken text-text-primary";
 
 /**
- * A kit split panel one region sits in: the sidebar, the stage.
- * The kit sizes it; the region fills it.
+ * A softstone split panel one region sits in: the sidebar, the stage.
+ * Softstone sizes it; the region fills it.
  */
 export const shellSlot = "flex min-h-0";
 
 /**
- * The sidebar's split panel: a named group, because the kit sets its
+ * The sidebar's split panel: a named group, because softstone sets its
  * `data-state` (expanded / collapsed) on every frame of a drag, so what the
  * panel shows follows the fold live and never lags a drag.
  */
@@ -88,11 +88,11 @@ export function shellSideOverlay(open: boolean): string {
 		: "hidden";
 }
 
-/** Behind the open overlay: the kit's scrim over the rail and the stage; a click closes. */
+/** Behind the open overlay: softstone's scrim over the rail and the stage; a click closes. */
 export const shellScrim = "fixed inset-0 z-30 bg-bg-overlay";
 
 /**
- * The split's border in a narrow window: the same kit hairline, so the rail
+ * The split's border in a narrow window: the same softstone hairline, so the rail
  * keeps its right edge as it does folded by hand in a wide window, but
  * nothing to drag: no pointer, no hover line.
  */
@@ -131,7 +131,7 @@ export const shellStageSlot = cn(shellSlot, "relative isolate");
 export const chromeBar = "flex h-chrome shrink-0 items-center";
 
 /**
- * A button in any chrome bar, on a kit `IconButton ghost sm`: 28px, a 16px
+ * A button in any chrome bar, on a softstone `IconButton ghost sm`: 28px, a 16px
  * glyph, so its glyph sits 6px in from the button's edge.
  */
 export const chromeButton = "size-7 [&_svg]:size-4";
@@ -139,10 +139,10 @@ export const chromeButton = "size-7 [&_svg]:size-4";
 /* ========================== Keyboard shortcuts ========================== */
 
 /*
- * The shortcuts sheet (../shell/KeysDialog.tsx): a kit `Dialog lg`, its groups
+ * The shortcuts sheet (../shell/KeysDialog.tsx): a softstone `Dialog lg`, its groups
  * in two columns that never split a group, scrolling inside the dialog when
  * the window is short. A line is its action on the left in secondary text and
- * its keys on the right as kit `Shortcut` caps, "or" between alternatives.
+ * its keys on the right as softstone `Shortcut` caps, "or" between alternatives.
  */
 
 /** The dialog: its content scrolls, so the header stays put. */

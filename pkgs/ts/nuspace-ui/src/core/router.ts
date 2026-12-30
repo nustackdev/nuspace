@@ -20,7 +20,7 @@
 // The two that speak with the server of all this, ./address.ts and
 // ./openList.ts, are apart from it.
 
-import { type Entry, History } from "@nustackdev/ui-kit";
+import { type Entry, History } from "@nustackdev/nu-ui";
 import { useSyncExternalStore } from "react";
 import * as M from "../desk/model";
 import { revealViewer } from "../viewer/reveal";

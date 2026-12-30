@@ -1,6 +1,6 @@
 // A Cell's icon: its own when it reads, else what ./defaults.ts has for its kind.
 
-import { Icon, type IconSize } from "@nustackdev/ui-kit";
+import { Icon, type IconSize } from "@softstone/ui";
 import { useRecipes } from "../core/recipes";
 import type { Look } from "../core/wire";
 import { cellIcon } from "./defaults";

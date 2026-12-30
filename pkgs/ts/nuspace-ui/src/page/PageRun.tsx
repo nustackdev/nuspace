@@ -2,7 +2,7 @@
 // the Page puts on it. The Viewer (../viewer/Viewer.tsx) brings the frame around
 // it, and says so while the Page starts and when it failed.
 
-import type { Path } from "@nustackdev/ui-core";
+import type { Path } from "@nustackdev/nu-ui";
 import { memo } from "react";
 import { register, TYPES } from "../core/wire";
 import { Page } from "./Page";

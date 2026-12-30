@@ -1,7 +1,7 @@
 // What a click on a link does, and where a Cell is brought from: on one Cell
 // by itself, and on a desk, against the played server.
 
-import { History } from "@nustackdev/ui-kit";
+import { History } from "@nustackdev/nu-ui";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { openSpace, type Space } from "../testing/space";
 import { knownDesks } from "./desks";

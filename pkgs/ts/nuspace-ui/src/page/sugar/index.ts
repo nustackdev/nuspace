@@ -11,7 +11,7 @@
 // A set looks at classes only; which Recipe made a Block is never its
 // business. This file is the one place a set is named.
 
-import type { MarkdownIntent } from "@nustackdev/ui-kit";
+import type { MarkdownIntent } from "@softstone/ui/markdown";
 import type { PageApi } from "../api";
 import type { InputIntent } from "../intents";
 import { prose } from "./prose";
@@ -27,7 +27,7 @@ export interface Sugar {
 	inputHint: string;
 	/**
 	 * What the markdown editor of a Block of the class draws while it has the
-	 * caret (the kit's `MarkdownHandle.hint`): on it blank, and on the empty
+	 * caret (softstone's `MarkdownHandle.hint`): on it blank, and on the empty
 	 * last line of one with text. The core sets and clears them.
 	 */
 	editorHint: { blank: string; tail: string };

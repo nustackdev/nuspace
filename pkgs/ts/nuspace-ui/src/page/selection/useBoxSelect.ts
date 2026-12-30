@@ -17,7 +17,7 @@
 // document draws, so a text selection dragged out of its document becomes a
 // block selection: a text selection never spans blocks.
 
-import { CLICK_SLOP } from "@nustackdev/ui-kit";
+import { CLICK_SLOP } from "@softstone/ui";
 import type * as React from "react";
 import { useCallback, useState } from "react";
 import type { PageModel } from "../api";

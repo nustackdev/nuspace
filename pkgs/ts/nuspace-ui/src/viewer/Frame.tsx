@@ -1,7 +1,7 @@
 // The frame of a Viewer: its header, and what is under it on a scroller of its
 // own. It also goes around what is said where there is no Cell to show.
 
-import { ScrollArea } from "@nustackdev/ui-kit";
+import { ScrollArea } from "@softstone/ui";
 import type { ReactNode } from "react";
 import { viewerBody, viewerBodyScroll, viewerBodyViewport, viewerFrame } from "../design";
 import { VIEWER_ATTR } from "./reveal";

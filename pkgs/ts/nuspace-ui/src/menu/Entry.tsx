@@ -2,7 +2,7 @@
 // its bottom. The row element itself is the menu's (a cmdk item in the Add
 // page popup, a button in the `/` menu); it wears `menuItem`.
 
-import { Shortcut } from "@nustackdev/ui-kit";
+import { Shortcut } from "@softstone/ui";
 import { ChevronRight } from "lucide-react";
 import type { ReactNode } from "react";
 import type { Recipe } from "../core/wire";

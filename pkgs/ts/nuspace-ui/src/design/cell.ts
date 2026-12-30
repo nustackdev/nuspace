@@ -2,7 +2,7 @@
 // the document's grid, at its reading measure, and is read, never written in:
 // a quiet stack of facts, then its children as rows with the sidebar's look.
 
-import { cn } from "@nustackdev/ui-kit";
+import { cn } from "@softstone/ui";
 import { docContentTrack } from "./document";
 
 /** Everything it says, one under the other. */

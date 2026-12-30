@@ -1,8 +1,9 @@
 // The tray in a window, against the played server (../testing/space.ts): what
 // is open with it, how a Cell gets in and out of it, where a link goes, and
-// what drops on it. Where the kit puts the windows is checked in a real browser.
+// what drops on it. Where softstone puts the windows is checked in a real browser.
 
-import { History, TooltipProvider } from "@nustackdev/ui-kit";
+import { History } from "@nustackdev/nu-ui";
+import { TooltipProvider } from "@softstone/ui";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

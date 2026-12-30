@@ -3,7 +3,8 @@
 // the gutter, which a Block draws whenever it draws, and at the Page's read of
 // its Blocks.
 
-import { NodeView, TooltipProvider } from "@nustackdev/ui-kit";
+import { NodeView } from "@nustackdev/nu-ui";
+import { TooltipProvider } from "@softstone/ui";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";

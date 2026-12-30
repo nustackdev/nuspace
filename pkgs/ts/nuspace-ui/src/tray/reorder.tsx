@@ -1,8 +1,8 @@
 // Moving a window along the bar: its item is dragged to a gap between others.
 //
-// The kit takes the drop, but doesn't say where on the bar it was. So where a
+// Softstone takes the drop, but doesn't say where on the bar it was. So where a
 // window that is being dragged would land is read off the items here, before
-// the kit hears of it. The bar has the minimized ones first and the open ones
+// softstone hears of it. The bar has the minimized ones first and the open ones
 // after them, each in the order of the tray, so a window moves among those of
 // its kind. Where it would not move, there is no spot.
 
@@ -17,7 +17,7 @@ export type Spot = { before: string | null; line: React.CSSProperties };
 
 const ITEM = "data-tray-item";
 
-/** Where the kit has the icon and the name of a window, in the bar and in its header. */
+/** Where softstone has the icon and the name of a window, in the bar and in its header. */
 const MARKS = { icon: "[data-slot=tray-icon] > *", title: "[data-slot=tray-title]" };
 
 /** Where `cell` lands in `bar` with the pointer at `x`, `y`. Null where it is already. */

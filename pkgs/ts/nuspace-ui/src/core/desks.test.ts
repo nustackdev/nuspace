@@ -1,7 +1,7 @@
 // The desks of a window: a change shows at once, and what comes back of it
 // later never undoes a newer one, against the played server.
 
-import { History } from "@nustackdev/ui-kit";
+import { History } from "@nustackdev/nu-ui";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as M from "../desk/model";
 import { openSpace, type Space } from "../testing/space";

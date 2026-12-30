@@ -2,7 +2,7 @@
 // by hand: Enter into a selected block that draws no markdown editor
 // (./useFocusRouting.ts), and Tab off a selected block
 // (../selection/useBlockKeys.ts). Everywhere else the browser's own tab order
-// rules. A block's markdown editor is never found this way: the kit hands
+// rules. A block's markdown editor is never found this way: softstone hands
 // its handle over (./useEditors.ts). Also whether the keyboard is someone
 // else's, for an empty page deciding to take it as it opens (../Page.tsx).
 

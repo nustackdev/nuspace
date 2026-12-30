@@ -1,6 +1,6 @@
 // The error of a Run that failed, wherever it shows.
 
-import { Alert, AlertDescription, AlertIcon, AlertTitle } from "@nustackdev/ui-kit";
+import { Alert, AlertDescription, AlertIcon, AlertTitle } from "@softstone/ui";
 import { docStatusTrace } from "../design";
 
 export function RunError({ title, error }: { title: string; error: string }) {

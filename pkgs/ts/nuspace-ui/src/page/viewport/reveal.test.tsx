@@ -1,11 +1,11 @@
 // The Blocks of a windowed List that are not mounted, brought into view when
 // something waits for them or goes to them (`reveal`, ../Page.tsx). The Page
-// is drawn whole through `NodeView` over the real kit, on a scroller that is
+// is drawn whole through `NodeView` over the real softstone, on a scroller that is
 // VIEW tall; a mounted item is the Block estimate tall, so the heights the list
 // sums are true.
 
-import type { Path } from "@nustackdev/ui-core";
-import { NodeView, TooltipProvider } from "@nustackdev/ui-kit";
+import { NodeView, type Path } from "@nustackdev/nu-ui";
+import { TooltipProvider } from "@softstone/ui";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

@@ -7,10 +7,10 @@
 // clipboard at all. A row that closes its menu (a link) says it in a toast
 // instead, a refusal too.
 //
-// The write itself is the kit's `copyText`, which falls back to the old copy
+// The write itself is softstone's `copyText`, which falls back to the old copy
 // command where the async clipboard is missing (plain http off localhost).
 
-import { copyText, toast } from "@nustackdev/ui-kit";
+import { copyText, toast } from "@softstone/ui";
 import { useCallback, useEffect, useState } from "react";
 
 /** How long a row reads "Copied". */

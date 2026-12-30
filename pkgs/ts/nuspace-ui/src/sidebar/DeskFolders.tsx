@@ -9,7 +9,7 @@
 //   order     a desk that is dragged by its title, and where it would land
 //   renaming  whose title is a field
 
-import type { Props } from "@nustackdev/ui-core";
+import type { Props } from "@nustackdev/nu-ui";
 import type * as React from "react";
 import { useEffect, useMemo, useState } from "react";
 import { moveDesk, useDeskOrder, useDesks } from "../core/desks";

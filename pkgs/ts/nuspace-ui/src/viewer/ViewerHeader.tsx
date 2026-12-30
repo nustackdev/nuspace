@@ -23,7 +23,7 @@ import {
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
-} from "@nustackdev/ui-kit";
+} from "@softstone/ui";
 import { Ellipsis, X } from "lucide-react";
 import type * as React from "react";
 import { Fragment } from "react";

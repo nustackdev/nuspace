@@ -3,7 +3,7 @@
 // as a drop on its row in the sidebar does. The Block goes once its Page hears
 // of it.
 //
-// A kit `CommandPalette`, as the Add page popup (../../sidebar/AddPage.tsx). They
+// A softstone `CommandPalette`, as the Add page popup (../../sidebar/AddPage.tsx). They
 // are asked for as it opens (../../core/pages.ts), and a row at the end asks for
 // more.
 
@@ -15,7 +15,7 @@ import {
 	CommandList,
 	CommandPalette,
 	Spinner,
-} from "@nustackdev/ui-kit";
+} from "@softstone/ui";
 import { useRef, useState } from "react";
 import { usePages } from "../../core/pages";
 import { menuItem } from "../../design";

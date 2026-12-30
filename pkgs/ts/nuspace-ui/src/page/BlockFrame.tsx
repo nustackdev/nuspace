@@ -17,21 +17,23 @@
 // renders that Block, never the Page. Its callbacks reach the Page through
 // `hands` at event time.
 
-import type { Path } from "@nustackdev/ui-core";
+import {
+	NodeChildren,
+	type Path,
+	pathKey,
+	shallowEqual,
+	useChildCount,
+	useNodeSelect,
+} from "@nustackdev/nu-ui";
 import {
 	Badge,
 	cn,
-	NodeChildren,
-	pathKey,
 	Skeleton,
-	shallowEqual,
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
-	useChildCount,
-	useNodeSelect,
 	useSkeletonDelay,
-} from "@nustackdev/ui-kit";
+} from "@softstone/ui";
 import { memo, type PointerEvent, type RefObject, useEffect } from "react";
 import { RunError } from "../cell/RunError";
 import type { Frame, RunProps } from "../core/wire";
@@ -220,7 +222,7 @@ function NoView() {
 	);
 }
 
-/** Nothing for the kit's skeleton delay, so a quick Block never flashes. */
+/** Nothing for softstone's skeleton delay, so a quick Block never flashes. */
 function Waiting() {
 	if (!useSkeletonDelay()) return null;
 	return (

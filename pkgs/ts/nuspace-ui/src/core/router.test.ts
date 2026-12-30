@@ -1,7 +1,7 @@
-// The router in jsdom, on the kit's real History: what an address names, what
+// The router in jsdom, on nu-ui's real History: what an address names, what
 // waits for the server's answer, and how the address is spelled.
 
-import { History } from "@nustackdev/ui-kit";
+import { History } from "@nustackdev/nu-ui";
 import { beforeEach, describe, expect, it } from "vitest";
 import {
 	currentRoute,

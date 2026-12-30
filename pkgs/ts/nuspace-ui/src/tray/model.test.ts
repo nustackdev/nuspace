@@ -56,7 +56,7 @@ describe("taking one out", () => {
 	});
 });
 
-describe("a change of the kit's stack", () => {
+describe("a change of softstone's stack", () => {
 	const s = trays("a", "b");
 
 	it("is taken, the params kept, those of a closed one dropped", () => {
@@ -74,8 +74,8 @@ describe("a change of the kit's stack", () => {
 		expect(withStack(s, { ...s })).toBe(s);
 	});
 
-	it("leaves the ones alone that the kit was not given", () => {
-		// `b` is on the stage of this window, so the kit knew only of `a`, and minimized it.
+	it("leaves the ones alone that softstone was not given", () => {
+		// `b` is on the stage of this window, so softstone knew only of `a`, and minimized it.
 		const next = withStack(s, { ...withoutShown(s, ["b"]), open: [] }, ["b"]);
 		expect(next).toMatchObject({ order: ["a", "b"], open: ["b"], params: { a: {}, b: {} } });
 		const panel = withStack(side(s, "b"), withoutShown(side(s, "b"), ["b"]), ["b"]);

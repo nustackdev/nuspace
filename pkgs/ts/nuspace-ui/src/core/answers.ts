@@ -6,8 +6,8 @@
 // the Page, put the caret in the Block. An error is told in a toast here, so
 // who waits only has to clean up.
 
-import type { NodeHandler } from "@nustackdev/ui-core";
-import { toast } from "@nustackdev/ui-kit";
+import type { NodeHandler } from "@nustackdev/nu-ui";
+import { toast } from "@softstone/ui";
 import type { BlockAdded, PageAdded, Refused } from "./wire";
 
 /** What an add made: the id of the Cell, "" when it failed. */

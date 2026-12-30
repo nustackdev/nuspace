@@ -9,7 +9,7 @@
 // The arrows step every row, folded or not, so a folded package's rows stay
 // drawn, hidden; a click on a title lights its first row.
 
-import { EmptyState, Popover, PopoverAnchor, PopoverContent } from "@nustackdev/ui-kit";
+import { EmptyState, Popover, PopoverAnchor, PopoverContent } from "@softstone/ui";
 import { useEffect, useRef } from "react";
 import type { Recipe } from "../../core/wire";
 import { docSlashList, docSlashMenu, menuItem, menuPackage } from "../../design";
@@ -50,7 +50,7 @@ export function SlashMenu({
 			?.scrollIntoView({ block: "nearest" });
 	}, [index]);
 
-	// A kit popover pinned to the line's input: it follows the line as the page
+	// A softstone popover pinned to the line's input: it follows the line as the page
 	// scrolls, and flips above it when the room below runs short. The caret
 	// never leaves the input, so the popover takes no focus, on open or on
 	// close, and a press back in the input is not a press outside.

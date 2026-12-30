@@ -5,16 +5,16 @@
 // never picks a token at the call site and we do not end up with forty one-off
 // className strings that have to be unwound later.
 //
-// Everything below resolves to kit L2/L4 semantic names or the doc-* /
+// Everything below resolves to softstone L2/L4 semantic names or the doc-* /
 // block-* names declared in ./tokens.css. No raw hex, no arbitrary values
 // off the 4px grid.
 //
-// Density note. A document is not a panel. Horizontally it uses kit density
+// Density note. A document is not a panel. Horizontally it uses softstone density
 // (a block's inner chrome is chrome: 32px rows, 6px radii). Vertically it is
 // looser, but the air comes from the 14px/1.45 prose line box, not from
 // padding: a block is a near-plain box. See tokens.css for the full rule.
 
-import { cn, commandSurfaceClasses } from "@nustackdev/ui-kit";
+import { cn, commandSurfaceClasses } from "@softstone/ui";
 
 /* ============================== Page + column ============================ */
 
@@ -205,7 +205,7 @@ export function docGutterLane(side: "left" | "right"): string {
  */
 export const docGutterControls = "sticky top-2 flex";
 
-/** The grip, on a kit `IconButton ghost sm`: only the cursor is ours. */
+/** The grip, on a softstone `IconButton ghost sm`: only the cursor is ours. */
 export const docDragHandle = "cursor-grab active:cursor-grabbing";
 
 /** The row of the block that is dragged. */
@@ -231,7 +231,7 @@ export function docDropSide(side: "left" | "right"): string {
 	);
 }
 
-/** What a side drop says (a kit `Badge`), in the block's top corner on that side. */
+/** What a side drop says (a softstone `Badge`), in the block's top corner on that side. */
 export function docDropSideHint(side: "left" | "right"): string {
 	return cn("pointer-events-none absolute top-1 z-10", side === "left" ? "left-2" : "right-2");
 }
@@ -245,7 +245,7 @@ export function docDropSideHint(side: "left" | "right"): string {
 /** A strip: one item of the page's column. */
 export const docStrip = "relative w-full";
 
-/** The kit's resizable group its columns sit in: as tall as the tallest. A `bare` one has no gutters to part them. */
+/** Softstone's resizable group its columns sit in: as tall as the tallest. A `bare` one has no gutters to part them. */
 export function docStripGroup(bare: boolean): string {
 	return cn(
 		"h-auto items-stretch overflow-visible data-stacked:gap-doc-block-gap",
@@ -257,8 +257,8 @@ export function docStripGroup(bare: boolean): string {
 export const docStripColumn = "flex min-w-0 flex-col gap-doc-block-gap overflow-visible";
 
 /**
- * The kit's resize handle between two columns. No hairline at rest: the
- * gutters already part the columns. The kit's accent line shows on hover and
+ * Softstone's resize handle between two columns. No hairline at rest: the
+ * gutters already part the columns. Softstone's accent line shows on hover and
  * while it drags.
  */
 export const docStripHandle = "bg-transparent";
@@ -279,7 +279,7 @@ export const docBoxSelect = cn(
 
 /* ============================== Block interior =========================== */
 //
-// Every block is a live program, so its interior is kit density even though the
+// Every block is a live program, so its interior is softstone density even though the
 // page around it is not: the type inside it is chrome type, and the code box
 // gets the same bordered-and-sunken treatment an editor in a tool gets. What makes it a document block and not a
 // panel is the outside - the gutter, the measure, the block padding - and that
@@ -299,15 +299,15 @@ export const docProgram = "flex flex-col gap-1";
 export const docProgramFields = "block min-w-0";
 
 /**
- * The line a block that mounts nothing keeps, one line high: a kit `Badge
- * dashed`, set in mono like the lens's empty value (ui-kit's lens columns).
+ * The line a block that mounts nothing keeps, one line high: a softstone `Badge
+ * dashed`, set in mono like the lens's empty value (softstone's lens columns).
  * `leading-none` again because the badge's own is merged away by its size.
  */
 export const docProgramHeadless = "flex py-1";
 export const docProgramHeadlessChip = "select-none font-mono font-normal leading-none";
 
 /**
- * A block whose view is on the way: two kit `Skeleton` text lines, the second
+ * A block whose view is on the way: two softstone `Skeleton` text lines, the second
  * shorter, like the rail's. Small, so a waiting block never pushes the page.
  */
 export const docProgramLoading = "flex flex-col gap-1.5 py-1";
@@ -317,7 +317,7 @@ export const docProgramLoadingLineShort = "w-1/3";
 /* ============================== Page skeleton =========================== */
 
 // What a Viewer shows while its page is on the way, at boot and on a switch
-// alike: a few blocks, as kit `Skeleton` bars on the same grid the real page
+// alike: a few blocks, as softstone `Skeleton` bars on the same grid the real page
 // uses, so nothing moves sideways when it lands.
 
 /** The whole placeholder, filling the Viewer's scroll surface. */
@@ -330,7 +330,7 @@ export const docSkeletonBlock = cn(docContentTrack, "flex flex-col gap-2 py-doc-
 
 /**
  * The traceback of a Run that failed (../cell/RunError.tsx). The panel itself
- * is the kit's `Alert` (it already owns the wash, the line, the tone icon and
+ * is softstone's `Alert` (it already owns the wash, the line, the tone icon and
  * `role="alert"`); all that is left for the document layer is the fact that a
  * python traceback is preformatted text and has to be able to scroll sideways
  * without widening the reading column.
@@ -343,7 +343,7 @@ export const docStatusTrace = cn(
 /* ============================== Slash menu =============================== */
 
 /**
- * The slash menu: a command box, not a dropdown. A kit popover wearing the
+ * The slash menu: a command box, not a dropdown. A softstone popover wearing the
  * command palette's surface, rows and headings, since focus stays in the
  * ghost and the palette would take it. Its height is the room it opened
  * into, up to a cap.

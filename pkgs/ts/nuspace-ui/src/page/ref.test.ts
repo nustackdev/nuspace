@@ -1,8 +1,7 @@
 // What a Page says, as the browser reads it: what is off until it is said, what
 // the switches come to together, and a List as its changes make it.
 
-import { type Frame, OP_ERROR } from "@nustackdev/ui-core";
-import { nodeAt, register, tree } from "@nustackdev/ui-kit";
+import { type Frame, nodeAt, OP_ERROR, register, tree } from "@nustackdev/nu-ui";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { landed } from "../core/frames";
 import { hasDrawn } from "../core/place";

@@ -6,7 +6,7 @@
 // bubbles its keys up here, and a popup always owns the keyboard. A markdown
 // editor lets the keys it takes bubble on, default prevented: spent all the same.
 
-import { copyText } from "@nustackdev/ui-kit";
+import { copyText } from "@softstone/ui";
 import type * as React from "react";
 import { useCallback } from "react";
 import type { PageModel } from "../api";
@@ -27,7 +27,7 @@ function copyBlocks(ids: string[], blocks: Block[], elRefs: PageModel["elRefs"])
 	const html = drawn.map((el) => el.innerHTML).join("");
 	const plain = drawn.map((el) => el.innerText).join("\n");
 	// Rich copy needs the async clipboard, a secure page only. Elsewhere, or
-	// when it refuses, the plain text goes through the kit's fallback.
+	// when it refuses, the plain text goes through softstone's fallback.
 	const clip = window.isSecureContext ? navigator.clipboard : undefined;
 	if (!clip?.write || typeof ClipboardItem === "undefined") {
 		void copyText(plain);

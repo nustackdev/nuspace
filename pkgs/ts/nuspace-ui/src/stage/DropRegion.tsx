@@ -8,7 +8,7 @@
 // One that is refused for a reason is drawn over the whole pane, dashed, saying
 // why, and is not offered.
 
-import { Badge, cn } from "@nustackdev/ui-kit";
+import { Badge, cn } from "@softstone/ui";
 import type * as React from "react";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { paramsOf } from "../core/router";

@@ -5,7 +5,7 @@
 // List only the spot goes out: right after the Block above, or before the one
 // below at the top, which is the top of what is loaded and not of the Page.
 
-import type { Path } from "@nustackdev/ui-core";
+import type { Path } from "@nustackdev/nu-ui";
 import { ARRANGEMENT, type At, emitPage, type Row } from "../core/wire";
 import { readingOrder } from "./layout/model";
 import type { Arrangement } from "./ref";

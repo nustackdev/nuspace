@@ -2,8 +2,8 @@
 // drop sends from there. jsdom lays nothing out, so every box is placed by hand
 // (`place`) and `elementFromPoint` answers what the test says is there.
 
-import type { Path } from "@nustackdev/ui-core";
-import { NodeView, TooltipProvider } from "@nustackdev/ui-kit";
+import { NodeView, type Path } from "@nustackdev/nu-ui";
+import { TooltipProvider } from "@softstone/ui";
 import { act, type ReactNode, useLayoutEffect, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";

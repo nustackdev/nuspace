@@ -10,7 +10,7 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 
-/** The shortcut by key name; the kit `Shortcut` spells it. */
+/** The shortcut by key name; the softstone `Shortcut` spells it. */
 export const KEYS_KEYS = ["mod", "/"] as const;
 
 let open = false;

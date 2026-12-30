@@ -2,8 +2,7 @@
 // `viewport.screen.enabled`, sent as the size lands and whenever it moves,
 // kept on the node for the program's `viewport.size` read.
 
-import type { Path } from "@nustackdev/ui-core";
-import { pathKey } from "@nustackdev/ui-kit";
+import { type Path, pathKey } from "@nustackdev/nu-ui";
 import { type RefObject, useEffect } from "react";
 import { emitPage, VIEWPORT } from "../../core/wire";
 import { keepSize } from "../ref";

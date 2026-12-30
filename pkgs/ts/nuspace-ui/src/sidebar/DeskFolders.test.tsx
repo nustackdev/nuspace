@@ -6,7 +6,7 @@
 // for the drops: y 2 is its top edge, 14 its middle, 26 its bottom edge, and x
 // 50 its left half, 150 its right.
 
-import { ROVING_KEY, TooltipProvider } from "@nustackdev/ui-kit";
+import { ROVING_KEY, TooltipProvider } from "@softstone/ui";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";

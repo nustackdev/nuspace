@@ -1,10 +1,10 @@
 // The prose set: writing across prose Blocks as one document.
 //
-// Bound to the `prose` class, which says: this Block draws exactly one kit
+// Bound to the `prose` class, which says: this Block draws exactly one
 // markdown editor, and its value is markdown. Which Recipe made it is never
 // looked at. The set is its rules (./rules.ts) and its hints.
 
-import { formatShortcut } from "@nustackdev/ui-kit";
+import { formatShortcut } from "@softstone/ui";
 import { PROSE } from "../../core/wire";
 import type { Sugar } from ".";
 import { answer, editorRules, inputRules } from "./rules";

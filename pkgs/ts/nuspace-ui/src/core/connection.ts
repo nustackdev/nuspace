@@ -21,8 +21,8 @@
 // lives in a module-level store so reading it cannot open a second socket.
 // Same shape as ./theme.ts.
 
-import { decode, encode, type Frame, OPS } from "@nustackdev/ui-core";
-import { dismissToast, toast, tree } from "@nustackdev/ui-kit";
+import { decode, encode, type Frame, OPS, tree } from "@nustackdev/nu-ui";
+import { dismissToast, toast } from "@softstone/ui";
 import { useEffect, useSyncExternalStore } from "react";
 import { landed } from "./frames";
 import { tabName } from "./tab";

@@ -1,7 +1,7 @@
 // What shows in place of a Cell, never just nothing. Each says why and has the
 // way on.
 
-import { Button, EmptyState, Spinner, useAfter } from "@nustackdev/ui-kit";
+import { Button, EmptyState, Spinner, useAfter } from "@softstone/ui";
 import type * as React from "react";
 import { RunError } from "../cell/RunError";
 import { openAddPage } from "../core/addPage";

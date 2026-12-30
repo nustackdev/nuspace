@@ -2,7 +2,7 @@
 // gap a drop between rows lands in, and the hint a ringed row says at its
 // end. Both say what the drop does as a glyph and a word.
 
-import { cn } from "@nustackdev/ui-kit";
+import { cn } from "@softstone/ui";
 import {
 	ArrowUpDown,
 	Ban,

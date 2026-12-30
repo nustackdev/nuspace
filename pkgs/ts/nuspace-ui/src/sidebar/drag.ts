@@ -63,7 +63,7 @@
 // after those that don't, and the row leaves the view. The line says so: "Move
 // to the end".
 
-import type { Props } from "@nustackdev/ui-core";
+import type { Props } from "@nustackdev/nu-ui";
 import type * as React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { emitSidebar, ROOT } from "../core/wire";

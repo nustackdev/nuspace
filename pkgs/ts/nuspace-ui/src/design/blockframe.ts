@@ -2,7 +2,7 @@
 // frame adds around a block's row and body (../design/document.ts holds the
 // row, the block box and the program's parts).
 
-import { cn } from "@nustackdev/ui-kit";
+import { cn } from "@softstone/ui";
 
 /**
  * A frame that has drawn nothing yet holds 50px; the hold goes once anything

@@ -3,9 +3,9 @@
  *
  * Two layers, kept apart on purpose:
  *
- *   kit components   cards, inputs, buttons, menus, tables, dialogs. They
- *                    keep the kit's own L2 roles, untouched. Nothing here
- *                    reassigns a kit role.
+ *   softstone        cards, inputs, buttons, menus, tables, dialogs. They
+ *                    keep softstone's own L2 roles, untouched. Nothing here
+ *                    reassigns a softstone role.
  *   nuspace frame    the shell around them. One role, the fill of the
  *                    Viewer, and only the Viewer reads it.
  *
@@ -14,11 +14,11 @@
  * `ground-deep`, behind the sidebar and the stage alike; the Viewer is
  * flat on it, filled with `ground-raised`, without a border.
  *
- * `ground-raised` has no kit role yet (kit palette.md), so the role reads the
- * kit's language token, which flips with the kit's theme.
+ * `ground-raised` has no softstone role yet (kit/palette.md), so the role reads
+ * softstone's language token, which flips with softstone's theme.
  *
  * Every name carries the nuspace- prefix, so a frame role can never be read
- * as, or collide with, a kit role.
+ * as, or collide with, a softstone role.
  *
  * Layers:
  *   :root            frame roles, both themes

@@ -12,8 +12,8 @@
 // Close takes an item, a pane or a column off the desk, on every row. An item
 // drags by its row, and a pane by its own (./DeskFolders.tsx).
 
-import type { Props } from "@nustackdev/ui-core";
-import { IconButton } from "@nustackdev/ui-kit";
+import type { Props } from "@nustackdev/nu-ui";
+import { IconButton } from "@softstone/ui";
 import { ChevronRight, Columns3, Pin, RotateCcw, Rows3, X } from "lucide-react";
 import type * as React from "react";
 import { changeDesk, knownDesks } from "../core/desks";

@@ -1,4 +1,4 @@
-// The keyboard shortcuts sheet: ./keys.ts's list as a kit `Dialog`, one
+// The keyboard shortcuts sheet: ./keys.ts's list as a softstone `Dialog`, one
 // group per place the focus can be, each line its action and its keys. Read
 // only; Esc or a click outside puts it away.
 
@@ -9,7 +9,7 @@ import {
 	DialogHeader,
 	DialogTitle,
 	Shortcut,
-} from "@nustackdev/ui-kit";
+} from "@softstone/ui";
 import { Fragment } from "react";
 import { setKeysOpen, useKeysOpen, useKeysShortcut } from "../core/keys";
 import {

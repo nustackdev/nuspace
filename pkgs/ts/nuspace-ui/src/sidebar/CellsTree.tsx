@@ -19,7 +19,7 @@
 // The rows are flat siblings, never nested in each other's DOM, so a row's
 // `group/row` hover is its own.
 
-import type { Props } from "@nustackdev/ui-core";
+import type { Props } from "@nustackdev/nu-ui";
 import {
 	cn,
 	DropdownMenu,
@@ -29,7 +29,7 @@ import {
 	Tooltip,
 	TooltipContent,
 	TooltipTrigger,
-} from "@nustackdev/ui-kit";
+} from "@softstone/ui";
 import { ChevronDown, ChevronRight, Ellipsis, Plus } from "lucide-react";
 import type * as React from "react";
 import { useCallback, useRef, useState } from "react";
@@ -232,7 +232,7 @@ function OneCell({
 /**
  * The `...` and its dropdown. Its "More" tooltip never shows over the open
  * menu, nor on the focus the menu hands back to it when it closes: that one
- * waits until the pointer comes back or focus moves on (the kit Tooltip's
+ * waits until the pointer comes back or focus moves on (the softstone Tooltip's
  * `canOpen`).
  */
 function MoreMenu({

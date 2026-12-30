@@ -1,20 +1,20 @@
 /* =============================================================================
  * nuspace document-surface tokens.
  *
- * This file adds NO colors. Every value below either points at a kit L2
+ * This file adds NO colors. Every value below either points at a softstone L2
  * semantic role (which already flips per theme) or is a geometry value picked
  * off the 4px grid in space-radius.md. The one color of the frame, the fill
  * of the Viewer, is in ./theme.css.
  *
- * Why this file exists at all: the kit is a compact, IDE-like kit for
+ * Why this file exists at all: softstone is a compact, IDE-like system for
  * devtools and dashboards, and it describes panels. A nuspace page is a
- * document you write in, and a document surface has vocabulary the kit has
+ * document you write in, and a document surface has vocabulary softstone has
  * never had to name - a block gutter, a grip, whole-block selection, a
  * slash menu, and a reading measure instead of a panel width. Those are the
  * tokens here.
  *
- * Layers, mirroring the kit:
- *   L2.5  :root / .dark   document roles, aliased onto kit L2 roles
+ * Layers, mirroring softstone:
+ *   L2.5  :root / .dark   document roles, aliased onto softstone L2 roles
  *   L3    @theme inline   exposed as Tailwind utility names (doc-*)
  *
  * Source docs (do not paraphrase without re-reading):
@@ -30,7 +30,7 @@
 :root {
 	/* --- Block fill --------------------------------------------------------
 	 * One quiet neutral fill, derived by alpha off --text-primary (an existing
-	 * L2 role, so it tracks the theme). The kit's own washes are made for a
+	 * L2 role, so it tracks the theme). Softstone's own washes are made for a
 	 * row, and a block can be a whole paragraph. A block shows it while its
 	 * grip is hovered and while it is selected.
 	 * --------------------------------------------------------------------- */
@@ -60,7 +60,7 @@
 	 * the inner a is the air between a control and the text.
 	 *
 	 * The left gutter holds a block's grip on its row, the right one its +,
-	 * which opens a line below it. Both are kit `IconButton`s at sm. The gutters are fixed and the content track
+	 * which opens a line below it. Both are softstone `IconButton`s at sm. The gutters are fixed and the content track
 	 * takes the rest (`minmax(0, 1fr)`), so one template serves every width:
 	 * the page caps its own width at `--doc-grid-width` and the content
 	 * stops at the measure, a narrow Viewer squeezes it and the gutters stay put.
@@ -73,7 +73,7 @@
 	 * was set at.
 	 * --------------------------------------------------------------------- */
 	--doc-air: 0.25rem; /* 4   a: the air either side of a control's slot */
-	--doc-slot: 1.5rem; /* 24  b: one control, a kit sm IconButton          */
+	--doc-slot: 1.5rem; /* 24  b: one control, a softstone sm IconButton    */
 	--doc-gutter: calc(2 * var(--doc-air) + var(--doc-slot)); /* 32 a + b + a */
 	--doc-measure: 37rem; /* 592 the content track at its widest            */
 	--doc-grid-width: calc(var(--doc-measure) + 2 * var(--doc-gutter)); /* 656 */
@@ -88,7 +88,7 @@
 /* ============================== L2.5: document roles (dark) ===============
  * Only the block fill, the drag box and the drop wash need a per-theme value: the
  * same alpha that reads on Dawn is invisible on Dusk. Everything else is an alias
- * onto a kit role that already flipped.
+ * onto a softstone role that already flipped.
  * ==========================================================================*/
 .dark {
 	--doc-hover: color-mix(in oklab, var(--text-primary) 6%, transparent);
@@ -110,8 +110,8 @@
 	 * space-radius.md §1 makes with its density-override table.
 	 *
 	 * Density rule for a document surface, stated once: horizontally it is
-	 * the kit's density (a block's inner chrome is panel chrome and uses the
-	 * kit's 32px rows). Vertically it is looser than a panel, because reading
+	 * softstone's density (a block's inner chrome is panel chrome and uses the
+	 * 32px rows). Vertically it is looser than a panel, because reading
 	 * rhythm is set by line-height, not by padding. So a block is a near-plain
 	 * box: one tiny pad top and bottom for every kind of block, enough that a
 	 * bare control never touches its neighbour, and the air comes from what

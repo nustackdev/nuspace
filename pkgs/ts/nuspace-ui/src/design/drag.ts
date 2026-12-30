@@ -1,6 +1,6 @@
 // The look of a drag.
 
-import { cn } from "@nustackdev/ui-kit";
+import { cn } from "@softstone/ui";
 
 /**
  * What every drag shows under the pointer: a small chip of the icon and title,

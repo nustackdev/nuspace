@@ -10,7 +10,7 @@
 // The row, not the anchor, is the focusable item: one tab stop for the whole
 // body (./focus.ts), the anchor out of the tab order.
 
-import { cn, IconButton, NavLink, ROVING_KEY, Shortcut } from "@nustackdev/ui-kit";
+import { cn, IconButton, NavLink, ROVING_KEY, Shortcut } from "@softstone/ui";
 import type * as React from "react";
 import { RunDot } from "../cell/RunDot";
 import { CELL_ATTR } from "../core/addPage";
@@ -32,7 +32,7 @@ import { useSidebarNav } from "./focus";
 
 /** The one thing a row may carry at its end. */
 export type Trailing =
-	/** Keys by name, always shown; the kit `Shortcut` spells them. */
+	/** Keys by name, always shown; the softstone `Shortcut` spells them. */
 	| { shortcut: readonly string[] }
 	/** A control shown on hover, on keyboard focus and while its menu is open. */
 	| { action: React.ReactNode };

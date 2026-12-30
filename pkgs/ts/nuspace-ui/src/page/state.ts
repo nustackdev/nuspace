@@ -6,8 +6,8 @@
 // in one Page copies no other's state. The editor prunes it when a Block it
 // names leaves the Page (./Page.tsx).
 
-import type { Path } from "@nustackdev/ui-core";
-import type { FocusAt } from "@nustackdev/ui-kit";
+import type { Path } from "@nustackdev/nu-ui";
+import type { FocusAt } from "@softstone/ui/markdown";
 import { patchLocal, readLocal, useLocal } from "../core/local";
 
 /**

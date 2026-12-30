@@ -11,7 +11,7 @@
 // The moves themselves are ../desk/model.ts, and what the stage does when the
 // desk it shows changes is ./router.ts.
 
-import { nodeAt, tree } from "@nustackdev/ui-kit";
+import { nodeAt, tree } from "@nustackdev/nu-ui";
 import { useSyncExternalStore } from "react";
 import {
 	type CellItem,

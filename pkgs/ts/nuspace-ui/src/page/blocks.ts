@@ -5,8 +5,7 @@
 // A record reads the rest off the node of the Run when it is asked, so the
 // editor reads a Block's facts at event time and never renders for them.
 
-import type { Path } from "@nustackdev/ui-core";
-import { nodeAt, pathKey } from "@nustackdev/ui-kit";
+import { nodeAt, type Path, pathKey } from "@nustackdev/nu-ui";
 import { useMemo } from "react";
 import { useRuns } from "../core/runs";
 

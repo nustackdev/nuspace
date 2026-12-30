@@ -18,10 +18,15 @@
 // or a `cells/<cell>`. All ids are ids of Cells, but the two `<run>`. A run node
 // without the prop `cell` is not drawn: a late frame of an ended Run can bring
 // back an empty one. Props come off the wire as they are, so read them with
-// the hooks of the kit, which coerce.
+// the hooks of nu-ui, which coerce.
 
-import type { Path } from "@nustackdev/ui-core";
-import { emit, register as kitRegister, type NodeEntry, serializeQuery } from "@nustackdev/ui-kit";
+import {
+	emit,
+	type NodeEntry,
+	type Path,
+	register as registerNode,
+	serializeQuery,
+} from "@nustackdev/nu-ui";
 
 // -- Addresses ----------------------------------------------------------------
 
@@ -77,7 +82,7 @@ export type NodeType = (typeof TYPES)[keyof typeof TYPES];
 
 /** Register what draws a node type and answers its commands. */
 export function register(type: NodeType, entry: NodeEntry): void {
-	kitRegister(type, entry);
+	registerNode(type, entry);
 }
 
 // -- Props --------------------------------------------------------------------

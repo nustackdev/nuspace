@@ -2,19 +2,9 @@
 // holds, how it ran last and what is in it. All of it is read, and nothing here
 // changes the Cell or runs it.
 
-import type { Path } from "@nustackdev/ui-core";
-import {
-	Badge,
-	Button,
-	Code,
-	Heading,
-	NavLink,
-	Text,
-	useListProp,
-	useProp,
-	useProps,
-	useStringProp,
-} from "@nustackdev/ui-kit";
+import { type Path, useListProp, useProp, useProps, useStringProp } from "@nustackdev/nu-ui";
+import { Badge, Button, Heading, NavLink, Text } from "@softstone/ui";
+import { Code } from "@softstone/ui/code";
 import { Fragment, type ReactNode } from "react";
 import { inWords, useLastRun } from "../core/lastRuns";
 import {

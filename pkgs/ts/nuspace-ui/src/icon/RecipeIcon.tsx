@@ -4,7 +4,7 @@
 // `SHUFFLE_MS`, since the page it makes gets a gricon of its own, unknown
 // until made. With reduced motion it keeps its stored icon, still.
 
-import { Icon, type IconSize } from "@nustackdev/ui-kit";
+import { Icon, type IconSize } from "@softstone/ui";
 import { useEffect, useState } from "react";
 import { EMPTY_PAGE, RECIPE_ICON, shuffleGricon } from "./defaults";
 

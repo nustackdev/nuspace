@@ -1,7 +1,7 @@
 // The dot of a Cell: green while its last Run goes, red once that failed until
 // it runs again, and none otherwise. Its label and title say it in words.
 
-import { StatusDot } from "@nustackdev/ui-kit";
+import { StatusDot } from "@softstone/ui";
 import { inWords, useLastRun } from "../core/lastRuns";
 
 export function RunDot({ cell }: { cell: string }) {

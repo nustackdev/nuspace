@@ -20,13 +20,7 @@
 // (./router.ts `navigate`), and a window of the tray stays where it is. A link
 // outside of any, as a row of the sidebar is, opens in full.
 
-import {
-	type AnchorRule,
-	defaultAnchorRule,
-	History,
-	nodeAt,
-	parseQuery,
-} from "@nustackdev/ui-kit";
+import { type AnchorRule, defaultAnchorRule, History, nodeAt, parseQuery } from "@nustackdev/nu-ui";
 import * as M from "../desk/model";
 import { closeTrayWindow, inTray, openTrayWindow, retargetTray, trayLink } from "../tray/store";
 import { cellAround, revealViewer } from "../viewer/reveal";

@@ -4,7 +4,7 @@
 // whole list, once it listens and whenever it is another one. A Cell that only
 // goes from one place to another sends nothing.
 
-import { useNodeSelect } from "@nustackdev/ui-kit";
+import { useNodeSelect } from "@nustackdev/nu-ui";
 import { useEffect, useRef } from "react";
 import { openWindows, trayLink, useTrays } from "../tray/store";
 import { linksOf, useRoute } from "./router";

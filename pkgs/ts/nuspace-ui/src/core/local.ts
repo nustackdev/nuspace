@@ -13,8 +13,7 @@
 // notes state: interaction state that no other Nu code reads does not go near
 // python.
 
-import type { Path } from "@nustackdev/ui-core";
-import { nodeAt, tree, useNodeSelect } from "@nustackdev/ui-kit";
+import { nodeAt, type Path, tree, useNodeSelect } from "@nustackdev/nu-ui";
 
 /** The reserved prop. Never written by the wire, never read by it. */
 const LOCAL = "local";
