@@ -185,6 +185,6 @@ def test_items_and_the_cells_in_them():
     held = {"a": one("x", recent=link("y", tab="1")), "b": strip(["y", "z"])}
     assert entries(held) == held
     assert entries([{"id": id, **item} for id, item in held.items()]) == held
-    assert cells_of({"d": {"entries": held}, "e": {"name": "None"}}) == ["x", "y", "z"]
-    assert cells_of(None) == []
+    assert cells_of(held) == ("x", "y", "z")
+    assert cells_of(None) == ()
     assert listed({**held, "c": {"kind": "none"}}) == [{"id": id, **held[id]} for id in held]

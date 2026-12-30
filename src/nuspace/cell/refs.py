@@ -45,6 +45,16 @@ class CellsRef(Emits, ui.DictCollectionRef):
         """Say how a Cell that is listed looks, as :func:`~.look.row` has it."""
         return self._write("cell/", id, row)
 
+    def show_rows(self, rows: nu.DictArg[str, dict | None]) -> nu.Nu:
+        """:meth:`show_row` of several in one go, by the id of the Cell."""
+        named = (
+            nu.Dict(rows)
+            .items()
+            .iter()
+            .map(lambda one: nu.Tuple.of(nu.Str("cell/") + nu.Tuple(one)[0], nu.Tuple(one)[1]))
+        )
+        return Write(self, nu.dict(named.to_list()))
+
     def _write(self, prefix: str, id: nu.StrArg, value: object) -> nu.Nu:
         return Write(self, nu.dict(nu.List.of(nu.Tuple.of(nu.Str(prefix) + id, value))))
 

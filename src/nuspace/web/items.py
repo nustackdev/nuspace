@@ -119,18 +119,17 @@ def items(held: Mapping[str, dict] | None) -> list[dict]:
     return [{"id": id, **item} for id, item in (held or {}).items() if _is_item(item)]
 
 
-def cells_of(desks: Mapping[str, Mapping] | None) -> list[str]:
-    """All Cells that a link on one of ``desks`` leads to, each once."""
+def cells_of(held: Mapping[str, dict] | None) -> tuple[str, ...]:
+    """All Cells that a link on a desk leads to, each once, and the same in whatever order its items are."""
     links = (
         pane[link]["cell"]
-        for desk in (desks or {}).values()
-        for item in (desk.get("entries") or {}).values()
+        for item in (held or {}).values()
         if _is_item(item)
         for pane in _panes(item)
         for link in ("original", "recent")
         if link in pane
     )
-    return list(dict.fromkeys(links))
+    return tuple(sorted(set(links)))
 
 
 CellsOf = nu.host(cells_of, name="CellsOf")

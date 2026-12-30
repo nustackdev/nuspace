@@ -127,17 +127,26 @@ def _follow(id: nu.Ref) -> nu.Nu:
     return nu.TryCatch(shown, finally_=nu.TryCatch(Tab.desks.show_desk(id, None), catch=nu.Noop()))
 
 
-def _list(id: nu.Ref) -> nu.Nu:
-    """Say how a Cell that is on a desk looks, for as long as this runs. ``None`` while it isn't in the space."""
-    cell = Cell.from_id(id)
-    said = nu.If(cell.path().is_null(), None, row(cell))
-    # Not of one that is deleted by now.
-    inside = nu.OnAnyEach(
-        Cells.of(id).to_list(), lambda one: Cell.from_id(one).on_children_change()
-    )
-    follows = follow_looks(nu.List.of(id), Tab.cells.show_row(id, kv.atomic(said)), inside)
-    there = Tab.runs.tell(last_runs(nu.List.of(id))) >> follows
-    return nu.IfDo(cell.exists(), there, Tab.cells.show_row(id, None))
+def _follow_cells(id: nu.Ref) -> nu.Nu:
+    """Say how the Cells on one desk look, for as long as this runs. ``None`` for one that isn't in the space.
+
+    All in one go, and again as one of them changes: a window that opens waits for these too.
+    """
+
+    def said(id: nu.Ref) -> nu.Nu:
+        cell = Cell.from_id(id)
+        return nu.Tuple.of(id, nu.If(cell.path().is_null(), None, row(cell)))
+
+    def follows(cells: nu.Ref) -> nu.Nu:
+        ids = nu.List(cells)
+        inside = nu.OnAnyEach(
+            Cells.of(ids).to_list(), lambda one: Cell.from_id(one).on_children_change()
+        )
+        rows = nu.dict(kv.atomic(ids.iter().map(said).to_list()))
+        return Tab.runs.tell(last_runs(ids)) >> follow_looks(ids, Tab.cells.show_rows(rows), inside)
+
+    cells = CellsOf(kv.atomic(nu.Fallback(_kept()[id].entries.extract(), {})))
+    return nu.ReconcileLatest(cells, kv.atomic(_kept().on_child_change(id)), follows)
 
 
 def desks() -> nu.Nu:
@@ -172,7 +181,5 @@ def desks() -> nu.Nu:
         nu.ReactEvery(asks, ask),
         nu.ReconcileLatestEach(ids, change, _follow),
         nu.Reconcile(order_change, ref.show_order(ids)),
-        nu.ReconcileLatestEach(
-            CellsOf(kv.atomic(_kept().extract())), kv.atomic(_kept().on_change()), _list
-        ),
+        nu.ReconcileLatestEach(ids, change, _follow_cells),
     )
