@@ -92,6 +92,11 @@ export function knownDesks(): Desks | null {
 	return desks;
 }
 
+/** The ids of the desks, as the sidebar has them. One can be there before its desk is. */
+export function deskOrder(): readonly string[] {
+	return order;
+}
+
 /** Hear every change, with how the desks were before. */
 export function onDesks(cb: (was: Desks | null) => void): () => void {
 	readers.add(cb);
@@ -102,9 +107,8 @@ export function useDesks(): Desks | null {
 	return useSyncExternalStore(onDesks, knownDesks);
 }
 
-/** The ids of the desks, as the sidebar has them. One can be there before its desk is. */
 export function useDeskOrder(): readonly string[] {
-	return useSyncExternalStore(onDesks, () => order);
+	return useSyncExternalStore(onDesks, deskOrder);
 }
 
 // -- Writing --------------------------------------------------------------------

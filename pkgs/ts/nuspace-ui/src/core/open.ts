@@ -30,6 +30,9 @@ import {
 } from "./router";
 import { emitViewers, type Item, type Link, type Params } from "./wire";
 
+/** On a link to a strip: the Cell of the pane that gets the focus there. */
+export const PANE_ATTR = "data-opens-pane";
+
 /** Where a Cell shows. */
 export type Where =
 	| { kind: "none" }
@@ -109,8 +112,11 @@ export const openRule: AnchorRule = (href, gesture, anchor, event) => {
 	const to = resolve({ path: pathname, query: params });
 	const from = cellAround(anchor);
 	if (to.kind === "solo") follow({ cell: to.cell, params: to.params }, from);
-	else if (to.kind === "item") openItem(to.desk, to.item.id);
-	else if (
+	else if (to.kind === "item") {
+		const pane = anchor.getAttribute(PANE_ATTR);
+		if (pane) openPane(to.desk, to.item.id, pane);
+		else openItem(to.desk, to.item.id);
+	} else if (
 		to.kind === "pending" &&
 		shape.kind === "path" &&
 		currentRoute().kind === "item" &&

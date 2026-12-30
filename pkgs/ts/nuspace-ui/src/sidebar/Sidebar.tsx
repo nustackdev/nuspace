@@ -1,10 +1,11 @@
-// The sidebar: the whole left column. Top to bottom: the header, New page, the
-// tree of the space, the footer. The header and footer are fixed bars, what is
+// The sidebar: the whole left column. Top to bottom: the header, New desk and
+// New page, a folder for each desk, the tree of the space, the footer. The header and footer are fixed bars, what is
 // between them scrolls.
 //
 // The tree is lazy: the server sends the first Cells at the top and in every
-// unfolded one, and nothing below a folded one. Selected is the row of the
-// Cell on the stage. Until the first ones land, rows stand in for them.
+// unfolded one, and nothing below a folded one. Selected is the row of what is
+// on the stage: that of a Cell in the tree when it shows by itself, and on a desk
+// that of its item or the pane in focus there. Until the first ones land, rows stand in for them.
 //
 // The width and the fold of the column are the shell's split panel it sits in
 // (../shell/Shell.tsx). Folded, it stays mounted: the Add page popup lives
@@ -14,7 +15,7 @@ import { ScrollArea, Skeleton, useProps } from "@nustackdev/ui-kit";
 import { ChevronsDownUp, FilePlus, Plus } from "lucide-react";
 import { useMemo } from "react";
 import { NEW_PAGE_KEYS, openAddPage } from "../core/addPage";
-import { useFocusedCell } from "../core/router";
+import { useRoute } from "../core/router";
 import { CELLS, ROOT } from "../core/wire";
 import {
 	sidebarAside,
@@ -28,7 +29,10 @@ import {
 import { ActionRow } from "./ActionRow";
 import { AddPage } from "./AddPage";
 import { CellsTree } from "./CellsTree";
+import { DeskFolders, folderKeys, useFolders } from "./DeskFolders";
 import { SidebarFocusContext, useSidebarFocus } from "./focus";
+import { selectedKey, useFolds } from "./folders";
+import { NEW_DESK_KEY, NewDesk } from "./NewDesk";
 import { SidebarFooter } from "./SidebarFooter";
 import { SidebarHeader } from "./SidebarHeader";
 import { SectionAction, SidebarSection, useSectionFold } from "./SidebarSection";
@@ -42,15 +46,22 @@ export function Sidebar() {
 	const cells = useProps(CELLS);
 	const [unfolded, fold] = useUnfolded();
 	const [folded, foldSection] = useSectionFold("pages");
-	const cell = useFocusedCell();
+	const route = useRoute();
+	const folders = useFolders();
+	const folds = useFolds();
+	const cell = route.kind === "solo" ? route.cell : "";
+	const selected =
+		route.kind === "item" ? selectedKey(route.desk, route.item, route.focus, folds) : cell;
 	const loading = branch(cells, ROOT) === null;
 	const rows = useMemo(() => treeRows(cells, unfolded), [cells, unfolded]);
 
 	// Every row of the body, in the order it is drawn: what the arrows walk.
 	const keys = useMemo(() => {
-		return loading || folded ? [NEW_KEY] : [NEW_KEY, ...rows.map(rowKey)];
-	}, [loading, folded, rows]);
-	const focus = useSidebarFocus(keys, keys.includes(cell) ? cell : null);
+		const top = [NEW_DESK_KEY, NEW_KEY];
+		if (loading) return top;
+		return [...top, ...folderKeys(folders), ...(folded ? [] : rows.map(rowKey))];
+	}, [loading, folders, folded, rows]);
+	const focus = useSidebarFocus(keys, keys.includes(selected) ? selected : null);
 
 	return (
 		<aside aria-label="Sidebar" className={sidebarAside}>
@@ -75,6 +86,7 @@ export function Sidebar() {
 						onKeyDown={focus.onKeyDown}
 					>
 						<SidebarSection label="New">
+							<NewDesk />
 							<ActionRow
 								rowKey={NEW_KEY}
 								label="New page"
@@ -83,6 +95,7 @@ export function Sidebar() {
 								onClick={() => openAddPage()}
 							/>
 						</SidebarSection>
+						{loading ? null : <DeskFolders folders={folders} cells={cells} selected={selected} />}
 						{loading ? (
 							<SidebarSkeleton />
 						) : (

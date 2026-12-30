@@ -82,12 +82,14 @@ export const deskColumn = "relative flex h-full shrink-0 flex-col";
 /**
  * A pane: its share of the column's height, set inline as flex grow. Holds the
  * share resize handle under it. Which one has the focus shows in its name
- * alone, never on an edge: the names of the others are a tier back.
+ * alone, never on an edge: the names of the others are a tier back,
+ * and what is on the right of their headers shows on hover only.
  */
 export const deskPane = cn(
 	"relative flex min-h-0 basis-0",
 	"[&:not([data-focused])_[data-drag-title]]:font-normal",
 	"[&:not([data-focused])_[data-drag-title]]:text-text-muted",
+	"[&:not([data-focused],:hover)_[data-viewer-actions]:not(:focus-within,:has([data-state=open]))]:opacity-0",
 );
 
 /**

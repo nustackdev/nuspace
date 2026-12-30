@@ -1,10 +1,11 @@
 // The row: the one line everything in the sidebar is. An icon lane, a label,
 // and one optional trailing thing, a shortcut or hover actions (`RowAction`).
 //
-// A row with a `place` is a Cell in the tree: its label is a real anchor, so
-// the shell's anchor catcher takes a plain click and a Cmd click stays the
-// browser's, and Enter or Space on the row clicks it the same way. A
-// right-click on it opens its menu. A row without one is a button.
+// A row with a `place` is a Cell in the tree, and one with a `link` is what is
+// on a desk: its label is a real anchor, so the shell's anchor catcher takes a
+// plain click and a Cmd click stays the browser's, and Enter or Space on the
+// row clicks it the same way. A right-click on a Cell in the tree opens its
+// menu. A row without either is a button.
 //
 // The row, not the anchor, is the focusable item: one tab stop for the whole
 // body (./focus.ts), the anchor out of the tab order.
@@ -13,6 +14,7 @@ import { cn, IconButton, NavLink, ROVING_KEY, Shortcut } from "@nustackdev/ui-ki
 import type * as React from "react";
 import { RunDot } from "../cell/RunDot";
 import { PAGE_ATTR } from "../core/addPage";
+import { PANE_ATTR } from "../core/open";
 import { cellHref } from "../core/wire";
 import {
 	sidebarHoverAction,
@@ -47,14 +49,31 @@ export type TreePlace = {
 	open: boolean | undefined;
 };
 
+/** Where the row of a desk leads. */
+export type DeskLink = {
+	href: string;
+	/** The Cell whose last Run its dot says, if it is of one. */
+	cell?: string;
+	/** Whether that shows a step back, as one that isn't in the space. */
+	quiet?: boolean;
+	/** Whether what is under it shows. Undefined for one with nothing under it. */
+	open?: boolean;
+	/** The Cell of the pane that gets the focus there. */
+	pane?: string;
+};
+
 export type SidebarRowProps = {
 	/** What the body's focus addresses this row by. Unique in the sidebar. */
 	rowKey: string;
 	/** The icon lane: a glyph, or for a tree row the icon and the chevron that swaps in. */
 	icon: React.ReactNode;
 	label: string;
-	/** For the row of a Cell, which is a link. Left out, the row is a button. */
+	/** For the row of a Cell in the tree, which is a link. */
 	place?: TreePlace;
+	/** For the row of something on a desk, a link too. Without either the row is a button. */
+	link?: DeskLink;
+	/** Between the icon and the label. */
+	lead?: React.ReactNode;
 	/** How deep it is in the tree. Left out for a row outside it. */
 	depth?: number;
 	selected?: boolean;
@@ -73,6 +92,8 @@ export function SidebarRow({
 	icon,
 	label,
 	place,
+	link = place && { ...place, href: cellHref(place.cell), quiet: !place.page },
+	lead,
 	depth,
 	selected = false,
 	trailing,
@@ -90,7 +111,7 @@ export function SidebarRow({
 		if (e.key !== "Enter" && e.key !== " ") return;
 		e.preventDefault();
 		// The link's own click, so the anchor catcher reads it.
-		if (place) e.currentTarget.querySelector("a")?.click();
+		if (link) e.currentTarget.querySelector<HTMLElement>("[data-row-link]")?.click();
 		else onClick?.();
 	};
 
@@ -102,7 +123,7 @@ export function SidebarRow({
 			tabIndex={tabKey === rowKey ? 0 : -1}
 			{...{ [ROVING_KEY]: rowKey, [PAGE_ATTR]: place?.page ? place.cell : undefined }}
 			aria-selected={selected}
-			aria-expanded={place?.open}
+			aria-expanded={link?.open}
 			aria-level={depth === undefined ? undefined : depth + 1}
 			aria-posinset={place?.pos}
 			aria-setsize={place?.size}
@@ -116,20 +137,23 @@ export function SidebarRow({
 			<span data-drag-icon className={sidebarLane}>
 				{icon}
 			</span>
-			{place ? (
+			{lead}
+			{link ? (
 				<NavLink
 					size="sm"
 					active={selected}
-					href={cellHref(place.cell)}
+					href={link.href}
+					data-row-link=""
+					{...{ [PANE_ATTR]: link.pane }}
 					tabIndex={-1}
 					// The row is what is dragged, never its address.
 					draggable={false}
-					className={sidebarLink(place.page)}
+					className={sidebarLink(!link.quiet)}
 				>
 					<span data-drag-title className={sidebarTitle}>
 						{label}
 					</span>
-					<RunDot cell={place.cell} />
+					{link.cell ? <RunDot cell={link.cell} /> : null}
 				</NavLink>
 			) : (
 				<span className={sidebarLabel}>

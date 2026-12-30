@@ -140,6 +140,12 @@ export const sidebarRailScroll = "min-h-0 flex-1";
 /** The icons, one column, a hairline apart like the sidebar's rows. */
 export const sidebarRailBody = "flex flex-col items-center gap-px py-1";
 
+/** Between the desks and the Pages: a short hairline, 8px of room each side. */
+export const sidebarRailDivider = "my-2 h-px w-5 shrink-0 border-0 bg-border-subtle";
+
+/** A desk's first letter, where a Page has its icon. */
+export const sidebarRailMonogram = "select-none text-sm font-medium leading-none";
+
 /** One icon: a row's look squeezed to its icon, the same selected fill. */
 export function sidebarRailItem(selected: boolean): string {
 	return cn(
@@ -181,6 +187,9 @@ export const sidebarSectionTitle = cn(
 export const sidebarSectionTitleButton = "group-hover/section:text-text-secondary";
 
 export const sidebarSectionLabel = "truncate";
+
+/** Rename in place of the title, on the kit's `InlineEdit` shrunk to the line. */
+export const sidebarInput = "h-6 min-w-0 flex-1 px-1 py-0 text-sm";
 
 /** The fold chevron after the title, shown while the title line is hovered. */
 export function sidebarSectionChevron(open: boolean): string {
@@ -335,6 +344,16 @@ export const sidebarHoverAction = cn(
  */
 export const sidebarRowAction = sidebarControlWash;
 
+/**
+ * The icon of the original on a desk's row that was navigated, as a control on
+ * a kit `IconButton ghost xs` in the icon lane: a click resets the row. The
+ * glyph keeps an icon's 16px, not the kit's xs 12px.
+ */
+export const sidebarResetIcon = cn(sidebarControlWash, "rounded-sm [&_svg]:size-4");
+
+/** The slash between that icon and the name of what shows now. */
+export const sidebarCrumbSlash = "mr-1.5 shrink-0 select-none text-text-muted";
+
 /* ============================== Drop ===================================== */
 
 /** Wrapper around a drop row: what its drop hint positions against. */
@@ -370,7 +389,10 @@ export const sidebarDropRefused = cn(
 	sidebarDropQuiet,
 );
 
-/** The line on the gap a drop between rows lands in, above or under its row's box. */
+/**
+ * The line on the gap a drop between rows lands in, above or under its row's
+ * box, or that of a desk's title when desks are put in order.
+ */
 export function sidebarDropGap(edge: "before" | "after"): string {
 	return cn(
 		"pointer-events-none absolute right-0 z-10 h-0.5 rounded-full bg-accent",
@@ -421,8 +443,8 @@ export function sidebarDropHintAt(refused: boolean): string {
 export const sidebarDragging = "opacity-50";
 
 /**
- * The space under the last tree row: a drop here moves the row to the top
- * level, last. It lies over the gap to what is under the section and takes no
+ * The space under the last row of the tree or a desk: a drop here lands at its
+ * top level, last. It lies over the gap to what is under the section and takes no
  * room of its own.
  */
 export const sidebarDropTail = "relative -mt-px -mb-2.5 h-2.5 shrink-0";

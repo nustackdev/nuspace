@@ -3,7 +3,15 @@
 // end. Both say what the drop does as a glyph and a word.
 
 import { cn } from "@nustackdev/ui-kit";
-import { ArrowUpDown, Ban, CornerDownRight, type LucideIcon } from "lucide-react";
+import {
+	ArrowUpDown,
+	Ban,
+	Columns2,
+	CornerDownRight,
+	type LucideIcon,
+	Pin,
+	Rows2,
+} from "lucide-react";
 import {
 	sidebarDropGap,
 	sidebarDropGapHint,
@@ -14,7 +22,11 @@ import {
 import type { Hint, HintIcon } from "./drag";
 
 const GLYPHS: Record<HintIcon, LucideIcon> = {
+	pin: Pin,
 	move: ArrowUpDown,
+	side: Columns2,
+	column: Columns2,
+	place: Rows2,
 	inside: CornerDownRight,
 	refused: Ban,
 };

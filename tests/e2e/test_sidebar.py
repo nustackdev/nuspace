@@ -91,11 +91,11 @@ async def test_the_sidebar_by_mouse_by_keys_and_as_others_change_it(tmp_path, br
         await expect(window).to_have_url(f"{at}/c/growth/team/page")
         await shows("growth", "team", "page", "plan")
 
-        # Folded to the rail, which has the Pages at the top.
+        # Folded to the rail, which has the desks and the Pages at the top.
         rail = window.locator("aside:visible").get_by_role("link")
         await keys.press("Control+Backslash")
         await expect(rows).to_have_count(0)
-        await expect(rail).to_have_count(2)
+        await expect(rail).to_have_count(3)
         await rail.last.click()
         await expect(window).to_have_url(f"{at}/c/plan")
         await keys.press("Control+Backslash")

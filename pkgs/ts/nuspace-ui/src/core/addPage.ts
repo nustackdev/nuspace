@@ -16,11 +16,17 @@ register(TYPES.sidebar, { handlers: { [PAGE_ADDED]: added } });
 
 /** The Page the new one goes in, or `ROOT`. Null while the popup is shut. */
 let parent: string | null = null;
+/** What to do with the new one once it is there. */
+let then: (page: string) => void = show;
 const subscribers = new Set<() => void>();
 
 function subscribe(cb: () => void): () => void {
 	subscribers.add(cb);
 	return () => subscribers.delete(cb);
+}
+
+function show(page: string): void {
+	History.push(cellHref(page));
 }
 
 function set(next: string | null): void {
@@ -29,8 +35,9 @@ function set(next: string | null): void {
 	for (const cb of subscribers) cb();
 }
 
-/** Open the popup for a Page in `parent`, at the top when left out. */
-export function openAddPage(parent: string = ROOT): void {
+/** Open the popup for a Page in `parent`, at the top when left out. The new one opens, or `done` gets it. */
+export function openAddPage(parent: string = ROOT, done: (page: string) => void = show): void {
+	then = done;
 	set(parent);
 }
 
@@ -48,10 +55,11 @@ export function useAddParent(): string | null {
 	);
 }
 
-/** Make a Page of `recipe` in `parent`, and open it once it is there. */
+/** Make a Page of `recipe` in `parent`, as the popup was opened for. */
 export function addPage(recipe: string, parent: string): void {
+	const done = then;
 	const token = awaitAdded((page) => {
-		if (page) History.push(cellHref(page));
+		if (page) done(page);
 	});
 	emitSidebar("page.add", { token, recipe, parent });
 }

@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Make, rename and order desks in the sidebar, and drag cells between them
 - Drop any cell on the stage: beside, above, below, or in full
 - Pages show side by side and stacked on a desk, each item with an address
 - Add desks to a space, with one called Favorites, the same in all windows

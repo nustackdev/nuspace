@@ -120,7 +120,7 @@ export function ViewerHeader({
 					</BreadcrumbItem>
 				</BreadcrumbList>
 			</Breadcrumb>
-			<div className={viewerHeaderActions}>
+			<div data-viewer-actions="" className={viewerHeaderActions}>
 				{missing ? null : (
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>

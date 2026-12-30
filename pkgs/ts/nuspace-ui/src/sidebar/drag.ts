@@ -63,7 +63,8 @@ import type { Props } from "@nustackdev/ui-core";
 import type * as React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { emitSidebar, ROOT } from "../core/wire";
-import { dragSource } from "../drag/payload";
+import { type Does, dropSays, type Target } from "../desk/dnd";
+import { dragSource, type Payload } from "../drag/payload";
 import { branch, type CellRow, type TreeRow } from "./tree";
 
 export type DropEdge = "before" | "after" | "into";
@@ -80,10 +81,16 @@ export type Move = { into: string; before: string };
 // -- What a drop says ---------------------------------------------------------
 
 /** The glyph a hint leads with. */
-export type HintIcon = "move" | "inside" | "refused";
+export type HintIcon = Does | "inside" | "refused";
 
 /** What a drop mark says: a label and its glyph. */
 export type Hint = { label: string; icon: HintIcon };
+
+/** What a drop on a desk says. */
+export function deskHint(payload: Payload | null, target: Target): Hint {
+	const { does, label } = dropSays(payload, target);
+	return { label, icon: does };
+}
 
 /** Into a row of the dragged row's own subtree. */
 const INTO_ITSELF: Hint = { label: "Can't move into itself", icon: "refused" };
@@ -107,10 +114,10 @@ export function blockHint(refused: string | null): Hint {
 
 // -- The row under the pointer -----------------------------------------------
 
-/** On each drop row's box: the id of its Cell. */
+/** On each drop row's box: the id of its Cell, or its key on a desk. */
 export const DROP_ROW = "data-drop-row";
 
-/** On the space under the last tree row. */
+/** On the space under the last row of the tree or a desk. */
 export const DROP_TAIL = "data-drop-tail";
 
 /** One indent step of the tree, px: `sidebarIndent`'s 1.25rem. */
@@ -134,7 +141,7 @@ export const SETTLE_MS = 300;
  * row tells whether it is over. `reset` forgets the row, so coming back to it
  * waits again.
  */
-function useSettle(): { settled: (key: string) => boolean; reset: () => void } {
+export function useSettle(): { settled: (key: string) => boolean; reset: () => void } {
 	const on = useRef<{ key: string; since: number } | null>(null);
 	const settled = useCallback((key: string) => {
 		const now = Date.now();
@@ -169,7 +176,7 @@ export function edgeHolds(
  * The drop row (`DROP_ROW`) in `within` a drag event is over, as drawn, and
  * the pointer's `y` down it. Null over no row: the aim holds.
  */
-function rowAt(
+export function rowAt(
 	e: Pick<React.DragEvent, "target" | "clientY">,
 	within: Element,
 ): { id: string | null; y: number; height: number } | null {
