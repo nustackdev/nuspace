@@ -10,8 +10,8 @@
 //   Open in tray          not on a touch device, which has none
 //   Copy link             its permalink, which survives renames and moves, with
 //                         the params it shows with
-//   Add page inside       only of a Page. Off a row the new one opens in full, off a
-//                         Viewer in its place
+//   Add page inside       off a row the new one opens in full, off a Viewer in its
+//                         place
 //   Restart               only of a Page that is open: no other one runs here
 
 import {
@@ -69,8 +69,6 @@ const CONTEXT = {
 /** What a menu is of. */
 export type MenuOf = {
 	cell: string;
-	/** Whether it is a Page. */
-	page: boolean;
 	/** Whether it is the menu of a Viewer, which then shows what is made from it, as it does a link. */
 	inViewer?: boolean;
 };
@@ -79,12 +77,7 @@ export type MenuOf = {
 export const OPEN_IN_TRAY = "Open in tray";
 
 /** Mounted as its menu opens, so what is open and where is read then. */
-function Items({
-	cell,
-	page,
-	inViewer,
-	parts,
-}: MenuOf & { parts: typeof DROPDOWN | typeof CONTEXT }) {
+function Items({ cell, inViewer, parts }: MenuOf & { parts: typeof DROPDOWN | typeof CONTEXT }) {
 	const { Item, Separator, Shortcut } = parts;
 	const touch = useTouch();
 	const where = whereIs(cell).kind;
@@ -125,13 +118,11 @@ function Items({
 				<Link />
 				Copy link
 			</Item>
-			{page ? (
-				<Item onSelect={add}>
-					<Plus />
-					Add page inside
-					<Shortcut keys={NEW_INSIDE_KEYS} />
-				</Item>
-			) : null}
+			<Item onSelect={add}>
+				<Plus />
+				Add page inside
+				<Shortcut keys={NEW_INSIDE_KEYS} />
+			</Item>
 			{isOpenPage(cell) ? (
 				<Item onSelect={() => emitPages("page.restart", { page: cell })}>
 					<RotateCcw />

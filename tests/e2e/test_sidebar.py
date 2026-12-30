@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from opened import OpenedSpace
 from playwright.async_api import expect
@@ -18,7 +20,10 @@ async def test_the_sidebar_by_mouse_by_keys_and_as_others_change_it(tmp_path, br
     space = OpenedSpace(tmp_path / "it")
     at = f"http://127.0.0.1:{space.port}"
     window = await browser.new_page()
-    keys, rows = window.keyboard, window.locator("[data-row-page]:visible")
+    keys = window.keyboard
+    # Of the Pages alone.
+    other = re.compile(r"^(sys|web|markdown)$")
+    rows = window.locator("[data-row-cell]:visible").filter(has_not_text=other)
 
     async def page(name, parent=ROOT):
         (id,) = await space.run(nuspace.add("nuspace.page", parent))

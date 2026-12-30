@@ -8,8 +8,6 @@ from nucell.cell import Cell, Cells
 from nucell.store import ROOT
 from nuspace.page import is_page
 
-from .move import is_fixed
-
 
 __all__ = ["follow_looks", "look", "on_row_change", "row", "trail"]
 
@@ -36,8 +34,8 @@ def look(cell: Cell) -> dict[str, nu.Nu]:
 
 
 def row(cell: Cell) -> nu.Dict:
-    """What a list says of a Cell. ``inside`` is whether it has children, ``fixed`` whether it stays where it is."""
-    return nu.Dict.of(**look(cell), inside=cell.first_child().exists(), fixed=is_fixed(cell))
+    """What a list says of a Cell. ``inside`` is whether it has children."""
+    return nu.Dict.of(**look(cell), inside=cell.first_child().exists())
 
 
 def on_row_change(cell: Cell) -> nu.Nu:

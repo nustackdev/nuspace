@@ -1,4 +1,4 @@
-"""Moving Cells in the sidebar: where they land, under which name, and what stays where it is."""
+"""Moving Cells in the sidebar: where they land, under which name, and what is refused."""
 
 from __future__ import annotations
 
@@ -79,10 +79,8 @@ async def test_a_cell_moves_with_all_inside_it_and_its_page_goes_on(tmp_path):
         # All of it is refused, and nothing is written.
         gone = await made(ROOT, "gone")
         await space.run(Cell.from_id(gone).detach())
-        ctl = await space.run(nu.Str(Cell.from_path("/sys/ctl")))
         for cell, into in (
-            *((team, team), (team, plan), (text, team), (sys, team), (web, ROOT), (ctl, ROOT)),
-            *((plan, sys), (plan, ctl), (plan, text), (plan, gone), (gone, ROOT), (plan, "nope")),
+            *((team, team), (team, plan), (plan, gone), (gone, ROOT), (plan, "nope")),
             *(("nope", plan), (ROOT, plan)),
         ):
             await move(cell, into)
@@ -90,11 +88,20 @@ async def test_a_cell_moves_with_all_inside_it_and_its_page_goes_on(tmp_path):
         await lists(ROOT, "page-2-2", "sys", "web", "team", "page-2", "plan")
         assert await inside(team) == ["page", "notes"]
         assert await inside(page) == ["markdown"]
-        assert await inside(ctl) == []
-        assert "ctl" in await inside(sys)
-        assert window.tree[CELLS][f"cell/{sys}"]["fixed"] is True
-        assert window.tree[CELLS][f"cell/{plan}"]["fixed"] is False
-    assert space.said.read_text().count("could not do it") == 14
+
+        # A Block and what runs the space move as any other, and take any other in.
+        await move(text, team)
+        await lists(team, "page", "notes", "markdown")
+        await move(plan, text)
+        await lists(ROOT, "page-2-2", "sys", "web", "team", "page-2")
+        assert await inside(text) == ["plan"]
+        await move(notes, web)
+        await lists(team, "page", "markdown")
+        assert "notes" in await inside(web)
+        await move(sys, team)
+        await lists(ROOT, "page-2-2", "web", "team", "page-2")
+        await lists(team, "page", "markdown", "sys")
+    assert space.said.read_text().count("could not do it") == 7
 
 
 async def test_what_is_open_hears_of_those_above_it_after_a_move(tmp_path):

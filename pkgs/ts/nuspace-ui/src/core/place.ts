@@ -74,6 +74,12 @@ export function usePlace(cell: string): Place {
 	};
 }
 
+/** Whether `cell` was asked for and isn't in the space. Not a hook: for a handler. */
+export function isMissing(cell: string): boolean {
+	const missing = nodeAt(VIEWERS)?.props.missing as string[] | undefined;
+	return missing?.includes(cell) ?? false;
+}
+
 /** Whether `cell` is open and runs as a Page. Not a hook: for a handler. */
 export function isOpenPage(cell: string): boolean {
 	const runs = nodeAt(PAGES)?.children.values() ?? [];

@@ -7,7 +7,7 @@ import { NodeView, TooltipProvider } from "@nustackdev/ui-kit";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { PAGE_ATTR } from "../../core/addPage";
+import { CELL_ATTR } from "../../core/addPage";
 import { ROOT, type Row } from "../../core/wire";
 import { block, openSpace, page, type Space } from "../../testing/space";
 import "../PageRun";
@@ -253,10 +253,10 @@ describe("aiming within its page and onto the sidebar", () => {
 	const root = pageDom();
 	const from = { root, layout: () => L, moves: true };
 
-	/** A Page in the sidebar. */
+	/** A Cell in the sidebar. */
 	function row(cell: string): HTMLElement {
 		const label = document.createElement("span");
-		div({ [PAGE_ATTR]: cell }, { left: 0, top: 0, width: 200, height: 28 }, label);
+		div({ [CELL_ATTR]: cell }, { left: 0, top: 0, width: 200, height: 28 }, label);
 		return label;
 	}
 
@@ -285,12 +285,14 @@ describe("aiming within its page and onto the sidebar", () => {
 		expect(aimAt(a, from, 340, 170)).toBeNull();
 	});
 
-	it("onto a page in the sidebar moves there, and its own refuses", () => {
+	it("onto a cell in the sidebar moves there, but not onto its own page or itself", () => {
 		under = row("p2");
-		expect(aimAt(a, from, 10, 10)).toEqual({ page: "p2", refused: null });
+		expect(aimAt(a, from, 10, 10)).toEqual({ into: "p2", refused: null });
 		expect(aimAt(a, { ...from, moves: false }, 10, 10)).toBeNull();
 		under = row("p1");
-		expect(aimAt(a, from, 10, 10)).toEqual({ page: "p1", refused: ALREADY_HERE });
+		expect(aimAt(a, from, 10, 10)).toEqual({ into: "p1", refused: ALREADY_HERE });
+		under = row("a");
+		expect(aimAt(a, from, 10, 10)).toBeNull();
 	});
 });
 
@@ -396,13 +398,13 @@ describe("a drag off a block's grip", () => {
 		expect(row("a").hasAttribute(LAYOUT_ROW)).toBe(false);
 	});
 
-	it("onto a page in the sidebar asks for the move", () => {
+	it("onto a cell in the sidebar asks for the move", () => {
 		open();
 		press("c", 0, 110);
-		under = div({ [PAGE_ATTR]: "q" }, { left: 0, top: 0, width: 200, height: 28 });
+		under = div({ [CELL_ATTR]: "q" }, { left: 0, top: 0, width: 200, height: 28 });
 		send(at("pointermove", 10, 10));
 		send(at("pointerup", 10, 10));
-		expect(space.heard).toMatchObject([{ event: "membership.move", block: "c", page: "q" }]);
+		expect(space.heard).toMatchObject([{ event: "membership.move", block: "c", into: "q" }]);
 	});
 
 	it("that never travels opens the menu and moves nothing", () => {

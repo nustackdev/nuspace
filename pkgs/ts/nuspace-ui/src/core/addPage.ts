@@ -1,6 +1,6 @@
 // Where a new Page goes, and the keys that ask for one.
 //
-// The header's `+`, the New page row, a row's `+`, the menu of a Page and the
+// The header's `+`, the New page row, a row's `+`, the menu of a Cell and the
 // empty stage all open one popup (../sidebar/AddPage.tsx), and so do the
 // keys, from anywhere. So the request is a store of its own, not a prop, and in
 // core, so that none of them imports another's folder for it.
@@ -8,13 +8,13 @@
 import { History, isMac } from "@nustackdev/ui-kit";
 import { useEffect, useSyncExternalStore } from "react";
 import { added, awaitAdded } from "./answers";
-import { isOpenPage } from "./place";
+import { isMissing } from "./place";
 import { focusedCell } from "./router";
 import { cellHref, emitSidebar, PAGE_ADDED, ROOT, register, TYPES } from "./wire";
 
 register(TYPES.sidebar, { handlers: { [PAGE_ADDED]: added } });
 
-/** The Page the new one goes in, or `ROOT`. Null while the popup is shut. */
+/** The Cell the new one goes in, or `ROOT`. Null while the popup is shut. */
 let parent: string | null = null;
 /** What to do with the new one once it is there. */
 let then: (page: string) => void = show;
@@ -70,19 +70,19 @@ export const NEW_PAGE_KEYS = ["mod", "alt", "N"] as const;
 /** The same with shift: a new Page inside the one you are on. */
 export const NEW_INSIDE_KEYS = ["mod", "alt", "shift", "N"] as const;
 
-/** What the row of a Page carries: its id, for what acts on the Page you are on. */
-export const PAGE_ATTR = "data-row-page";
+/** What the row of a Cell in the tree carries: its id, for what acts on the Cell you are on or point at. */
+export const CELL_ATTR = "data-row-cell";
 
-/** The Page you are on: of the row that holds the keyboard, else of what shows. */
-function currentPage(): string {
-	const row = document.activeElement?.closest(`[${PAGE_ATTR}]`);
+/** The Cell you are on: of the row that holds the keyboard, else of what shows. */
+function currentCell(): string {
+	const row = document.activeElement?.closest(`[${CELL_ATTR}]`);
 	const shown = focusedCell();
-	return row?.getAttribute(PAGE_ATTR) || (isOpenPage(shown) ? shown : ROOT);
+	return row?.getAttribute(CELL_ATTR) || (isMissing(shown) ? ROOT : shown || ROOT);
 }
 
 /**
  * Cmd/ctrl+alt+N opens the popup for a Page at the top, with shift for one
- * inside the Page you are on. Read off `code`, not `key`: Option+N on a Mac
+ * inside the Cell you are on. Read off `code`, not `key`: Option+N on a Mac
  * types a dead key, not an N. Off a Mac, not with AltGr held, where ctrl+alt
  * is how a layout types a letter. On a Mac there is no AltGr, and Firefox
  * reports Option as one. Mount it once.
@@ -93,7 +93,7 @@ export function useNewPageShortcut(): void {
 			if (e.code !== "KeyN" || !(e.metaKey || e.ctrlKey) || !e.altKey) return;
 			if (!isMac() && e.getModifierState("AltGraph")) return;
 			e.preventDefault();
-			openAddPage(e.shiftKey ? currentPage() : ROOT);
+			openAddPage(e.shiftKey ? currentCell() : ROOT);
 		};
 		// Capture: an editor stops the keys it answers, and this one has to
 		// work from inside it too.

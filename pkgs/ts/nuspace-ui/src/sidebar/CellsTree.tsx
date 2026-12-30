@@ -7,13 +7,13 @@
 //     is hovered (the swap is CSS, design/sidebar.ts). A Cell with nothing in
 //     it has none.
 //
-// A row has hover actions: that of a Page a `+` for a Page inside, and each its
-// `...`, the menu of the Cell (../menu/CellMenu.tsx), also on a right-click.
+// A row has hover actions: a `+` for a Page inside, and its `...`, the menu of
+// the Cell (../menu/CellMenu.tsx), also on a right-click.
 //
 // A branch shows its first children, and a row after them has more show.
 //
 // A row drags its Cell (./drag.ts), and the box around the rows takes the drop.
-// A Block that is dragged off its Page lands on the row of another
+// A Block that is dragged off its Page lands on any row
 // (../page/layout/drag.ts). Either way the row rings and says what the drop does.
 //
 // The rows are flat siblings, never nested in each other's DOM, so a row's
@@ -78,7 +78,7 @@ export function CellsTree({
 	const mark = aim?.mark;
 	const block = useSidebarAim();
 	const ring: { cell: string; hint: Hint } | null = block
-		? { cell: block.page, hint: blockHint(block.refused) }
+		? { cell: block.into, hint: blockHint(block.refused) }
 		: aim && "ring" in aim.mark
 			? { cell: aim.mark.ring, hint: aim.hint }
 			: null;
@@ -154,7 +154,6 @@ function OneCell({
 	const { focusKey, tabKey } = useSidebarNav();
 	const { id, look, depth, open, parent, pos, size } = row;
 	const { name, inside } = look;
-	const page = look.kind === "page";
 	const tabbable = tabKey === id;
 
 	return (
@@ -165,7 +164,7 @@ function OneCell({
 			depth={depth}
 			drag={drag}
 			className={className}
-			place={{ cell: id, page, pos, size, open: inside ? open : undefined }}
+			place={{ cell: id, page: look.kind === "page", pos, size, open: inside ? open : undefined }}
 			onKeyDown={(e) => {
 				if (e.target !== e.currentTarget) return;
 				if (e.key === "ArrowRight") {
@@ -210,21 +209,19 @@ function OneCell({
 			trailing={{
 				action: (
 					<>
-						{page ? (
-							<RowAction
-								label={`Add page in ${name}`}
-								tip={
-									<>
-										Add page inside
-										<Shortcut keys={NEW_INSIDE_KEYS} size="sm" className={sidebarTooltipHint} />
-									</>
-								}
-								onClick={() => openAddPage(id)}
-							>
-								<Plus />
-							</RowAction>
-						) : null}
-						<MoreMenu cell={id} page={page} name={name} tabbable={tabbable} dragging={dragging} />
+						<RowAction
+							label={`Add page in ${name}`}
+							tip={
+								<>
+									Add page inside
+									<Shortcut keys={NEW_INSIDE_KEYS} size="sm" className={sidebarTooltipHint} />
+								</>
+							}
+							onClick={() => openAddPage(id)}
+						>
+							<Plus />
+						</RowAction>
+						<MoreMenu cell={id} name={name} tabbable={tabbable} dragging={dragging} />
 					</>
 				),
 			}}
@@ -240,13 +237,11 @@ function OneCell({
  */
 function MoreMenu({
 	cell,
-	page,
 	name,
 	tabbable,
 	dragging,
 }: {
 	cell: string;
-	page: boolean;
 	name: string;
 	/** Its row is the body's tab stop, so Tab reaches it from there. */
 	tabbable: boolean;
@@ -291,7 +286,7 @@ function MoreMenu({
 				</DropdownMenuTrigger>
 				<TooltipContent side="bottom">More</TooltipContent>
 			</Tooltip>
-			<CellDropdownContent cell={cell} page={page} align="start" />
+			<CellDropdownContent cell={cell} align="start" />
 		</DropdownMenu>
 	);
 }

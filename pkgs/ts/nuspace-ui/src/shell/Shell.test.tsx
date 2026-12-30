@@ -333,7 +333,7 @@ describe("the sidebar", () => {
 		expect(rows()).toEqual(["growth", "plan", "extra"]);
 	});
 
-	it("shows every cell with its menu, and only a page has a plus", () => {
+	it("shows every cell with a plus and its menu", () => {
 		const table = { ...RECIPES[1], id: "nuspace.table", icon: "lucide:table" };
 		const cells = [
 			...CELLS,
@@ -355,8 +355,8 @@ describe("the sidebar", () => {
 			[...row(id).querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
 		expect(buttons("growth")).toEqual(["Collapse", "Add page in growth", "Actions for growth"]);
 		expect(buttons("plan")).toEqual(["Add page in plan", "Actions for plan"]);
-		expect(buttons("team")).toEqual(["Collapse", "Actions for team"]);
-		expect(buttons("job")).toEqual(["Actions for job"]);
+		expect(buttons("team")).toEqual(["Collapse", "Add page in team", "Actions for team"]);
+		expect(buttons("job")).toEqual(["Add page in job", "Actions for job"]);
 		expect(row("growth").querySelector('[data-kind="gricon"]')).not.toBeNull();
 		const icon = (id: string) =>
 			row(id).querySelector('[data-kind="lucide"]')?.getAttribute("class");
@@ -400,10 +400,10 @@ describe("the sidebar", () => {
 		};
 		const hint = () => tree()?.querySelector("[data-drop-hint]")?.textContent;
 
-		// A Block stays on its Page, and can go on a desk.
+		// A Block goes anywhere too.
 		drag("dragstart", "goals");
-		expect(drag("dragover", "release")).toBe(false);
-		expect(hint()).toBe("Can't be moved here");
+		expect(drag("dragover", "release")).toBe(true);
+		expect(hint()).toBe("Move inside");
 		drag("dragend", "goals");
 		carried.clear();
 		expect(row("growth").draggable).toBe(true);
@@ -417,8 +417,8 @@ describe("the sidebar", () => {
 		expect(hint()).toBeUndefined();
 
 		drag("dragstart", "plan");
-		expect(drag("dragover", "goals")).toBe(false);
-		expect(hint()).toBe("Can't move in here");
+		expect(drag("dragover", "goals")).toBe(true);
+		expect(hint()).toBe("Move inside");
 		expect(drag("dragover", "release")).toBe(true);
 		expect(hint()).toBe("Move inside");
 		drag("drop", "release");
@@ -539,7 +539,7 @@ describe("adding a page", () => {
 		expect(selected()).not.toBeNull();
 	});
 
-	it("goes inside the page of the row that has the keyboard, by the keys", () => {
+	it("goes inside the cell of the row that has the keyboard, by the keys", () => {
 		open();
 		act(() => row("plan").focus());
 		press(document.activeElement as HTMLElement, "N", {
@@ -602,6 +602,7 @@ describe("the menu of a cell", () => {
 			"Open in a new desk",
 			"Open in tray",
 			"Copy link",
+			"Add page inside",
 		]);
 		close();
 		expect(menuOf(header())).toEqual([

@@ -297,14 +297,14 @@ async def test_a_block_goes_to_another_page_and_comes_last_there(space):
         await there.says(place, "arrangement.reorder", rows=[put])
         await until(lambda: there.tree[place]["arrangement.rows"] == [put])
 
-        await window.says(at, "membership.move", block=a, page=other)
+        await window.says(at, "membership.move", block=a, into=other)
         alone = [{"kind": "block", "block": id} for id in (b, a)]
         await until(lambda: window.tree[at]["arrangement.rows"] == alone[:1])
         await until(lambda: there.tree[place]["arrangement.rows"] == [put, alone[1]])
         assert await space.run(Cell.from_id(a).parent()) == other
-        # Not to what is no Page, and not what is no Block of this one.
-        await window.says(at, "membership.move", block=b, page=a)
-        await window.says(at, "membership.move", block=taken[0], page=home)
+        # Not into itself, and not what is no Block of this one.
+        await window.says(at, "membership.move", block=b, into=b)
+        await window.says(at, "membership.move", block=taken[0], into=home)
         await window.says(at, "membership.remove", blocks=[b])
         await until(lambda: window.tree[at]["arrangement.rows"] == [])
         assert await space.run(Cell.from_id(b).parent().is_null())

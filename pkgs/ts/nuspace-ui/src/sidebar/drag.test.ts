@@ -11,13 +11,12 @@ import {
 } from "./drag";
 import { type CellRow, treeRows } from "./tree";
 
-const look = (name: string, inside = false, fixed = false): ListedCell => ({
+const look = (name: string, inside = false): ListedCell => ({
 	name,
 	icon: "",
 	kind: "page",
 	spec: "",
 	inside,
-	fixed,
 });
 
 // home, a (with a1, a2), b at the top.
@@ -87,11 +86,6 @@ describe("a drop in the tree", () => {
 		expect(isUnder(rows, "a1", "a")).toBe(true);
 		expect(isUnder(rows, "b", "a")).toBe(false);
 		expect(isUnder(rows, "", "a")).toBe(false);
-	});
-
-	it("takes all inside a fixed row as fixed", () => {
-		const fixed = shown({ ...props, [cellProp("a")]: look("a", true, true) }, "a");
-		expect(fixed.filter((r) => r.fixed).map((r) => r.id)).toEqual(["a", "a1", "a2"]);
 	});
 });
 

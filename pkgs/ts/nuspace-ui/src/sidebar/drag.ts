@@ -54,10 +54,8 @@
 //
 // ## What is not offered
 //
-// A row never lands in its own subtree, itself included. One that is `fixed`
-// (./tree.ts) moves nowhere in the tree, and nothing lands in it. It is dragged
-// all the same, as any Cell can go on a desk. Nor is a whole strip one Cell. The
-// server holds the rules, this only keeps from asking.
+// A row never lands in its own subtree, itself included. Nor is a whole strip
+// one Cell. The server holds the rules, this only keeps from asking.
 //
 // ## Where a branch has more than it shows
 //
@@ -71,7 +69,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { emitSidebar, ROOT } from "../core/wire";
 import { type Does, dropSays, linkOfDrag, type Target } from "../desk/dnd";
 import { dragSource, type Payload, useDragging } from "../drag/payload";
-import { branch, type CellRow, listed, type TreeRow } from "./tree";
+import { branch, type CellRow, type TreeRow } from "./tree";
 
 export type DropEdge = "before" | "after" | "into";
 
@@ -101,12 +99,6 @@ export function deskHint(payload: Payload | null, target: Target): Hint {
 /** Into a row of the dragged row's own subtree. */
 const INTO_ITSELF: Hint = { label: "Can't move into itself", icon: "refused" };
 
-/** Into a row that is `fixed`. */
-const INTO_FIXED: Hint = { label: "Can't move in here", icon: "refused" };
-
-/** One that is `fixed`, anywhere. */
-const STAYS: Hint = { label: "Can't be moved here", icon: "refused" };
-
 /** Several Cells at once. */
 const NO_STRIP: Hint = { label: "Can't move a strip in here", icon: "refused" };
 
@@ -119,7 +111,7 @@ export function moveHint(props: Props, from: string, target: DropTarget, move: M
 	return { label: "Move inside", icon: "inside" };
 }
 
-/** What a Block over a Page's row says, `refused` why it can't go there. */
+/** What a Block over a row says, `refused` why it can't go there. */
 export function blockHint(refused: string | null): Hint {
 	return refused ? { label: refused, icon: "refused" } : { label: "Move here", icon: "move" };
 }
@@ -341,7 +333,6 @@ export function useTreeDrag({
 		const refused = (hint: Hint) => ("ring" in mark ? { mark, hint, move: null } : null);
 		if (!cell) return refused(NO_STRIP);
 		if (target.key === cell) return null;
-		if (held?.fixed || listed(props, cell)?.fixed) return refused(STAYS);
 		if (isUnder(rows, target.key, cell)) return refused(INTO_ITSELF);
 		const move = dropMove(
 			props,
@@ -350,7 +341,6 @@ export function useTreeDrag({
 			rows.find((r) => r.id === target.key),
 		);
 		if (!move) return null;
-		if (rows.find((r) => r.id === move.into)?.fixed) return refused(INTO_FIXED);
 		const from = held ? (held.parent ?? ROOT) : "";
 		return { mark, hint: moveHint(props, from, target, move), move };
 	};

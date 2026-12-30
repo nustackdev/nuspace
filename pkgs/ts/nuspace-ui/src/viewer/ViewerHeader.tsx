@@ -62,7 +62,6 @@ export function ViewerHeader({
 	onClose?: () => void;
 }) {
 	const { name, trail, missing } = place;
-	const page = place.kind === "page";
 	// Of one that isn't in the space there is nothing to say.
 	if (missing && !onClose) return null;
 	const header = (
@@ -128,7 +127,7 @@ export function ViewerHeader({
 								<Ellipsis />
 							</IconButton>
 						</DropdownMenuTrigger>
-						<CellDropdownContent cell={cell} page={page} inViewer align="end" />
+						<CellDropdownContent cell={cell} inViewer align="end" />
 					</DropdownMenu>
 				)}
 				{onClose ? (
@@ -147,7 +146,7 @@ export function ViewerHeader({
 	);
 	if (missing) return header;
 	return (
-		<CellContextMenu cell={cell} page={page} inViewer>
+		<CellContextMenu cell={cell} inViewer>
 			{header}
 		</CellContextMenu>
 	);

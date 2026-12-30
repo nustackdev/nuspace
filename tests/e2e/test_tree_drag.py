@@ -121,19 +121,13 @@ async def test_cells_are_dragged_in_the_tree(tmp_path, browser):
         await shows("growth", ".team", ".release", "plan", ".markdown")
         await shows("growth", ".team", ".release", "plan", ".markdown", on=other)
 
-        # Never into itself or below, and nothing into a Block or what runs the space.
-        for name, onto, why in (
-            ("growth", "team", "Can't move into itself"),
-            ("team", "markdown", "Can't move in here"),
-            ("team", "sys", "Can't move in here"),
-        ):
-            await drag(name, onto, says=why)
-        for name in ("markdown", "sys"):
-            await grab(name)
-            box = await row("team").bounding_box()
-            await mouse.move(box["x"] + 110, box["y"] + 14, steps=5)
-            await expect(window.locator("[data-drop-hint]")).to_have_count(0)
-            await mouse.up()
+        # Never into itself or below.
+        await drag("growth", "team", says="Can't move into itself")
+        await shows("growth", ".team", ".release", "plan", ".markdown")
+        # Into a Block, and back.
+        await drag("team", "markdown", says="Move inside")
+        await shows("growth", ".release", "plan", ".markdown", "..team")
+        await drag("team", "release", 0.1, says="Move inside")
         await shows("growth", ".team", ".release", "plan", ".markdown")
 
         # A new name and a move from elsewhere, and it goes where it says.

@@ -2,7 +2,7 @@
 
 - :mod:`.look`: what a Cell is called, what it is, and where.
 - :mod:`.branch`: the children of a Cell, some at a time.
-- :mod:`.move`: moving one, and which ones never move.
+- :mod:`.move`: moving one.
 - :mod:`.runs`: how the last Run of each Cell does.
 - :mod:`.show`: the Cell that is open.
 - :mod:`.refs`: where all of it is drawn.

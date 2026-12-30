@@ -1,4 +1,4 @@
-// Dragging a Block by its grip: within its Page, or onto a Page in the sidebar.
+// Dragging a Block by its grip: within its Page, or into a Cell in the sidebar.
 //
 // A pointer drag, as the grip is also the button that opens the Block's menu:
 // a press that never travels past the kit's `CLICK_SLOP` is that click. Once it
@@ -7,7 +7,8 @@
 //
 // What it aims at (`aimAt`):
 //
-//   a Page in the sidebar (`PAGE_ATTR`)   the end of that Page. Its own refuses
+//   a Cell in the sidebar (`CELL_ATTR`)   the end of that Cell. Its own Page
+//                                         refuses, its own row takes nothing
 //   its own Page                          a spot in it (`spotIn`), read off the
 //                                         rows as drawn
 //
@@ -42,7 +43,7 @@
 import { CLICK_SLOP } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { useMemo, useSyncExternalStore } from "react";
-import { PAGE_ATTR } from "../../core/addPage";
+import { CELL_ATTR } from "../../core/addPage";
 import type { Row } from "../../core/wire";
 import { dragScroll } from "../../drag/autoscroll";
 import { CHIP_GRAB, dragChipOf } from "../../drag/chip";
@@ -173,10 +174,10 @@ export function markOf(spot: Spot, layout: readonly Row[]): Mark {
 /** What is dragged: a Block, off its grip, and the Cell of the Page it is on. */
 export type Source = { page: string; block: string };
 
-/** A Page in the sidebar that a Block is over, and why it doesn't take it, null when it does. */
-export type SidebarAim = { page: string; refused: string | null };
+/** A Cell in the sidebar that a Block is over, and why it doesn't take it, null when it does. */
+export type SidebarAim = { into: string; refused: string | null };
 
-/** Where a drag is aimed: a spot on its Page, with the rows a drop there makes, or a Page in the sidebar. */
+/** Where a drag is aimed: a spot on its Page, with the rows a drop there makes, or a Cell in the sidebar. */
 export type Aim = { spot: Spot; mark: Mark; rows: Row[] } | SidebarAim;
 
 type Now = { source: Source; aim: Aim | null };
@@ -215,9 +216,9 @@ export function useDragMark(page: string): Mark | null {
 	return useDrag((d) => (d.source.page === page && d.aim && "mark" in d.aim ? d.aim.mark : null));
 }
 
-/** The Page in the sidebar that a Block is over, null for none. */
+/** The Cell in the sidebar that a Block is over, null for none. */
 export function useSidebarAim(): SidebarAim | null {
-	return useDrag((d) => (d.aim && "page" in d.aim ? d.aim : null));
+	return useDrag((d) => (d.aim && "into" in d.aim ? d.aim : null));
 }
 
 /** What a drag needs of the Page it starts on. */
@@ -226,12 +227,12 @@ export type DragFrom = {
 	root: Element | null;
 	/** Its rows as they are now: what a drop is worked out on. */
 	layout: () => readonly Row[];
-	/** A Block can leave it for another Page. */
+	/** A Block can leave it for another Cell. */
 	moves: boolean;
 	/** The rows after a drop on it. */
 	onArrange: (rows: Row[]) => void;
-	/** A drop on another Page. */
-	onMove: (page: string) => void;
+	/** A drop on a Cell in the sidebar. */
+	onMove: (into: string) => void;
 	/** The drag began (past the slop). */
 	onStart: () => void;
 	/** The press never travelled: a click. */
@@ -246,10 +247,10 @@ export function aimAt(
 	y: number,
 ): Aim | null {
 	const el = document.elementFromPoint(x, y);
-	const page = el?.closest(`[${PAGE_ATTR}]`)?.getAttribute(PAGE_ATTR);
-	if (page) {
-		if (!from.moves) return null;
-		return { page, refused: page === source.page ? ALREADY_HERE : null };
+	const into = el?.closest(`[${CELL_ATTR}]`)?.getAttribute(CELL_ATTR);
+	if (into) {
+		if (!from.moves || into === source.block) return null;
+		return { into, refused: into === source.page ? ALREADY_HERE : null };
 	}
 	if (!el || !from.root?.contains(el)) return null;
 	const layout = from.layout();
@@ -323,7 +324,7 @@ export function startDrag(e: React.PointerEvent, source: Source, from: DragFrom)
 		set(null);
 		if (!to) return;
 		if ("rows" in to) from.onArrange(to.rows);
-		else if (!to.refused) from.onMove(to.page);
+		else if (!to.refused) from.onMove(to.into);
 	};
 	const key = (ev: KeyboardEvent) => {
 		if (ev.key !== "Escape" || !on) return;

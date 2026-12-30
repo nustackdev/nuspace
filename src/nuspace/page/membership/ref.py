@@ -40,7 +40,7 @@ class MembershipRef(Facet):
         return Changed(self._ref, "membership.restore")
 
     def on_move(self) -> Changed:
-        """A Block is to go to another Page: ``{block, page}``."""
+        """A Block is to go into another Cell: ``{block, into}``."""
         return Changed(self._ref, "membership.move")
 
     def added(self, token: nu.StrArg, *, block: nu.StrArg = "", error: nu.StrArg = "") -> nu.Nu:

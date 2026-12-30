@@ -395,7 +395,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	const listed = (id: string): ListedCell | null => {
 		const c = find(id);
 		if (!c) return null;
-		return { ...lookOf(c), inside: inside(id).length > 0, fixed: c.cls.includes("block") };
+		return { ...lookOf(c), inside: inside(id).length > 0 };
 	};
 
 	/** The Cells that a link on a desk leads to. */
@@ -616,7 +616,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 				const moved = find(text("block"));
 				if (!moved) break;
 				detach(moved.id);
-				cells.push({ ...moved, parent: text("page") });
+				cells.push({ ...moved, parent: text("into") });
 				drawSidebar();
 				break;
 			}

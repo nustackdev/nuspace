@@ -117,11 +117,8 @@ export type SidebarProps = {
 
 /** The first children of a Cell, in order, and whether there are more. */
 export type Branch = { cells: string[]; more: boolean };
-/**
- * A Cell in a list: whether it has children, and whether it is one that stays
- * where it is, as all in it does. Those are Blocks, `/sys` and `/web`.
- */
-export type ListedCell = Look & { inside: boolean; fixed: boolean };
+/** A Cell in a list: `inside` is whether it has children. */
+export type ListedCell = Look & { inside: boolean };
 
 /** `in/<id>`: the `Branch` of a Cell that is unfolded or open as it is, and of `ROOT`. Null once it is neither. */
 export const inProp = (id: string) => `in/${id}` as const;
@@ -342,8 +339,8 @@ export type Events = {
 		"membership.remove": { blocks: string[] };
 		/** The Undo of a remove: each comes back where it was. */
 		"membership.restore": { blocks: string[] };
-		/** A Block goes to another Page, as its last. */
-		"membership.move": { block: string; page: string };
+		/** A Block goes into another Cell, as its last. */
+		"membership.move": { block: string; into: string };
 		"block.restart": { block: string };
 		/** Not for each pixel: ../page/viewport/scroll.ts. */
 		"viewport.scrolled": ScrollState;

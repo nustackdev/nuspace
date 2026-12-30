@@ -170,7 +170,7 @@ function TrayWindow({
 	const glyph = useMemo(() => <CellIcon look={look} id={cell} />, [look, cell]);
 	const { dragOf } = reorder;
 	const drag = useMemo(() => dragOf(cell), [dragOf, cell]);
-	const of: MenuOf = { cell, page: look.kind === "page", inViewer: true };
+	const of: MenuOf = { cell, inViewer: true };
 
 	return (
 		<Tray id={cell} title={look.name || "Untitled"} icon={glyph} drag={drag}>

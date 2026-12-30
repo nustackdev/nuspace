@@ -13,7 +13,7 @@
 import { cn, IconButton, NavLink, ROVING_KEY, Shortcut } from "@nustackdev/ui-kit";
 import type * as React from "react";
 import { RunDot } from "../cell/RunDot";
-import { PAGE_ATTR } from "../core/addPage";
+import { CELL_ATTR } from "../core/addPage";
 import { PANE_ATTR } from "../core/open";
 import { cellHref } from "../core/wire";
 import {
@@ -121,7 +121,7 @@ export function SidebarRow({
 			style={depth === undefined ? undefined : sidebarIndent(depth)}
 			role="treeitem"
 			tabIndex={tabKey === rowKey ? 0 : -1}
-			{...{ [ROVING_KEY]: rowKey, [PAGE_ATTR]: place?.page ? place.cell : undefined }}
+			{...{ [ROVING_KEY]: rowKey, [CELL_ATTR]: place?.cell }}
 			aria-selected={selected}
 			aria-expanded={link?.open}
 			aria-level={depth === undefined ? undefined : depth + 1}
@@ -165,11 +165,7 @@ export function SidebarRow({
 	);
 
 	if (!place) return row;
-	return (
-		<CellContextMenu cell={place.cell} page={place.page}>
-			{row}
-		</CellContextMenu>
-	);
+	return <CellContextMenu cell={place.cell}>{row}</CellContextMenu>;
 }
 
 function TrailingThing({ trailing }: { trailing: Trailing }) {

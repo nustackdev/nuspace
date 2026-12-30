@@ -10,8 +10,6 @@ export type CellRow = {
 	id: string;
 	look: ListedCell;
 	depth: number;
-	/** Whether it stays where it is and takes nothing in: for itself, or for one it is inside of. */
-	fixed: boolean;
 	/** Whether its children show. Never for one that has none. */
 	open: boolean;
 	/** The row it hangs under, null at the top. */
@@ -48,7 +46,7 @@ export function treeRows(props: Props, unfolded: ReadonlySet<string>): TreeRow[]
 	const out: TreeRow[] = [];
 	// A Cell that moves can be in two branches for a moment: its first place counts.
 	const seen = new Set<string>();
-	const walk = (parent: string | null, depth: number, inFixed: boolean) => {
+	const walk = (parent: string | null, depth: number) => {
 		const held = branch(props, parent ?? ROOT);
 		if (!held) return;
 		held.cells.forEach((id, i) => {
@@ -57,12 +55,11 @@ export function treeRows(props: Props, unfolded: ReadonlySet<string>): TreeRow[]
 			seen.add(id);
 			const open = look.inside && unfolded.has(id);
 			const size = held.more ? -1 : held.cells.length;
-			const fixed = inFixed || look.fixed;
-			out.push({ id, look, depth, fixed, open, parent, pos: i + 1, size });
-			if (open) walk(id, depth + 1, fixed);
+			out.push({ id, look, depth, open, parent, pos: i + 1, size });
+			if (open) walk(id, depth + 1);
 		});
 		if (held.more) out.push({ more: parent ?? ROOT, depth });
 	};
-	walk(null, 0, false);
+	walk(null, 0);
 	return out;
 }

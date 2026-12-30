@@ -1,4 +1,4 @@
-"""``Remove``: the browser removes Blocks, and takes that back, or moves one to another Page."""
+"""``Remove``: the browser removes Blocks, and takes that back, or moves one into another Cell."""
 
 from __future__ import annotations
 
@@ -10,7 +10,6 @@ from nucell.cell import Cell
 from nucell.run import Here
 from nuspace.page.blocks import blocks
 from nuspace.page.failing import logged
-from nuspace.page.is_page import is_page
 from nuspace.page.recipe import put
 
 
@@ -44,10 +43,10 @@ class Remove:
             return logged(put(gone.to_list(), Here.cell))
 
         def move(asked: nu.Ref) -> nu.Nu:
-            block, page = Cell.from_id(asked["block"]), Cell.from_id(asked["page"])
-            may = nu.And(blocks().to_list().contains(block.id), page.id != Here.cell, is_page(page))
-            # It is in no row there, so it comes last.
-            return logged(nu.IfDo(kv.atomic(may), put(nu.List.of(block.id), page.id)))
+            block, into = Cell.from_id(asked["block"]), Cell.from_id(asked["into"])
+            may = nu.And(blocks().to_list().contains(block.id), into.id != Here.cell)
+            # On another Page it is in no row, so it comes last.
+            return logged(nu.IfDo(kv.atomic(may), put(nu.List.of(block.id), into.id)))
 
         return [
             nu.ReactEvery(ref.membership.on_remove(), remove),
