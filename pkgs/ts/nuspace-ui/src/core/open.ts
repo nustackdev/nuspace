@@ -10,6 +10,8 @@
 //   in the tray    a window of its own. It leaves the desk, and a stage that
 //                  shows it by itself goes home. Not home itself, as there is
 //                  nothing else to go to
+//   in a window    a drop on a window of the tray, which shows it in place of
+//     of the tray  what it had
 //
 // What the stage comes to show leaves the tray by itself (../tray/store.ts).
 //
@@ -155,6 +157,16 @@ export function openInTray(link: Link): void {
 		takeAway(cell, where);
 		openTrayWindow(withParams(link, where));
 	}
+}
+
+/** Show `link` in the window of `tray`, in place of what that shows. */
+export function replaceInTray(tray: string, link: Link): void {
+	const { cell } = link;
+	const where = whereIs(cell);
+	if (cell === tray || staysOnStage(cell)) return;
+	takeAway(cell, where);
+	retargetTray(tray, withParams(link, where));
+	revealViewer(cell, true);
 }
 
 /** Follow `link` out of the Viewer of `from`, "" when it is in none. */

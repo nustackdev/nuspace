@@ -13,6 +13,7 @@ import { currentRoute, linksOf, useRoute } from "../core/router";
 import type { Link, Look } from "../core/wire";
 import {
 	addTray,
+	moveTray,
 	NO_TRAYS,
 	parseTrays,
 	removeTray,
@@ -86,6 +87,11 @@ export function closeTrayWindow(cell: string): void {
 /** The window of `from` shows `link` in place. */
 export function retargetTray(from: string, link: Link): void {
 	set(retarget(current, from, link));
+}
+
+/** `cell` goes right before `before` in the bar, null for last. */
+export function moveInTray(cell: string, before: string | null): void {
+	set(moveTray(current, cell, before));
 }
 
 /** Keep how `cell` looks, for the bar. */

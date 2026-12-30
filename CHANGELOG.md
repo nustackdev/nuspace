@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Drag cells into the tray, onto its windows, and along its bar
 - Keep up to five cells open in small windows over the stage
 - Open a cell to the side or in a new desk from its menu
 - Make, rename and order desks in the sidebar, and drag cells between them

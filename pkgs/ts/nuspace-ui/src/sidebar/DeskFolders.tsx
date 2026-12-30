@@ -97,7 +97,7 @@ export function DeskFolders({
 	/** What makes an element one to drop on, `at` saying what a drag event hits there. */
 	const dropOnto = (at: (e: React.DragEvent<HTMLElement>) => Hit) => ({
 		onDragOver: (e: React.DragEvent<HTMLElement>) => {
-			if (!dragKind(e.dataTransfer)) return;
+			if (!dragKind(e.dataTransfer.types)) return;
 			const now = judge(at(e));
 			show(now);
 			if (!now || now.hint.icon === "refused") return;

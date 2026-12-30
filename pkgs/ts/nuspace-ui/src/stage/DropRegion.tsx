@@ -70,7 +70,7 @@ export function DropRegion({ shown, children }: { shown: Shown; children: ReactN
 	}, [show]);
 
 	const aimOf = (e: React.DragEvent<HTMLElement>): Aimed | null => {
-		if (!dragKind(e.dataTransfer)) return null;
+		if (!dragKind(e.dataTransfer.types)) return null;
 		const [el, stage] = [e.target as Element, e.currentTarget];
 		const aim = aimAt(shown, el, e.clientX, e.clientY, stage);
 		const said = aim && judge(shown, aim);

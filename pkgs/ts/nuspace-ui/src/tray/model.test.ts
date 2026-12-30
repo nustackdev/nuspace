@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Link, Look, Params } from "../core/wire";
 import {
 	addTray,
+	moveTray,
 	NO_TRAYS,
 	parseTrays,
 	removeTray,
@@ -106,6 +107,14 @@ describe("another cell in a window", () => {
 		expect(retarget(s, "x", link("z"))).toBe(s);
 		expect(retarget(s, "a", link("b"))).toBe(s);
 	});
+});
+
+it("moves one along the bar", () => {
+	const s = trays("a", "b", "c");
+	expect(moveTray(s, "c", "a").order).toEqual(["c", "a", "b"]);
+	expect(moveTray(s, "a", null).order).toEqual(["b", "c", "a"]);
+	expect(moveTray(s, "a", "b")).toBe(s);
+	expect(moveTray(s, "x", "a")).toBe(s);
 });
 
 it("keeps how a cell looks while it holds it", () => {

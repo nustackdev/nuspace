@@ -71,6 +71,9 @@ export type MenuOf = {
 	page: boolean;
 };
 
+/** What a drop on the bar of the tray says too. */
+export const OPEN_IN_TRAY = "Open in tray";
+
 /** Mounted as its menu opens, so what is open and where is read then. */
 function Items({ cell, page, parts }: MenuOf & { parts: typeof DROPDOWN | typeof CONTEXT }) {
 	const { Item, Separator, Shortcut } = parts;
@@ -101,7 +104,7 @@ function Items({ cell, page, parts }: MenuOf & { parts: typeof DROPDOWN | typeof
 			{touch || where === "tray" || staysOnStage(cell) ? null : (
 				<Item onSelect={() => openInTray(bare)}>
 					<PictureInPicture2 />
-					Open in tray
+					{OPEN_IN_TRAY}
 				</Item>
 			)}
 			<Separator />

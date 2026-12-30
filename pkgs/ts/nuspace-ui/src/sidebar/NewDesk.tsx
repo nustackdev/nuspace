@@ -33,7 +33,7 @@ export function NewDesk() {
 			className={aimed ? sidebarDropInto : undefined}
 			drop={{
 				onDragOver: (e) => {
-					if (!dragKind(e.dataTransfer)) return;
+					if (!dragKind(e.dataTransfer.types)) return;
 					e.preventDefault();
 					e.dataTransfer.dropEffect = "move";
 					setAimed(true);

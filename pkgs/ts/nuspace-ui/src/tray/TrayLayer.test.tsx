@@ -1,6 +1,6 @@
 // The tray in a window, against the played server (../testing/space.ts): what
-// is open with it, how a Cell gets in and out of it, and where a link goes.
-// Where the kit puts the windows is checked in a real browser.
+// is open with it, how a Cell gets in and out of it, where a link goes, and
+// what drops on it. Where the kit puts the windows is checked in a real browser.
 
 import { History, TooltipProvider } from "@nustackdev/ui-kit";
 import { act } from "react";
@@ -10,10 +10,12 @@ import "../cell/Cell";
 import { knownDesks } from "../core/desks";
 import { currentRoute, linksOf, resetRouter } from "../core/router";
 import { type Desk, type Link, register } from "../core/wire";
+import { NO_HOME_IN_TRAY, NO_STRIP_IN_TRAY } from "../desk/dnd";
 import { shownLinks } from "../desk/model";
 import { Shell } from "../shell/Shell";
 import { openSpace, page, plain, type Space } from "../testing/space";
 import { closeTrayWindow, getTrays, openTrayWindow, setTrayStack, trayLink } from "./store";
+import { MOVE_HERE, REPLACE } from "./TrayLayer";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.ResizeObserver ??= class {
@@ -300,5 +302,131 @@ describe("a link", () => {
 		click(linkIn(win("growth"), "plan"));
 		expect(onIt()).toEqual(["plan"]);
 		expect(getTrays().order).toEqual(["release", "growth"]);
+	});
+});
+
+describe("drag and drop", () => {
+	const data: Record<string, string> = {};
+	let effect = "";
+	const fire = (el: Element | null | undefined, type: string, x = 0, y = 0) => {
+		const event = new Event(type, { bubbles: true, cancelable: true });
+		const dataTransfer = {
+			get types() {
+				return Object.keys(data);
+			},
+			setData: (mime: string, text: string) => {
+				data[mime] = text;
+			},
+			set dropEffect(to: string) {
+				effect = to;
+			},
+			getData: (mime: string) => data[mime] ?? "",
+		};
+		Object.assign(event, { dataTransfer, clientX: x, clientY: y });
+		act(() => {
+			el?.dispatchEvent(event);
+		});
+		return event.defaultPrevented;
+	};
+	const label = (at: HTMLElement) => at.querySelector('[data-slot="tray-drop-label"]')?.textContent;
+	const row = (cell: string) =>
+		host.querySelector(`aside a[href="/c/@${cell}"]`)?.closest("[role=treeitem]");
+
+	beforeEach(() => {
+		for (const mime of Object.keys(data)) delete data[mime];
+	});
+	afterEach(() => void fire(document.body, "dragend"));
+	const carried = () => JSON.parse(data["application/x-nuspace-link"]);
+
+	it("opens a row that drops on the bar, which shows for it when it is empty", () => {
+		expect(bar().dataset.state).toBe("closed");
+		fire(row("team"), "dragstart");
+		fire(document.body, "dragenter");
+		expect(bar().dataset.state).toBe("open");
+		expect(fire(bar(), "dragover")).toBe(true);
+		expect(label(bar())).toBe("Open in tray");
+		fire(bar(), "drop");
+		settle();
+		expect(getTrays().order).toEqual(["team"]);
+		expect(lists().at(-1)).toEqual(["plan", "team"]);
+	});
+
+	it("takes what the stage shows by its header, but not home", () => {
+		go("/c/@release?q=1");
+		fire(stage().querySelector("header"), "dragstart");
+		expect(carried()).toEqual({ kind: "link", link: { cell: "release", params: { q: "1" } } });
+		fire(bar(), "dragover");
+		fire(bar(), "drop");
+		settle();
+		expect(trayLink("release").params).toEqual({ q: "1" });
+		expect(onIt()).toEqual(["growth"]);
+		fire(stage().querySelector("header"), "dragstart");
+		fire(bar(), "dragover");
+		expect(label(bar())).toBe(NO_HOME_IN_TRAY);
+		expect(effect).toBe("none");
+	});
+
+	it("puts another cell in a window, away from where it was", () => {
+		put("release");
+		put("team", { q: "1" });
+		fire(item("team"), "dragstart");
+		expect(carried()).toEqual({ kind: "link", link: { cell: "team", params: { q: "1" } } });
+		expect(fire(win("release"), "dragover")).toBe(true);
+		expect(label(win("release"))).toBe(REPLACE);
+		fire(win("release"), "drop");
+		expect(getTrays()).toMatchObject({ order: ["team"], params: { team: { q: "1" } } });
+		// On its own, or on the bar while it is open, it changes nothing.
+		fire(row("team"), "dragstart");
+		expect(fire(win("team"), "dragover")).toBe(false);
+		expect(fire(bar(), "dragover")).toBe(false);
+		click(item("team"));
+		expect(fire(bar(), "dragover")).toBe(true);
+	});
+
+	it("moves a window along the bar, among those that are open or minimized as it is", () => {
+		for (const cell of ["growth", "release", "team"]) put(cell);
+		click(item("growth"));
+		// growth is minimized and comes first, then release and team.
+		const at = { growth: 0, release: 100, team: 200 };
+		for (const [cell, left] of Object.entries(at)) {
+			const el = item(cell)?.parentElement as HTMLElement;
+			el.getBoundingClientRect = () => new DOMRect(left, 0, 100, 28);
+		}
+		const spot = () => host.querySelector<HTMLElement>("[data-tray-spot]");
+		fire(item("team"), "dragstart");
+		fire(bar(), "dragover", 260);
+		expect(spot()).toBeNull();
+		fire(bar(), "dragover", 20);
+		expect(spot()?.style.left).toBe("98px");
+		expect(label(bar())).toBe(MOVE_HERE);
+		fire(bar(), "drop", 20);
+		expect(spot()).toBeNull();
+		expect(getTrays().order).toEqual(["growth", "team", "release"]);
+		// Dropped where it is, nothing opens.
+		fire(item("growth"), "dragstart");
+		expect(fire(bar(), "dragover", 20)).toBe(false);
+		fire(bar(), "drop", 20);
+		expect(getTrays()).toMatchObject({ order: ["growth", "team", "release"] });
+		expect(getTrays().open).not.toContain("growth");
+	});
+
+	it("takes a pane off its desk, but no whole strip", () => {
+		go("/d/work/s");
+		fire(stage().querySelector('[data-viewer="release"] header'), "dragstart");
+		expect(fire(bar(), "dragover")).toBe(true);
+		fire(bar(), "drop");
+		expect(getTrays().order).toEqual(["release"]);
+		expect(onDesk()).toEqual(["plan", "team"]);
+		fire(document.body, "dragend");
+		for (const mime of Object.keys(data)) delete data[mime];
+		fire(host.querySelector('aside a[href="/d/work/s"]')?.closest("[role=treeitem]"), "dragstart");
+		fire(win("release"), "dragover");
+		expect(label(win("release"))).toBe(NO_STRIP_IN_TRAY);
+		expect(effect).toBe("none");
+	});
+
+	it("takes nothing but a cell", () => {
+		data["text/plain"] = "hi";
+		expect(fire(bar(), "dragover")).toBe(false);
 	});
 });

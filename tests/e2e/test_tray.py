@@ -1,4 +1,4 @@
-"""The tray: Cells in windows over the stage, in and out by menu and link, the same in all windows."""
+"""The tray: Cells in windows over the stage, in and out by menu, link and drag, the same in all windows."""
 
 from __future__ import annotations
 
@@ -43,6 +43,24 @@ class Tray:
     async def layout(self, mode):
         await self.bar.get_by_role("button", name="Layout").click()
         await self.window.get_by_role("menuitemradio", name=mode).click()
+
+    async def grab(self, what):
+        await self._to(what)
+        await self.window.mouse.down()
+
+    async def over(self, what, across=0.5, mark="[data-slot=tray-drop-label]"):
+        """Hold what is dragged there until it says what a drop does."""
+        for nudge in range(100):
+            await self._to(what, across, nudge % 2)
+            if await self.window.locator(mark).count():
+                return
+            await self.window.wait_for_timeout(20)
+        raise AssertionError(f"no {mark}")
+
+    async def _to(self, what, across=0.5, nudge=0):
+        box = await what.bounding_box()
+        x, y = box["x"] + box["width"] * across, box["y"] + box["height"] / 2
+        await self.window.mouse.move(x + nudge, y, steps=3)
 
 
 @pytest.fixture
@@ -161,3 +179,64 @@ async def test_the_page_keeps_clear_of_the_tray(space, browser):
         await tray.open.get_by_role("button", name="Close").click()
         await expect(tray.open).to_have_count(0)
         assert await text.bounding_box() == before
+
+
+async def test_cells_are_dragged_to_the_tray_and_in_it(space, browser):
+    window = await browser.new_page()
+    tray = Tray(window)
+    label = window.locator("[data-slot=tray-drop-label]")
+    mouse = window.mouse
+
+    async with space:
+        await _pages(space, "growth", "plan", "notes")
+        await space.run(add(ROOT, "team"))
+        await window.goto(f"http://127.0.0.1:{space.port}/c/plan")
+        await expect(tray.stage.locator(".ProseMirror")).to_have_text("This is plan")
+
+        # A row on the bar, which comes up for it.
+        await tray.grab(tray.row("team"))
+        await mouse.move(600, 400, steps=5)
+        await expect(tray.bar).to_be_visible()
+        await tray.over(tray.bar)
+        await expect(label).to_have_text("Open in tray")
+        await mouse.up()
+        await expect(tray.items).to_have_text(["team"])
+        await expect(tray.bar.locator("[data-drop-over]")).to_have_count(0)
+
+        # What the stage shows, by its header.
+        await tray.grab(tray.stage.locator("header").get_by_text("plan"))
+        await tray.over(tray.bar)
+        await mouse.up()
+        await expect(tray.items).to_have_text(["team", "plan"])
+        await expect(tray.stage.locator(".ProseMirror")).to_have_text("This is growth")
+
+        # Along the bar, before the other one.
+        await tray.grab(tray.item("plan"))
+        await tray.over(tray.item("team"), 0.1, "[data-tray-spot]")
+        await expect(label).to_have_text("Move here")
+        await mouse.up()
+        await expect(tray.items).to_have_text(["plan", "team"])
+        await expect(window.locator("[data-tray-spot]")).to_have_count(0)
+
+        # Onto a window, which shows it in place.
+        await tray.grab(tray.row("notes"))
+        await tray.over(tray.shows("team"))
+        await expect(label).to_have_text("Replace")
+        await mouse.up()
+        await expect(tray.items).to_have_text(["plan", "notes"])
+        await expect(tray.shows("notes").locator(".ProseMirror")).to_have_text("This is notes")
+        # At the side by its header too, to the other end of the bar, which goes down there.
+        await tray.layout("To side")
+        await expect(tray.open).to_have_count(1)
+        await tray.grab(tray.row("team"))
+        await tray.over(tray.bar)
+        await mouse.up()
+        await expect(tray.shows("team")).to_be_visible()
+        await tray.grab(tray.item("notes"))
+        await tray.over(tray.item("plan"), mark="[data-tray-spot]")
+        await mouse.up()
+        await expect(tray.items).to_have_text(["notes", "plan", "team"])
+        # And nothing moved in the tree.
+        rows = window.locator("[role=treeitem][aria-level='1']:visible")
+        await expect(rows).to_contain_text(["sys", "web", "growth", "plan", "notes", "team"])
+    assert "failed" not in space.said.read_text()

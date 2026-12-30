@@ -1,5 +1,5 @@
-// Where a drag lands on a desk, and what it does there: one table for the
-// sidebar and the stage.
+// Where a drag lands, and what it does there: one table for the sidebar, the
+// stage and the tray.
 //
 //   { kind: "end", desk }                the end of a desk
 //   { kind: "between", desk, index }     between two items
@@ -22,18 +22,32 @@
 //
 //   on the desk that shows    it moves, as its item or its pane would
 //   by itself                 it moves to the desk, and the window goes there
+//   in the tray               it moves to the desk, and its window closes
 //   nowhere                   it opens. A row of another desk dropped on the one
 //                             that shows opens there too, and that other desk
 //                             keeps it. On a desk that doesn't show it moves
 //                             there. A whole strip always moves
 //
-// No events here: the stage and the sidebar have their own.
+// On the tray a drag is one Cell: on the bar it gets a window, and on a window
+// it takes the place of what that shows. It leaves the desk that shows.
+//
+// No events here: the stage, the sidebar and the tray have their own.
 
 import { knownDesks, writeDesks } from "../core/desks";
-import { goToShown, openInFull, openInNewDesk, whereIs, withParams } from "../core/open";
+import {
+	goToShown,
+	openInFull,
+	openInNewDesk,
+	openInTray,
+	replaceInTray,
+	staysOnStage,
+	whereIs,
+	withParams,
+} from "../core/open";
 import { currentDesk, focusPane, openDesk, openItem, openPane } from "../core/router";
 import type { Desk, Item, Link, Links } from "../core/wire";
 import type { Payload } from "../drag/payload";
+import { closeTrayWindow, getTrays, openWindows } from "../tray/store";
 import { revealViewer } from "../viewer/reveal";
 import type { Drop, Edge } from "./model";
 import * as M from "./model";
@@ -45,8 +59,8 @@ export type Target =
 	| { kind: "onto"; desk: string; item: string; edge: Edge }
 	| { kind: "strip"; desk: string; item: string; drop: Drop };
 
-/** A drag as it lands. `moves` is a Cell that leaves the place where it shows by itself. */
-type Landing = Payload | { kind: "link"; link: Link; moves: true };
+/** A drag as it lands. `from` is where a Cell shows that leaves it, but for a desk. */
+type Landing = Payload | { kind: "link"; link: Link; from: "full" | "tray" };
 
 type Desks = Record<string, Desk>;
 
@@ -62,7 +76,7 @@ export function onScreen(payload: Payload): Landing {
 			: { kind: "item", desk, item: item.id };
 	}
 	const link = withParams(payload.link, where);
-	return where.kind === "full" ? { kind: "link", link, moves: true } : { kind: "link", link };
+	return where.kind === "none" ? { kind: "link", link } : { kind: "link", link, from: where.kind };
 }
 
 /** A drag as it lands on a desk, `shows` when that is the one on the stage, or will be. */
@@ -205,7 +219,7 @@ export const ALREADY_IN_DESK = "Already in this desk";
 /** What a drop does, the same words on the stage and in the sidebar. */
 export function dropDoes(payload: Landing | null, target: Target): Said {
 	if (target.kind === "end" || target.kind === "between") {
-		const moves = payload && (payload.kind !== "link" || "moves" in payload);
+		const moves = payload && (payload.kind !== "link" || "from" in payload);
 		return moves ? { does: "move", label: "Move here" } : { does: "pin", label: "Pin" };
 	}
 	const at = target.kind === "onto" ? target : target.drop;
@@ -317,8 +331,10 @@ export function dropOn(dragged: Payload, target: Target): void {
 	writeDesks(plan);
 	if (target.kind === "strip" || target.kind === "onto")
 		focusDropped(desks, payload, target.desk, target.item);
-	if (payload.kind === "link" && "moves" in payload)
-		showIn(target.desk, plan[target.desk], payload.link.cell);
+	if (payload.kind !== "link" || !("from" in payload)) return;
+	const { cell } = payload.link;
+	if (payload.from === "tray") closeTrayWindow(cell);
+	else showIn(target.desk, plan[target.desk], cell);
 }
 
 /** Go to the desk `id`, to the item that shows `cell`. */
@@ -348,6 +364,32 @@ export function dropInFull(payload: Payload): void {
 	if (!link) return;
 	if (whereIs(link.cell).kind === "full") goToShown(link.cell);
 	else openInFull(link);
+}
+
+/** Why the tray refuses a drag: a whole strip, or home, as there is nothing else to show. */
+export const NO_STRIP_IN_TRAY = "A strip can't go to the tray";
+export const NO_HOME_IN_TRAY = "Home can't go to the tray";
+
+/** Why `payload` may not go to the tray, null for one that may. */
+export function whyNotInTray(payload: Payload | null): string | null {
+	if (!payload) return null;
+	const link = linkOfDrag(payload);
+	if (!link) return NO_STRIP_IN_TRAY;
+	return staysOnStage(link.cell) ? NO_HOME_IN_TRAY : null;
+}
+
+/** Whether a drop changes nothing: on the own window of its Cell, or on the bar while that is open. */
+export function idleInTray(payload: Payload | null, on: string | null): boolean {
+	const cell = payload && linkOfDrag(payload)?.cell;
+	return !!cell && (on === null ? openWindows(getTrays()).includes(cell) : on === cell);
+}
+
+/** Have what is dragged in a window of the tray: its own, or that of `on` in place of what it shows. */
+export function dropInTray(payload: Payload, on: string | null): void {
+	const link = linkOfDrag(payload);
+	if (!link) return;
+	if (on === null) openInTray(link);
+	else replaceInTray(on, link);
 }
 
 /** Make a new desk of what is dragged, and go there. A whole strip moves there, and of a Cell its desk keeps it. */

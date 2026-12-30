@@ -154,6 +154,15 @@ export function retarget(state: TrayState, from: string, link: Link): TrayState 
 	return whole(state, stack, withLink(state, link));
 }
 
+/** `id` right before `before` in the bar, null for last. */
+export function moveTray(state: TrayState, id: string, before: string | null): TrayState {
+	if (!state.order.includes(id) || id === before) return state;
+	const order = state.order.filter((x) => x !== id);
+	const at = before === null ? -1 : order.indexOf(before);
+	order.splice(at < 0 ? order.length : at, 0, id);
+	return sameList(order, state.order) ? state : { ...state, order };
+}
+
 /** Keep how `id` looks now. */
 export function withLook(state: TrayState, id: string, look: Look): TrayState {
 	const was = state.looks[id];

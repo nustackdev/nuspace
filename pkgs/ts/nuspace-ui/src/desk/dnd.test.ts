@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { knownDesks } from "../core/desks";
 import { currentRoute, focusedCell, resetRouter } from "../core/router";
 import type { CellItem, Desk, Item, Link, Pane, Strip } from "../core/wire";
-import { openSpace, type Space } from "../testing/space";
+import { openSpace, page, type Space } from "../testing/space";
+import { closeTrayWindow, getTrays, openTrayWindow } from "../tray/store";
 import {
 	ALREADY_IN_DESK,
 	canDrop,
@@ -14,14 +15,19 @@ import {
 	dropDoes,
 	dropInFull,
 	dropInNewDesk,
+	dropInTray,
 	dropOn,
 	dropOnSolo,
+	idleInTray,
+	NO_HOME_IN_TRAY,
 	NO_NESTING,
+	NO_STRIP_IN_TRAY,
 	onScreen,
 	planDrop,
 	refusal,
 	type Target,
 	whyNot,
+	whyNotInTray,
 } from "./dnd";
 import type { Drop } from "./model";
 import { shown } from "./model";
@@ -86,11 +92,12 @@ let space: Space | null = null;
 function openAt(address: string, desks = world()) {
 	window.history.replaceState(null, "", address);
 	resetRouter();
-	space = openSpace({ desks });
+	space = openSpace({ cells: [page("home")], desks });
 }
 afterEach(() => {
 	space?.close();
 	space = null;
+	for (const cell of getTrays().order) closeTrayWindow(cell);
 });
 
 const writes = () => (space?.heard ?? []).filter((ev) => ev.event === "items.write");
@@ -290,7 +297,7 @@ describe("what a drop says", () => {
 		expect(
 			dropDoes({ kind: "item", desk: DESK, item: "a" }, { kind: "end", desk: DESK }).label,
 		).toBe("Move here");
-		expect(dropDoes({ ...cell, moves: true }, between).label).toBe("Move here");
+		expect(dropDoes({ ...cell, from: "full" }, between).label).toBe("Move here");
 	});
 
 	it("names a strip made or added to by where it lands", () => {
@@ -459,7 +466,7 @@ describe("a drop beside a cell that shows by itself", () => {
 	});
 
 	it("goes along when it is moved to a desk, with its params", () => {
-		expect(onScreen(link("solo"))).toEqual({ ...link("solo", { k: "v" }), moves: true });
+		expect(onScreen(link("solo"))).toEqual({ ...link("solo", { k: "v" }), from: "full" });
 		dropOn(link("solo"), { kind: "end", desk: OTHER });
 		expect(currentRoute()).toMatchObject({ kind: "item", desk: OTHER, focus: "solo" });
 		expect(knownDesks()?.[OTHER].items[2]).toMatchObject({ original: L("solo", { k: "v" }) });
@@ -469,5 +476,105 @@ describe("a drop beside a cell that shows by itself", () => {
 		dropOn({ kind: "item", desk: OTHER, item: "oooooo" }, { kind: "end", desk: DESK });
 		expect(deskOf(DESK).at(-1)).toMatch(/:o$/);
 		expect(deskOf(OTHER)).not.toContain("oooooo:o");
+	});
+});
+
+describe("a drop on the tray", () => {
+	const pane = { kind: "pane", desk: DESK, item: "ssssss", cell: "b" } as const;
+	const tray = () => getTrays().order;
+
+	it("opens a cell of its own, and it leaves the desk that shows, however it is dragged", () => {
+		openAt(`/d/${DESK}/ssssss`);
+		dropInTray(link("n", { k: "v" }), null);
+		dropInTray(pane, null);
+		dropInTray({ kind: "item", desk: DESK, item: "aaaaaa" }, null);
+		dropInTray(link("d"), null);
+		expect(tray()).toEqual(["n", "b", "x", "d"]);
+		expect(getTrays().params.n).toEqual({ k: "v" });
+		expect(deskOf(DESK)).toEqual(["ssssss:e"]);
+	});
+
+	it("opens a row of another desk, which keeps it", () => {
+		openAt(`/d/${DESK}/ssssss`);
+		dropInTray({ kind: "item", desk: OTHER, item: "oooooo" }, null);
+		expect(tray()).toEqual(["o"]);
+		expect(deskOf(OTHER)).toEqual(sketch(world()[OTHER]));
+	});
+
+	it("puts it in place of what a window shows, away from where it was", () => {
+		openAt(`/d/${DESK}/ssssss`);
+		for (const cell of ["n", "m"]) openTrayWindow(L(cell));
+		dropInTray(pane, "n");
+		expect(tray()).toEqual(["b", "m"]);
+		expect(deskOf(DESK)[1]).toBe("ssssss:e");
+		dropInTray(link("m"), "b");
+		expect(tray()).toEqual(["m"]);
+	});
+
+	it("takes what shows by itself, and the stage goes home", () => {
+		openAt("/c/@solo?k=v");
+		dropInTray(link("solo"), null);
+		expect(tray()).toEqual(["solo"]);
+		expect(getTrays().params.solo).toEqual({ k: "v" });
+		expect(window.location.pathname).toBe("/");
+	});
+
+	it("says why it takes no strip, nor home, and offers nothing that changes nothing", () => {
+		openAt("/c/@home");
+		expect(whyNotInTray(link("home"))).toBe(NO_HOME_IN_TRAY);
+		const strip = { kind: "item", desk: DESK, item: "ssssss" } as const;
+		expect(whyNotInTray(strip)).toBe(NO_STRIP_IN_TRAY);
+		expect(whyNotInTray(link("n"))).toBeNull();
+		expect(whyNotInTray(null)).toBeNull();
+		openTrayWindow(L("n"));
+		openTrayWindow(L("m"));
+		expect([null, "n", "m"].map((on) => idleInTray(link("n"), on))).toEqual([true, true, false]);
+		expect(idleInTray(null, null)).toBe(false);
+	});
+});
+
+describe("a drop of what is in the tray", () => {
+	beforeEach(() => {
+		openAt(`/d/${DESK}/ssssss`);
+		openTrayWindow(L("n", { k: "v" }));
+	});
+	const left = () => getTrays().order;
+	const placed = () => ({ original: L("n", { k: "v" }) });
+
+	it("moves it to a desk, at its end, beside a cell and in a strip, with its params", () => {
+		expect(onScreen(link("n"))).toEqual({ ...link("n", { k: "v" }), from: "tray" });
+		dropOn(link("n"), { kind: "strip", desk: DESK, item: "ssssss", drop: { at: 0 } });
+		expect(knownDesks()?.[DESK].items[1]).toMatchObject({
+			columns: [{ panes: [placed()] }, {}, {}],
+		});
+		expect(focusedCell()).toBe("n");
+		expect(left()).toEqual([]);
+		openTrayWindow(L("m"));
+		dropOn(link("m"), { kind: "onto", desk: DESK, item: "dddddd", edge: "left" });
+		expect(deskOf(DESK)[2]).toEqual({ dddddd: [["m"], ["d"]] });
+		expect(left()).toEqual([]);
+	});
+
+	it("moves it to a desk that doesn't show, and the window stays where it is", () => {
+		dropOn(link("n"), { kind: "end", desk: OTHER });
+		expect(knownDesks()?.[OTHER].items.at(-1)).toMatchObject(placed());
+		expect(left()).toEqual([]);
+		expect(window.location.pathname).toBe(`/d/${DESK}/ssssss`);
+	});
+
+	it("shows it by itself, beside one that does, and on a new desk", () => {
+		dropInFull(link("n"));
+		expect(currentRoute()).toEqual({ kind: "solo", cell: "n", params: { k: "v" } });
+		openTrayWindow(L("m", { a: "1" }));
+		expect(canDropOnSolo(link("m"), "n")).toBe(true);
+		dropOnSolo(link("m"), L("n"), "top");
+		const [[, desk]] = made();
+		expect(desk.items[0]).toMatchObject({
+			columns: [{ panes: [{ original: L("m", { a: "1" }) }, { original: L("n") }] }],
+		});
+		openTrayWindow(L("o2", { b: "2" }));
+		dropInNewDesk(link("o2"));
+		expect(currentRoute()).toMatchObject({ kind: "item", focus: "o2" });
+		expect(made()[1][1].items[0]).toMatchObject({ original: L("o2", { b: "2" }) });
 	});
 });
