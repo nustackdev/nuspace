@@ -66,7 +66,7 @@ export const viewerHeaderTitle =
  */
 export const viewerHeaderName = "flex min-w-0";
 
-/** The header's actions, always shown: one Cell fills the stage. */
+/** The header's actions, always shown. */
 export const viewerHeaderActions = "flex shrink-0 items-center gap-0.5";
 
 /**

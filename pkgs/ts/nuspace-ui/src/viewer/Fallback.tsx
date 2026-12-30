@@ -1,5 +1,5 @@
-// What shows in place of a Cell, in a Viewer and on the stage: never a blank
-// one. Each says why and has the way on.
+// What shows in place of a Cell, never just nothing. Each says why and has the
+// way on.
 
 import { Button, EmptyState, Spinner, useAfter } from "@nustackdev/ui-kit";
 import type * as React from "react";

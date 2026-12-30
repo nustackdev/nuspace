@@ -12,8 +12,8 @@
 //
 // Every link is an ordinary anchor whose href is where it goes. The kit's
 // catcher on the shell's root turns a plain click into a move of the page
-// (../core/router.ts), and the stage follows it. Cmd, Shift and middle clicks, and addresses
-// outside the app, are the browser's.
+// (../core/router.ts), and the stage follows it. Cmd, Shift and middle clicks,
+// and addresses outside the app, are the browser's.
 //
 // A narrow window (`SIDEBAR_NARROW_PX`) keeps the split mounted and untouched,
 // and only draws it differently: the panel held at the rail's width, the

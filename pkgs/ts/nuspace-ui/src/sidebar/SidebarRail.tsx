@@ -2,9 +2,9 @@
 // window's left edge, which the shell's sidebar panel holds next to the open
 // sidebar (../shell/Shell.tsx): the toggle that brings the sidebar back, then
 // the Pages at the top. Not the other Cells there, whose icons alone would say
-// nothing. Every icon is a link like the sidebar's rows, and a
-// tooltip on the right names it. Selected is the one the Cell on the stage is or hangs
-// under, so the rail always says where you are.
+// nothing. Every icon is a link like the sidebar's rows, and a tooltip on the
+// right names it. Selected is the one the Cell on the stage is or hangs under,
+// so the rail always says where you are.
 
 import { cn, IconButton, ScrollArea, useProps } from "@nustackdev/ui-kit";
 import { usePlace } from "../core/place";

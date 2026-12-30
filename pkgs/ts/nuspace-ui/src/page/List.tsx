@@ -1,7 +1,7 @@
-// The rows of a Page in order, on the pane's scroller. What is
-// in view stays put as Blocks land, leave or grow above it (the kit's scroll
-// anchor). The air between two rows is above the lower one, inside its item,
-// and there is none while all of the item is hidden.
+// The rows of a Page in order, on the Viewer's scroller. What is in view stays
+// put as Blocks land, leave or grow above it (the kit's scroll anchor). The air
+// between two rows is above the lower one, inside its item, and there is none
+// while all of the item is hidden.
 //
 // With `virtualize` they are drawn through the kit's WindowedList: only those
 // near the view are mounted, and the rest stood in for by their heights

@@ -1,5 +1,5 @@
 // The List over the real kit: WindowedList and useScrollAnchor as they ship,
-// nothing mocked but jsdom's missing layout. The pane's scroller is VIEWPORT
+// nothing mocked but jsdom's missing layout. The Viewer's scroller is VIEWPORT
 // tall and scrolled where a test puts it; a mounted item box is ITEM tall (the
 // Block estimate); the content under the scroller is `height` tall. What is
 // checked is the composition: what mounts plainly and windowed, which element
@@ -84,7 +84,7 @@ function Page({ ids, virtualize }: { ids: readonly string[]; virtualize: boolean
 	);
 }
 
-/** Draw `ids` on the pane, ITEM tall each. */
+/** Draw `ids` on the scroller, ITEM tall each. */
 async function draw(ids: readonly string[], virtualize: boolean) {
 	box.height = ids.length * ITEM;
 	await act(async () => root.render(<Page ids={ids} virtualize={virtualize} />));

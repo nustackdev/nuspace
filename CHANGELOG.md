@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Pages and drags use the same names and links as the rest of a window
 - A cell or Block that moves gets its name the same way as a new one
 - Drag a Block onto a Page in the sidebar to move it there
 - Blocks sit side by side in columns: drag them by their grip, resize, move with keys

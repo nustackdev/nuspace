@@ -84,7 +84,7 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 	const blocks = useBlocks(path, ids);
 	const editor = useEditorState(path);
 	const { can, view, viewport } = usePageKind(path);
-	const onPane = useViewport(path, drawnNow, viewport);
+	const onScroller = useViewport(path, drawnNow, viewport);
 	const key = pathKey(path);
 	// The end line's hint at rest, once the Page has stayed empty a moment, so
 	// Blocks landing just after it opens never flash it.
@@ -108,7 +108,7 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 	const patch = useCallback((p: EditorPatch) => patchEditor(path, p), [key]);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the path is compared by value.
 	const read = useCallback(() => readEditor(path), [key]);
-	const { handle, viewport: scroller } = onPane;
+	const { handle, viewport: scroller } = onScroller;
 	const reveal = useCallback(
 		(id: string) => {
 			const show = () => elRefs.current.get(id)?.scrollIntoView({ block: "nearest" });
@@ -315,7 +315,7 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 	);
 
 	return (
-		// The whole pane, its frame at the top and bottom too: a press off the
+		// The whole Viewer, its frame at the top and bottom too: a press off the
 		// Blocks starts a box selection anywhere in it.
 		// biome-ignore lint/a11y/noStaticElementInteractions: the Page is the keyboard owner while Blocks are selected
 		<div
@@ -333,7 +333,7 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 		>
 			<div className={cn(docColumn(view.width), "flex-1")}>
 				{summoned(null)}
-				<List rows={drawnNow} {...onPane}>
+				<List rows={drawnNow} {...onScroller}>
 					{(drawn) => {
 						const { row, strip } = drawn;
 						if (row.kind === "block" && !strip) return renderBlock(row.block, true);

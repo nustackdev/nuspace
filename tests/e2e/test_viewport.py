@@ -98,9 +98,9 @@ async def test_a_program_reads_the_scroll_and_drives_it(tmp_path, browser):
         await _scrolled(window, lambda at: at["top"] == 0)
         await go(ids[4])
         await _scrolled(window, lambda at: at["top"] > 0)
-        pane = window.locator("[data-radix-scroll-area-viewport]:has([data-page])")
+        viewer = window.locator("[data-radix-scroll-area-viewport]:has([data-page])")
         place = await window.locator(f'[data-block="{ids[4]}"]').bounding_box()
-        assert abs(place["y"] - (await pane.bounding_box())["y"]) < 2
+        assert abs(place["y"] - (await viewer.bounding_box())["y"]) < 2
         # Done once: the person goes on from there.
         await window.mouse.wheel(0, -100000)
         await _scrolled(window, lambda at: at["top"] == 0)
