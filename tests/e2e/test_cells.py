@@ -97,8 +97,6 @@ async def test_the_tree_down_to_a_block_and_a_cell_as_it_is(tmp_path, browser):
         # Up by the crumb, to a Page, and back.
         await stage.get_by_label("Breadcrumb").get_by_role("link", name="jobs").click()
         await expect(title).to_have_text("jobs")
-        # Until the address is spelled out, a move that comes in between can be lost.
-        await expect(window).to_have_url(f"{at}/c/jobs")
         await children.last.click()
         await expect(stage.locator(".ProseMirror")).to_have_text("Hello there")
         await expect(title).to_have_count(0)

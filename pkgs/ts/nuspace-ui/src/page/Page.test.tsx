@@ -108,7 +108,10 @@ const open = (...blocks: ReturnType<typeof block>[]) => openKind({}, ...blocks);
 
 /** A Page that is a document but for what `kind` says. */
 function openKind(kind: KindProps, ...blocks: ReturnType<typeof block>[]) {
-	space = openSpace({ cells: [page("p", ROOT, { kind: { ...DOC, ...kind } }), ...blocks] });
+	space = openSpace({
+		cells: [page("p", ROOT, { kind: { ...DOC, ...kind } }), ...blocks],
+		opens: ["p"],
+	});
 	act(() =>
 		root.render(
 			<TooltipProvider>

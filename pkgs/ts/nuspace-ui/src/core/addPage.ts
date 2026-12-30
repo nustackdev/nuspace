@@ -8,7 +8,8 @@
 import { History, isMac } from "@nustackdev/ui-kit";
 import { useEffect, useSyncExternalStore } from "react";
 import { added, awaitAdded } from "./answers";
-import { soloPage } from "./solo";
+import { isOpenPage } from "./place";
+import { focusedCell } from "./router";
 import { cellHref, emitSidebar, PAGE_ADDED, ROOT, register, TYPES } from "./wire";
 
 register(TYPES.sidebar, { handlers: { [PAGE_ADDED]: added } });
@@ -64,10 +65,11 @@ export const NEW_INSIDE_KEYS = ["mod", "alt", "shift", "N"] as const;
 /** What the row of a Page carries: its id, for what acts on the Page you are on. */
 export const PAGE_ATTR = "data-row-page";
 
-/** The Page you are on: of the row that holds the keyboard, else the one on the stage. */
+/** The Page you are on: of the row that holds the keyboard, else of what shows. */
 function currentPage(): string {
 	const row = document.activeElement?.closest(`[${PAGE_ATTR}]`);
-	return row?.getAttribute(PAGE_ATTR) || soloPage() || ROOT;
+	const shown = focusedCell();
+	return row?.getAttribute(PAGE_ATTR) || (isOpenPage(shown) ? shown : ROOT);
 }
 
 /**

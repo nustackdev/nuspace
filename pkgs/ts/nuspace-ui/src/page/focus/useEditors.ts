@@ -20,8 +20,8 @@
 // So the Blocks are also swept for editors already there, whenever they change.
 //
 // An editor saves on a quiet moment and on blur. Back, forward, a reload and
-// closing the window blur nothing, so what was typed last is saved here, before
-// the server hears of them and ends the Page.
+// closing the window blur nothing, so what was typed last is saved here as the
+// Page leaves the screen, before the server hears of it and ends the Page.
 
 import type { Path } from "@nustackdev/ui-core";
 import {
@@ -31,7 +31,7 @@ import {
 	pathKey,
 	subscribeMarkdown,
 } from "@nustackdev/ui-kit";
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
 import type { Block } from "../blocks";
 
 export function useEditors(
@@ -82,16 +82,16 @@ export function useEditors(
 		};
 	}, [pageKey, sync]);
 
-	useEffect(() => {
+	// Layout, as those of the editors in it go after this, and what the window
+	// shows is told in an effect.
+	useLayoutEffect(() => {
 		const save = () => {
 			for (const { doc } of heard.current.values()) doc.commit();
 		};
-		// Capturing, so before the address goes out.
-		window.addEventListener("popstate", save, true);
 		window.addEventListener("pagehide", save);
 		return () => {
-			window.removeEventListener("popstate", save, true);
 			window.removeEventListener("pagehide", save);
+			save();
 		};
 	}, []);
 

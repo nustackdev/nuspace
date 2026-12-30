@@ -1,4 +1,4 @@
-// The shell: the sidebar beside the stage (../solo/Solo.tsx), on one ground.
+// The shell: the sidebar beside the stage (../stage/Stage.tsx), on one ground.
 // It is there from the first frame, both drawing placeholders until the tree
 // lands, so the window has its layout at once.
 //
@@ -11,8 +11,8 @@
 // Every way to fold goes through the one split (../sidebar/collapse.ts).
 //
 // Every link is an ordinary anchor whose href is where it goes. The kit's
-// catcher on the shell's root turns a plain click into a move of the page,
-// which `nav` tells the server. Cmd, Shift and middle clicks, and addresses
+// catcher on the shell's root turns a plain click into a move of the page
+// (../core/router.ts), and the stage follows it. Cmd, Shift and middle clicks, and addresses
 // outside the app, are the browser's.
 //
 // A narrow window (`SIDEBAR_NARROW_PX`) keeps the split mounted and untouched,
@@ -23,7 +23,6 @@
 
 import {
 	type AnchorRule,
-	defaultAnchorRule,
 	History,
 	ResizableHandle,
 	ResizablePanel,
@@ -34,8 +33,9 @@ import {
 } from "@nustackdev/ui-kit";
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { useNewPageShortcut } from "../core/addPage";
-import { soloCell } from "../core/solo";
-import { cellHref } from "../core/wire";
+import { useAddress } from "../core/address";
+import { useOpenList } from "../core/openList";
+import { openRule } from "../core/router";
 import {
 	SIDEBAR_RAIL_PX,
 	shellRoot,
@@ -62,16 +62,13 @@ import {
 } from "../sidebar/collapse";
 import { Sidebar } from "../sidebar/Sidebar";
 import { SidebarRail } from "../sidebar/SidebarRail";
-import { Solo } from "../solo/Solo";
+import { Stage } from "../stage/Stage";
 import { useTitle } from "./title";
 
-/** A move, but for a link to where the page is: the server would only replace a second entry. */
+/** Also a link to what shows already closes it, which is no move. */
 const follow: AnchorRule = (href, gesture, anchor, event) => {
-	if (gesture === "plain" && href === cellHref(soloCell()) && !window.location.search) {
-		setSidebarOverlay(false);
-		return true;
-	}
-	return defaultAnchorRule(href, gesture, anchor, event);
+	if (gesture === "plain") setSidebarOverlay(false);
+	return openRule(href, gesture, anchor, event);
 };
 
 function closeOverlay(): void {
@@ -88,6 +85,8 @@ export function Shell() {
 	useSidebarShortcut();
 	useNewPageShortcut();
 	useTitle();
+	useAddress();
+	useOpenList();
 	useAnchorCatcher(root, follow);
 	useEffect(() => History.subscribe(() => setSidebarOverlay(false)), []);
 
@@ -147,7 +146,7 @@ export function Shell() {
 				/>
 				<ResizablePanel id="shell-main" className={shellStageSlot}>
 					<main className={shellStage} inert={overlay}>
-						<Solo />
+						<Stage />
 					</main>
 				</ResizablePanel>
 			</ResizablePanelGroup>

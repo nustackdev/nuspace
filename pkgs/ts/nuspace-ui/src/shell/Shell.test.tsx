@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "../cell/Cell";
 import { closeAddPage } from "../core/addPage";
+import { resetRouter } from "../core/router";
 import { register } from "../core/wire";
 import {
 	block,
@@ -56,11 +57,41 @@ function open(options: SpaceOptions = { cells: CELLS }) {
 			</TooltipProvider>,
 		),
 	);
+	settle();
 }
 
-/** The server takes what it heard, the moves of the page too, as `nav` is not mounted. */
+/** The server takes what it heard. */
 const answer = () => act(() => space.answer());
-const move = () => act(() => space.go(History.current().url));
+/** Until nothing is left to answer: an answer can make the browser ask for more. */
+const settle = () => {
+	for (let said = -1; said !== space.heard.length; ) {
+		said = space.heard.length;
+		answer();
+	}
+};
+/** The lists of what is open that it heard, the Cells alone. */
+const lists = () =>
+	space.heard
+		.filter((ev) => ev.event === "viewers.open")
+		.map((ev) => (ev.cells as { cell: string }[]).map((link) => link.cell));
+const go = (address: string) => {
+	act(() => void History.push(address));
+	settle();
+};
+/** Back, which the browser does later. */
+const back = async () => {
+	await act(async () => {
+		const landed = new Promise<void>((done) => {
+			const off = History.subscribe(() => {
+				off();
+				done();
+			});
+		});
+		window.history.back();
+		await landed;
+	});
+	settle();
+};
 
 const sidebar = () => host.querySelector<HTMLElement>("aside") as HTMLElement;
 const stage = () => host.querySelector<HTMLElement>("main") as HTMLElement;
@@ -90,6 +121,7 @@ const press = (el: EventTarget, key: string, more: KeyboardEventInit = {}) =>
 
 beforeEach(() => {
 	window.history.replaceState(null, "", "/");
+	resetRouter();
 	window.localStorage.clear();
 	host = document.createElement("div");
 	document.body.append(host);
@@ -140,8 +172,87 @@ describe("the stage", () => {
 		expect(stage().querySelector("header")).toBeNull();
 		expect(document.title).toBe("nuspace");
 		click(named(stage(), "a", "Go home"));
-		move();
+		settle();
 		expect(selected()).toBe("growth");
+	});
+});
+
+describe("what is open", () => {
+	const rowLink = (id: string) => row(id).querySelector("a") as HTMLElement;
+
+	it("follows a click at once, and says each list once", () => {
+		open();
+		expect(lists()).toEqual([["growth"]]);
+		// Two quick ones, before the server says anything.
+		click(rowLink("plan"));
+		expect(selected()).toBe("plan");
+		expect(stage().querySelector("header")?.textContent).toBe("plan");
+		expect(stage().querySelector("[data-page-skeleton]")).not.toBeNull();
+		click(rowLink("growth"));
+		click(rowLink("plan"));
+		settle();
+		expect(lists().slice(1)).toEqual([["plan"], ["growth"], ["plan"]]);
+		expect(space.at("growth")).toBeNull();
+		expect(stage().querySelector('[data-testid="page"]')).not.toBeNull();
+		expect(window.location.pathname).toBe("/c/plan");
+		// Spelling the address opens nothing.
+		expect(lists()).toHaveLength(4);
+	});
+
+	it("says nothing until it knows, and all of it to a server that comes back", () => {
+		window.history.replaceState(null, "", "/c/growth/release?team=a");
+		open({ cells: CELLS, booting: true });
+		expect(space.heard).toEqual([]);
+		act(() => space.close());
+		open();
+		expect(space.heard.map((ev) => ev.event)).toEqual(["address.find", "viewers.open"]);
+		expect(space.heard[1].cells).toEqual([{ cell: "release", params: { team: "a" } }]);
+		const before = window.history.length;
+		act(() => space.close());
+		open();
+		// It knows the address by now.
+		expect(space.heard.map((ev) => ev.event)).toEqual(["viewers.open"]);
+		expect(window.history.length).toBe(before);
+	});
+
+	it("comes back by Back, and at / to what showed last, but not to one that is gone", async () => {
+		open();
+		go("/c/@plan?team=a");
+		expect(window.location.search).toBe("?team=a");
+		await back();
+		expect(selected()).toBe("growth");
+		expect(window.location.pathname).toBe("/c/growth");
+		go("/c/@plan?team=a");
+		go("/");
+		expect(History.current().url).toBe("/c/plan?team=a");
+		expect(lists().at(-1)).toEqual(["plan"]);
+		act(() => space.detach("plan"));
+		expect(stage().textContent).toContain("Nothing is at this address");
+		expect(document.title).toBe("nuspace");
+		settle();
+		click(named(stage(), "a", "Go home"));
+		settle();
+		expect(selected()).toBe("growth");
+	});
+
+	it("has the address follow a rename, and an old one still leads there", () => {
+		open();
+		act(() => space.look("growth", { name: "plans" }));
+		expect(window.location.pathname).toBe("/c/plans");
+		go("/c/growth/");
+		expect(selected()).toBe("growth");
+		expect(window.location.pathname).toBe("/c/plans");
+	});
+
+	it("shows one again that comes back to the space", () => {
+		open();
+		go("/c/@plan");
+		act(() => space.detach("plan"));
+		settle();
+		expect(stage().querySelector('[data-testid="page"]')).toBeNull();
+		act(() => space.add(page("plan")));
+		expect(stage().querySelector('[data-testid="page"]')).not.toBeNull();
+		expect(document.title).toBe("plan");
 	});
 });
 
@@ -161,10 +272,10 @@ describe("a cell that is no page", () => {
 		expect(stage().querySelector('[role="alert"]')?.textContent).toContain("boom");
 		expect(selected()).toBe("job");
 		click(named(stage().querySelector('[aria-label="Children"]') as HTMLElement, "a", "report"));
-		move();
+		settle();
 		expect(stage().querySelector('[data-testid="page"]')).not.toBeNull();
 		click(named(stage(), "header a", "job"));
-		move();
+		settle();
 		expect(stage().querySelector("h1")?.textContent).toBe("job");
 	});
 
@@ -189,11 +300,11 @@ describe("the sidebar", () => {
 		expect(selected()).toBe("growth");
 		click(row("plan").querySelector("a") as HTMLElement);
 		expect(window.location.pathname).toBe("/c/@plan");
-		move();
+		settle();
 		expect(selected()).toBe("plan");
 		expect(document.title).toBe("plan");
 
-		act(() => space.go("/c/@notes"));
+		go("/c/@notes");
 		expect(rows()).toEqual(["growth", "  release", "    notes", "  goals", "plan"]);
 		expect(selected()).toBe("notes");
 		const rail = host.querySelectorAll("aside")[1];
@@ -326,7 +437,7 @@ describe("adding a page", () => {
 		expect(window.location.pathname).toBe("/");
 		answer();
 		expect(window.location.pathname).toMatch(/^\/c\/@new-page-/);
-		move();
+		settle();
 		expect(rows()).toHaveLength(1);
 		expect(selected()).not.toBeNull();
 	});

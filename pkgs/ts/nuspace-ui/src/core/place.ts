@@ -1,10 +1,10 @@
-// The Cell that fills the stage, put together for whoever draws a part of it:
-// the stage, the rail, the title of the window.
+// The place of a Cell that is open, put together for whoever draws a part of
+// it: its Viewer, the title of the window, the rail, the address.
 //
-// `solo` says which one it is, and the place it has how it is drawn: a PageRun
-// when it runs, else a node of its own in `cells`. The place comes later than
-// `solo`, and goes on a restart or when the Cell changes what it is. Until it
-// is there the look is what the lists have for that Cell.
+// It is a PageRun when the Cell runs, else a node of its own in `cells`. It
+// comes later than the Cell is asked for, and goes on a restart or when the
+// Cell changes what it is. Until it is there the look is what the lists have
+// for that Cell.
 
 import type { Path } from "@nustackdev/ui-core";
 import {
@@ -27,22 +27,18 @@ import {
 	PAGES,
 	ROWS,
 	type RunState,
-	SOLO,
+	VIEWERS,
 } from "./wire";
 
 const NOWHERE: Path = ["\0"];
 
 const STATES: readonly RunState[] = ["going", "ok", "failed"];
 
-export type SoloCell = Look & {
-	/** Nothing is known yet: the window is starting, or the socket came back. */
-	booting: boolean;
-	/** The Cell, "" for none. */
-	cell: string;
-	/** The address that leads nowhere, "" for none. Goes before `cell`. */
-	missing: string;
-	/** Its place, null while it has none. */
+export type Place = Look & {
+	/** Where it is on the tree, null while it has none. */
 	path: Path | null;
+	/** The Cell isn't in the space. */
+	missing: boolean;
 	/** Whether there is something in its place: of a Page, its rows. */
 	drawn: boolean;
 	state: RunState;
@@ -51,10 +47,9 @@ export type SoloCell = Look & {
 	trail: Crumb[];
 };
 
-export function useSolo(): SoloCell {
-	const booting = useNodeSelect(SOLO, (n) => n?.props.cell == null && n?.props.missing == null);
-	const cell = useStringProp(SOLO, "cell");
-	const missing = useStringProp(SOLO, "missing");
+/** The place of `cell`, "" for that of none. */
+export function usePlace(cell: string): Place {
+	const missing = useListProp<string>(VIEWERS, "missing").includes(cell);
 	const run = useRuns(PAGES).get(cell);
 	const itself = useExists([...CELLS, cell]);
 	const path = useMemo(() => {
@@ -66,10 +61,8 @@ export function useSolo(): SoloCell {
 	const listed = useProp<Look | null>(CELLS, cellProp(cell), null);
 	const name = useStringProp(at, "name", listed?.name);
 	return {
-		booting,
-		cell,
-		missing,
 		path,
+		missing,
 		drawn: run === undefined ? itself : rows,
 		state: useEnumProp(at, "state", STATES, "going"),
 		error: useStringProp(at, "error"),
@@ -81,14 +74,8 @@ export function useSolo(): SoloCell {
 	};
 }
 
-/** The Cell on the stage now, "" for none. Not a hook: for a handler. */
-export function soloCell(): string {
-	return String(nodeAt(SOLO)?.props.cell ?? "");
-}
-
-/** The same when it runs as a Page, else "". */
-export function soloPage(): string {
-	const cell = soloCell();
+/** Whether `cell` is open and runs as a Page. Not a hook: for a handler. */
+export function isOpenPage(cell: string): boolean {
 	const runs = nodeAt(PAGES)?.children.values() ?? [];
-	return [...runs].some((run) => run.props.cell === cell) ? cell : "";
+	return [...runs].some((run) => run.props.cell === cell);
 }

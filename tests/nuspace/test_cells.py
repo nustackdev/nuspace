@@ -55,12 +55,11 @@ async def began(space, cell):
 
 
 async def itself(window, cell):
-    """What the window says of ``cell``, once it fills the stage as it is, and no Page is open."""
+    """What the window says of ``cell``, once it shows as it is, and no Page is open."""
 
     def there():
         pages = [at for at in window.tree if at[:-1] == ("pages",)]
-        solo = {"_": "Solo", "cell": cell, "missing": ""}
-        return window.tree.get(("solo",)) == solo and not pages and "name" in at()
+        return not pages and "name" in at()
 
     def at():
         return window.tree.get((*CELLS, cell), {})
@@ -108,7 +107,6 @@ async def test_any_cell_opens_as_what_it_is_and_becomes_a_page_in_its_place(tmp_
 
         await window.go("/c/plain")
         said = await itself(window, plain)
-        assert window.address == "/c/plain"
         assert (said["name"], said["icon"], said["kind"]) == ("plain", "emoji:x", "job")
         assert (said["cls"], said["spec"], said["version"]) == (["job", "nightly"], "", "")
         held = dict(said["attributes"])
@@ -119,13 +117,11 @@ async def test_any_cell_opens_as_what_it_is_and_becomes_a_page_in_its_place(tmp_
         # Nobody has its Spec, and nobody has to.
         await window.go(f"/c/@{gone}")
         said = await itself(window, gone)
-        await until(lambda: window.address == "/c/plain/gone")
         assert (said["spec"], said["version"], said["kind"]) == ("gone.away", "7", "cell")
         assert said["args"].startswith("args = {}")
         assert len(said["args"]) < 5000
         assert [crumb["name"] for crumb in said["trail"]] == ["plain"]
         await space.run(Cell.from_id(plain).set_name("fancy"))
-        await until(lambda: window.address == "/c/fancy/gone")
         await until(lambda: said["trail"][0]["name"] == "fancy")
         assert await space.run(Runs.by_cell(gone).count()) == 0
 
@@ -155,7 +151,7 @@ async def test_any_cell_opens_as_what_it_is_and_becomes_a_page_in_its_place(tmp_
         await space.run(Cell.from_id(plain).set_content("nuspace.page", "0.1.0"))
         await as_page(window, plain)
         await window.go("/c/nope")
-        await until(lambda: window.tree[("solo",)]["missing"] == "/c/nope")
+        await until(lambda: window.run_of(plain) is None)
     assert "could not" not in space.said.read_text()
 
 

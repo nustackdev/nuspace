@@ -81,7 +81,10 @@ async function paint(ids: string[], virtualize = true) {
 	box.height = ids.length * ITEM;
 	const kind = { ...DOC, [VIEWPORT.virtualizeEnabled]: virtualize };
 	await act(async () => {
-		space = openSpace({ cells: [page("p", ROOT, { kind }), ...ids.map((id) => block(id, "p"))] });
+		space = openSpace({
+			cells: [page("p", ROOT, { kind }), ...ids.map((id) => block(id, "p"))],
+			opens: ["p"],
+		});
 		root.render(
 			<TooltipProvider>
 				<NodeView path={space.at("p") as Path} />

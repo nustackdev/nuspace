@@ -12,7 +12,7 @@ from nuspace.page.refs import PagesRef
 from nustd.ui.core import Changed, Emits, Write
 
 
-__all__ = ["MenuRef", "SidebarRef", "SoloRef", "Tab"]
+__all__ = ["MenuRef", "SidebarRef", "Tab", "ViewersRef"]
 
 
 class MenuRef(ui.Ref):
@@ -54,27 +54,41 @@ class SidebarRef(Emits, ui.Ref):
         return Changed(self, "page.add")
 
 
-class SoloRef(ui.Ref):
-    """The stage, filled by one Cell."""
+class AddressFound(Command):
+    """Answers which Cell an address names, ``""`` for none."""
 
-    _wire_type: ClassVar[str] = "Solo"
+    _op = "address.found"
+    _payload_fields = ("address", "cell")
 
-    def show(self, cell: nu.StrArg) -> nu.Nu:
-        """Show this Cell, in the place it has: in ``pages`` or in ``cells``. ``""`` says that there is none to show."""
-        return Write(self, nu.Dict.of(cell=cell, missing=""))
 
-    def show_missing(self, address: nu.StrArg) -> nu.Nu:
-        """Say that this address leads nowhere."""
-        return Write(self, nu.Dict.of(cell="", missing=address))
+class ViewersRef(Emits, ui.Ref):
+    """All Cells that a window shows, wherever that is. Each is drawn at its place, in ``pages`` or in ``cells``."""
+
+    _wire_type: ClassVar[str] = "Viewers"
+
+    def show_missing(self, cells: nu.ListArg[str]) -> nu.Nu:
+        """Say which of them are not in the space. The first time it says that the window is listened to."""
+        return Write(self, nu.Dict.of(missing=cells))
+
+    def found(self, address: nu.StrArg, cell: nu.StrArg) -> nu.Nu:
+        """Answer an :meth:`on_find`."""
+        return AddressFound(self, address, cell)
+
+    def on_open(self) -> Changed:
+        """What the window shows is another: ``{cells: [{cell, params}]}``, all of it, each Cell once."""
+        return Changed(self, "viewers.open")
+
+    def on_find(self) -> Changed:
+        """Which Cell does an address name: ``{address}``."""
+        return Changed(self, "address.find")
 
 
 class Tab(nu.Shape):
     """One window."""
 
-    nav = ui.HistoryRef.slot()
+    viewers = ViewersRef.slot()
     menu = MenuRef.slot()
     sidebar = SidebarRef.slot()
-    solo = SoloRef.slot()
     cells = CellsRef.slot()
     runs = RunsRef.slot()
     pages = PagesRef.slot()

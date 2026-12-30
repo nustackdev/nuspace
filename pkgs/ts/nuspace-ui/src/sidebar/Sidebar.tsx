@@ -14,7 +14,7 @@ import { ScrollArea, Skeleton, useProps } from "@nustackdev/ui-kit";
 import { ChevronsDownUp, FilePlus, Plus } from "lucide-react";
 import { useMemo } from "react";
 import { NEW_PAGE_KEYS, openAddPage } from "../core/addPage";
-import { useSolo } from "../core/solo";
+import { useFocusedCell } from "../core/router";
 import { CELLS, ROOT } from "../core/wire";
 import {
 	sidebarAside,
@@ -42,7 +42,7 @@ export function Sidebar() {
 	const cells = useProps(CELLS);
 	const [unfolded, fold] = useUnfolded();
 	const [folded, foldSection] = useSectionFold("pages");
-	const { cell } = useSolo();
+	const cell = useFocusedCell();
 	const loading = branch(cells, ROOT) === null;
 	const rows = useMemo(() => treeRows(cells, unfolded), [cells, unfolded]);
 

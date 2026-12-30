@@ -3,9 +3,9 @@
 // each off its `...` and a right-click.
 //
 //   Copy link         its permalink, which survives renames and moves, with
-//                     its params when it is open
+//                     the params it shows with
 //   Add page inside
-//   Restart           only of the Page that is open: no other one runs here
+//   Restart           only of a Page that is open: no other one runs here
 
 import {
 	ContextMenu,
@@ -21,7 +21,8 @@ import { Link, Plus, RotateCcw } from "lucide-react";
 import type * as React from "react";
 import { NEW_INSIDE_KEYS, openAddPage } from "../core/addPage";
 import { copyWithToast } from "../core/clipboard";
-import { soloPage } from "../core/solo";
+import { isOpenPage } from "../core/place";
+import { paramsOf } from "../core/router";
 import { cellHref, emitPages } from "../core/wire";
 import { pageMenu } from "../design";
 
@@ -33,11 +34,7 @@ const CONTEXT = { Item: ContextMenuItem, Shortcut: ContextMenuShortcut };
 /** Mounted as its menu opens, so what is open is read then. */
 function Items({ page, parts }: { page: string; parts: typeof DROPDOWN | typeof CONTEXT }) {
 	const { Item, Shortcut } = parts;
-	const open = soloPage() === page;
-	const link = () => {
-		const { origin, search } = window.location;
-		return `${origin}${cellHref(page)}${open ? search : ""}`;
-	};
+	const link = () => window.location.origin + cellHref(page, paramsOf(page));
 	return (
 		<>
 			<Item onSelect={() => void copyWithToast(link())}>
@@ -49,7 +46,7 @@ function Items({ page, parts }: { page: string; parts: typeof DROPDOWN | typeof 
 				Add page inside
 				<Shortcut keys={NEW_INSIDE_KEYS} />
 			</Item>
-			{open ? (
+			{isOpenPage(page) ? (
 				<Item onSelect={() => emitPages("page.restart", { page })}>
 					<RotateCcw />
 					Restart

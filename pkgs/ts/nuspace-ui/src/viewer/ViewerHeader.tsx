@@ -1,5 +1,6 @@
-// The header across the stage's top: the trail of the Cell on the left, and
-// for a Page its menu on the right, also on a right-click anywhere on it.
+// The header across a Viewer's top: the trail of the Cell on the left, and on
+// the right the menu of a Page, also on a right-click anywhere on it, and Close
+// where the Viewer can be closed.
 //
 // The trail is the Cells above this one, then its own name, each led by its
 // icon. One above is a link to it. Past two of them the middle folds into
@@ -22,9 +23,9 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "@nustackdev/ui-kit";
-import { Ellipsis } from "lucide-react";
+import { Ellipsis, X } from "lucide-react";
 import { Fragment } from "react";
-import type { SoloCell } from "../core/solo";
+import type { Place } from "../core/place";
 import { type Crumb, cellHref } from "../core/wire";
 import {
 	chromeButton,
@@ -47,9 +48,19 @@ function crumbsOf(trail: Crumb[]): (Crumb | "fold")[] {
 	return trail.length > 2 ? [trail[0], "fold", trail[trail.length - 1]] : trail;
 }
 
-export function ViewerHeader({ solo }: { solo: SoloCell }) {
-	const { cell, name, trail } = solo;
-	const page = solo.kind === "page";
+export function ViewerHeader({
+	cell,
+	place,
+	onClose,
+}: {
+	cell: string;
+	place: Place;
+	onClose?: () => void;
+}) {
+	const { name, trail, missing } = place;
+	const page = place.kind === "page" && !missing;
+	// Of one that isn't in the space there is nothing to say.
+	if (missing && !onClose) return null;
 	const header = (
 		<header className={viewerHeader}>
 			<Breadcrumb className={viewerCrumbs}>
@@ -83,7 +94,7 @@ export function ViewerHeader({ solo }: { solo: SoloCell }) {
 					)}
 					<BreadcrumbItem
 						className={viewerCrumbHere}
-						icon={<CellIcon look={solo} id={cell} size="md" />}
+						icon={<CellIcon look={place} id={cell} size="md" />}
 					>
 						<BreadcrumbPage className={viewerHeaderName}>
 							<Tooltip overflow>
@@ -96,8 +107,8 @@ export function ViewerHeader({ solo }: { solo: SoloCell }) {
 					</BreadcrumbItem>
 				</BreadcrumbList>
 			</Breadcrumb>
-			{page ? (
-				<div className={viewerHeaderActions}>
+			<div className={viewerHeaderActions}>
+				{page ? (
 					<DropdownMenu>
 						<DropdownMenuTrigger asChild>
 							<IconButton variant="ghost" size="sm" aria-label="Page menu" className={chromeButton}>
@@ -106,8 +117,19 @@ export function ViewerHeader({ solo }: { solo: SoloCell }) {
 						</DropdownMenuTrigger>
 						<PageDropdownContent page={cell} align="end" />
 					</DropdownMenu>
-				</div>
-			) : null}
+				) : null}
+				{onClose ? (
+					<IconButton
+						variant="ghost"
+						size="sm"
+						aria-label="Close"
+						className={chromeButton}
+						onClick={onClose}
+					>
+						<X />
+					</IconButton>
+				) : null}
+			</div>
 		</header>
 	);
 	return page ? <PageContextMenu page={cell}>{header}</PageContextMenu> : header;

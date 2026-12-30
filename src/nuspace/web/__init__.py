@@ -2,7 +2,7 @@
 
 - :mod:`.server`: the Spec ``web``, and what the command line tells it.
 - :mod:`.tab`: the Spec ``tab``, the program of one window.
-- :mod:`.nav`: from an address to an open Cell.
+- :mod:`.opening`: what is open, and what an address names.
 - :mod:`.sidebar`: which Cells are unfolded, and adding a Page.
 - :mod:`.shapes`: what a window keeps.
 - :mod:`.refs`: what it draws.

@@ -10,7 +10,9 @@
 
 import { parseIcon } from "@nustackdev/ui-kit";
 import { useEffect } from "react";
-import { useSolo } from "../core/solo";
+import { useListening } from "../core/openList";
+import { usePlace } from "../core/place";
+import { useFocusedCell, useRoute } from "../core/router";
 
 export type Title = {
 	title: string;
@@ -89,11 +91,13 @@ export function showTitle(next: Title): void {
 
 /** Keep the title in step with the stage. Used once, by the shell. */
 export function useTitle(): void {
-	const { booting, cell, missing, name, icon } = useSolo();
-	const none = !cell || missing !== "";
+	const listening = useListening();
+	const { kind } = useRoute();
+	const { name, icon, missing } = usePlace(useFocusedCell());
+	const none = kind === "missing" || missing;
 	useEffect(() => {
-		if (booting) return;
+		if (!listening) return;
 		if (none) showTitle(DEFAULT_TITLE);
 		else if (name) showTitle(titleOf(name, icon));
-	}, [booting, none, name, icon]);
+	}, [listening, none, name, icon]);
 }

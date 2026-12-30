@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- A click opens a page at once, and Back returns to where you were
 - Call what shows a cell a viewer, apart from where it sits
 - Add what all drags share: the chip under the pointer, and scrolling near an edge
 - Adding to a cell with thousands inside, and restarting blocks, stays fast in big spaces

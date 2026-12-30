@@ -8,7 +8,7 @@ import signal
 
 import pytest
 from opened import OpenedSpace
-from window import Window, until
+from window import VIEWERS, Window, until
 
 import nu
 import nuspace
@@ -16,6 +16,8 @@ import nustd.kv as kv
 from nucell.cell import Cell, add
 from nucell.run import Runs
 from nucell.store import ROOT
+from nucell_std.state import state
+from nuspace.page.params import Opened
 
 
 pytestmark = pytest.mark.timeout(60)
@@ -68,23 +70,23 @@ CELLS = ("cells",)
 PAGE = {"icon": "", "kind": "page", "spec": "nuspace.page"}
 
 
+def opened(page):
+    """The params that ``page`` is open with in the first window."""
+    return kv.atomic(state(Opened, Cell.from_path("/web/tabs/testing1")).pages[page])
+
+
 def listed(window, id):
     """The children of ``id`` that the window lists, ``None`` when it lists none of them."""
     return (window.tree.get(CELLS, {}).get(f"in/{id}") or {}).get("cells")
 
 
 async def shown(window, page):
-    """The path of the PageRun of ``page``, once it fills the stage, says its rows, and is alone."""
+    """The path of the PageRun of ``page``, once it says its rows, and is alone."""
 
     def there():
         path = window.run_of(page)
         open_ = [at for at, node in window.tree.items() if at[:-1] == ("pages",) and "cell" in node]
-        return (
-            window.tree.get(("solo",)) == {"_": "Solo", "cell": page, "missing": ""}
-            and open_ == [path]
-            and "arrangement.rows" in window.tree[path]
-            and path
-        )
+        return open_ == [path] and "arrangement.rows" in window.tree[path] and path
 
     return await until(there, f"the Page {page}")
 
@@ -107,8 +109,8 @@ async def test_a_new_space_fills_up_and_is_there_again(tmp_path):
     space = OpenedSpace(tmp_path / "it")
     async with space:
         async with Window(space.port) as window:
-            await until(lambda: window.tree.get(("solo",), {}).get("cell") == "")
-            assert window.tree[("solo",)]["missing"] == ""
+            found = {"op": "address.found", "ref": VIEWERS, "address": "/", "cell": ""}
+            await until(lambda: found in window.commands)
             menu = window.tree[("menu",)]["recipes"]
             assert [(r["id"], r["menu"], r["writes"]) for r in menu] == [
                 ("nuspace.page", "page", ""),
@@ -118,7 +120,6 @@ async def test_a_new_space_fills_up_and_is_there_again(tmp_path):
             page = await add_page(window)
             await window.go(f"/c/@{page}")
             at = await shown(window, page)
-            await until(lambda: window.address == "/c/page")
             text = await ask(window, at, "membership.add", recipe="nuspace.markdown", after=None)
             path = await until(lambda: window.run_of(text["block"], at))
             await window.says((*path, "text"), "change", value="hi")
@@ -131,7 +132,6 @@ async def test_a_new_space_fills_up_and_is_there_again(tmp_path):
         # Another window has nothing of it but the first Page.
         async with Window(space.port, "testing2") as other:
             await shown(other, page)
-            assert other.address == "/c/page"
     assert "failed" not in space.said.read_text()
 
 
@@ -148,7 +148,7 @@ async def test_an_address_opens_its_page_and_the_branches_above(tmp_path):
         async with Window(space.port, address="/c/page/q3/page?team=a#top") as window:
             side = ("sidebar",)
             at = await shown(window, deep)
-            assert window.address == "/c/page/q3/page?team=a#top"
+            assert await space.run(opened(deep)) == {"team": "a"}
             assert window.tree[at]["trail"] == [
                 {"id": top, "name": "page", **PAGE},
                 {"id": middle, "name": "q3", **PAGE},
@@ -162,11 +162,14 @@ async def test_an_address_opens_its_page_and_the_branches_above(tmp_path):
             await until(lambda: window.tree[CELLS][f"cell/{top}"]["name"] == "plan")
 
             await window.go("/c/plan/Nope!")
-            await until(lambda: window.tree[("solo",)]["missing"] == "/c/plan/Nope!")
-            assert window.run_of(deep) == at
+            none = {"op": "address.found", "ref": VIEWERS, "address": "/c/plan/Nope!", "cell": ""}
+            await until(lambda: none in window.commands)
+            await until(lambda: at not in window.tree)
+            # One from before the rename leads there still.
+            await window.go("/c/page/q3/page")
+            await shown(window, deep)
             await window.go(f"/c/@{top}?team=b")
             await shown(window, top)
-            await until(lambda: window.address == "/c/plan?team=b")
 
             # What is folded stays so when the window comes back to its Page.
             await window.says(side, "cell.fold", cell=top, open=False)

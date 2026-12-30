@@ -3,32 +3,30 @@
 //
 // One tree per window:
 //
-//   nav                        History, of the kit
+//   viewers                    what the window shows, wherever that is
 //   menu                       the Recipes that `+` and `/` offer
 //   sidebar                    which Cells are unfolded
-//   solo                       which Cell fills the stage
 //   cells                      the Cells that are listed, wherever that is
-//   cells/<cell>               the Cell on the stage, when it is shown as it is
+//   cells/<cell>               a Cell that is open, when it is shown as it is
 //   runs                       how the last Run of each Cell does
 //   pages/<run>                a Run of a Page
 //   pages/<run>/<run>          a Run of a Block, and in it whatever it draws
 //
-// Whether a Cell opens as a Page or as itself is the server's to say: a link
-// names the Cell, and the stage draws the place it gets, a `pages/<run>` or a
-// `cells/<cell>`. All ids are ids of Cells, but the two `<run>`. A run node
+// Whether a Cell opens as a Page or as itself is the server's to say: the
+// window names the Cell, and its Viewer draws the place it gets, a `pages/<run>`
+// or a `cells/<cell>`. All ids are ids of Cells, but the two `<run>`. A run node
 // without the prop `cell` is not drawn: a late frame of an ended Run can bring
 // back an empty one. Props come off the wire as they are, so read them with
 // the hooks of the kit, which coerce.
 
 import type { Path } from "@nustackdev/ui-core";
-import { emit, register as kitRegister, type NodeEntry } from "@nustackdev/ui-kit";
+import { emit, register as kitRegister, type NodeEntry, serializeQuery } from "@nustackdev/ui-kit";
 
 // -- Addresses ----------------------------------------------------------------
 
-export const NAV: Path = ["nav"];
+export const VIEWERS: Path = ["viewers"];
 export const MENU: Path = ["menu"];
 export const SIDEBAR: Path = ["sidebar"];
-export const SOLO: Path = ["solo"];
 export const CELLS: Path = ["cells"];
 export const RUNS: Path = ["runs"];
 export const PAGES: Path = ["pages"];
@@ -41,18 +39,29 @@ export function nameOf(cell: string, name: string): string {
 	return cell === ROOT ? "/" : name;
 }
 
-/** The address of a Cell: a permalink, which the server replaces by its path. */
-export function cellHref(cell: string): string {
-	return `/c/@${encodeURIComponent(cell)}`;
+/** What a Page is opened with, as in `?team=a`. */
+export type Params = Record<string, string>;
+
+/** A Cell, and the params it shows with. */
+export type Link = { cell: string; params: Params };
+
+export function withQuery(address: string, params: Params): string {
+	const query = serializeQuery(params);
+	return query ? `${address}?${query}` : address;
+}
+
+/** The address of a Cell by its id, which survives renames and moves. The router says it by its path once it shows. */
+export function cellHref(cell: string, params: Params = {}): string {
+	return withQuery(`/c/@${encodeURIComponent(cell)}`, params);
 }
 
 // -- Types --------------------------------------------------------------------
 
 /** The node types of nuspace, as `_wire_type` spells them in Python. */
 export const TYPES = {
+	viewers: "Viewers",
 	menu: "Menu",
 	sidebar: "Sidebar",
-	solo: "Solo",
 	cells: "Cells",
 	cell: "Cell",
 	runs: "Runs",
@@ -108,7 +117,7 @@ export type Branch = { cells: string[]; more: boolean };
 /** A Cell in a list, and whether it has children. */
 export type ListedCell = Look & { inside: boolean };
 
-/** `in/<id>`: the `Branch` of a Cell that is unfolded or on the stage, and of `ROOT`. Null once it is neither. */
+/** `in/<id>`: the `Branch` of a Cell that is unfolded or open as it is, and of `ROOT`. Null once it is neither. */
 export const inProp = (id: string) => `in/${id}` as const;
 /** `cell/<id>`: a `ListedCell`, for each in a branch. */
 export const cellProp = (id: string) => `cell/${id}` as const;
@@ -118,12 +127,10 @@ export type CellsProps = {
 	[cell: `cell/${string}`]: ListedCell;
 };
 
-/** Neither prop yet: booting. Both "": a space with no Pages, and nowhere it was before. */
-export type SoloProps = {
-	/** The Cell that fills the stage, "" for none. Its place says how. */
-	cell: string;
-	/** The address that leads nowhere, "" for none. */
-	missing: string;
+/** Not there yet: the server doesn't listen, as the window is starting. */
+export type ViewersProps = {
+	/** Of the Cells that are open, those that aren't in the space. */
+	missing: string[];
 };
 
 /** How a Run is doing. */
@@ -251,6 +258,12 @@ export type ScrollCommand = {
 
 /** What each node type tells the server, by event. */
 export type Events = {
+	Viewers: {
+		/** All that the window shows, each Cell once: when the server listens, and when it is another list. */
+		"viewers.open": { cells: Link[] };
+		/** Which Cell an address names: a path, or "/". Answered by the command `address.found`. */
+		"address.find": { address: string };
+	};
 	Sidebar: {
 		"cell.fold": { cell: string; open: boolean };
 		/** Answered by the command `page.added`. */
@@ -276,6 +289,14 @@ export type Events = {
 		"viewport.resized": SizeState;
 	};
 };
+
+/** Send an event about what the window shows. */
+export function emitViewers<E extends keyof Events["Viewers"]>(
+	event: E,
+	fields: Events["Viewers"][E],
+): void {
+	emit(VIEWERS, event, fields);
+}
 
 /** Send an event of the sidebar. */
 export function emitSidebar<E extends keyof Events["Sidebar"]>(
@@ -312,6 +333,8 @@ export function emitPage<E extends keyof Events["PageRun"]>(
 
 // -- Commands -----------------------------------------------------------------
 
+/** On the Viewers, the answer to `address.find`. Its handler is in ./address.ts. */
+export const ADDRESS_FOUND = "address.found";
 /** On the Sidebar, the answer to `page.add`. Its handler is `added`, ./answers.ts. */
 export const PAGE_ADDED = "page.added";
 /** On a PageRun, the answer to `membership.add`, before the rows that hold the Block. */
@@ -325,6 +348,8 @@ export const RUNS_RAN = "runs.ran";
 // and `VIEWPORT.size` as fields of the node: a `ScrollState` and a
 // `SizeState`, null before the first event.
 
+/** `cell` is "" for an address that names none. */
+export type AddressFound = { address: string; cell: string };
 /** One of `page` and `error` is "". */
 export type PageAdded = { token: string; page: string; error: string };
 /** One of `block` and `error` is "". */
