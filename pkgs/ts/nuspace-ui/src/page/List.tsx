@@ -1,6 +1,6 @@
-// The Blocks of a Page, one per row in order, on the pane's scroller. What is
+// The rows of a Page in order, on the pane's scroller. What is
 // in view stays put as Blocks land, leave or grow above it (the kit's scroll
-// anchor). The air between two Blocks is above the lower one, inside its item,
+// anchor). The air between two rows is above the lower one, inside its item,
 // and there is none while all of the item is hidden.
 //
 // With `virtualize` they are drawn through the kit's WindowedList: only those
@@ -8,21 +8,22 @@
 // (./viewport/virtualize.ts).
 
 import { cn, itemKeyProps, useScrollAnchor, WindowedList } from "@nustackdev/ui-kit";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
+import type { DrawnRow } from "./layout/model";
 import type { Viewport } from "./viewport/useViewport";
 import { BLOCK_ESTIMATE, BLOCK_OVERSCAN } from "./viewport/virtualize";
 
 export function List({
-	ids,
+	rows,
 	viewport,
 	content,
 	virtualize,
 	handle,
 	children,
 }: Viewport & {
-	ids: readonly string[];
-	/** Draws Block `id`, and the input line under it. */
-	children: (id: string) => ReactNode;
+	rows: readonly DrawnRow[];
+	/** Draws a row, and the input lines in it. */
+	children: (row: DrawnRow) => ReactNode;
 }) {
 	// Read once they are there: they are set after the first commit.
 	const [box, setBox] = useState<{ scroller: HTMLElement | null; content: HTMLElement | null }>();
@@ -32,17 +33,19 @@ export function List({
 	);
 	const anchor = useScrollAnchor(box?.scroller ?? null, { content: box?.content ?? null });
 
-	const item = (id: string, i: number, marked: boolean) => (
+	const keys = useMemo(() => rows.map((r) => r.key), [rows]);
+
+	const item = (row: DrawnRow, i: number, marked: boolean) => (
 		<div
-			key={id}
+			key={row.key}
 			// Windowed, the list's own box around it has the mark.
-			{...(marked ? itemKeyProps(id) : null)}
+			{...(marked ? itemKeyProps(row.key) : null)}
 			className={cn(
 				"flex flex-col gap-doc-block-gap",
 				i > 0 && "has-[>:not([hidden])]:pt-doc-block-gap",
 			)}
 		>
-			{children(id)}
+			{children(row)}
 		</div>
 	);
 
@@ -50,17 +53,17 @@ export function List({
 		// Hidden while it shows nothing, or the gap under it would push the input line down.
 		<div ref={content} className="not-has-[>*>:not([hidden])]:hidden">
 			{!virtualize ? (
-				ids.map((id, i) => item(id, i, true))
-			) : box && ids.length ? (
+				rows.map((row, i) => item(row, i, true))
+			) : box && rows.length ? (
 				<WindowedList
-					keys={ids}
+					keys={keys}
 					scroller={box.scroller}
 					estimate={BLOCK_ESTIMATE}
 					overscan={BLOCK_OVERSCAN}
 					handle={handle}
 					onLayout={anchor.correct}
 				>
-					{(id, i) => item(id, i, false)}
+					{(_, i) => item(rows[i], i, false)}
 				</WindowedList>
 			) : null}
 		</div>

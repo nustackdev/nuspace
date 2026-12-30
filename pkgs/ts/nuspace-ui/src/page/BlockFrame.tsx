@@ -38,6 +38,7 @@ import {
 	blockFrameBare,
 	blockFrameUndrawn,
 	docBlock,
+	docBlockDragged,
 	docBlockRow,
 	docProgram,
 	docProgramFields,
@@ -48,6 +49,8 @@ import {
 	docProgramLoadingLineShort,
 } from "../design";
 import { LeftGutter, RightGutter } from "./Gutter";
+import { DropMarks } from "./layout/DropMarks";
+import { LAYOUT_ROW, type Mark } from "./layout/drag";
 
 /** What a Block calls back on its Page, by id. */
 export type BlockHands = {
@@ -55,7 +58,9 @@ export type BlockHands = {
 	/** A plain press landed in the row. */
 	pressed: () => void;
 	/** A press in what the Block draws: a drag out of it selects Blocks. */
-	drag: (e: PointerEvent, id: string) => void;
+	range: (e: PointerEvent, id: string) => void;
+	/** A press on its grip. `onClick` for one that never becomes a drag. */
+	grip: (e: PointerEvent, id: string, onClick: () => void) => void;
 	/** The caret arrived in what it draws, elsewhere in its row, or left (null); `nowhere`: for no other element. */
 	caret: (id: string, where: "ui" | "row" | null, nowhere: boolean) => void;
 	/** It drew something, and what it drew has mounted. */
@@ -79,8 +84,12 @@ export const BlockFrame = memo(
 		fed,
 		selected,
 		alone,
+		ownRow,
+		mark,
+		dragged,
 		frame,
 		adds,
+		addsAbove,
 		removes,
 		hands,
 	}: {
@@ -94,9 +103,17 @@ export const BlockFrame = memo(
 		selected: boolean;
 		/** The one selected Block, which shows its controls. */
 		alone: boolean;
+		/** It has a row to itself, no strip around it. */
+		ownRow: boolean;
+		/** Where a drag would drop on it. */
+		mark: Mark | null;
+		/** It is the one that is dragged. */
+		dragged: boolean;
 		frame: Frame;
 		/** Blocks can be added beside it. */
 		adds: boolean;
+		/** One has a place right above it. */
+		addsAbove: boolean;
 		/** It can be removed. */
 		removes: boolean;
 		hands: RefObject<BlockHands>;
@@ -127,11 +144,12 @@ export const BlockFrame = memo(
 			<div
 				ref={(el) => hands.current.setEl(id, el)}
 				data-block={id}
+				{...(ownRow ? { [LAYOUT_ROW]: id } : null)}
 				hidden={hidden || (fed && state !== "failed")}
 				data-selected={alone ? "" : undefined}
-				className={bare ? undefined : docBlockRow}
+				className={cn(!bare && docBlockRow, dragged && docBlockDragged)}
 				onPointerDown={(e) => {
-					if ((e.target as Element).closest(UI)) hands.current.drag(e, id);
+					if ((e.target as Element).closest(UI)) hands.current.range(e, id);
 				}}
 				onMouseDown={(e) => {
 					if (e.button === 0) hands.current.pressed();
@@ -146,8 +164,9 @@ export const BlockFrame = memo(
 				{bare ? null : (
 					<LeftGutter
 						id={id}
+						onDrag={(e, onClick) => hands.current.grip(e, id, onClick)}
 						onPlus={adds ? () => hands.current.plus(id) : undefined}
-						onPlusAbove={adds ? () => hands.current.plusAbove(id) : undefined}
+						onPlusAbove={addsAbove ? () => hands.current.plusAbove(id) : undefined}
 						onRestart={() => hands.current.restart(id)}
 						onDelete={removes ? () => hands.current.remove(id) : undefined}
 						onSelect={() => hands.current.select(id)}
@@ -157,6 +176,7 @@ export const BlockFrame = memo(
 					className={cn(bare ? blockFrameBare(selected) : docBlock(selected), blockFrameUndrawn)}
 					data-block-body=""
 				>
+					<DropMarks mark={mark} />
 					<div className={docProgram} data-block-program="">
 						{state === "failed" ? (
 							<RunError title="This block failed" error={error} />

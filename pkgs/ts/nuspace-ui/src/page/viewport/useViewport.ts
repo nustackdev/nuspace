@@ -5,6 +5,7 @@
 import type { Path } from "@nustackdev/ui-core";
 import type { WindowedListHandle } from "@nustackdev/ui-kit";
 import { type RefObject, useLayoutEffect, useMemo, useRef } from "react";
+import type { DrawnRow } from "../layout/model";
 import { type Kind, usePageFollow } from "../ref";
 import { useFollow } from "./follow";
 import { useScreen } from "./screen";
@@ -25,7 +26,7 @@ export type Viewport = {
 
 export function useViewport(
 	path: Path,
-	ids: readonly string[],
+	rows: readonly DrawnRow[],
 	{ scroll, screen, virtualize }: Kind["viewport"],
 ): Viewport {
 	const viewport = useRef<HTMLElement | null>(null);
@@ -38,12 +39,12 @@ export function useViewport(
 	}, []);
 
 	// A windowed List takes its commands through its list, which reaches a
-	// Block not mounted; the last id is read when one applies.
-	const last = useRef<string | null>(null);
-	last.current = ids.at(-1) ?? null;
+	// Block not mounted; the rows are read when one applies.
+	const now = useRef(rows);
+	now.current = rows;
 	const apply = useMemo<ApplyScroll | undefined>(
 		() =>
-			virtualize ? (vp, cmd) => applyWindowed(handle.current, last.current, vp, cmd) : undefined,
+			virtualize ? (vp, cmd) => applyWindowed(handle.current, now.current, vp, cmd) : undefined,
 		[virtualize],
 	);
 	useScroll(path, viewport, content, { scroll, apply });

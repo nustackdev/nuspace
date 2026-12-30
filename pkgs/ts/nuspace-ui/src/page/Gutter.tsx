@@ -1,7 +1,8 @@
 // A Block's controls, one per gutter.
 //
-// Left, its menu: the id, which copies, then what to do. Right, the `+`, which
-// opens a line below, level with the menu's glyph.
+// Left, the grip: it drags the Block (./layout/drag.ts), and a click on it opens
+// its menu, the id, which copies, then what to do. Right, the `+`, which opens a
+// line below, level with the grip.
 //
 // Each is one control tall, never taller than the shortest Block, so it never
 // reaches into its neighbour's row, and each row shows its own: hovered, a
@@ -20,17 +21,28 @@ import {
 	TooltipContent,
 	TooltipTrigger,
 } from "@nustackdev/ui-kit";
-import { ArrowDown, ArrowUp, Check, Ellipsis, Hash, Plus, RotateCw, Trash2 } from "lucide-react";
-import { useRef, useState } from "react";
+import {
+	ArrowDown,
+	ArrowUp,
+	Check,
+	GripVertical,
+	Hash,
+	Plus,
+	RotateCw,
+	Trash2,
+} from "lucide-react";
+import { type PointerEvent, useRef, useState } from "react";
 import { useCopyRow } from "../core/clipboard";
-import { docGutterControls, docGutterLane } from "../design";
+import { docDragHandle, docGutterControls, docGutterLane } from "../design";
 
 const OPTIONS = "Block options";
+const GRIP = "Drag to move, click for options";
 const ADD = "Add a line below";
 
-/** The left gutter: the menu of Block `id`. */
+/** The left gutter: the grip of Block `id`, with its menu. */
 export function LeftGutter({
 	id,
+	onDrag,
 	onPlus,
 	onPlusAbove,
 	onRestart,
@@ -38,9 +50,11 @@ export function LeftGutter({
 	onSelect,
 }: {
 	id: string;
+	/** A press on the grip. `onClick` runs when it never becomes a drag. */
+	onDrag: (e: PointerEvent, onClick: () => void) => void;
 	/** Open a line below the Block. None where nothing can be added. */
 	onPlus?: () => void;
-	/** Open a line above it, as `onPlus`. */
+	/** Open a line above it. None where there is no place for one, as under a strip. */
 	onPlusAbove?: () => void;
 	onRestart: () => void;
 	/** None where nothing can be removed. */
@@ -59,21 +73,20 @@ export function LeftGutter({
 		then.current = act;
 	};
 
+	// Opening it selects this Block alone, so the menu reads as about this one
+	// and nothing else stays selected under it.
+	const openMenu = (next: boolean) => {
+		if (next) {
+			then.current = onSelect;
+			onSelect();
+		}
+		setOpen(next);
+	};
+
 	return (
 		<div className={docGutterLane("left")} data-block-gutter="">
 			<div className={docGutterControls}>
-				<DropdownMenu
-					open={open}
-					// Opening it selects this Block alone, so the menu reads as about
-					// this one and nothing else stays selected under it.
-					onOpenChange={(next) => {
-						if (next) {
-							then.current = onSelect;
-							onSelect();
-						}
-						setOpen(next);
-					}}
-				>
+				<DropdownMenu open={open} onOpenChange={openMenu}>
 					<Tooltip>
 						<TooltipTrigger asChild>
 							<DropdownMenuTrigger asChild>
@@ -84,12 +97,15 @@ export function LeftGutter({
 									data-block-grip=""
 									// Its own mark: the tooltip's `data-state` wins the merge on this button.
 									data-menu={open ? "open" : undefined}
+									// Prevented there, so the menu's own press never opens it.
+									onPointerDown={(e) => onDrag(e, () => openMenu(true))}
+									className={docDragHandle}
 								>
-									<Ellipsis />
+									<GripVertical />
 								</IconButton>
 							</DropdownMenuTrigger>
 						</TooltipTrigger>
-						<TooltipContent side="top">{OPTIONS}</TooltipContent>
+						<TooltipContent side="top">{GRIP}</TooltipContent>
 					</Tooltip>
 					<DropdownMenuContent
 						align="start"
@@ -105,12 +121,14 @@ export function LeftGutter({
 							<DropdownMenuShortcut>{copy.copied ? "Copied" : "Copy ID"}</DropdownMenuShortcut>
 						</DropdownMenuItem>
 						<DropdownMenuSeparator />
-						{onPlus && onPlusAbove ? (
+						{onPlus ? (
 							<>
-								<DropdownMenuItem onSelect={sends(onPlusAbove)}>
-									<ArrowUp />
-									Insert above
-								</DropdownMenuItem>
+								{onPlusAbove ? (
+									<DropdownMenuItem onSelect={sends(onPlusAbove)}>
+										<ArrowUp />
+										Insert above
+									</DropdownMenuItem>
+								) : null}
 								<DropdownMenuItem onSelect={sends(onPlus)}>
 									<ArrowDown />
 									Insert below

@@ -13,6 +13,7 @@ import type { PageModel } from "../api";
 import type { Block } from "../blocks";
 import { tabStop } from "../focus/focusable";
 import type { FocusRouting } from "../focus/useFocusRouting";
+import type { Structure } from "../structure/useStructure";
 
 /**
  * Put the selected blocks on the clipboard, in page order: what each one
@@ -42,8 +43,8 @@ function copyBlocks(ids: string[], blocks: Block[], elRefs: PageModel["elRefs"])
 export function useBlockKeys(
 	{ blocks, can, editor, patch, elRefs }: PageModel,
 	{ visit, enterBlock, release }: Pick<FocusRouting, "visit" | "enterBlock" | "release">,
-	/** Remove them, with an Undo (`discard`, ../structure/useStructure.ts). */
-	remove: (ids: string[]) => void,
+	/** Remove them, with an Undo, and move their rows (../structure/useStructure.ts). */
+	{ discard, step }: Pick<Structure, "discard" | "step">,
 ) {
 	return useCallback(
 		(e: React.KeyboardEvent) => {
@@ -90,7 +91,7 @@ export function useBlockKeys(
 			}
 			if (e.key === "Backspace" || e.key === "Delete") {
 				e.preventDefault();
-				if (can.remove) remove(sel);
+				if (can.remove) discard(sel);
 				return;
 			}
 			if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
@@ -101,7 +102,10 @@ export function useBlockKeys(
 			if (e.key === "ArrowUp" || e.key === "ArrowDown") {
 				e.preventDefault();
 				const dir = e.key === "ArrowUp" ? -1 : 1;
-				if (e.metaKey || e.ctrlKey) return;
+				if (e.metaKey || e.ctrlKey) {
+					step(dir);
+					return;
+				}
 				if (e.shiftKey) {
 					const anchor = editor.anchor ?? sel[0];
 					const a = ids.indexOf(anchor);
@@ -123,13 +127,14 @@ export function useBlockKeys(
 		[
 			blocks,
 			can,
+			discard,
 			editor.anchor,
 			editor.selected,
 			elRefs,
 			enterBlock,
 			patch,
 			release,
-			remove,
+			step,
 			visit,
 		],
 	);

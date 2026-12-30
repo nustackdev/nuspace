@@ -187,6 +187,69 @@ export function docGutterLane(side: "left" | "right"): string {
  */
 export const docGutterControls = "sticky top-2 flex";
 
+/** The grip, on a kit `IconButton ghost sm`: only the cursor is ours. */
+export const docDragHandle = "cursor-grab active:cursor-grabbing";
+
+/** The row of the block that is dragged. */
+export const docBlockDragged = "opacity-40";
+
+/**
+ * Where a drag would drop, between two blocks: a 2px accent line across the
+ * content track, on the top of the block it would land above, or in a row of
+ * no height after the last one.
+ */
+export const docDropIndicator = cn(
+	"pointer-events-none absolute inset-x-0 z-10 h-0.5 -translate-y-1/2 rounded-full bg-accent",
+);
+
+/** The same line under a block: the last of a strip's column, dropped under. */
+export const docDropBelow = cn(docDropIndicator, "top-full");
+
+/** The same line upright, down one side of a block's box: a drop there puts the block beside it. */
+export function docDropSide(side: "left" | "right"): string {
+	return cn(
+		"pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 rounded-full bg-accent",
+		side === "left" ? "left-0" : "left-full",
+	);
+}
+
+/** What a side drop says (a kit `Badge`), in the block's top corner on that side. */
+export function docDropSideHint(side: "left" | "right"): string {
+	return cn("pointer-events-none absolute top-1 z-10", side === "left" ? "left-2" : "right-2");
+}
+
+/* ============================== Strips =================================== */
+//
+// A strip is one item of the column whose own columns sit side by side at their
+// shares, each a stack of ordinary rows. Every block keeps its three tracks, so
+// it keeps its gutters and controls. The strip spans the whole row.
+
+/** A strip: one item of the page's column. */
+export const docStrip = "relative w-full";
+
+/** The kit's resizable group its columns sit in: as tall as the tallest. A `bare` one has no gutters to part them. */
+export function docStripGroup(bare: boolean): string {
+	return cn(
+		"h-auto items-stretch overflow-visible data-stacked:gap-doc-block-gap",
+		bare && "gap-2",
+	);
+}
+
+/** One column of a strip: its blocks stacked, as far apart as anywhere. */
+export const docStripColumn = "flex min-w-0 flex-col gap-doc-block-gap overflow-visible";
+
+/**
+ * The kit's resize handle between two columns. No hairline at rest: the
+ * gutters already part the columns. The kit's accent line shows on hover and
+ * while it drags.
+ */
+export const docStripHandle = "bg-transparent";
+
+/** The drop line above a strip, across its content. */
+export function docStripDrop(bare: boolean): string {
+	return cn(docDropIndicator, "top-0", !bare && "left-(--doc-gutter) right-(--doc-gutter)");
+}
+
 /**
  * The box a press off the blocks drags out to select them. The selection's
  * Afterglow wash and line, sharp, over everything in the Viewer and in the way of

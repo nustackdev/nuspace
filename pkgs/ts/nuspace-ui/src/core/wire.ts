@@ -162,12 +162,15 @@ export type CellProps = Look & {
 	args: string;
 };
 
+/** Blocks on top of each other, in a strip. `share` is the part of the width it takes. */
+export type BlockColumn = { blocks: string[]; share: number };
+
 /**
- * One row of a Page. Python also has rows of kind `strip`, columns side by
- * side (page/arrangement/rows.py), and hears `arrangement.reorder {rows}`.
- * Nothing here makes or sends either, and ../page/ref.ts leaves a strip out.
+ * One row of a Page (page/arrangement/rows.py): a Block alone, or a strip of
+ * columns side by side, whose shares add up to 1. The Page sends each of its
+ * Blocks once, no column without one, and no strip with only one.
  */
-export type Row = { kind: "block"; block: string };
+export type Row = { kind: "block"; block: string } | { kind: "strip"; columns: BlockColumn[] };
 
 /** The rows of a Page, the whole list each time. */
 export const ROWS = "arrangement.rows";
@@ -282,6 +285,8 @@ export type Events = {
 		"page.restart": { page: string };
 	};
 	PageRun: {
+		/** The Blocks sit otherwise: all the rows. */
+		"arrangement.reorder": { rows: Row[] };
 		/** After a Block, null for the top. Answered by the command `membership.added`. */
 		"membership.add": { token: string; recipe: string; after: string | null };
 		"membership.remove": { blocks: string[] };

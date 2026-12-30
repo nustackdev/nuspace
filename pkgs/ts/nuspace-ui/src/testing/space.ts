@@ -38,6 +38,7 @@ import {
 	type Recipe,
 	ROOT,
 	ROWS,
+	type Row,
 	RUNS,
 	RUNS_RAN,
 	type RunState,
@@ -67,6 +68,8 @@ export type Cell = {
 	draws: Record<string, [type: string, props: Record<string, unknown>]>;
 	/** What a Page says of its kind before its rows. */
 	kind: KindProps;
+	/** How the Blocks of a Page sit. Those in none come last, each in a row of its own. */
+	rows: Row[];
 };
 
 type More = Partial<Omit<Cell, "id" | "parent">>;
@@ -99,7 +102,56 @@ export function plain(id: string, parent: string = ROOT, more: More = {}): Cell 
 
 function cell(id: string, parent: string, cls: string[], more: More): Cell {
 	const run = { state: "going", error: "", starting: false } as const;
-	return { id, name: id, icon: "", parent, cls, spec: "", ...run, draws: {}, kind: {}, ...more };
+	return {
+		id,
+		name: id,
+		icon: "",
+		parent,
+		cls,
+		spec: "",
+		...run,
+		draws: {},
+		kind: {},
+		rows: [],
+		...more,
+	};
+}
+
+/** `rows` with each of `ids` once and no other, as page/arrangement/rows.py does it. */
+function shownRows(rows: Row[], ids: string[]): Row[] {
+	const left = new Set(ids);
+	const take = (held: string[]) => held.filter((id) => left.delete(id));
+	const alone = (held: Iterable<string>): Row[] =>
+		[...held].map((block) => ({ kind: "block", block }));
+	const kept = rows.flatMap((row): Row[] => {
+		if (row.kind === "block") return alone(take([row.block]));
+		const columns = row.columns
+			.map((c) => ({ ...c, blocks: take(c.blocks) }))
+			.filter((c) => c.blocks.length);
+		const held = columns.flatMap((c) => c.blocks);
+		if (held.length < 2) return alone(held);
+		const total = columns.reduce((sum, c) => sum + c.share, 0);
+		return [{ kind: "strip", columns: columns.map((c) => ({ ...c, share: c.share / total })) }];
+	});
+	return [...kept, ...alone(left)];
+}
+
+/** `rows` with `id` below `after`: in its column when that is in a strip, but for the last of all. */
+function placedBelow(rows: Row[], id: string, after: string | null): Row[] {
+	const one: Row = { kind: "block", block: id };
+	if (after === null) return [one, ...rows];
+	const last = rows.flatMap((r) =>
+		r.kind === "block" ? r.block : r.columns.flatMap((c) => c.blocks),
+	);
+	return rows.flatMap((row): Row[] => {
+		if (row.kind === "block") return row.block === after ? [row, one] : [row];
+		if (!row.columns.some((c) => c.blocks.includes(after))) return [row];
+		if (last.at(-1) === after) return [row, one];
+		const below = (b: string) => (b === after ? [b, id] : [b]);
+		return [
+			{ ...row, columns: row.columns.map((c) => ({ ...c, blocks: c.blocks.flatMap(below) })) },
+		];
+	});
 }
 
 /** How many children a branch has at first, and more each time. Fewer than a real one. */
@@ -145,6 +197,8 @@ export type Space = {
 	look: (id: string, look: { name?: string; icon?: string }) => void;
 	/** A Cell gets another class. */
 	classify: (id: string, cls: string[]) => void;
+	/** Another window puts the Blocks of the open Page into these rows. */
+	arrange: (id: string, rows: Row[]) => void;
 	/** Tell how the last Run of a Cell does. */
 	ran: (id: string, run: Partial<LastRun>) => void;
 	/** The Run of a Cell moves on: it failed, ended well, or goes on. */
@@ -230,7 +284,12 @@ export function openSpace(options: SpaceOptions = {}): Space {
 
 	// -- A Page
 
-	const PAGE_EVENTS = ["membership.add", "membership.remove", "block.restart"];
+	const PAGE_EVENTS = [
+		"arrangement.reorder",
+		"membership.add",
+		"membership.remove",
+		"block.restart",
+	];
 
 	const at = (id: string): Path | null => {
 		const run = runs.get(id);
@@ -240,14 +299,21 @@ export function openSpace(options: SpaceOptions = {}): Space {
 			? [...PAGES, runs.get(c.parent) as string, run]
 			: [...PAGES, run];
 	};
+	/** The open Page whose Run is drawn at `path`. */
+	const pageAt = (path: Path) => [...runs].find(([, run]) => run === path[1])?.[0];
 	const begin = (id: string) => runs.set(id, `run-${++count}`);
+
+	const rowsOf = (c: Cell) =>
+		shownRows(
+			c.rows,
+			inside(c.id, "block").map((b) => b.id),
+		);
 
 	const drawRows = (id: string) => {
 		const path = at(id);
 		const c = find(id);
 		if (!path || !c || c.starting || c.state === "failed") return;
-		const rows = inside(id, "block").map((b) => ({ kind: "block", block: b.id }));
-		send(path, TYPES.pageRun, { [ROWS]: rows });
+		send(path, TYPES.pageRun, { [ROWS]: rowsOf(c) });
 	};
 
 	/** The node of a Block: who gives the place writes how it does, the Block draws in it. */
@@ -456,20 +522,24 @@ export function openSpace(options: SpaceOptions = {}): Space {
 			}
 			case "membership.add": {
 				const path = ev.at;
-				const open = [...runs].find(([, run]) => run === path[1])?.[0];
+				const open = pageAt(path);
 				if (!open) break;
 				const made = make(text("recipe"), open);
 				const failed = typeof made === "string";
 				const answer = { block: failed ? "" : made.id, error: failed ? made : "" };
 				send(path, TYPES.pageRun, { token: ev.token, ...answer }, BLOCK_ADDED);
 				if (!failed) {
-					const first = cells.findIndex((c) => c.parent === open && c.cls.includes("block"));
-					const after = cells.findIndex((c) => c.id === ev.after);
-					const top = first < 0 ? cells.length : first;
-					cells.splice(ev.after === null ? top : after < 0 ? cells.length : after + 1, 0, made);
+					const c = find(open) as Cell;
+					c.rows = placedBelow(rowsOf(c), made.id, ev.after as string | null);
+					cells.push(made);
 					drawRows(open);
 					beginBlock(made.id);
 				}
+				break;
+			}
+			case "arrangement.reorder": {
+				const open = pageAt(ev.at);
+				if (open) arrange(open, ev.rows as Row[]);
 				break;
 			}
 			case "membership.remove":
@@ -489,6 +559,11 @@ export function openSpace(options: SpaceOptions = {}): Space {
 	};
 
 	// -- What others do to the space
+
+	const arrange = (id: string, rows: Row[]) => {
+		(find(id) as Cell).rows = rows;
+		drawRows(id);
+	};
 
 	const detach = (id: string) => {
 		const c = find(id);
@@ -545,6 +620,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 			}
 		},
 		detach,
+		arrange,
 		look: (id, look) => {
 			Object.assign(find(id) as Cell, look);
 			for (const open of asked) if (runsHere(open)) drawPage(open);

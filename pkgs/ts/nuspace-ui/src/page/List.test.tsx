@@ -10,6 +10,7 @@ import { act, createRef, type RefObject, useRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { List } from "./List";
+import { drawnRows } from "./layout/model";
 import { BLOCK_ESTIMATE } from "./viewport/virtualize";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -72,9 +73,13 @@ const viewport = {
 
 function Page({ ids, virtualize }: { ids: readonly string[]; virtualize: boolean }) {
 	const content = useRef<HTMLDivElement | null>(null);
+	const rows = drawnRows(
+		ids.map((block) => ({ kind: "block", block })),
+		[],
+	);
 	return (
-		<List ids={ids} viewport={viewport} content={content} virtualize={virtualize} handle={handle}>
-			{(id) => <span data-block={id}>{id}</span>}
+		<List rows={rows} viewport={viewport} content={content} virtualize={virtualize} handle={handle}>
+			{({ key }) => <span data-block={key}>{key}</span>}
 		</List>
 	);
 }

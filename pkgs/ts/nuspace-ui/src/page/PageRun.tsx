@@ -12,8 +12,8 @@ import { pageEntry, usePageRows } from "./ref";
 const Editor = memo(Page);
 
 function PageRun({ path }: { path: Path }) {
-	const ids = usePageRows(path);
-	return ids ? <Editor path={path} ids={ids} /> : null;
+	const layout = usePageRows(path);
+	return layout ? <Editor path={path} layout={layout} /> : null;
 }
 
 register(TYPES.pageRun, pageEntry(PageRun));

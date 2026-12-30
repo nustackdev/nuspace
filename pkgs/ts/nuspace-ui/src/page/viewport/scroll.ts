@@ -33,6 +33,10 @@ function scrollTop(vp: HTMLElement, top: number, smooth: boolean): void {
 	else vp.scrollTop = top;
 }
 
+/** The row of Block `id` in `vp`, null when it is not drawn. The ids of Cells sit in a selector as they are. */
+export const blockIn = (vp: HTMLElement, id: string): HTMLElement | null =>
+	vp.querySelector(`[data-block="${id}"]`);
+
 /**
  * Apply one command to the viewport. False when it cannot yet: the Block it
  * names is not drawn. Scrolls the viewport alone.
@@ -46,8 +50,7 @@ export const applyScroll: ApplyScroll = (vp, cmd) => {
 		scrollTop(vp, vp.scrollHeight, cmd.smooth);
 		return true;
 	}
-	// The ids of Cells sit in a selector as they are.
-	const el = vp.querySelector<HTMLElement>(`[data-block="${cmd.block}"]`);
+	const el = blockIn(vp, cmd.block);
 	if (!el) return false;
 	const top = el.getBoundingClientRect().top - vp.getBoundingClientRect().top + vp.scrollTop;
 	scrollTop(vp, top, cmd.smooth);
