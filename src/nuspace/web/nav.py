@@ -20,7 +20,7 @@ from nucell.cell import Cell
 from nucell.store import ROOT
 from nucell_std.state import state
 from nucell_std.state.refs import keys_of
-from nuspace.cell import STEP, first_children
+from nuspace.cell import STEP
 from nuspace.page import is_page
 from nuspace.page.params import Opened
 
@@ -57,8 +57,8 @@ def _in_space(id: nu.StrArg) -> nu.Bool:
 
 def _home() -> nu.Nu:
     last = state(TabState).solo.fallback("")
-    pages = first_children(ROOT, STEP).iter().filter(lambda id: is_page(Cell.from_id(id)))
-    return nu.If(_in_space(last), last, pages.first(""))
+    page = Cell.from_id(ROOT).children().take(STEP).filter(is_page).first()
+    return nu.If(_in_space(last), last, page.id.fallback(""))
 
 
 def _named(asked: nu.Dict) -> nu.Str:

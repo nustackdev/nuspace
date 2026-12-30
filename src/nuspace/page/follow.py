@@ -5,9 +5,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import nu
-import nustd.kv as kv
+import nustd.itertools as it
 from nucell.cell import Cell
-from nucell.run import Here, Run
+from nucell.run import Here, Run, Runs
 from nustd.ui.core import Write
 
 
@@ -20,18 +20,15 @@ if TYPE_CHECKING:
 __all__ = ["follow"]
 
 
-def _last_runs(cells: nu.ListArg[str]) -> nu.Nu:
-    """The last Run of each of ``cells``, among those this Run began."""
-    begun = Run.from_id(Here.run).children()
-    # In the order they began, so the last one of a Cell stays.
-    by_cell = nu.dict(begun.map(lambda run: nu.Tuple.of(run.cell, run)).to_list())
-
-    def of_these(by_cell: nu.Ref) -> nu.Nu:
-        last = nu.Dict(by_cell)
-        ran = nu.List(cells).iter().filter(lambda cell: last.contains(cell))
-        return ran.map(lambda cell: last[cell]).to_list()
-
-    return kv.atomic(nu.let(of_these, by_cell=by_cell))
+def _last_run(cell: nu.Ref) -> Run:
+    """The last Run of ``cell`` among those this Run began. None when there is none."""
+    me = Run.from_id(Here.run)
+    # It began none before it began itself, so what is older is not read.
+    since = it.takewhile(
+        lambda id: Run(id).started_at >= me.started_at, Runs.by_cell(cell, reverse=True)
+    )
+    # Another window may run the same Cell.
+    return Runs(since).filter(lambda run: run.parent() == Here.run).first()
 
 
 def follow(
@@ -72,5 +69,7 @@ def follow(
         # The window may be gone by then.
         return nu.TryCatch(shown, finally_=nu.TryCatch(node.erase(), catch=nu.Noop()))
 
-    begun = Run.from_id(Here.run).on_children_change()
-    return nu.ReconcileLatestEach(_last_runs(cells), nu.OnAny(begun, change), one)
+    def last(cell: nu.Ref) -> nu.Nu:
+        return nu.ReconcileLatest(_last_run(cell), Runs.on_by_cell_change(cell), one)
+
+    return nu.ReconcileLatestEach(cells, change, last)

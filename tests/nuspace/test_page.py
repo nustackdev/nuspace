@@ -18,7 +18,7 @@ import nuspace
 import nustd.kv as kv
 import nustd.redis.server as redis
 from nucell.cell import Cell, add
-from nucell.run import Runs, rules, run
+from nucell.run import Runs, begin, rules, run
 from nucell.store import ROOT, Store, init_store
 from nucell_std.pool import pool
 from nucell_std.presets import presets
@@ -208,6 +208,29 @@ async def test_a_new_block_lands_where_it_was_asked_for(space):
         (last,) = await space.run(nuspace.add("nuspace.markdown", space.page, text="hi"))
         await shown(window, space.page, top, one, b, last)
         await drew(window, at, last, text="hi")
+
+
+async def test_a_new_cell_gets_the_first_name_that_is_free(space):
+    page = Cell.from_id(space.page)
+
+    async def new():
+        (id,) = await space.run(nuspace.add("nuspace.markdown", space.page))
+        return await space.run(Cell.from_id(id).name)
+
+    assert [await new() for _ in range(4)] == ["markdown", "markdown-2", "markdown-3", "markdown-4"]
+    # What is given up is free again, whichever way it was.
+    await space.run((page / "markdown-2").detach())
+    await space.run((page / "markdown").set_name("intro"))
+    assert [await new() for _ in range(3)] == ["markdown", "markdown-2", "markdown-5"]
+    # Two at once, as from two windows.
+    assert set(await asyncio.gather(new(), new())) == {"markdown-6", "markdown-7"}
+
+    # Past a hundred it doesn't try them all, and there is no gap at the end.
+    many = nu.ForRangeDo(8, 231, lambda nr: add(page, nu.Str("markdown-") + nu.str(nr)))
+    await space.run(kv.atomic(many))
+    assert [await new() for _ in range(2)] == ["markdown-231", "markdown-232"]
+    await space.run((page / "markdown-40").detach())
+    assert await new() == "markdown-40"
 
 
 async def test_blocks_are_put_in_rows_and_strips(space):
@@ -470,6 +493,30 @@ async def test_a_failed_block_says_why_and_runs_again_when_asked(space):
         await window.says(at, "block.restart", block="nope")
         await window.says(at, "membership.remove", blocks=[never])
         await shown(window, space.page, fails)
+
+
+async def test_a_window_shows_the_last_run_that_its_own_page_began(space):
+    a, b = await space.block("pid"), await space.block("pid")
+    async with Window(space.port) as window, Window(space.port) as other:
+        at, there = await shown(window, space.page, a, b), await shown(other, space.page, a, b)
+
+        async def another(window, at, block):
+            """The node of the next Run of ``block``, once somebody restarts it here."""
+            old = await until(lambda: window.run_of(block, at))
+            await window.says(at, "block.restart", block=block)
+            return await until(lambda: (p := window.run_of(block, at)) != old and p)
+
+        theirs = await until(lambda: other.run_of(a, there))
+        mine = await another(window, at, a)
+        # One that no Page began is newer still.
+        await space.run(begin(a))
+        # By the time this one is there, the other window has heard of both.
+        await another(other, there, b)
+        assert other.run_of(a, there) == theirs
+        await another(other, there, a)
+        await another(window, at, b)
+        assert window.run_of(a, at) == mine
+        assert await another(window, at, a) != mine
 
 
 async def test_a_page_whose_process_is_killed_says_so_and_comes_back(space):

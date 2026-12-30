@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Adding to a cell with thousands inside, and restarting blocks, stays fast in big spaces
 - The sidebar shows all of a space, any cell opens, and dots say what runs
 - Blocks have labels with spaces, and media Blocks a Config like the inputs
 - Kinds of pages say how they look and scroll, and offer only what works

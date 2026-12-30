@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 import nu
 import nustd.kv as kv
 from nucell.cell import Cell
-from nucell.store import Store
 from nucell_std.state import state
 
 from .look import on_row_change, row
@@ -18,7 +17,7 @@ if TYPE_CHECKING:
     from .refs import CellsRef, RunsRef
 
 
-__all__ = ["STEP", "Branches", "branch", "first_children", "show_more"]
+__all__ = ["STEP", "Branches", "branch", "show_more"]
 
 
 #: How many children show at first, and how many more each time.
@@ -32,11 +31,6 @@ class Branches(nu.Shape):
     limits = kv.DictRef.slot(int)
 
 
-def first_children(id: nu.StrArg, most: nu.IntArg) -> nu.List[str]:
-    """The ids of the first children of ``id``, at most so many. ``children()`` would read those of all."""
-    return nu.List(kv.atomic(Store.cell_children[id].ids.keys(limit=most)))
-
-
 def show_more(id: nu.StrArg) -> nu.Nu:
     """Have the next children of ``id`` show too."""
     limit = state(Branches).limits[id]
@@ -45,9 +39,9 @@ def show_more(id: nu.StrArg) -> nu.Nu:
 
 def branch(id: nu.StrArg, cells: CellsRef, runs: RunsRef) -> nu.Nu:
     """Show the first children of ``id`` for as long as this runs, also as they change."""
-    limit = state(Branches).limits[id]
-    most = nu.Int(limit.fallback(STEP))
-    change = nu.OnAny(Cell.from_id(id).on_children_change(), kv.atomic(limit.on_change()))
+    limit, inside = state(Branches).limits[id], Cell.from_id(id)
+    most = kv.atomic(nu.Int(limit.fallback(STEP)))
+    change = nu.OnAny(inside.on_children_change(), kv.atomic(limit.on_change()))
 
     def listed(most: nu.Ref) -> nu.Nu:
         # One past them says whether there are more.
@@ -55,7 +49,7 @@ def branch(id: nu.StrArg, cells: CellsRef, runs: RunsRef) -> nu.Nu:
             lambda ids: cells.show_branch(
                 id, nu.List(ids)[: nu.Int(most)], nu.List(ids).len() > most
             ),
-            ids=first_children(id, nu.Int(most) + 1),
+            ids=inside.children().take(nu.Int(most) + 1).to_list(),
         )
 
     def one(child: nu.Ref) -> nu.Nu:
@@ -67,8 +61,8 @@ def branch(id: nu.StrArg, cells: CellsRef, runs: RunsRef) -> nu.Nu:
         )
 
     shown = nu.ParallelAsync(
-        nu.Reconcile(change, nu.let(listed, most=kv.atomic(most))),
-        nu.ReconcileLatestEach(first_children(id, most), change, one),
+        nu.Reconcile(change, nu.let(listed, most=most)),
+        nu.ReconcileLatestEach(inside.children().take(most), change, one),
     )
     # The window may be gone by then.
     return nu.TryCatch(shown, finally_=nu.TryCatch(cells.drop_branch(id), catch=nu.Noop()))

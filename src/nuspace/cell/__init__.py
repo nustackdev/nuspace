@@ -7,7 +7,7 @@
 - :mod:`.refs`: where all of it is drawn.
 """
 
-from .branch import STEP, branch, first_children, show_more
+from .branch import STEP, branch, show_more
 from .look import look, on_trail_change, trail
 from .refs import CellRef, CellsRef, RunsRef
 from .runs import follow_runs
@@ -20,7 +20,6 @@ __all__ = [
     "CellsRef",
     "RunsRef",
     "branch",
-    "first_children",
     "follow_runs",
     "look",
     "on_trail_change",

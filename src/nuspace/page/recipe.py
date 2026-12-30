@@ -54,24 +54,37 @@ def made(
     return nu.List(nu.let(ids, id=""))
 
 
-@nu.host
-def _FreeName(name: str, taken: list[str]) -> str:  # noqa: N802
-    """``name``, or the first of ``name-2``, ``name-3`` and so on that is not taken."""
-    free, number = name, 1
-    while free in taken:
-        number += 1
-        free = f"{name}-{number}"
-    return free
+def _free_name(parent: Cell, name: nu.Str) -> nu.Str:
+    """``name``, or the first of ``name-2``, ``name-3`` and so on that no child of ``parent`` has.
+
+    Past a hundred not all are tried, so it may leave out one that was given up.
+    """
+
+    def numbered(nr: nu.Ref) -> nu.Str:
+        return nu.Str(nu.If(nu.Int(nr) == 1, name, name + "-" + nu.str(nr)))
+
+    def is_free(nr: nu.Ref) -> nu.Bool:
+        return (parent / numbered(nr)).exists().not_()
+
+    def after(nr: nu.Ref) -> nu.Int:
+        return nu.Int(nr) + nu.If(nu.Int(nr) < 100, 1, 100)
+
+    def first(free: nu.Ref) -> nu.Nu:
+        # Past a hundred the ones it went over are tried too, up to the free one.
+        start = nu.If(nu.Int(free) > 100, nu.Int(free) - 99, free)
+        return nu.StepUntil(start, lambda nr: nu.Int(nr) + 1, is_free)
+
+    found = nu.let(first, free=nu.StepUntil(1, after, is_free))
+    return nu.Str(nu.let(numbered, nr=found))
 
 
 def put(ids: nu.ListArg[str], parent: nu.StrArg) -> nu.Nu:
     """Put these Cells into ``parent`` as its last children, each under a name that is free there. One commit."""
     into = Cell.from_id(parent)
-    names = into.children().map(lambda child: child.name).to_list()
 
     def one(id: nu.Ref) -> nu.Nu:
         cell = Cell.from_id(id)
-        return cell.set_name(_FreeName(cell.name, names)) >> into.append(id)
+        return cell.set_name(_free_name(into, cell.name)) >> into.append(id)
 
     return kv.atomic(nu.ForEachDo(ids, one))
 
