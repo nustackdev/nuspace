@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Dragging over the text in a tray window says that it replaces it
 - Desks with many cells no longer slow the opening of a window as much
 - After a move, an open page follows renames of what it is in now
 - Dragging between the sidebar, desks, panes and the tray is tested in a browser

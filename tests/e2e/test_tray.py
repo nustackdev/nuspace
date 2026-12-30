@@ -163,6 +163,12 @@ async def test_cells_are_dragged_to_the_tray_and_in_it(space, browser):
         await tray.drag(tray.row("notes"), tray.small("team"), says="Replace")
         await expect(tray.items).to_have_text(["plan", "notes"])
         await expect(tray.small("notes").locator(".ProseMirror")).to_have_text("This is notes")
+        # Over its text too, which takes nothing of it.
+        text = tray.small("notes").locator(".ProseMirror")
+        await tray.drag(tray.row("team"), text, says="Replace")
+        await expect(tray.items).to_have_text(["plan", "team"])
+        await tray.drag(tray.row("notes"), tray.small("team"), says="Replace")
+        await expect(text).to_have_text("This is notes")
         # At the side the bar goes down, and one goes to its other end.
         await tray.layout("To side")
         await expect(tray.open).to_have_count(1)

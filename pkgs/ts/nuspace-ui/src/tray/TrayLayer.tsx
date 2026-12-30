@@ -29,6 +29,7 @@
 // is while the stage moves on.
 
 import {
+	cn,
 	Tray,
 	TrayActions,
 	TrayClose,
@@ -49,6 +50,7 @@ import {
 	trayDropRefused,
 	trayDropSpot,
 	trayWindow,
+	trayWindowDrop,
 } from "../design";
 import { dropInTray, idleInTray, whyNotInTray } from "../desk/dnd";
 import { dragging, dragKind, readDrag, useDragging } from "../drag/payload";
@@ -82,7 +84,8 @@ export function TrayLayer({
 	const open = new Set(openWindows(trays));
 	const reorder = useReorder();
 	const { moving, spot } = reorder;
-	const refused = whyNotInTray(useDragging());
+	const dragged = useDragging();
+	const refused = whyNotInTray(dragged);
 	const bounds = useMemo(() => ({ docked: stage ?? ("parent" as const) }), [stage]);
 	const snapTo = useMemo(() => (stage ? [stage] : []), [stage]);
 	// Of a window that goes along the bar only the label, as the line shows where.
@@ -131,6 +134,7 @@ export function TrayLayer({
 						cell={cell}
 						last={trays.looks[cell]}
 						open={open.has(cell)}
+						dropping={dragged !== null}
 						reorder={reorder}
 					/>
 				))}
@@ -144,12 +148,15 @@ function TrayWindow({
 	cell,
 	last,
 	open,
+	dropping,
 	reorder,
 }: {
 	cell: string;
 	/** How it looked last, for as long as nothing else says it. */
 	last: Look | undefined;
 	open: boolean;
+	/** Whether a Cell is being dragged, which may drop on it. */
+	dropping: boolean;
 	reorder: Reorder;
 }) {
 	const { name, icon, kind, spec, missing } = usePlace(cell);
@@ -168,7 +175,7 @@ function TrayWindow({
 	return (
 		<Tray id={cell} title={look.name || "Untitled"} icon={glyph} drag={drag}>
 			{open ? (
-				<TrayContent className={trayWindow}>
+				<TrayContent className={cn(trayWindow, dropping && trayWindowDrop)}>
 					<TrayHeader
 						menu={missing ? undefined : <CellContextItems {...of} />}
 						menuClassName={cellMenu}

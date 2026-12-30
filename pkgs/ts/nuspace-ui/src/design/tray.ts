@@ -13,6 +13,9 @@ export const shellTray = "z-20";
 /** The body of a window: the Viewer fills it, with its own scroller inside. */
 export const trayWindow = "flex flex-col overflow-hidden";
 
+/** The same while a Cell is dragged: the text in it would take the drag before the window hears of it. */
+export const trayWindowDrop = "[&_[data-viewer]]:pointer-events-none";
+
 /** On the bar or a window that takes a drop. */
 export const trayDropMark = "bg-doc-drop ring-doc-drop-line";
 
