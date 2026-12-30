@@ -46,12 +46,18 @@
 // the row's own, exactly. The 1px gap between rows, "Show more", and anything
 // else over no row keeps the aim (`rowAt`).
 //
+// ## What is dragged
+//
+// One Cell, by whatever shows it: its row here, a row of a desk, the header of
+// its Viewer, its window in the tray. It moves in the space, and where it is on
+// the screen stays as it is.
+//
 // ## What is not offered
 //
 // A row never lands in its own subtree, itself included. One that is `fixed`
 // (./tree.ts) moves nowhere in the tree, and nothing lands in it. It is dragged
-// all the same, as any Cell can go on a desk. The server holds both
-// rules, this only keeps from asking.
+// all the same, as any Cell can go on a desk. Nor is a whole strip one Cell. The
+// server holds the rules, this only keeps from asking.
 //
 // ## Where a branch has more than it shows
 //
@@ -63,9 +69,9 @@ import type { Props } from "@nustackdev/ui-core";
 import type * as React from "react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { emitSidebar, ROOT } from "../core/wire";
-import { type Does, dropSays, type Target } from "../desk/dnd";
-import { dragSource, type Payload } from "../drag/payload";
-import { branch, type CellRow, type TreeRow } from "./tree";
+import { type Does, dropSays, linkOfDrag, type Target } from "../desk/dnd";
+import { dragSource, type Payload, useDragging } from "../drag/payload";
+import { branch, type CellRow, listed, type TreeRow } from "./tree";
 
 export type DropEdge = "before" | "after" | "into";
 
@@ -98,11 +104,17 @@ const INTO_ITSELF: Hint = { label: "Can't move into itself", icon: "refused" };
 /** Into a row that is `fixed`. */
 const INTO_FIXED: Hint = { label: "Can't move in here", icon: "refused" };
 
-/** What a move of `row` says. No names: the mark shows which. */
-export function moveHint(props: Props, row: CellRow, target: DropTarget, move: Move): Hint {
+/** One that is `fixed`, anywhere. */
+const STAYS: Hint = { label: "Can't be moved here", icon: "refused" };
+
+/** Several Cells at once. */
+const NO_STRIP: Hint = { label: "Can't move a strip in here", icon: "refused" };
+
+/** What a move out of `from` says, "" when that isn't known. No names: the mark shows which. */
+export function moveHint(props: Props, from: string, target: DropTarget, move: Move): Hint {
 	if (target.edge !== "into" && !move.before && branch(props, move.into)?.more)
 		return { label: "Move to the end", icon: "move" };
-	if (move.into === (row.parent ?? ROOT)) return { label: "Move here", icon: "move" };
+	if (move.into === from) return { label: "Move here", icon: "move" };
 	if (move.into === ROOT) return { label: "Move to top level", icon: "move" };
 	return { label: "Move inside", icon: "inside" };
 }
@@ -287,10 +299,14 @@ export function useTreeDrag({
 	const rows = useMemo(() => all.filter((r): r is CellRow => "id" in r), [all]);
 	const [dragged, setDragged] = useState<string | null>(null);
 	const [aim, setAim] = useState<TreeAim | null>(null);
-	// Where the drag began, sideways: travel from it picks a gap's depth.
-	const startX = useRef(0);
+	// Where the drag began, sideways, or came over the rows: travel from it picks a gap's depth.
+	const startX = useRef<number | null>(null);
 	const { settled, reset } = useSettle();
-	const held = rows.find((r) => r.id === dragged);
+	const payload = useDragging();
+	/** The Cell that is dragged, "" for a whole strip. */
+	const cell = payload && (linkOfDrag(payload)?.cell ?? "");
+	/** Its row, if it has one. */
+	const held = rows.find((r) => r.id === cell);
 
 	const show = useCallback(
 		(next: TreeAim | null) => setAim((was) => (sameAim(was, next) ? was : next)),
@@ -298,33 +314,45 @@ export function useTreeDrag({
 	);
 
 	const end = useCallback(() => {
+		startX.current = null;
 		setDragged(null);
 		setAim(null);
 		reset();
 	}, [reset]);
 
+	useEffect(() => {
+		document.addEventListener("dragend", end);
+		document.addEventListener("drop", end);
+		return () => {
+			document.removeEventListener("dragend", end);
+			document.removeEventListener("drop", end);
+		};
+	}, [end]);
+
 	// Somebody took it out of the tree meanwhile: a row that is gone hears no dragend.
-	const lost = dragged !== null && !held;
+	const lost = dragged !== null && !rows.some((r) => r.id === dragged);
 	useEffect(() => {
 		if (lost) end();
 	}, [lost, end]);
 
 	/** The aim of a drop on `target`, drawn as `mark`, or null where it moves nothing. */
 	const judge = (target: DropTarget, mark: TreeMark): TreeAim | null => {
-		// It stays where it is, but it can go on a desk.
-		if (!held || held.fixed) return null;
+		if (cell === null) return null;
 		const refused = (hint: Hint) => ("ring" in mark ? { mark, hint, move: null } : null);
-		if (target.key === held.id) return null;
-		if (isUnder(rows, target.key, held.id)) return refused(INTO_ITSELF);
+		if (!cell) return refused(NO_STRIP);
+		if (target.key === cell) return null;
+		if (held?.fixed || listed(props, cell)?.fixed) return refused(STAYS);
+		if (isUnder(rows, target.key, cell)) return refused(INTO_ITSELF);
 		const move = dropMove(
 			props,
-			held.id,
+			cell,
 			target,
 			rows.find((r) => r.id === target.key),
 		);
 		if (!move) return null;
 		if (rows.find((r) => r.id === move.into)?.fixed) return refused(INTO_FIXED);
-		return { mark, hint: moveHint(props, held, target, move), move };
+		const from = held ? (held.parent ?? ROOT) : "";
+		return { mark, hint: moveHint(props, from, target, move), move };
 	};
 
 	/** The aim of a drop in gap `gap`, at depth `want`. */
@@ -345,34 +373,28 @@ export function useTreeDrag({
 		const gap = aim && "gap" in aim.mark ? aim.mark.gap : null;
 		const band = edgeHolds(bandAt(hit.y, hit.height), i, settled(row.id), gap);
 		if (band === "into") return judge({ key: row.id, edge: "into" }, { ring: row.id });
-		const travel = Math.round((e.clientX - startX.current) / INDENT_PX);
+		const travel = Math.round((e.clientX - (startX.current ?? e.clientX)) / INDENT_PX);
 		return between(band === "before" ? i : i + 1, row.depth + travel);
 	};
 
 	/** Drag handlers for one row: it drags, the tree around it takes the drop. */
-	const rowProps = useCallback(
-		(cell: string) => {
-			const source = dragSource(() => ({ kind: "link", link: { cell, params: {} } }));
-			return {
-				...source,
-				onDragStart: (e: React.DragEvent) => {
-					source.onDragStart(e);
-					startX.current = e.clientX;
-					setDragged(cell);
-				},
-				onDragEnd: () => {
-					source.onDragEnd();
-					end();
-				},
-			};
-		},
-		[end],
-	);
+	const rowProps = useCallback((cell: string) => {
+		const source = dragSource(() => ({ kind: "link", link: { cell, params: {} } }));
+		return {
+			...source,
+			onDragStart: (e: React.DragEvent) => {
+				source.onDragStart(e);
+				startX.current = e.clientX;
+				setDragged(cell);
+			},
+		};
+	}, []);
 
 	/** Drop handlers around the rows, their gaps and the tail: leaving them drops the aim. */
 	const zoneProps = {
 		onDragOver: (e: React.DragEvent<HTMLElement>) => {
-			if (!held) return;
+			if (cell === null) return;
+			startX.current ??= e.clientX;
 			const now = aimAt(e);
 			show(now);
 			if (!now?.move) return;
@@ -385,13 +407,13 @@ export function useTreeDrag({
 			reset();
 		},
 		onDrop: (e: React.DragEvent<HTMLElement>) => {
-			if (!held) return;
+			if (!cell) return;
 			const now = aimAt(e);
 			end();
 			if (!now?.move) return;
 			e.preventDefault();
 			const { into } = now.move;
-			emitSidebar("cell.move", { cell: held.id, ...now.move });
+			emitSidebar("cell.move", { cell, ...now.move });
 			// So it is seen where it went.
 			if (into !== ROOT && !rows.find((r) => r.id === into)?.open) unfold(into, true);
 		},

@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Drag a pane, header or tray window into the tree to move its cell
 - Drag cells into the tray, onto its windows, and along its bar
 - Keep up to five cells open in small windows over the stage
 - Open a cell to the side or in a new desk from its menu

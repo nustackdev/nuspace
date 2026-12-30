@@ -346,7 +346,7 @@ function showIn(id: string, desk: Desk, cell: string): void {
 }
 
 /** The link that a drag shows. Null for a whole strip, or what is gone from its desk. */
-function linkOfDrag(payload: Landing): Link | null {
+export function linkOfDrag(payload: Payload): Link | null {
 	if (payload.kind === "link") return payload.link;
 	const desks = knownDesks();
 	const lifted = desks && lift(desks, payload);

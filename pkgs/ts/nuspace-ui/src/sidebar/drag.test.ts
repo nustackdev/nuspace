@@ -67,7 +67,7 @@ describe("a drop in the tree", () => {
 		const after: DropTarget = { key: "a2", edge: "after", sibling: true };
 		const last = { into: "a", before: "" };
 		expect(move("b", after, long)).toEqual(last);
-		expect(moveHint(long, row("b"), after, last).label).toBe("Move to the end");
+		expect(moveHint(long, ROOT, after, last).label).toBe("Move to the end");
 		// Not where the last that shows is already, though more come after it.
 		expect(move("a2", { key: "a1", edge: "after" }, long)).toBeNull();
 		expect(move("a2", { key: "a", edge: "into" }, long)).toEqual(last);
@@ -75,7 +75,7 @@ describe("a drop in the tree", () => {
 
 	it("says where it goes: back here, inside another, or the top", () => {
 		const hint = (id: string, target: DropTarget, into: string) =>
-			moveHint(props, row(id), target, { into, before: "" });
+			moveHint(props, row(id).parent ?? ROOT, target, { into, before: "" });
 		const at: DropTarget = { key: "a", edge: "into" };
 		expect(hint("a1", at, "a").label).toBe("Move here");
 		expect(hint("b", at, "a")).toEqual({ label: "Move inside", icon: "inside" });

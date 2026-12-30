@@ -20,6 +20,7 @@ import {
 	type SpaceOptions,
 	STEP,
 } from "../testing/space";
+import { closeTrayWindow, getTrays, openTrayWindow } from "../tray/store";
 import { Shell } from "./Shell";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -402,7 +403,7 @@ describe("the sidebar", () => {
 		// A Block stays on its Page, and can go on a desk.
 		drag("dragstart", "goals");
 		expect(drag("dragover", "release")).toBe(false);
-		expect(hint()).toBeUndefined();
+		expect(hint()).toBe("Can't be moved here");
 		drag("dragend", "goals");
 		carried.clear();
 		expect(row("growth").draggable).toBe(true);
@@ -427,6 +428,54 @@ describe("the sidebar", () => {
 		]);
 		answer();
 		expect(rows()).toEqual(["growth", "  release", "    notes", "    plan", "  goals"]);
+	});
+
+	it("takes a cell from wherever it is dragged, and leaves it there on the screen", () => {
+		const pane = (cell: string) => ({ panes: [{ share: 1, original: { cell, params: {} } }] });
+		open({
+			cells: CELLS,
+			desks: {
+				work: { name: "Work", items: [{ id: "s", kind: "strip", columns: [pane("plan")] }] },
+			},
+		});
+		act(() => openTrayWindow({ cell: "plan", params: {} }));
+		answer();
+		const at = window.location.pathname;
+		const onto = (el: Element | null | undefined, type: string) => {
+			const e = new Event(type, { bubbles: true, cancelable: true });
+			Object.assign(e, { dataTransfer: { types: [], setData() {} }, clientX: 0, clientY: 0 });
+			act(() => void el?.dispatchEvent(e));
+			return e.defaultPrevented;
+		};
+		const hint = () => tree()?.querySelector("[data-drop-hint]")?.textContent;
+		const strip = sidebar().querySelector('a[href="/d/work/s"]')?.closest("[role=treeitem]");
+
+		onto(strip, "dragstart");
+		expect(onto(row("growth"), "dragover")).toBe(false);
+		expect(hint()).toBe("Can't move a strip in here");
+		onto(strip, "dragend");
+		for (const from of [
+			() => sidebar().querySelector('[data-opens-pane="plan"]')?.closest("[role=treeitem]"),
+			() => document.querySelector('[data-tray-item="plan"] [data-slot=tray-item-button]'),
+		]) {
+			onto(from(), "dragstart");
+			expect(onto(row("growth"), "dragover")).toBe(true);
+			expect(hint()).toBe("Move inside");
+			onto(document.body, "dragend");
+			expect(hint()).toBeUndefined();
+		}
+		// Home by its header, though it can't leave the stage.
+		onto(stage().querySelector("header"), "dragstart");
+		expect(onto(row("plan"), "dragover")).toBe(true);
+		onto(row("plan"), "drop");
+		expect(space.heard).toContainEqual(
+			expect.objectContaining({ event: "cell.move", cell: "growth", into: "plan", before: "" }),
+		);
+		answer();
+		expect(rows()).toEqual(["plan", "  growth"]);
+		expect(window.location.pathname).toBe(at);
+		expect(getTrays().order).toEqual(["plan"]);
+		act(() => closeTrayWindow("plan"));
 	});
 
 	it("says by a dot how the last run of a cell does", () => {
