@@ -27,7 +27,7 @@ def add_button():
 
 
 SPECS = (Spec("button", "1", button),)
-RECIPES = (Recipe("button", "Something else.", add_button, {"title": "Button", "menu": "block"}),)
+RECIPES = (Recipe("button", "Something else.", add_button, {"title": "Button", "is_block": True}),)
 """
 
 
@@ -63,7 +63,7 @@ async def test_blocks_are_written_split_joined_added_and_removed(tmp_path, brows
 
     async def new_page():
         await press("Control+Alt+n")
-        await expect(window.get_by_role("dialog").get_by_text("Empty", exact=True)).to_be_visible()
+        await expect(window.get_by_role("option", name="Empty")).to_be_visible()
         await press("Enter")
         await expect(window.get_by_role("dialog")).to_have_count(0)
         await expect(line).to_be_focused()

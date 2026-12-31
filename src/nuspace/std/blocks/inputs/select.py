@@ -58,5 +58,5 @@ SELECT_RECIPE = Recipe(
     "select",
     "One option of a list, its options under Config.",
     _select,
-    {"title": "Select", "icon": "lucide:list", "menu": "block"},
+    {"title": "Select", "icon": "lucide:list", "group": "inputs", "is_block": True},
 )

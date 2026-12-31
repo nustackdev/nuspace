@@ -49,5 +49,5 @@ SWITCH_RECIPE = Recipe(
     "switch",
     "An on or off, the block's own or any other's.",
     _switch,
-    {"title": "Switch", "icon": "lucide:toggle-right", "menu": "block"},
+    {"title": "Switch", "icon": "lucide:toggle-right", "group": "inputs", "is_block": True},
 )

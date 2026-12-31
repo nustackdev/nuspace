@@ -19,6 +19,7 @@
 // document takes it.
 
 import { useCallback, useRef } from "react";
+import { type MenuModel, OPENED } from "../../menu/useMenu";
 import type { Dir, FocusTarget, PageModel } from "../api";
 import type { FocusRouting } from "../focus/useFocusRouting";
 import type { InputIntent } from "../intents";
@@ -34,11 +35,12 @@ export function useGhosts(
 		drop,
 		amend,
 		wake,
-		slashKey,
+		menu,
 		route,
 		hint,
 	}: Pick<FocusRouting, "visit" | "focus" | "select" | "drop" | "amend" | "wake"> & {
-		slashKey: (key: string) => boolean;
+		/** The `/` menu, for the line it is open on. */
+		menu: MenuModel;
 		/** Offer an intent from line `line` after `after`. True when a sugar claimed it. */
 		route: (after: string | null, i: InputIntent, line: InputLine) => boolean;
 		/** The placeholder, from the sugar. Undefined: the core's own. */
@@ -175,7 +177,7 @@ export function useGhosts(
 			},
 			onOpenSlash: (anchor, query) =>
 				patch({
-					slash: { after, query, anchor, index: 0 },
+					slash: { ...OPENED, after, query, anchor },
 					selected: [],
 					anchor: null,
 				}),
@@ -183,7 +185,7 @@ export function useGhosts(
 				if (route(after, i, line)) return;
 				if (i.kind === "text") {
 					patch({
-						slash: { after, query: i.text, anchor: el, index: 0 },
+						slash: { ...OPENED, after, query: i.text, anchor: el },
 						selected: [],
 						anchor: null,
 					});
@@ -198,14 +200,16 @@ export function useGhosts(
 				}),
 			onBreak: () => feed(line, (r) => ({ ...r, text: `${r.text ?? ""}\n` })),
 			onDrop: () => drop((r) => r.line === line),
-			onQuery: (query) => patch((e) => (e.slash ? { slash: { ...e.slash, query, index: 0 } } : {})),
+			field: menu.field,
+			onQuery: menu.type,
 			// A stand-in is there for the menu: putting the menu away puts it away.
-			onKey: (key) => {
-				if (standing && key === "Escape") {
+			onKey: (e) => {
+				if (standing && e.key === "Escape") {
+					e.preventDefault();
 					escapeGhost(after, transient);
 					return true;
 				}
-				return slashKey(key);
+				return menu.onKey(e);
 			},
 			onCloseSlash: () => (standing ? escapeGhost(after, transient) : patch({ slash: null })),
 			onEscape: () => escapeGhost(after, transient),

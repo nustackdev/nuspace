@@ -49,10 +49,29 @@ def block(name):
     return made(name, cls=["block"], spec=f"space.{name}", version="1")
 
 
+def where(label: nu.StrArg = ""):
+    "``label`` is not used."
+    return made(nu.Str("in-") + nu.str(Pid()) + "-", cls=["block"], spec="space.pid", version="1")
+
+
+def fails():
+    return nu.raise_(ValueError, "no such file")
+
+
 SPECS = (Spec("pid", "1", pid), Spec("never", "1", never))
 RECIPES = (
-    Recipe("pid", "Says its process.", lambda: block("pid"), {"title": "Pid", "menu": "block"}),
+    Recipe("pid", "Says its process.", lambda: block("pid"), {"title": "Pid", "is_block": True}),
+    # As a menu was named before.
     Recipe("never", "It never builds.", lambda: block("never"), {"menu": "block"}),
+    Recipe("light", "Added here.", where, {"is_block": True, "is_page": True, "group": "odd"}),
+    Recipe("heavy", "Added elsewhere.", where, {"is_block": True, "is_heavy": True}),
+    Recipe("fails", "Fails elsewhere.", fails, {"is_block": True, "is_heavy": True}),
+    Recipe("hidden", "In no menu.", where, {"title": "Hidden"}),
+    # Only ``True`` counts, and what is said now goes before the old way.
+    Recipe("wrong", "In no menu.", where, {"is_page": "no", "is_block": 1}),
+    Recipe("either", "On a Page.", where, {"menu": "page", "is_block": True, "is_heavy": "no"}),
+    # Not a Recipe anybody can use, and the others are offered as ever.
+    Recipe("broken", "In no menu.", where, None),
 )
 """
 
@@ -112,12 +131,12 @@ async def test_a_new_space_fills_up_and_is_there_again(tmp_path):
             found = {"op": "address.found", "ref": VIEWERS, "address": "/", "cell": ""}
             await until(lambda: found in window.commands)
             menu = window.tree[("menu",)]["recipes"]
-            assert [(r["id"], r["menu"], r["writes"]) for r in menu] == [
-                ("nuspace.page", "page", ""),
-                ("nuspace.board", "page", ""),
-                ("nuspace.list", "page", ""),
-                ("nuspace.markdown", "block", "prose"),
-                *((f"nuspace.{name}", "block", "") for name in BLOCKS),
+            assert [(r["id"], r["is_page"], r["is_block"], r["writes"]) for r in menu] == [
+                ("nuspace.page", True, False, ""),
+                ("nuspace.board", True, False, ""),
+                ("nuspace.list", True, False, ""),
+                ("nuspace.markdown", False, True, "prose"),
+                *((f"nuspace.{name}", False, True, "") for name in BLOCKS),
             ]
             page = await add_page(window)
             await window.go(f"/id/{page}")
@@ -225,7 +244,6 @@ async def test_its_own_specs_run_in_the_process_of_the_page_and_again_when_asked
         page = await add_page(window)
         await window.go(f"/id/{page}")
         at = await shown(window, page)
-        assert "space.pid" in [recipe["id"] for recipe in window.tree[("menu",)]["recipes"]]
         block = (await ask(window, at, "membership.add", recipe="space.pid", at={}))["block"]
         never = (
             await ask(window, at, "membership.add", recipe="space.never", at={"after": block})
@@ -262,6 +280,48 @@ async def test_its_own_specs_run_in_the_process_of_the_page_and_again_when_asked
         assert "/page failed:" in space.said.read_text()
         name = await space.run(nu.Str(Cell.from_id(never).path()))
         assert f"{name} failed:" in space.said.read_text()
+
+
+async def test_a_recipe_says_which_menu_offers_it_and_whether_it_is_heavy(tmp_path):
+    async with OpenedSpace(tmp_path / "it", SPECS) as space, Window(space.port) as window:
+        menu = await until(lambda: window.tree.get(("menu",), {}).get("recipes"))
+        own = {r["id"]: (r["is_page"], r["is_block"]) for r in menu if r["id"].startswith("space.")}
+        assert own == {
+            "space.pid": (False, True),
+            "space.never": (False, True),
+            "space.light": (True, True),
+            "space.heavy": (False, True),
+            "space.fails": (False, True),
+            "space.either": (False, True),
+        }
+        (light,) = [r for r in menu if r["id"] == "space.light"]
+        assert (light["group"], light["docs"]) == ("odd", "``label`` is not used.")
+        label = {"name": "label", "type": "str", "default": "''", "required": False}
+        assert light["args"] == [label]
+        groups = {r["group"] for r in menu if r["id"].startswith("nuspace.") and r["is_block"]}
+        assert groups == {"text", "data", "media", "inputs", "tools"}
+        assert "left out the Recipe space.broken" in space.said.read_text()
+        page = await add_page(window)
+        await window.go(f"/id/{page}")
+        at = await shown(window, page)
+
+        async def adder(path, event, kind, recipe, **where):
+            """The process that ran the Recipe, which its name says."""
+            added = (await ask(window, path, event, recipe=recipe, **where))[kind]
+            return (await space.run(nu.Str(Cell.from_id(added).name))).split("-")[1]
+
+        in_sidebar = ("sidebar",), "page.add", "page"
+        on_page = at, "membership.add", "block"
+        for asked, where in ((in_sidebar, {"parent": page}), (on_page, {"at": {}})):
+            light = await adder(*asked, "space.light", **where)
+            assert await adder(*asked, "space.light", **where) == light
+            assert await adder(*asked, "space.either", **where) == light
+            assert await adder(*asked, "space.heavy", **where) != light
+            path, event, kind = asked
+            said = await ask(window, path, event, recipe="space.fails", **where)
+            assert said[kind] == ""
+            assert "no such file" in said["error"]
+        assert len(await space.run(Cell.from_id(page).children().to_list())) == 8
 
 
 async def test_a_window_that_leaves_while_its_page_opens_is_no_failure(tmp_path):

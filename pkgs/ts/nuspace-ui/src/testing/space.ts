@@ -192,16 +192,24 @@ export const RECIPES: Recipe[] = [
 		id: "nuspace.page",
 		title: "Empty",
 		icon: "lucide:file-text",
+		group: "",
 		about: "An empty page. Add blocks with /, or nest pages under it.",
-		menu: "page",
+		docs: "",
+		args: [{ name: "width", type: "str", default: null, required: false }],
+		is_page: true,
+		is_block: false,
 		writes: "",
 	},
 	{
 		id: "nuspace.markdown",
 		title: "Prose",
 		icon: "lucide:type",
+		group: "text",
 		about: "Text a person reads and edits, kept as markdown.",
-		menu: "block",
+		docs: "",
+		args: [{ name: "text", type: "str", default: "''", required: false }],
+		is_page: false,
+		is_block: true,
 		writes: "prose",
 	},
 ];
@@ -541,7 +549,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 		let name = kind;
 		for (let n = 2; taken.includes(name); n++) name = `${kind}-${n}`;
 		const id = `new-${kind}-${++count}`;
-		if (found.menu === "page") return page(id, parent, { name });
+		if (found.is_page) return page(id, parent, { name });
 		return found.writes
 			? block(id, parent, { name, cls: ["block", found.writes], draws: PROSE_DRAWS })
 			: block(id, parent, { name });

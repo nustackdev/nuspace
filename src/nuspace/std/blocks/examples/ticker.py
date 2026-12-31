@@ -47,5 +47,5 @@ TICKER_RECIPE = Recipe(
     "ticker",
     "A stat tile counting the seconds its page was open.",
     _ticker,
-    {"title": "Ticker", "icon": "lucide:timer", "menu": "block"},
+    {"title": "Ticker", "icon": "lucide:timer", "group": "tools", "is_block": True},
 )

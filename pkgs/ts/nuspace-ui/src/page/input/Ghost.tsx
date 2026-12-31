@@ -24,6 +24,7 @@
 import type * as React from "react";
 import { useEffect } from "react";
 import { docGhost } from "../../design";
+import type { MenuModel } from "../../menu/useMenu";
 import type { Dir } from "../api";
 import type { InputIntent } from "../intents";
 
@@ -61,8 +62,10 @@ export type GhostProps = {
 	/** Escape while one is waiting: the block keeps none of it. */
 	onDrop: () => void;
 	onQuery: (query: string) => void;
+	/** What the line says of the menu while that is open on it. */
+	field: MenuModel["field"];
 	/** Return true if the menu consumed the key. */
-	onKey: (key: string) => boolean;
+	onKey: (e: React.KeyboardEvent) => boolean;
 	/** Put the menu away and leave the ghost standing. */
 	onCloseSlash: () => void;
 	onEscape: () => void;
@@ -99,6 +102,7 @@ export function Ghost({
 	onBreak,
 	onDrop,
 	onQuery,
+	field,
 	onKey,
 	onCloseSlash,
 	onEscape,
@@ -121,6 +125,7 @@ export function Ghost({
 			ref={hostRef}
 			type="text"
 			aria-label="New block"
+			{...(open ? field : null)}
 			className={docGhost(hinted)}
 			placeholder={open ? GHOST_SEARCH : hint}
 			value={pending ?? query ?? held ?? ""}
@@ -165,11 +170,8 @@ export function Ghost({
 					}
 					return;
 				}
-				if (open && onKey(e.key)) {
-					e.preventDefault();
-					return;
-				}
 				if (open) {
+					if (onKey(e)) return;
 					// Backspacing off the end of the query puts the menu away.
 					if (e.key === "Backspace" && query === "") {
 						e.preventDefault();

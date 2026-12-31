@@ -34,7 +34,7 @@ async def test_what_is_written_is_there_after_a_reload_and_a_restart(tmp_path, b
         await window.goto(at)
         await expect(window.get_by_text("There are no pages yet")).to_be_visible()
         await window.get_by_role("button", name="Add a page").first.click()
-        await expect(window.get_by_role("dialog").get_by_text("Empty", exact=True)).to_be_visible()
+        await expect(window.get_by_role("option", name="Empty")).to_be_visible()
         await window.keyboard.press("Enter")
         line = window.get_by_placeholder("Write, or press / for blocks")
         await expect(line).to_be_focused()

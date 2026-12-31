@@ -1,7 +1,7 @@
-// The slash menu's behaviour: what it lists, what a key does to it, and what
-// a pick makes. The menu itself only draws (./SlashMenu.tsx); the line that
-// opened it forwards the keys here. A pick inserts after the line, or on a
-// stand-in (`replace`, ../state.ts) takes the place of the Block it stood for.
+// The slash menu on this Page: its state, which the editor has, and what a pick
+// makes. What it lists and what a key does to it is the menu's own
+// (../../menu/useMenu.ts). A pick inserts after the line, or on a stand-in
+// (`replace`, ../state.ts) takes the place of the Block it stood for.
 //
 // A stand-in is only ever for a blank Block, and the Block may have been
 // written meanwhile (another window, a program): so whether to replace it is
@@ -12,24 +12,21 @@
 // sight at once (`withdraw`) and is removed only once the new one is in. An
 // add that failed brings it back too.
 
-import { useCallback, useMemo } from "react";
+import { useCallback } from "react";
 import type { Recipe } from "../../core/wire";
-import { menuPackages, menuRows } from "../../menu/rank";
+import { type MenuModel, type MenuState, OPENED, useMenu } from "../../menu/useMenu";
 import type { PageModel } from "../api";
 import type { Structure } from "../structure/useStructure";
+
+/** What it lists while it is shut: nothing is ranked then. */
+const NONE: Recipe[] = [];
 
 export function useSlash(
 	{ editor, patch, editorOf }: PageModel,
 	recipes: Recipe[],
 	{ create, withdraw }: Structure,
-) {
+): MenuModel {
 	const { slash, ghost } = editor;
-	const query = slash?.query ?? null;
-	/** Every row in menu order, folded or not: what the arrows step through. */
-	const rows = useMemo(
-		() => (query === null ? [] : menuRows(menuPackages(query, recipes))),
-		[query, recipes],
-	);
 
 	const pickSlash = useCallback(
 		({ id: recipe }: Recipe) => {
@@ -47,32 +44,11 @@ export function useSlash(
 		[create, ghost, slash, editorOf, patch, withdraw],
 	);
 
-	/** Move the highlight by `d` rows, round either end. */
-	const moveSlash = useCallback(
-		(d: number) =>
-			patch((e) => {
-				if (!e.slash) return {};
-				const n = Math.max(1, rows.length);
-				return { slash: { ...e.slash, index: (e.slash.index + d + n) % n } };
-			}),
-		[patch, rows.length],
-	);
+	const set = (next: Partial<MenuState>) =>
+		patch((e) => (e.slash ? { slash: { ...e.slash, ...next } } : {}));
 
-	/** Returns true when the menu consumed the key. */
-	const slashKey = useCallback(
-		(key: string): boolean => {
-			if (!slash) return false;
-			if (key === "ArrowDown") moveSlash(1);
-			else if (key === "ArrowUp") moveSlash(-1);
-			else if (key === "Escape") patch({ slash: null });
-			else if (key === "Enter") {
-				const row = rows[slash.index];
-				if (row) pickSlash(row);
-			} else return false;
-			return true;
-		},
-		[slash, rows, moveSlash, patch, pickSlash],
-	);
-
-	return { rows, pickSlash, slashKey, moveSlash };
+	return useMenu(slash ? recipes : NONE, slash ?? OPENED, set, {
+		onPick: pickSlash,
+		onClose: () => patch({ slash: null }),
+	});
 }

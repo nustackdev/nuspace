@@ -20,8 +20,12 @@ class MenuRef(ui.Ref):
 
     _wire_type: ClassVar[str] = "Menu"
 
-    def show(self, recipes: nu.ListArg[dict[str, str]]) -> nu.Nu:
-        """Offer these, in this order: ``{id, title, icon, about, menu, writes}`` each."""
+    def show(self, recipes: nu.ListArg[dict[str, object]]) -> nu.Nu:
+        """Offer these, in this order.
+
+        ``{id, title, icon, group, about, writes, is_page, is_block, docs, args}`` each, ``args``
+        as in :func:`nuspace.web.signature.args`.
+        """
         return Write(self, nu.Dict.of(recipes=recipes))
 
 

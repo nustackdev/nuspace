@@ -1,109 +1,78 @@
-// The Add page popup: the Recipes of Pages, searchable, and picking one makes
-// a Page of it and opens it. Over the rows, the packages (../menu/rank.ts):
-// those of nuspace on top, every other package a title, open while the lit row
-// is in it. cmdk's arrows step every row, folded or not, so a folded package's
-// rows stay mounted, hidden; a click on a title lights its first row.
-//
-// A softstone `CommandPalette`, which brings the dialog, the arrows, Enter and
-// Escape. Where the new Page goes is the request's (../core/addPage.ts).
+// The Add page window: the menu of the Recipes for Pages (../menu/Menu.tsx) in a
+// softstone `Dialog`, with a field of its own. Picking one makes a Page of it
+// and opens it. Where the new Page goes is the request's (../core/addPage.ts).
 
-import {
-	CommandEmpty,
-	CommandGroup,
-	CommandInput,
-	CommandItem,
-	CommandList,
-	CommandPalette,
-} from "@softstone/ui";
-import { useEffect, useRef, useState } from "react";
+import { Dialog, DialogContent, DialogTitle } from "@softstone/ui";
+import { Search } from "lucide-react";
+import { useRef, useState } from "react";
 import { addPage, closeAddPage, useAddParent } from "../core/addPage";
 import { useRecipes } from "../core/recipes";
-import { menuItem, menuPackage } from "../design";
-import { MenuKeys, PackageEntry, RecipeEntry } from "../menu/Entry";
-import { menuPackages } from "../menu/rank";
+import type { Recipe } from "../core/wire";
+import { menuField, menuHeight, menuInput, menuWindow } from "../design";
+import { Menu } from "../menu/Menu";
+import { menuSize } from "../menu/rank";
+import { OPENED, useMenu } from "../menu/useMenu";
 
 export function AddPage() {
 	const parent = useAddParent();
-	const recipes = useRecipes("page");
-	const [query, setQuery] = useState("");
-	// cmdk's lit row, held here: its package is the open one.
-	const [lit, setLit] = useState("");
-	const list = useRef<HTMLDivElement | null>(null);
-	// A pick sends the caret on to the new Page, so the popup does not hand it
+	const recipes = useRecipes("is_page");
+	// A pick sends the caret on to the new Page, so the window does not hand it
 	// back as it closes.
 	const picked = useRef(false);
-	const packages = menuPackages(query, recipes, lit);
 
-	// cmdk scrolls to a row before its package unfolds: scroll again once it has.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: a new lit row is a new scroll
-	useEffect(() => {
-		list.current
-			?.querySelector<HTMLElement>('[cmdk-item][data-selected="true"]')
-			?.scrollIntoView({ block: "nearest" });
-	}, [lit]);
-
-	const close = () => {
-		closeAddPage();
-		setQuery("");
-		setLit("");
-	};
-
-	const pick = (recipe: string) => {
+	const pick = ({ id }: Recipe) => {
 		if (parent === null) return;
 		picked.current = true;
-		close();
-		addPage(recipe, parent);
+		closeAddPage();
+		addPage(id, parent);
 	};
 
 	return (
-		<CommandPalette
+		<Dialog
 			open={parent !== null}
 			onOpenChange={(open) => {
-				if (!open) close();
+				if (!open) closeAddPage();
 			}}
-			label="Add page"
-			onCloseAutoFocus={(e) => {
-				if (picked.current) e.preventDefault();
-				picked.current = false;
-			}}
-			// Ranked here (../menu/rank.ts), like the `/` menu.
-			shouldFilter={false}
-			value={lit}
-			onValueChange={setLit}
-			// The arrows wrap past either end, as the `/` menu's do.
-			loop
 		>
-			<CommandInput placeholder="Add page" value={query} onValueChange={setQuery} />
-			<CommandList ref={list} className="max-h-[26rem]">
-				<CommandEmpty>Nothing matches “{query.trim()}”</CommandEmpty>
-				{packages.map(({ name, titled, open, items }) => (
-					<div key={name}>
-						{titled ? (
-							// A title, not a stop: a click lights its first row, which opens it.
-							// biome-ignore lint/a11y/useKeyWithClickEvents lint/a11y/noStaticElementInteractions: the arrows reach the same rows
-							<div data-open={open} onClick={() => setLit(items[0].id)} className={menuPackage}>
-								<PackageEntry name={name} count={items.length} open={open} />
-							</div>
-						) : null}
-						{/* Folded rows stay mounted, hidden: cmdk's arrows step them too. */}
-						<div hidden={!open}>
-							<CommandGroup>
-								{items.map((recipe) => (
-									<CommandItem
-										key={recipe.id}
-										value={recipe.id}
-										onSelect={() => pick(recipe.id)}
-										className={menuItem}
-									>
-										<RecipeEntry recipe={recipe} query={query} />
-									</CommandItem>
-								))}
-							</CommandGroup>
-						</div>
-					</div>
-				))}
-			</CommandList>
-			{packages.length === 0 ? null : <MenuKeys action="Create" />}
-		</CommandPalette>
+			<DialogContent
+				className={menuWindow}
+				style={{ height: menuHeight("window", menuSize(recipes)) }}
+				showClose={false}
+				aria-describedby={undefined}
+				onCloseAutoFocus={(e) => {
+					if (picked.current) e.preventDefault();
+					picked.current = false;
+				}}
+			>
+				<DialogTitle className="sr-only">Add page</DialogTitle>
+				<Searched recipes={recipes} onPick={pick} />
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+/** The field and its menu. Mounted as the window opens, so each time it starts anew. */
+function Searched({ recipes, onPick }: { recipes: Recipe[]; onPick: (recipe: Recipe) => void }) {
+	const [state, setState] = useState(OPENED);
+	const model = useMenu(recipes, state, (next) => setState((s) => ({ ...s, ...next })), {
+		onPick,
+		onClose: closeAddPage,
+	});
+	return (
+		<>
+			<div className={menuField}>
+				<Search aria-hidden="true" />
+				<input
+					{...model.field}
+					aria-label="Add page"
+					placeholder="Add page"
+					className={menuInput}
+					value={model.query}
+					onChange={(e) => model.type(e.currentTarget.value)}
+					onKeyDown={model.onKey}
+				/>
+			</div>
+			<Menu what="page" model={model} />
+		</>
 	);
 }

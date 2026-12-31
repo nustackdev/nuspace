@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { menuMatch, menuPackages, menuRows, type Ranked } from "./rank";
+import type { Recipe } from "../core/wire";
+import { menuGroups, menuList, menuMatch, menuSize, ranked } from "./rank";
 
-const recipe = (id: string, title: string, about = ""): Ranked => ({ id, title, about });
+const recipe = (id: string, title: string, about = "", group = ""): Recipe => ({
+	...{ id, title, about, group },
+	...{ icon: "", docs: "", args: [], writes: "", is_page: false, is_block: true },
+});
 
 const BLOCKS = [
 	recipe("nuspace.markdown", "Prose", "Text a person edits, kept as markdown."),
@@ -11,17 +15,22 @@ const BLOCKS = [
 ];
 
 const MIXED = [
-	recipe("demos.memes", "Memes"),
-	recipe("nuspace.prose", "Prose"),
+	recipe("demos.memes", "Memes", "", "fun"),
+	recipe("nuspace.prose", "Prose", "", "text"),
 	recipe("logs.logs", "Logs"),
-	recipe("nuspace.slider", "Slider"),
+	recipe("nuspace.slider", "Slider", "Drag a number.", "inputs"),
 	recipe("demos.mnist", "MNIST"),
+	recipe("maps.map", "Map", "", "fun"),
 ];
 
-const ids = (query: string, items: Ranked[]) =>
-	menuRows(menuPackages(query, items)).map((i) => i.id);
-const shape = (query: string, lit?: string) =>
-	menuPackages(query, MIXED, lit).map((p) => [p.titled ? p.name : null, p.items.length, p.open]);
+const ids = (query: string, items: Recipe[], group: string | null = null) =>
+	menuList(query, group, items).rows.map((r) => r.id);
+/** The titles of the sections, each with its rows and what is at their ends. */
+const shape = (query: string, items = MIXED, group: string | null = null) =>
+	menuList(query, group, items).sections.map((s) => [
+		s.title,
+		...s.rows.map((r) => (r.aside ? `${r.recipe.title} ${r.aside}` : r.recipe.title)),
+	]);
 
 describe("the rows of a menu", () => {
 	it("keep the order they came in, and rank by where a query hit", () => {
@@ -33,9 +42,21 @@ describe("the rows of a menu", () => {
 		expect(ids("zzz", BLOCKS)).toEqual([]);
 	});
 
-	it("match a name past its package only", () => {
-		expect(ids("page_", BLOCKS)).toEqual(["nuspace.page_lens"]);
-		expect(ids("nuspace", BLOCKS)).toEqual([]);
+	it("rank a name over a group, a group over what it is about, and the package last", () => {
+		const items = [
+			recipe("data.rows", "Rows"),
+			recipe("a.one", "One", "Some data."),
+			recipe("a.two", "Two", "", "data"),
+			recipe("a.data_three", "Three"),
+		];
+		expect(ids("data", items)).toEqual(["a.data_three", "a.two", "a.one", "data.rows"]);
+	});
+
+	it("are found by the id once there is a dot, under their packages again", () => {
+		expect(shape("nuspace.")).toEqual([["nuspace", "Prose", "Slider"]]);
+		expect(shape("de.mn")).toEqual([["demos", "MNIST"]]);
+		expect(shape("nus.mark", [...BLOCKS, ...MIXED])).toEqual([["nuspace", "Prose markdown"]]);
+		expect(ids("nope.", MIXED)).toEqual([]);
 	});
 
 	it("light a word's start before an earlier hit inside a word", () => {
@@ -47,28 +68,60 @@ describe("the rows of a menu", () => {
 });
 
 describe("the packages of a menu", () => {
-	it("put nuspace untitled on top, the rest folded, but the one the lit row is in", () => {
+	it("title the rows, nuspace first and the rest as they came, each as it lists its own", () => {
 		expect(shape("")).toEqual([
-			[null, 2, true],
-			["demos", 2, false],
-			["logs", 1, false],
+			["nuspace", "Prose", "Slider"],
+			["demos", "Memes", "MNIST"],
+			["logs", "Logs"],
+			["maps", "Map"],
 		]);
-		expect(shape("", "demos.mnist")).toEqual([
-			[null, 2, true],
-			["demos", 2, true],
-			["logs", 1, false],
-		]);
+		expect(menuSize(MIXED)).toEqual({ rows: 6, titles: 4, groups: true });
 	});
 
-	it("all open on a query, nuspace still first, then the best match", () => {
-		expect(shape("l")).toEqual([
-			[null, 1, true],
-			["logs", 1, true],
-		]);
-		expect(shape("m")).toEqual([["demos", 2, true]]);
+	it("have no titles when there is one", () => {
+		expect(shape("", BLOCKS)).toEqual([["", "Prose", "Program", "Lens", "Page lens"]]);
+		expect(menuSize(BLOCKS)).toEqual({ rows: 4, titles: 0, groups: false });
+		expect(menuSize([])).toEqual({ rows: 0, titles: 0, groups: false });
 	});
 
-	it("have no title when there is one", () => {
-		expect(menuPackages("", [recipe("space.a", "A")])[0].titled).toBe(false);
+	it("go to the ends of the rows while something is typed, the id where only the name matched", () => {
+		expect(shape("m")).toEqual([["", "Memes demos", "MNIST demos", "Map maps"]]);
+		expect(shape("markd", BLOCKS)).toEqual([["", "Prose nuspace.markdown"]]);
+	});
+});
+
+describe("the groups of a menu", () => {
+	it("are in the order of the list, and say whether the query finds any in them", () => {
+		const all = [
+			{ group: "text", any: true },
+			{ group: "inputs", any: true },
+			{ group: "fun", any: true },
+		];
+		expect(menuGroups("", MIXED)).toEqual(all);
+		expect(menuGroups("slid", MIXED).filter((g) => g.any)).toEqual([all[1]]);
+		expect(menuGroups("", BLOCKS)).toEqual([]);
+	});
+
+	it("narrow the list, and what is only outside of one says so", () => {
+		expect(shape("", MIXED, "fun")).toEqual([
+			["demos", "Memes"],
+			["maps", "Map"],
+		]);
+		expect(shape("me", MIXED, "fun")).toEqual([["", "Memes demos"]]);
+		expect(shape("slid", MIXED, "fun")).toEqual([["Not in fun", "Slider nuspace"]]);
+		expect(shape("zzz", MIXED, "fun")).toEqual([]);
+	});
+});
+
+describe("the pages to move to", () => {
+	it("rank as Recipes do, and a dot is only a dot", () => {
+		const pages = [
+			{ id: "quiet-breeze-1", title: "Notes", about: "/c/plan/notes" },
+			{ id: "calm-lake-2", title: "Plan v1.2", about: "/c/plan-v1-2" },
+		];
+		expect(ranked("", pages)).toEqual(pages);
+		expect(ranked("plan", pages).map((p) => p.title)).toEqual(["Plan v1.2", "Notes"]);
+		expect(ranked("v1.2", pages).map((p) => p.title)).toEqual(["Plan v1.2"]);
+		expect(ranked("breeze", pages).map((p) => p.title)).toEqual(["Notes"]);
 	});
 });

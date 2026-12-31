@@ -99,7 +99,7 @@ RECIPES = (
         "counter",
         "A number, and a button that adds one to it.",
         new_counter,
-        {"title": "Counter", "icon": "lucide:hash", "menu": "block"},
+        {"title": "Counter", "icon": "lucide:hash", "is_block": True},
     ),
 )
 ```

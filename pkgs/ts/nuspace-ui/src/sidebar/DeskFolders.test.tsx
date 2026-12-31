@@ -133,10 +133,11 @@ afterEach(() => {
 const folderOf = (name: string) => host.querySelector<HTMLElement>(`section[aria-label="${name}"]`);
 const headOf = (name: string) =>
 	folderOf(name)?.querySelector<HTMLElement>("button[aria-expanded]")?.parentElement ?? null;
+/** Between those of New, and of the space and the Recipes. */
 const names = () =>
 	[...(host.querySelector("aside")?.querySelectorAll("section") ?? [])]
 		.map((s) => s.getAttribute("aria-label"))
-		.slice(1, -1);
+		.slice(1, -2);
 const rowOf = (key: string) => host.querySelector<HTMLElement>(`[${ROVING_KEY}="${key}"]`);
 const linkOf = (key: string) => rowOf(key)?.querySelector<HTMLAnchorElement>("a") as HTMLElement;
 const keysIn = (name: string) =>
@@ -204,7 +205,7 @@ describe("a folder", () => {
 	it("gets a new page by the row of an empty one, which goes there", () => {
 		open("/", { [W]: { name: "Empty", items: [] } });
 		click(rowOf(keysIn("Empty")[0] as string) as HTMLElement);
-		click(document.querySelector("[cmdk-item]") as HTMLElement);
+		click(document.querySelector("[role='option']") as HTMLElement);
 		const [item] = work().items;
 		expect(item).toMatchObject({
 			kind: "cell",

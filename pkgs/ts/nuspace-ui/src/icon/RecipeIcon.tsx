@@ -20,7 +20,10 @@ export type RecipeIconProps = {
 	className?: string;
 };
 
-/** A count that steps every `SHUFFLE_MS` while `on` and motion is welcome; null otherwise. */
+/** How many times it changed so far, off the clock, so that all on the screen show the same one. */
+const now = () => Math.floor(Date.now() / SHUFFLE_MS);
+
+/** `now()`, live while `on` and motion is welcome; null otherwise. */
 function useShuffle(on: boolean): number | null {
 	const [tick, setTick] = useState<number | null>(null);
 	useEffect(() => {
@@ -28,8 +31,8 @@ function useShuffle(on: boolean): number | null {
 			setTick(null);
 			return;
 		}
-		setTick(0);
-		const timer = window.setInterval(() => setTick((n) => (n ?? 0) + 1), SHUFFLE_MS);
+		setTick(now());
+		const timer = window.setInterval(() => setTick(now()), SHUFFLE_MS / 4);
 		return () => window.clearInterval(timer);
 	}, [on]);
 	return tick;

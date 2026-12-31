@@ -50,5 +50,5 @@ TEXT_INPUT_RECIPE = Recipe(
     "text_input",
     "A line of text, the block's own or any other's.",
     _text_input,
-    {"title": "Text input", "icon": "lucide:pen-tool", "menu": "block"},
+    {"title": "Text input", "icon": "lucide:pen-tool", "group": "text", "is_block": True},
 )

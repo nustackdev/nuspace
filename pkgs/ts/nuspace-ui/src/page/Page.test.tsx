@@ -122,7 +122,7 @@ const pageEl = () => $("[data-page]");
 const row = (id: string) => $(`[data-block="${id}"]`);
 const lines = () => [...host.querySelectorAll<HTMLInputElement>("input[aria-label='New block']")];
 const endLine = () => lines().at(-1) as HTMLInputElement;
-const menu = () => document.querySelector("[role='listbox']");
+const menu = () => document.querySelector("[data-slot='popover-content']");
 const selected = () =>
 	[...host.querySelectorAll<HTMLElement>("[data-block]")]
 		.filter((r) =>
@@ -330,6 +330,49 @@ describe("the menu", () => {
 		expect(blocks()).toHaveLength(2);
 		expect(blocks()).not.toContain("a");
 		expect(shown()).toEqual([blocks().at(-1), "b"]);
+	});
+
+	it("has the caret in the line, and goes with Escape or by deleting past its start", () => {
+		open(block("a", "p"));
+		act(() => endLine().focus());
+		press(endLine(), "/");
+		expect(endLine().getAttribute("role")).toBe("combobox");
+		const lit = document.getElementById(endLine().getAttribute("aria-activedescendant") ?? "");
+		expect(lit?.textContent).toBe("Prose");
+		type(endLine(), "pr");
+		press(endLine(), "Backspace");
+		expect(menu()).not.toBeNull();
+		press(endLine(), "Escape");
+		expect(menu()).toBeNull();
+		expect(document.activeElement).toBe(endLine());
+		expect(endLine().hasAttribute("role")).toBe(false);
+
+		// It starts anew, with nothing of what was typed.
+		press(endLine(), "/");
+		expect(endLine().value).toBe("");
+		press(endLine(), "Backspace");
+		expect(menu()).toBeNull();
+	});
+
+	it("leaves the keys of an input method alone", () => {
+		open(block("a", "p"));
+		press(endLine(), "/");
+		press(endLine(), "Enter", { isComposing: true });
+		expect(menu()).not.toBeNull();
+		expect(last()?.event).not.toBe("membership.add");
+	});
+
+	it("adds what is clicked, and a press in it keeps the caret in the line", () => {
+		open(block("a", "p"));
+		act(() => endLine().focus());
+		press(endLine(), "/");
+		const row = menu()?.querySelector<HTMLElement>("[role='option']");
+		const down = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+		act(() => void row?.dispatchEvent(down));
+		expect(down.defaultPrevented).toBe(true);
+		act(() => row?.click());
+		expect(last()).toMatchObject({ recipe: "nuspace.markdown", spot: { after: "a" } });
+		expect(menu()).toBeNull();
 	});
 });
 
@@ -631,8 +674,7 @@ describe("what is refused", () => {
 
 describe("moving a Block to another Page", () => {
 	const dialog = () => document.querySelector<HTMLElement>("[role='dialog']");
-	const offered = () =>
-		[...document.querySelectorAll("[cmdk-item]")].map((i) => i.textContent?.replace("↵Enter", ""));
+	const offered = () => [...document.querySelectorAll("[cmdk-item]")].map((i) => i.textContent);
 	const pick = () => {
 		press(row("a").querySelector("[data-block-grip]") as Element, "Enter");
 		const item = [...document.querySelectorAll<HTMLElement>("[role='menuitem']")].find((i) =>
@@ -661,6 +703,11 @@ describe("moving a Block to another Page", () => {
 		await click(document.querySelectorAll<HTMLElement>("[cmdk-item]")[5]);
 		answer();
 		expect(offered()).toHaveLength(7);
+		const field = document.querySelector<HTMLInputElement>("[cmdk-input]") as HTMLInputElement;
+		type(field, "r-3");
+		expect(offered()).toEqual(["other-3/c/other-3"]);
+		expect(dialog()?.querySelector("mark")?.textContent).toBe("r-3");
+		type(field, "");
 		await click(document.querySelectorAll<HTMLElement>("[cmdk-item]")[5]);
 		expect(last()).toMatchObject({ event: "cell.move", cell: "a", into: "other-5", before: "" });
 		answer();

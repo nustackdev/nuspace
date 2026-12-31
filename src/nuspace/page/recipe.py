@@ -1,4 +1,24 @@
-"""For the Recipes of Pages and Blocks: making one, putting it in place, and both at once."""
+"""For the Recipes of Pages and Blocks: making one, putting it in place, and both at once.
+
+What nuspace reads of the ``attributes`` of a Recipe::
+
+    from nucell.recipe import Recipe
+    from nuspace.page import made
+
+    def new_report():
+        return made("report", cls=["page", "mp-proc"], spec="mine.report", version="1")
+
+    REPORT = Recipe("report", "The numbers.", new_report, {"title": "Report", "is_page": True})
+
+- ``title`` and ``icon``, for the menus.
+- ``group``: one word that the menus can be narrowed to, such as ``media``.
+- ``is_page``: ``+`` offers it, and so does the sidebar.
+- ``is_block``: ``/`` offers it. A Recipe may be both.
+- ``is_heavy``: it does heavy synchronous work, so it runs in a worker when it is picked in a
+  window. It should do that work before it writes, as a commit that is open holds up all who write.
+
+Of the last three only ``True`` counts, and what is left out is not.
+"""
 
 from __future__ import annotations
 
@@ -9,14 +29,17 @@ import nustd.kv as kv
 from nu.lang import UNSET
 from nucell.cell import Cell, make
 from nucell.errors import Refused
-from nucell.recipe import use
+from nucell.recipe import find_recipe, use
+from nucell_std.pool import in_process
 
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from nucell.recipe import Recipe
 
-__all__ = ["add", "can_go", "made", "put", "spec_args"]
+
+__all__ = ["add", "can_go", "is_set", "made", "put", "spec_args", "use_asked"]
 
 
 def made(
@@ -157,6 +180,26 @@ def spec_args(**given: object) -> nu.Str:
     The values are plain ones: text, numbers, lists and dicts of them.
     """
     return nu.Str(_Source(nu.Dict.of(**{k: v for k, v in given.items() if v is not UNSET})))
+
+
+def is_set(recipe: Recipe, name: str) -> bool:
+    """Whether this attribute of it is ``True``, and not only something that passes for it."""
+    return recipe.attributes.get(name) is True
+
+
+@nu.host
+def _Asked(recipe: str) -> nu.Nu:  # noqa: N802
+    using = use(recipe)
+    return in_process(using) if is_set(find_recipe(recipe), "is_heavy") else using
+
+
+def use_asked(recipe: nu.StrArg) -> nu.List[str]:
+    """``use`` for what a person picks in a window. One that ``is_heavy`` runs in a worker.
+
+    So it doesn't block the process of the window or of the Page. It needs a ``pool``, which
+    every Cell in a running space has.
+    """
+    return nu.List(nu.mrun(_Asked(recipe)))
 
 
 def add(recipe: nu.StrArg, parent: nu.StrArg, /, **args: object) -> nu.List[str]:

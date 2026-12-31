@@ -7,6 +7,7 @@
 - :mod:`.sidebar`: which Cells are unfolded, and adding a Page.
 - :mod:`.shapes`: what a window keeps.
 - :mod:`.refs`: what it draws.
+- :mod:`.signature`: what the menus say of the body of a Recipe.
 - :mod:`.recipe`: the Recipe ``web``, which a space starts with.
 """
 

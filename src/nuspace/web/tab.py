@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import asyncio
+import warnings
+from typing import TYPE_CHECKING
 
 import nu
 import nustd.kv as kv
@@ -28,9 +30,11 @@ from nuspace.page import logged
 from nuspace.page.follow import follow
 from nuspace.page.params import Opened
 from nuspace.page.places import page_rules
+from nuspace.page.recipe import is_set
 from nuspace.session import SessionPipeRef
 from nustd.ws_server import SessionId
 
+from . import signature
 from .desks import desks
 from .opening import opening
 from .refs import Tab
@@ -38,24 +42,45 @@ from .shapes import TabState
 from .sidebar import sidebar
 
 
+if TYPE_CHECKING:
+    from nucell.recipe import Recipe
+
+
 __all__ = ["TAB", "tab"]
 
 
-#: What the menus read of a Recipe, beside its id and what it is about.
-_ATTRIBUTES = ("title", "icon", "menu", "writes")
+#: The texts that the menus read of a Recipe, beside its id and what it is about.
+_TEXTS = ("title", "icon", "group", "writes")
 
 
-def _offered() -> list[dict[str, str]]:
-    return [
-        {"id": id, "about": recipe.about}
-        | {name: str(recipe.attributes.get(name, "")) for name in _ATTRIBUTES}
-        for id, recipe in list_recipes().items()
-        if "menu" in recipe.attributes
-    ]
+def _shown(id: str, recipe: Recipe) -> dict[str, object]:
+    in_menu = {name: is_set(recipe, name) for name in ("is_page", "is_block")}
+    if not any(in_menu.values()):
+        # As a Recipe said it before.
+        menu = recipe.attributes.get("menu")
+        in_menu = {"is_page": menu == "page", "is_block": menu == "block"}
+    texts = {name: str(recipe.attributes.get(name, "")) for name in _TEXTS}
+    body = {"docs": signature.docs(recipe.body), "args": signature.args(recipe.body)}
+    return {"id": id, "about": recipe.about, **texts, **in_menu, **body}
+
+
+def _offered() -> list[dict[str, object]]:
+    offered = []
+    for id, recipe in list_recipes().items():
+        try:
+            shown = _shown(id, recipe)
+        except Exception as error:
+            # As ``list_recipes`` does with a package, so it hides no other.
+            msg = f"left out the Recipe {id}: {type(error).__name__}: {error}"
+            warnings.warn(msg, RuntimeWarning, stacklevel=2)
+            continue
+        if shown["is_page"] or shown["is_block"]:
+            offered.append(shown)
+    return offered
 
 
 @nu.host
-async def _Recipes() -> list[dict[str, str]]:  # noqa: N802
+async def _Recipes() -> list[dict[str, object]]:  # noqa: N802
     """The Recipes that are in a menu."""
     # On a thread, as it imports packages, and all windows are on this loop.
     return await asyncio.to_thread(_offered)
