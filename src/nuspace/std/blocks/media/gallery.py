@@ -156,5 +156,5 @@ GALLERY_RECIPE = Recipe(
     "gallery",
     "Images, videos and sound dropped in a grid, kept as files.",
     _gallery,
-    {"title": "Gallery", "icon": "lucide:images", "is_block": True},
+    {"title": "Gallery", "icon": "lucide:images", "group": "media", "is_block": True},
 )

@@ -532,12 +532,13 @@ describe("the sidebar", () => {
 });
 
 describe("adding a page", () => {
-	const items = () => [...document.querySelectorAll<HTMLElement>("[cmdk-item]")];
+	const items = () => [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+	const field = () => document.querySelector('[role="combobox"]') as HTMLInputElement;
 
 	it("starts in an empty space, and opens the page once it is there", () => {
 		open({ cells: [] });
 		click(named(stage(), "button", "Add a page"));
-		expect(items().map((i) => i.dataset.value)).toEqual(["nuspace.page"]);
+		expect(items().map((i) => i.textContent)).toEqual(["Empty"]);
 		click(items()[0]);
 		expect(items()).toEqual([]);
 		expect(space.heard.at(-1)).toMatchObject({
@@ -566,19 +567,27 @@ describe("adding a page", () => {
 		expect(space.heard.at(-1)).toMatchObject({ event: "page.add", parent: "plan" });
 	});
 
-	it("folds the other packages, and the arrows open the one they step into", () => {
+	it("steps through those of all packages with the arrows, and adds with Enter", () => {
 		const meme = { ...RECIPES[0], id: "demos.memes", title: "Memes" };
 		open({ cells: CELLS, recipes: [meme, ...RECIPES] });
 		click(button(row("plan"), "Add page in plan"));
-		const shown = () =>
-			items()
-				.filter((i) => !i.closest("[hidden]"))
-				.map((i) => i.dataset.value);
-		expect(shown()).toEqual(["nuspace.page"]);
-		press(document.querySelector("[cmdk-input]") as HTMLElement, "ArrowDown");
-		expect(shown()).toEqual(["nuspace.page", "demos.memes"]);
-		press(document.querySelector("[cmdk-input]") as HTMLElement, "Enter");
+		expect(document.activeElement).toBe(field());
+		expect(items().map((i) => i.textContent)).toEqual(["Empty", "Memes"]);
+		press(field(), "ArrowDown");
+		press(field(), "Enter");
+		expect(items()).toEqual([]);
 		expect(space.heard.at(-1)).toMatchObject({ recipe: "demos.memes", parent: "plan" });
+	});
+
+	it("goes with Escape, and opens anew", () => {
+		open();
+		click(button(row("plan"), "Add page in plan"));
+		press(field(), "Escape");
+		expect(items()).toEqual([]);
+		expect(space.heard.map((ev) => ev.event)).not.toContain("page.add");
+		click(button(row("plan"), "Add page in plan"));
+		expect(field().value).toBe("");
+		expect(items()).toHaveLength(1);
 	});
 });
 
@@ -603,6 +612,26 @@ describe("the recipes in the sidebar", () => {
 		press(line("Memes"), "ArrowLeft");
 		press(line("demos"), "ArrowLeft");
 		expect(lines()).toEqual(["nuspace", "Empty", "demos"]);
+	});
+
+	it("are in the order of the menu: nuspace first, the rest as they came, each as it lists its own", () => {
+		const of = (id: string, title: string) => ({ ...RECIPES[0], id, title });
+		const recipes = [
+			of("zoo.zebra", "Zebra"),
+			of("zoo.ant", "Ant"),
+			...RECIPES,
+			of("art.one", "One"),
+		];
+		open({ cells: CELLS, recipes });
+		for (const name of ["zoo", "nuspace", "art"]) click(line(name));
+		expect(lines()).toEqual(["nuspace", "Empty", "zoo", "Zebra", "Ant", "art", "One"]);
+		click(button(row("plan"), "Add page in plan"));
+		const menu = document.querySelector('[role="listbox"]');
+		const listed = [...(menu?.querySelectorAll('[role="group"]') ?? [])].map((group) => [
+			group.getAttribute("aria-label"),
+			...[...group.querySelectorAll('[role="option"]')].map((r) => r.textContent),
+		]);
+		expect(listed.flat()).toEqual(lines());
 	});
 
 	it("make a page at the top and open it, whatever the popup was opened for last", () => {

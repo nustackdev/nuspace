@@ -56,7 +56,9 @@ def _block(kind: type[Seen], name: str, title: str, icon: str, about: str) -> tu
 
         return made_editor(spec, label, keep=keep, target=target, keeps=keeper(kind).is_one)
 
-    return spec, Recipe(name, about, recipe, {"title": title, "icon": icon, "is_block": True})
+    return spec, Recipe(
+        name, about, recipe, {"title": title, "icon": icon, "group": "media", "is_block": True}
+    )
 
 
 IMAGE, IMAGE_RECIPE = _block(

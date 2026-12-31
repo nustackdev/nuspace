@@ -14,7 +14,7 @@
 // looser, but the air comes from the 14px/1.45 prose line box, not from
 // padding: a block is a near-plain box. See tokens.css for the full rule.
 
-import { cn, commandSurfaceClasses } from "@softstone/ui";
+import { cn } from "@softstone/ui";
 
 /* ============================== Page + column ============================ */
 
@@ -339,20 +339,3 @@ export const docStatusTrace = cn(
 	"font-mono text-sm whitespace-pre-wrap break-words",
 	"max-h-64 overflow-auto",
 );
-
-/* ============================== Slash menu =============================== */
-
-/**
- * The slash menu: a command box, not a dropdown. A softstone popover wearing the
- * command palette's surface, rows and headings, since focus stays in the
- * ghost and the palette would take it. Its height is the room it opened
- * into, up to a cap.
- */
-export const docSlashMenu = cn(
-	commandSurfaceClasses,
-	"flex w-[26rem] max-w-[calc(100vw-2rem)] flex-col p-0",
-	"max-h-[min(27.5rem,var(--radix-popover-content-available-height))]",
-);
-
-/** The scrolling rows, between the edge and the footer. */
-export const docSlashList = "min-h-0 flex-1 overflow-y-auto overflow-x-hidden p-1.5";

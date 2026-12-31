@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- The menus for pages and blocks say what each recipe is, takes and does
 - Recipes for pages are in the sidebar too, and heavy ones run in workers
 - The interface is built on softstone, our design system, and looks the same
 - Drag blocks from page to page, on a desk and out of the tray

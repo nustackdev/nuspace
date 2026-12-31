@@ -49,7 +49,8 @@ def block(name):
     return made(name, cls=["block"], spec=f"space.{name}", version="1")
 
 
-def where():
+def where(label: nu.StrArg = ""):
+    "``label`` is not used."
     return made(nu.Str("in-") + nu.str(Pid()) + "-", cls=["block"], spec="space.pid", version="1")
 
 
@@ -62,7 +63,7 @@ RECIPES = (
     Recipe("pid", "Says its process.", lambda: block("pid"), {"title": "Pid", "is_block": True}),
     # As a menu was named before.
     Recipe("never", "It never builds.", lambda: block("never"), {"menu": "block"}),
-    Recipe("light", "Added here.", where, {"is_block": True, "is_page": True}),
+    Recipe("light", "Added here.", where, {"is_block": True, "is_page": True, "group": "odd"}),
     Recipe("heavy", "Added elsewhere.", where, {"is_block": True, "is_heavy": True}),
     Recipe("fails", "Fails elsewhere.", fails, {"is_block": True, "is_heavy": True}),
     Recipe("hidden", "In no menu.", where, {"title": "Hidden"}),
@@ -293,6 +294,12 @@ async def test_a_recipe_says_which_menu_offers_it_and_whether_it_is_heavy(tmp_pa
             "space.fails": (False, True),
             "space.either": (False, True),
         }
+        (light,) = [r for r in menu if r["id"] == "space.light"]
+        assert (light["group"], light["docs"]) == ("odd", "``label`` is not used.")
+        label = {"name": "label", "type": "str", "default": "''", "required": False}
+        assert light["args"] == [label]
+        groups = {r["group"] for r in menu if r["id"].startswith("nuspace.") and r["is_block"]}
+        assert groups == {"text", "data", "media", "inputs", "tools"}
         assert "left out the Recipe space.broken" in space.said.read_text()
         page = await add_page(window)
         await window.go(f"/id/{page}")

@@ -8,7 +8,7 @@
 // that of its item or the pane in focus there. Until the first ones land, rows stand in for them.
 //
 // The width and the fold of the column are the shell's split panel it sits in
-// (../shell/Shell.tsx). Folded, it stays mounted: the Add page popup lives
+// (../shell/Shell.tsx). Folded, it stays mounted: the Add page window lives
 // here and is opened from anywhere.
 
 import { useProps } from "@nustackdev/nu-ui";

@@ -137,5 +137,5 @@ PASSWORD_RECIPE = Recipe(
     "password",
     "A strong password, drawn again whenever its length or characters change.",
     _password,
-    {"title": "Password generator", "icon": "lucide:key", "is_block": True},
+    {"title": "Password generator", "icon": "lucide:key", "group": "tools", "is_block": True},
 )

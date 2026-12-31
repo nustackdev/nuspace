@@ -87,13 +87,28 @@ export function register(type: NodeType, entry: NodeEntry): void {
 
 // -- Props --------------------------------------------------------------------
 
+/** An argument of a Recipe. The texts are as python writes them. */
+export type Arg = {
+	name: string;
+	/** "" when it has none. */
+	type: string;
+	/** Null for none, or none worth saying. */
+	default: string | null;
+	required: boolean;
+};
+
 /** A Recipe, as the menus offer it. */
 export type Recipe = {
 	id: string;
 	title: string;
 	/** `lucide:<name>` or `emoji:<char>`, "" for none. */
 	icon: string;
+	/** What the menus can be narrowed to, "" for none. */
+	group: string;
 	about: string;
+	/** The docstring of what builds it, "" for none. */
+	docs: string;
+	args: Arg[];
 	/** `+` offers it, and the sidebar. */
 	is_page: boolean;
 	/** `/` offers it. */

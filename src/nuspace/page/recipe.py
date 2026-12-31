@@ -11,6 +11,7 @@ What nuspace reads of the ``attributes`` of a Recipe::
     REPORT = Recipe("report", "The numbers.", new_report, {"title": "Report", "is_page": True})
 
 - ``title`` and ``icon``, for the menus.
+- ``group``: one word that the menus can be narrowed to, such as ``media``.
 - ``is_page``: ``+`` offers it, and so does the sidebar.
 - ``is_block``: ``/`` offers it. A Recipe may be both.
 - ``is_heavy``: it does heavy synchronous work, so it runs in a worker when it is picked in a

@@ -9,6 +9,7 @@
 import type { Path } from "@nustackdev/nu-ui";
 import type { FocusAt } from "@softstone/ui/markdown";
 import { patchLocal, readLocal, useLocal } from "../core/local";
+import type { MenuState } from "../menu/useMenu";
 
 /**
  * Where the caret should land next, parked until the Block can take it.
@@ -52,13 +53,11 @@ export type ParkedRequest = {
 /** The two input lines a Page can have: always one at the end, at most one summoned. */
 export type InputLine = "end" | "summoned";
 
-export type SlashState = {
+export type SlashState = MenuState & {
 	/** The Block the line it is open on sits after. Null at the top. */
 	after: string | null;
-	query: string;
 	/** The line's input, which the menu stays pinned to while the page scrolls. */
 	anchor: HTMLElement;
-	index: number;
 };
 
 export type EditorState = {

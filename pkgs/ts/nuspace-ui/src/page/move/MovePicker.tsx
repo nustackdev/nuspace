@@ -3,8 +3,8 @@
 // as a drop on its row in the sidebar does. The Block goes once its Page hears
 // of it.
 //
-// A softstone `CommandPalette`, as the Add page popup (../../sidebar/AddPage.tsx). They
-// are asked for as it opens (../../core/pages.ts), and a row at the end asks for
+// A softstone `CommandPalette`, with the rows and the keys of the menus of Recipes
+// (../../design/menu.ts). They are asked for as it opens (../../core/pages.ts), and a row at the end asks for
 // more.
 
 import {
@@ -18,9 +18,10 @@ import {
 } from "@softstone/ui";
 import { useRef, useState } from "react";
 import { usePages } from "../../core/pages";
-import { menuItem } from "../../design";
+import { menuRow, menuRowAside, menuRowTitle } from "../../design";
 import { CellIcon } from "../../icon/CellIcon";
-import { MenuEntry, MenuKeys } from "../../menu/Entry";
+import { Lit } from "../../menu/Lit";
+import { MenuKeys } from "../../menu/MenuKeys";
 import { ranked } from "../../menu/rank";
 
 export function MovePicker({
@@ -55,7 +56,7 @@ export function MovePicker({
 			label="Move to page"
 			// The keyboard goes where the close sends it, not back to the grip.
 			onCloseAutoFocus={(e) => e.preventDefault()}
-			// Ranked here (../../menu/rank.ts), like the other menus.
+			// Ranked here (../../menu/rank.ts), as those are.
 			shouldFilter={false}
 			loop
 		>
@@ -80,25 +81,24 @@ export function MovePicker({
 								onPick(id);
 								close();
 							}}
-							className={menuItem}
+							className={menuRow}
 						>
-							<MenuEntry
-								icon={<CellIcon id={id} look={look} />}
-								title={title}
-								about={about}
-								query={query}
-							/>
+							<CellIcon id={id} look={look} size="sm" />
+							<span className={menuRowTitle}>
+								<Lit text={title} query={query} />
+							</span>
+							<span className={menuRowAside}>{about}</span>
 						</CommandItem>
 					))}
 					{more ? (
 						<CommandItem
 							value={"\0more"}
 							onSelect={more}
-							className={menuItem}
+							className={menuRow}
 							// The caret stays where one searches.
 							onMouseDown={(e) => e.preventDefault()}
 						>
-							<MenuEntry title="More pages" about="" query="" />
+							More pages
 						</CommandItem>
 					) : null}
 				</CommandGroup>

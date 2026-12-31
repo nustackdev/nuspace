@@ -1,6 +1,6 @@
 // The Recipes section, under the tree: the Recipes for Pages, by the package
-// they ship in, in the order they came in. A click on one makes a Page of it at
-// the top and opens it, as picking it in the Add page popup does. What it is
+// they ship in, in the order of the menus. A click on one makes a Page of it at
+// the top and opens it, as picking it in the Add page window does. What it is
 // about shows off the sidebar's right edge.
 //
 // A package is folded until it is opened, and what is open is of this browser.
@@ -14,7 +14,7 @@ import { readStored, writeStored } from "../core/stored";
 import type { Recipe } from "../core/wire";
 import { sidebarIcon, sidebarLaneChevron } from "../design";
 import { RECIPE_ICON } from "../icon/defaults";
-import { packageOf } from "../menu/rank";
+import { byPackage } from "../menu/rank";
 import { useSidebarNav } from "./focus";
 import { SidebarRow } from "./SidebarRow";
 
@@ -26,10 +26,9 @@ const packageKey = (name: string) => `recipes:${name}`;
 
 /** The rows of the section, top to bottom, given which packages are open. */
 export function recipeRows(recipes: Recipe[], opened: readonly string[]): RecipeRow[] {
-	const names = [...new Set(recipes.map((r) => packageOf(r.id)))];
-	return names.flatMap((name) => {
+	return [...byPackage(recipes)].flatMap(([name, held]) => {
 		const open = opened.includes(name);
-		const inside = open ? recipes.filter((r) => packageOf(r.id) === name) : [];
+		const inside = open ? held : [];
 		return [
 			{ key: packageKey(name), name, open },
 			...inside.map((recipe) => ({ key: `recipes:${recipe.id}`, name, open, recipe })),

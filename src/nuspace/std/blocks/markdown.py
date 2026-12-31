@@ -62,5 +62,5 @@ MARKDOWN_RECIPE = Recipe(
     "markdown",
     "Text a person reads and edits, kept as markdown.",
     _markdown,
-    {"title": "Prose", "icon": "lucide:type", "writes": "prose", "is_block": True},
+    {"title": "Prose", "icon": "lucide:type", "writes": "prose", "group": "text", "is_block": True},
 )

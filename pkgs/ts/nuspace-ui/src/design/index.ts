@@ -17,7 +17,7 @@
 //   cell.ts            a Cell shown as it is
 //   tray.ts            the tray: where it sits, its windows, a drop on it
 //   sidebar.ts         the sidebar: header, footer, section, row, action row
-//   menu.ts            the menu of a Cell, and the rows of the menus of Recipes: the / menu, Add page
+//   menu.ts            the menu of a Cell, and the menu of Recipes: / on a page, Add page
 //   drag.ts             what rides under the pointer in a drag
 //   blockframe.ts       the BlockFrame around every shown block
 //

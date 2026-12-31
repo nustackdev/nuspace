@@ -34,6 +34,7 @@ from nuspace.page.recipe import is_set
 from nuspace.session import SessionPipeRef
 from nustd.ws_server import SessionId
 
+from . import signature
 from .desks import desks
 from .opening import opening
 from .refs import Tab
@@ -49,7 +50,7 @@ __all__ = ["TAB", "tab"]
 
 
 #: The texts that the menus read of a Recipe, beside its id and what it is about.
-_TEXTS = ("title", "icon", "writes")
+_TEXTS = ("title", "icon", "group", "writes")
 
 
 def _shown(id: str, recipe: Recipe) -> dict[str, object]:
@@ -59,7 +60,8 @@ def _shown(id: str, recipe: Recipe) -> dict[str, object]:
         menu = recipe.attributes.get("menu")
         in_menu = {"is_page": menu == "page", "is_block": menu == "block"}
     texts = {name: str(recipe.attributes.get(name, "")) for name in _TEXTS}
-    return {"id": id, "about": recipe.about, **texts, **in_menu}
+    body = {"docs": signature.docs(recipe.body), "args": signature.args(recipe.body)}
+    return {"id": id, "about": recipe.about, **texts, **in_menu, **body}
 
 
 def _offered() -> list[dict[str, object]]:

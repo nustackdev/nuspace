@@ -153,7 +153,7 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 	const onBlockKeys = useBlockKeys(model, routing, structure);
 	const { box, startBox, startRange } = useBoxSelect(model);
 	const caret = useCaret(model, focus);
-	const { rows, pickSlash, slashKey, moveSlash } = useSlash(model, recipes, structure);
+	const menu = useSlash(model, recipes, structure);
 
 	// -- Intents
 
@@ -165,7 +165,7 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 	}, []);
 	const { ghostProps, openInput, standIn, putAway } = useGhosts(model, {
 		...routing,
-		slashKey,
+		menu,
 		route,
 		hint: can.append ? inputHint(SUGARS, recipes) : undefined,
 	});
@@ -403,14 +403,7 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 			</div>
 			{box ? <div className={docBoxSelect} style={box} /> : null}
 			{can.append && slash ? (
-				<SlashMenu
-					slash={slash}
-					recipes={recipes}
-					rows={rows}
-					onPick={pickSlash}
-					onMove={moveSlash}
-					onClose={putAway}
-				/>
+				<SlashMenu anchor={slash.anchor} recipes={recipes} model={menu} onClose={putAway} />
 			) : null}
 			<MovePicker
 				block={moving}
