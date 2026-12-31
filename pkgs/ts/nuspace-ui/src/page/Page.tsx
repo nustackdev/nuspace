@@ -89,7 +89,7 @@ export function Page({ path, layout }: { path: Path; layout: readonly Row[] }) {
 		drawn.current = drawnRows(layout, drawn.current);
 		return drawn.current;
 	}, [layout]);
-	const recipes = useRecipes("block");
+	const recipes = useRecipes("is_block");
 	const blocks = useBlocks(path, ids);
 	const editor = useEditorState(path);
 	const cell = useStringProp(path, "cell");

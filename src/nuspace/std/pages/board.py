@@ -22,5 +22,5 @@ BOARD_RECIPE = page_recipe(
     "A wide page, for blocks side by side.",
     title="Board",
     icon="lucide:layout-dashboard",
-    menu="page",
+    is_page=True,
 )

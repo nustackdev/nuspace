@@ -16,7 +16,7 @@ export function CellIcon({
 	size?: IconSize;
 	className?: string;
 }) {
-	const recipes = useRecipes("block");
+	const recipes = useRecipes("is_block");
 	return (
 		<Icon
 			icon={look.icon}

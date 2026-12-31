@@ -24,7 +24,7 @@ import { menuPackages } from "../menu/rank";
 
 export function AddPage() {
 	const parent = useAddParent();
-	const recipes = useRecipes("page");
+	const recipes = useRecipes("is_page");
 	const [query, setQuery] = useState("");
 	// cmdk's lit row, held here: its package is the open one.
 	const [lit, setLit] = useState("");

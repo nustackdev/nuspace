@@ -4,8 +4,8 @@ import { useListProp } from "@nustackdev/nu-ui";
 import { useMemo } from "react";
 import { MENU, type Recipe } from "./wire";
 
-/** The Recipes of `+` (`page`) or `/` (`block`), in the order to show. */
-export function useRecipes(menu: Recipe["menu"]): Recipe[] {
+/** The Recipes for Pages or for Blocks, in the order to show. */
+export function useRecipes(which: "is_page" | "is_block"): Recipe[] {
 	const recipes = useListProp<Recipe>(MENU, "recipes");
-	return useMemo(() => recipes.filter((r) => r.menu === menu), [recipes, menu]);
+	return useMemo(() => recipes.filter((r) => r[which]), [recipes, which]);
 }

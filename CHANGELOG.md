@@ -11,6 +11,7 @@ separately here.
 
 ## Unreleased
 
+- Recipes for pages are in the sidebar too, and heavy ones run in workers
 - The interface is built on softstone, our design system, and looks the same
 - Drag blocks from page to page, on a desk and out of the tray
 - Pick the page a block moves to from the block's menu

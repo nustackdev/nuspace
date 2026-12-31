@@ -85,5 +85,5 @@ TABLE_RECIPE = Recipe(
     "table",
     "An editable data table, its rows kept in the block.",
     _table,
-    {"title": "Table", "icon": "lucide:table", "menu": "block"},
+    {"title": "Table", "icon": "lucide:table", "is_block": True},
 )

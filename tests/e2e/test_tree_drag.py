@@ -12,6 +12,9 @@ from nucell.cell import Cell, add
 from nucell.store import ROOT
 
 
+#: The rows of the tree, without those of the desks and the Recipes.
+ROWS = "section[aria-label=Space] [role=treeitem][aria-level]:visible"
+
 pytestmark = pytest.mark.timeout(120)
 
 
@@ -28,11 +31,11 @@ async def test_cells_are_dragged_in_the_tree(tmp_path, browser):
 
     def row(name, on=window):
         text = on.get_by_text(name, exact=True)
-        return on.locator("[role=treeitem][aria-level]:visible").filter(has=text)
+        return on.locator(ROWS).filter(has=text)
 
     async def shows(*names, on=window):
         """The rows after ``/sys`` and ``/web``, each with a dot for every step it is in."""
-        listed = on.locator("[role=treeitem][aria-level]:visible")
+        listed = on.locator(ROWS)
         said = "rows => rows.map(r => '.'.repeat(r.ariaLevel - 1) + r.innerText.trim())"
 
         async def now():
@@ -159,7 +162,7 @@ async def test_cells_are_dragged_in_the_tree(tmp_path, browser):
         await mouse.up()
         await shows("plan", ".markdown", ".release", "team", "sales", ".release")
         await space.run(Cell.from_path("/sales/release").add_class("other"))
-        source = window.locator("[role=treeitem][aria-level]:visible").last
+        source = window.locator(ROWS).last
         box = await source.bounding_box()
         await mouse.move(box["x"] + 110, box["y"] + 14)
         await mouse.down()
@@ -181,7 +184,7 @@ async def test_the_end_of_a_long_branch_is_after_what_does_not_show(tmp_path, br
         names = nu.List([f"c{nr}" for nr in range(103)])
         await space.run(nu.ForEachDo(names, lambda name: add(many, name)))
         await window.goto(f"http://127.0.0.1:{space.port}/c/many")
-        rows = window.locator("[role=treeitem][aria-level]:visible")
+        rows = window.locator(ROWS)
         last, more = rows.filter(has_text="c99"), rows.filter(has_text="Show more")
         page = rows.filter(has=window.get_by_text("page", exact=True))
         await rows.filter(has_text="many").hover()

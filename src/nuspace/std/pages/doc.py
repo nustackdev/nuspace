@@ -21,5 +21,5 @@ DOC_RECIPE = page_recipe(
     "An empty page. Add blocks with /, or nest pages under it.",
     title="Empty",
     icon="lucide:file-text",
-    menu="page",
+    is_page=True,
 )

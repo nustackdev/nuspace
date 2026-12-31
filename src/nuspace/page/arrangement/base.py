@@ -8,13 +8,12 @@ import nu
 import nustd.kv as kv
 from nucell.cell import Cell, Cells
 from nucell.errors import Refused
-from nucell.recipe import use
 from nucell.run import Here
 from nucell_std.orchestration import restart_child
 from nuspace.page.blocks import all_blocks, is_block
 from nuspace.page.category import Category
 from nuspace.page.failing import logged
-from nuspace.page.recipe import can_go, put
+from nuspace.page.recipe import can_go, put, use_asked
 
 from .ref import LIST
 
@@ -161,7 +160,7 @@ class Arrangement(Category):
                 return here >> answer >> cls.put(ids, asked["at"], here)
 
             return nu.TryCatch(
-                nu.let(to_page, ids=use(asked["recipe"])),
+                nu.let(to_page, ids=use_asked(asked["recipe"])),
                 catch=lambda error: ref.membership.added(asked["token"], error=nu.str(error)),
             )
 

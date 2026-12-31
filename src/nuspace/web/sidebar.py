@@ -7,7 +7,8 @@ import nustd.kv as kv
 from nucell.cell import Cell
 from nucell_std.state import state
 from nuspace.cell import move
-from nuspace.page import add, logged
+from nuspace.page import logged, put
+from nuspace.page.recipe import use_asked
 
 from .refs import Tab
 from .shapes import TabState
@@ -32,8 +33,10 @@ def sidebar() -> nu.Nu:
         token = asked["token"]
         return nu.TryCatch(
             nu.let(
-                lambda ids: side.added(token, page=nu.List(ids).first_elem()),
-                ids=add(asked["recipe"], asked["parent"]),
+                lambda ids: (
+                    put(ids, asked["parent"]) >> side.added(token, page=nu.List(ids).first_elem())
+                ),
+                ids=use_asked(asked["recipe"]),
             ),
             catch=lambda error: side.added(token, error=nu.str(error)),
         )

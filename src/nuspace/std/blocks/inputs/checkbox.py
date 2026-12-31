@@ -49,5 +49,5 @@ CHECKBOX_RECIPE = Recipe(
     "checkbox",
     "An on or off, the block's own or any other's.",
     _checkbox,
-    {"title": "Checkbox", "icon": "lucide:square-check-big", "menu": "block"},
+    {"title": "Checkbox", "icon": "lucide:square-check-big", "is_block": True},
 )

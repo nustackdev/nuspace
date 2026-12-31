@@ -10,7 +10,16 @@
 // The row, not the anchor, is the focusable item: one tab stop for the whole
 // body (./focus.ts), the anchor out of the tab order.
 
-import { cn, IconButton, NavLink, ROVING_KEY, Shortcut } from "@softstone/ui";
+import {
+	cn,
+	IconButton,
+	NavLink,
+	ROVING_KEY,
+	Shortcut,
+	Tooltip,
+	TooltipContent,
+	TooltipTrigger,
+} from "@softstone/ui";
 import type * as React from "react";
 import { RunDot } from "../cell/RunDot";
 import { CELL_ATTR } from "../core/addPage";
@@ -25,6 +34,7 @@ import {
 	sidebarRow,
 	sidebarRowAction,
 	sidebarTitle,
+	sidebarTooltipWide,
 	sidebarTrailing,
 } from "../design";
 import { CellContextMenu } from "../menu/CellMenu";
@@ -76,6 +86,10 @@ export type SidebarRowProps = {
 	lead?: React.ReactNode;
 	/** How deep it is in the tree. Left out for a row outside it. */
 	depth?: number;
+	/** Whether what is under a button row shows. Undefined for one with nothing under it. */
+	open?: boolean;
+	/** A sentence about it, shown beside the sidebar while the row is hovered. */
+	tip?: string;
 	selected?: boolean;
 	trailing?: Trailing;
 	/** What makes it one that can be dragged (./drag.ts). */
@@ -95,6 +109,8 @@ export function SidebarRow({
 	link = place && { ...place, href: cellHref(place.cell), quiet: !place.page },
 	lead,
 	depth,
+	open = link?.open,
+	tip,
 	selected = false,
 	trailing,
 	drag,
@@ -123,7 +139,7 @@ export function SidebarRow({
 			tabIndex={tabKey === rowKey ? 0 : -1}
 			{...{ [ROVING_KEY]: rowKey, [CELL_ATTR]: place?.cell }}
 			aria-selected={selected}
-			aria-expanded={link?.open}
+			aria-expanded={open}
 			aria-level={depth === undefined ? undefined : depth + 1}
 			aria-posinset={place?.pos}
 			aria-setsize={place?.size}
@@ -164,6 +180,15 @@ export function SidebarRow({
 		</div>
 	);
 
+	if (tip)
+		return (
+			<Tooltip>
+				<TooltipTrigger asChild>{row}</TooltipTrigger>
+				<TooltipContent side="right" className={sidebarTooltipWide}>
+					{tip}
+				</TooltipContent>
+			</Tooltip>
+		);
 	if (!place) return row;
 	return <CellContextMenu cell={place.cell}>{row}</CellContextMenu>;
 }

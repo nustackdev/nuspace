@@ -35,7 +35,7 @@ export function SidebarSection({
 		folded: boolean;
 		onFoldedChange: (folded: boolean) => void;
 		/** Buttons on the right end, shown while the line is hovered. */
-		actions: React.ReactNode;
+		actions?: React.ReactNode;
 		/** What makes the line one that is dragged and dropped on, and its look then. */
 		line?: React.HTMLAttributes<HTMLDivElement>;
 		/** Drawn over the line: where a drop lands. */

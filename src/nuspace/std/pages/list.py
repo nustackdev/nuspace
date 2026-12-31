@@ -21,5 +21,5 @@ LIST_RECIPE = page_recipe(
     "Blocks one below the other, in the order they have in the sidebar.",
     title="List",
     icon="lucide:list",
-    menu="page",
+    is_page=True,
 )

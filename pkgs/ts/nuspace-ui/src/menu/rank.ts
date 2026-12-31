@@ -60,7 +60,7 @@ export function menuMatch(query: string, title: string): [number, number] | null
 }
 
 /** The package a Recipe ships in: its id before the first dot. */
-const packageOf = (id: string) => id.split(".", 1)[0];
+export const packageOf = (id: string) => id.split(".", 1)[0];
 
 /** The package that never folds: its rows sit on top, with no title. */
 const FIRST = "nuspace";

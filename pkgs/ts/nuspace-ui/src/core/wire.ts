@@ -87,14 +87,17 @@ export function register(type: NodeType, entry: NodeEntry): void {
 
 // -- Props --------------------------------------------------------------------
 
-/** A Recipe, as `+` (`page`) or `/` (`block`) offers it. */
+/** A Recipe, as the menus offer it. */
 export type Recipe = {
 	id: string;
 	title: string;
 	/** `lucide:<name>` or `emoji:<char>`, "" for none. */
 	icon: string;
 	about: string;
-	menu: "page" | "block";
+	/** `+` offers it, and the sidebar. */
+	is_page: boolean;
+	/** `/` offers it. */
+	is_block: boolean;
 	/** `prose` for the Recipe that typing on the input line uses, else "". */
 	writes: string;
 };

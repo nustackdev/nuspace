@@ -55,5 +55,5 @@ NUMBER_INPUT_RECIPE = Recipe(
     "number_input",
     "A number, with its bounds and step under Config.",
     _number_input,
-    {"title": "Number input", "icon": "lucide:hash", "menu": "block"},
+    {"title": "Number input", "icon": "lucide:hash", "is_block": True},
 )
