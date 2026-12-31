@@ -111,6 +111,9 @@ export const sidebarFooterSpace = "min-w-0 flex-1";
 /** The shortcut's softstone `Shortcut` after a tooltip's text. */
 export const sidebarTooltipHint = "ml-1.5";
 
+/** A tooltip of a sentence, off the sidebar's right edge: it wraps. */
+export const sidebarTooltipWide = "max-w-64 text-pretty";
+
 /** The connection dot, in a button-sized box a keyboard can reach. */
 export const sidebarStatus = cn(
 	"flex size-7 shrink-0 items-center justify-center rounded-md",
@@ -292,6 +295,15 @@ export function sidebarTwisty(swap: boolean): string {
 		sidebarControlWash,
 		"opacity-0 transition-[opacity,background-color,color] duration-fast ease-out",
 		swap && CHEVRON_IN,
+	);
+}
+
+/** The same as a glyph, for a row that folds as a whole. */
+export function sidebarLaneChevron(open: boolean): string {
+	return cn(
+		"size-3 opacity-0 transition-[opacity,transform] duration-fast ease-out",
+		CHEVRON_IN,
+		open && "rotate-90",
 	);
 }
 

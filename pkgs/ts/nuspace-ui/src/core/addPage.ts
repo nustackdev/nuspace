@@ -65,6 +65,12 @@ export function addPage(recipe: string, parent: string): void {
 	emitSidebar("page.add", { token, recipe, parent });
 }
 
+/** Make a Page of `recipe` at the top and open it, with no popup. */
+export function newPage(recipe: string): void {
+	then = show;
+	addPage(recipe, ROOT);
+}
+
 /** A new Page at the top, by key name; the softstone `Shortcut` spells it. */
 export const NEW_PAGE_KEYS = ["mod", "alt", "N"] as const;
 

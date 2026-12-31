@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import TYPE_CHECKING
 
 import nu
 import nustd.kv as kv
@@ -38,24 +39,38 @@ from .shapes import TabState
 from .sidebar import sidebar
 
 
+if TYPE_CHECKING:
+    from nucell.recipe import Recipe
+
+
 __all__ = ["TAB", "tab"]
 
 
 #: What the menus read of a Recipe, beside its id and what it is about.
-_ATTRIBUTES = ("title", "icon", "menu", "writes")
+_ATTRIBUTES = ("title", "icon", "writes")
+
+#: The tags that put a Recipe in a menu: ``+`` in the sidebar, or ``/`` on a Page.
+_MENUS = {"page", "block"}
 
 
-def _offered() -> list[dict[str, str]]:
+def _tags(recipe: Recipe) -> list[str]:
+    """Its tags. One with neither of a menu has that of its attribute ``menu``, as was said before there were tags."""
+    if _MENUS.isdisjoint(recipe.tags) and "menu" in recipe.attributes:
+        return [*recipe.tags, str(recipe.attributes["menu"])]
+    return list(recipe.tags)
+
+
+def _offered() -> list[dict[str, object]]:
     return [
-        {"id": id, "about": recipe.about}
+        {"id": id, "about": recipe.about, "tags": tags}
         | {name: str(recipe.attributes.get(name, "")) for name in _ATTRIBUTES}
         for id, recipe in list_recipes().items()
-        if "menu" in recipe.attributes
+        if not _MENUS.isdisjoint(tags := _tags(recipe))
     ]
 
 
 @nu.host
-async def _Recipes() -> list[dict[str, str]]:  # noqa: N802
+async def _Recipes() -> list[dict[str, object]]:  # noqa: N802
     """The Recipes that are in a menu."""
     # On a thread, as it imports packages, and all windows are on this loop.
     return await asyncio.to_thread(_offered)

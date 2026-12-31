@@ -8,7 +8,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import "../cell/Cell";
-import { closeAddPage } from "../core/addPage";
+import { closeAddPage, openAddPage } from "../core/addPage";
 import { resetRouter } from "../core/router";
 import { register } from "../core/wire";
 import {
@@ -579,6 +579,52 @@ describe("adding a page", () => {
 		expect(shown()).toEqual(["nuspace.page", "demos.memes"]);
 		press(document.querySelector("[cmdk-input]") as HTMLElement, "Enter");
 		expect(space.heard.at(-1)).toMatchObject({ recipe: "demos.memes", parent: "plan" });
+	});
+});
+
+describe("the recipes in the sidebar", () => {
+	const both = { ...RECIPES[0], id: "demos.memes", title: "Memes", tags: ["odd", "page", "block"] };
+	const lines = () =>
+		[...sidebar().querySelectorAll<HTMLElement>(`[${ROVING_KEY}^="recipes:"]`)].map(
+			(r) => r.textContent,
+		);
+	const line = (label: string) => named(sidebar(), `[${ROVING_KEY}^="recipes:"]`, label);
+
+	it("are those for pages, by package, folded until one is opened", () => {
+		open({ cells: CELLS, recipes: [...RECIPES, both] });
+		expect(lines()).toEqual(["nuspace", "demos"]);
+		click(line("nuspace"));
+		expect(lines()).toEqual(["nuspace", "Empty", "demos"]);
+		act(() => line("demos").focus());
+		press(line("demos"), "ArrowRight");
+		expect(lines()).toEqual(["nuspace", "Empty", "demos", "Memes"]);
+		press(line("demos"), "ArrowDown");
+		expect(document.activeElement).toBe(line("Memes"));
+		press(line("Memes"), "ArrowLeft");
+		press(line("demos"), "ArrowLeft");
+		expect(lines()).toEqual(["nuspace", "Empty", "demos"]);
+	});
+
+	it("make a page at the top and open it, whatever the popup was opened for last", () => {
+		open();
+		const taken: string[] = [];
+		act(() => openAddPage("plan", (id) => taken.push(id)));
+		act(() => closeAddPage());
+		click(line("nuspace"));
+		click(line("Empty"));
+		expect(space.heard.at(-1)).toMatchObject({
+			event: "page.add",
+			recipe: "nuspace.page",
+			parent: "root",
+		});
+		answer();
+		expect(window.location.pathname).toMatch(/^\/id\/new-page-/);
+		expect(taken).toEqual([]);
+	});
+
+	it("have no section when there are none for pages", () => {
+		open({ cells: CELLS, recipes: [RECIPES[1]] });
+		expect(sidebar().querySelector('[aria-label="Recipes"]')).toBeNull();
 	});
 });
 

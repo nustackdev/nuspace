@@ -17,7 +17,7 @@ if TYPE_CHECKING:
 __all__ = ["page_recipe"]
 
 
-def page_recipe(spec: Spec, about: str, **attributes: str) -> Recipe:
+def page_recipe(spec: Spec, about: str, *, tags: tuple[str, ...] = (), **attributes: str) -> Recipe:
     """A Recipe that makes an empty Page of the kind that ``spec`` is of, one of nuspace.
 
     It takes ``width``, ``frame`` and ``gutter``, for a Page that looks other than its kind::
@@ -39,4 +39,4 @@ def page_recipe(spec: Spec, about: str, **attributes: str) -> Recipe:
             args=spec_args(width=width, frame=frame, gutter=gutter),
         )
 
-    return Recipe(spec.name, about, new, attributes)
+    return Recipe(spec.name, about, new, attributes, tags)

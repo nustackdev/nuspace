@@ -55,5 +55,6 @@ SLIDER_RECIPE = Recipe(
     "slider",
     "A number on a slider, its range under Config.",
     _slider,
-    {"title": "Slider", "icon": "lucide:gauge", "menu": "block"},
+    {"title": "Slider", "icon": "lucide:gauge"},
+    tags=("block",),
 )

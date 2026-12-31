@@ -11,6 +11,8 @@ separately here.
 
 ## Unreleased
 
+- Tags of recipes say which menu offers them, and which run in another process
+- Recipes for pages have a section in the sidebar, a click adds one
 - The interface is built on softstone, our design system, and looks the same
 - Drag blocks from page to page, on a desk and out of the tray
 - Pick the page a block moves to from the block's menu

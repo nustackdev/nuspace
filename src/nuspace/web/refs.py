@@ -20,8 +20,8 @@ class MenuRef(ui.Ref):
 
     _wire_type: ClassVar[str] = "Menu"
 
-    def show(self, recipes: nu.ListArg[dict[str, str]]) -> nu.Nu:
-        """Offer these, in this order: ``{id, title, icon, about, menu, writes}`` each."""
+    def show(self, recipes: nu.ListArg[dict[str, object]]) -> nu.Nu:
+        """Offer these, in this order: ``{id, title, icon, about, tags, writes}`` each."""
         return Write(self, nu.Dict.of(recipes=recipes))
 
 

@@ -188,5 +188,6 @@ CONVERTER_RECIPE = Recipe(
     "converter",
     "Length, mass, temperature and time: type on either side, the other follows.",
     _converter,
-    {"title": "Unit converter", "icon": "lucide:calculator", "menu": "block"},
+    {"title": "Unit converter", "icon": "lucide:calculator"},
+    tags=("block",),
 )

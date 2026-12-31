@@ -62,8 +62,8 @@ def add_growth():
 
 SPECS = (Spec("report", "1", report), Spec("growth", "1", growth))
 RECIPES = (
-    Recipe("report", "A report.", add_report, {"title": "Report", "menu": "block"}),
-    Recipe("growth", "Its page.", add_growth, {"title": "Growth", "menu": "page"}),
+    Recipe("report", "A report.", add_report, {"title": "Report"}, tags=("block",)),
+    Recipe("growth", "Its page.", add_growth, {"title": "Growth"}, tags=("page",)),
 )
 """
 

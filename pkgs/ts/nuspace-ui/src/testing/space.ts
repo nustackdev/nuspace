@@ -193,7 +193,7 @@ export const RECIPES: Recipe[] = [
 		title: "Empty",
 		icon: "lucide:file-text",
 		about: "An empty page. Add blocks with /, or nest pages under it.",
-		menu: "page",
+		tags: ["page"],
 		writes: "",
 	},
 	{
@@ -201,7 +201,7 @@ export const RECIPES: Recipe[] = [
 		title: "Prose",
 		icon: "lucide:type",
 		about: "Text a person reads and edits, kept as markdown.",
-		menu: "block",
+		tags: ["block"],
 		writes: "prose",
 	},
 ];
@@ -541,7 +541,7 @@ export function openSpace(options: SpaceOptions = {}): Space {
 		let name = kind;
 		for (let n = 2; taken.includes(name); n++) name = `${kind}-${n}`;
 		const id = `new-${kind}-${++count}`;
-		if (found.menu === "page") return page(id, parent, { name });
+		if (found.tags.includes("page")) return page(id, parent, { name });
 		return found.writes
 			? block(id, parent, { name, cls: ["block", found.writes], draws: PROSE_DRAWS })
 			: block(id, parent, { name });

@@ -1,5 +1,5 @@
 // The sidebar: the whole left column. Top to bottom: the header, New desk and
-// New page, a folder for each desk, the tree of the space, the footer. The header and footer are fixed bars, what is
+// New page, a folder for each desk, the tree of the space, the Recipes, the footer. The header and footer are fixed bars, what is
 // between them scrolls.
 //
 // The tree is lazy: the server sends the first Cells at the top and in every
@@ -16,6 +16,7 @@ import { ScrollArea, Skeleton } from "@softstone/ui";
 import { ChevronsDownUp, FilePlus, Plus } from "lucide-react";
 import { useMemo } from "react";
 import { NEW_PAGE_KEYS, openAddPage } from "../core/addPage";
+import { useRecipes } from "../core/recipes";
 import { useRoute } from "../core/router";
 import { CELLS, ROOT } from "../core/wire";
 import {
@@ -34,6 +35,7 @@ import { DeskFolders, folderKeys, useFolders } from "./DeskFolders";
 import { SidebarFocusContext, useSidebarFocus } from "./focus";
 import { selectedKey, useFolds } from "./folders";
 import { NEW_DESK_KEY, NewDesk } from "./NewDesk";
+import { Recipes, recipeRows, useOpenedPackages } from "./Recipes";
 import { SidebarFooter } from "./SidebarFooter";
 import { SidebarHeader } from "./SidebarHeader";
 import { SectionAction, SidebarSection, useSectionFold } from "./SidebarSection";
@@ -47,6 +49,9 @@ export function Sidebar() {
 	const cells = useProps(CELLS);
 	const [unfolded, fold] = useUnfolded();
 	const [folded, foldSection] = useSectionFold("pages");
+	const recipes = useRecipes("page");
+	const [recipesFolded, foldRecipes] = useSectionFold("recipes");
+	const [opened, openPackage] = useOpenedPackages();
 	const route = useRoute();
 	const folders = useFolders();
 	const folds = useFolds();
@@ -55,13 +60,19 @@ export function Sidebar() {
 		route.kind === "item" ? selectedKey(route.desk, route.item, route.focus, folds) : cell;
 	const loading = branch(cells, ROOT) === null;
 	const rows = useMemo(() => treeRows(cells, unfolded), [cells, unfolded]);
+	const offered = useMemo(() => recipeRows(recipes, opened), [recipes, opened]);
 
 	// Every row of the body, in the order it is drawn: what the arrows walk.
 	const keys = useMemo(() => {
 		const top = [NEW_DESK_KEY, NEW_KEY];
 		if (loading) return top;
-		return [...top, ...folderKeys(folders), ...(folded ? [] : rows.map(rowKey))];
-	}, [loading, folders, folded, rows]);
+		return [
+			...top,
+			...folderKeys(folders),
+			...(folded ? [] : rows.map(rowKey)),
+			...(recipesFolded ? [] : offered.map((r) => r.key)),
+		];
+	}, [loading, folders, folded, rows, recipesFolded, offered]);
 	const focus = useSidebarFocus(keys, keys.includes(selected) ? selected : null);
 
 	return (
@@ -123,6 +134,14 @@ export function Sidebar() {
 								}}
 							>
 								<CellsTree cells={cells} rows={rows} selected={cell} fold={fold} />
+							</SidebarSection>
+						)}
+						{loading || offered.length === 0 ? null : (
+							<SidebarSection
+								label="Recipes"
+								title={{ folded: recipesFolded, onFoldedChange: foldRecipes }}
+							>
+								<Recipes rows={offered} onOpen={openPackage} />
 							</SidebarSection>
 						)}
 					</nav>

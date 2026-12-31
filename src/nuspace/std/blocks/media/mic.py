@@ -49,5 +49,6 @@ MIC_RECIPE = Recipe(
     "mic",
     "A sound recorded in place, kept as a file in the blob store.",
     _mic,
-    {"title": "Microphone", "icon": "lucide:mic", "menu": "block"},
+    {"title": "Microphone", "icon": "lucide:mic"},
+    tags=("block",),
 )

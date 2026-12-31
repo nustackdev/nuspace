@@ -9,14 +9,15 @@ import nustd.kv as kv
 from nu.lang import UNSET
 from nucell.cell import Cell, make
 from nucell.errors import Refused
-from nucell.recipe import use
+from nucell.recipe import find_recipe, use
+from nucell_std.pool import in_process
 
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 
-__all__ = ["add", "can_go", "made", "put", "spec_args"]
+__all__ = ["add", "can_go", "made", "put", "spec_args", "use_asked"]
 
 
 def made(
@@ -157,6 +158,22 @@ def spec_args(**given: object) -> nu.Str:
     The values are plain ones: text, numbers, lists and dicts of them.
     """
     return nu.Str(_Source(nu.Dict.of(**{k: v for k, v in given.items() if v is not UNSET})))
+
+
+@nu.host
+def _Asked(recipe: str) -> nu.Nu:  # noqa: N802
+    using = use(recipe)
+    return in_process(using) if "heavy" in find_recipe(recipe).tags else using
+
+
+def use_asked(recipe: nu.StrArg) -> nu.List[str]:
+    """``use`` for what a person picks in a window. A Recipe tagged ``heavy`` runs in a worker.
+
+    So a slow one doesn't block the process of the window or of the Page. It should do what
+    is slow before it writes, as a commit that is open holds up all who write. It needs a
+    ``pool``, which every Cell in a running space has.
+    """
+    return nu.List(nu.mrun(_Asked(recipe)))
 
 
 def add(recipe: nu.StrArg, parent: nu.StrArg, /, **args: object) -> nu.List[str]:

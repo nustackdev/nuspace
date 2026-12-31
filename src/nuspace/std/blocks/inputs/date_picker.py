@@ -58,5 +58,6 @@ DATE_PICKER_RECIPE = Recipe(
     "date_picker",
     "A date, picked from a calendar.",
     _date_picker,
-    {"title": "Date picker", "icon": "lucide:calendar", "menu": "block"},
+    {"title": "Date picker", "icon": "lucide:calendar"},
+    tags=("block",),
 )

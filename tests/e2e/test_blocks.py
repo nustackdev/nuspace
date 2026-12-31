@@ -27,7 +27,7 @@ def add_button():
 
 
 SPECS = (Spec("button", "1", button),)
-RECIPES = (Recipe("button", "Something else.", add_button, {"title": "Button", "menu": "block"}),)
+RECIPES = (Recipe("button", "Something else.", add_button, {"title": "Button"}, tags=("block",)),)
 """
 
 

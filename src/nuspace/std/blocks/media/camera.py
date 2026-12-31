@@ -112,5 +112,6 @@ CAMERA_RECIPE = Recipe(
     "camera",
     "A photo or a video taken in place, kept as a file in the blob store.",
     _camera,
-    {"title": "Camera", "icon": "lucide:camera", "menu": "block"},
+    {"title": "Camera", "icon": "lucide:camera"},
+    tags=("block",),
 )
